@@ -1,0 +1,245 @@
+"""التعامل مع أجهزة Hikvision عبر واجهة ISAPI (HTTP/HTTPS + Digest Auth)، كبديل عن بروتوكول ZKTeco المباشر
+الذي تستخدمه zkdevice.py. تتبع هذه الواجهة النهايات القياسية الموثّقة من Hikvision:
+
+  - GET  /ISAPI/System/deviceInfo                      معلومات الجهاز (الاسم/الموديل/السيريال)
+  - GET  /ISAPI/System/time                             وقت الجهاز
+  - PUT  /ISAPI/System/time                             ضبط وقت الجهاز
+  - POST /ISAPI/AccessControl/UserInfo/Search            سحب قائمة المستخدمين (صفحات)
+  - POST /ISAPI/AccessControl/UserInfo/Record            إضافة/تحديث مستخدم
+  - POST /ISAPI/AccessControl/AcsEvent                   سحب أحداث الدخول/الخروج (بصمة/وجه/بطاقة) ضمن مدى زمني
+
+⚠️ ملاحظة مهمة: هذا السائق مبني على التوثيق الرسمي لواجهة ISAPI ولم يُختبر بعد على جهاز Hikvision حقيقي
+(لا يتوفر جهاز فعلي هنا للتجربة عليه). قبل الاعتماد عليه بالإنتاج: جرّبه على جهازك الفعلي من شاشة
+"أجهزة البصمة" (فحص الاتصال)، وأبلغ المطوّر بأي رسالة خطأ أو اختلاف في صيغة الاستجابة ليُعدَّل بدقة.
+بعض الطرز قد تحتاج تفعيل "ISAPI" من إعدادات الشبكة على الجهاز نفسه قبل أن يعمل هذا الاتصال.
+"""
+import json
+import socket
+import time
+from datetime import datetime, timedelta
+
+try:
+    import requests
+    from requests.auth import HTTPDigestAuth
+except ImportError:          # يسمح بتشغيل الواجهة حتى لو المكتبة غير مثبتة بعد
+    requests = None
+    HTTPDigestAuth = None
+
+HEADERS = {"Content-Type": "application/json"}
+
+
+def _base(dev):
+    port = int(dev.get("port") or 80)
+    scheme = "https" if port == 443 else "http"
+    return "%s://%s:%s" % (scheme, dev["ip"], port)
+
+
+class _Session:
+    """غلاف بسيط حول requests.Session؛ يُستبدل بكائن وهمي (factory) عند الاختبار بلا شبكة حقيقية."""
+
+    def __init__(self, dev):
+        if requests is None:
+            raise RuntimeError("مكتبة requests غير مثبتة — أضفها من requirements.txt")
+        self.dev = dev
+        self.base = _base(dev)
+        self.s = requests.Session()
+        self.s.auth = HTTPDigestAuth(dev.get("http_user") or "", dev.get("http_pass") or "")
+
+    def get(self, path, **kw):
+        r = self.s.get(self.base + path, timeout=kw.pop("timeout", 8), **kw)
+        r.raise_for_status()
+        return r
+
+    def post(self, path, body=None, **kw):
+        r = self.s.post(self.base + path, data=json.dumps(body) if body is not None else None,
+                         headers=HEADERS, timeout=kw.pop("timeout", 8), **kw)
+        r.raise_for_status()
+        return r
+
+    def put(self, path, body=None, **kw):
+        r = self.s.put(self.base + path, data=json.dumps(body) if body is not None else None,
+                        headers=HEADERS, timeout=kw.pop("timeout", 8), **kw)
+        r.raise_for_status()
+        return r
+
+
+def _conn(dev, factory=None):
+    return (factory or _Session)(dev)
+
+
+def _json(resp):
+    try:
+        return resp.json()
+    except Exception:
+        return {}
+
+
+def test(dev, factory=None):
+    """يرجع قائمة خطوات [(الاسم, نجح؟, الرسالة)] بنفس شكل zkdevice.test لتعمل بنفس شاشة الفحص."""
+    steps = []
+    t = time.time()
+    if factory is None:
+        try:
+            socket.create_connection((dev["ip"], int(dev.get("port") or 80)), timeout=4).close()
+            steps.append(("الوصول للشبكة", True, "المنفذ %s على %s مفتوح (%d ms)"
+                          % (dev.get("port"), dev["ip"], (time.time() - t) * 1000)))
+        except Exception as e:
+            steps.append(("الوصول للشبكة", False,
+                          "لا يمكن الوصول إلى %s:%s (%s). تحقق من الـ IP والكابل وأن الجهاز على نفس الشبكة."
+                          % (dev["ip"], dev.get("port"), e.__class__.__name__)))
+            return steps
+    try:
+        c = _conn(dev, factory)
+    except Exception as e:
+        steps.append(("الاتصال بالجهاز", False, "فشل: %s" % e))
+        return steps
+    try:
+        r = c.get("/ISAPI/System/deviceInfo?format=json")
+        steps.append(("الاتصال بالجهاز", True, "تم الاتصال بنجاح"))
+        info = _json(r).get("DeviceInfo", {})
+        if info:
+            steps.append(("معلومات الجهاز", True, "الاسم: %s | الموديل: %s | السيريال: %s | الفيرموير: %s"
+                          % (info.get("deviceName", "?"), info.get("model", "?"),
+                             info.get("serialNumber", "?"), info.get("firmwareVersion", "?"))))
+        else:
+            steps.append(("معلومات الجهاز", False, "تم الاتصال لكن تعذّرت قراءة معلومات الجهاز من الاستجابة"))
+    except Exception as e:
+        code = getattr(getattr(e, "response", None), "status_code", None)
+        hint = " (تحقق من اسم المستخدم/كلمة المرور الخاصين بـ ISAPI)" if code == 401 else ""
+        steps.append(("الاتصال بالجهاز", False, "فشل: %s%s" % (e, hint)))
+        return steps
+    try:
+        rt = c.get("/ISAPI/System/time?format=json")
+        tj = _json(rt).get("Time", {})
+        local = tj.get("localTime", "")
+        diff_msg = "وقت الجهاز: %s" % local if local else "تم الاتصال لكن تعذّرت قراءة الوقت من الاستجابة"
+        steps.append(("ساعة الجهاز", bool(local), diff_msg))
+    except Exception as e:
+        steps.append(("ساعة الجهاز", False, "تعذّرت قراءة الوقت: %s" % e))
+    return steps
+
+
+def device_name(dev, factory=None):
+    """يسحب اسم الجهاز كما هو مضبوط عليه نفسه (deviceName) عبر ISAPI، لتعبئة حقل الاسم تلقائياً بدل الكتابة
+    اليدوية. يرجع None لو تعذّر الاتصال أو ما كان في اسم."""
+    c = _conn(dev, factory)
+    try:
+        info = _json(c.get("/ISAPI/System/deviceInfo?format=json")).get("DeviceInfo", {})
+        return (info.get("deviceName") or "").strip() or None
+    except Exception:
+        return None
+
+
+# ------------------------------------------------------------------ مستخدمون
+class _HikUser:
+    """شكل موحّد يطابق واجهة pyzk (user_id/name/card/uid) ليُعاد استخدام zkdevice.upsert_users دون تكرار."""
+
+    def __init__(self, d):
+        self.user_id = str(d.get("employeeNo", "")).strip()
+        self.name = (d.get("name") or "").strip()
+        cards = d.get("CardInfo") or []
+        self.card = (cards[0].get("cardNo") if cards else "") or ""
+        self.uid = 0
+
+
+def _search_users(c, page=30):
+    users, pos = [], 0
+    while True:
+        body = {"UserInfoSearchCond": {"searchID": "1", "searchResultPosition": pos, "maxResults": page}}
+        j = _json(c.post("/ISAPI/AccessControl/UserInfo/Search?format=json", body)).get("UserInfoSearch", {})
+        batch = j.get("UserInfo", []) or []
+        users.extend(batch)
+        pos += len(batch)
+        total = int(j.get("numOfMatches", len(batch)) or 0)
+        if not batch or pos >= total:
+            break
+    return users
+
+
+def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
+    from . import zkdevice
+    c = _conn(dev, factory)
+    users = [_HikUser(u) for u in _search_users(c)]
+    new, upd, sk = zkdevice.upsert_users(repo, users, overwrite, max_emp)
+    return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
+
+
+def push_users(repo, dev, factory=None):
+    """يرسل الموظفين النشطين (رقم + اسم) إلى الجهاز عبر UserInfo/Record.
+    البصمة/الوجه نفسه يُسجَّل على الجهاز مباشرة، تماماً كما هو الحال مع ZKTeco."""
+    c = _conn(dev, factory)
+    emps, sent, skipped = repo.employees(), 0, []
+    for e in emps:
+        code = str(e.get("code") or "").strip()
+        if not code:
+            continue
+        full = (e.get("name_en") or e.get("name_ar") or code)[:32]
+        body = {"UserInfo": {
+            "employeeNo": code, "name": full, "userType": "normal",
+            "Valid": {"enable": True, "beginTime": "2020-01-01T00:00:00", "endTime": "2037-12-31T23:59:59"},
+        }}
+        try:
+            c.post("/ISAPI/AccessControl/UserInfo/Record?format=json", body)
+            sent += 1
+        except Exception:
+            skipped.append(code)
+    return {"sent": sent, "skipped": skipped, "truncated": []}
+
+
+# ------------------------------------------------------------------ أحداث الحضور
+class _HikPunch:
+    def __init__(self, d):
+        self.user_id = str(d.get("employeeNoString") or d.get("employeeNo") or "").strip()
+        t = d.get("time", "")
+        try:
+            self.timestamp = datetime.strptime(t[:19], "%Y-%m-%dT%H:%M:%S")
+        except Exception:
+            self.timestamp = None
+        self.status = 0
+        self.punch = 0
+
+
+def _search_events(c, start, end, page=30):
+    events, pos = [], 0
+    while True:
+        body = {"AcsEventCond": {"searchID": "1", "searchResultPosition": pos, "maxResults": page,
+                                  "major": 5, "minor": 0, "startTime": start, "endTime": end}}
+        j = _json(c.post("/ISAPI/AccessControl/AcsEvent?format=json", body)).get("AcsEvent", {})
+        batch = j.get("InfoList", []) or []
+        events.extend(batch)
+        pos += len(batch)
+        total = int(j.get("totalMatches", len(batch)) or 0)
+        if not batch or pos >= total:
+            break
+    return events
+
+
+def collect(repo, dev, max_emp=0, factory=None):
+    """سحب أحداث آخر 7 أيام (لتفادي ردود ضخمة) + مستخدمي الجهاز، وحفظها."""
+    from . import zkdevice
+    t0 = time.time()
+    c = _conn(dev, factory)
+    end, start = datetime.now(), datetime.now() - timedelta(days=7)
+    fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M:%S") + "+00:00"
+    atts = [_HikPunch(e) for e in _search_events(c, fmt(start), fmt(end))]
+    rows = [(a.user_id, a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch)
+            for a in atts if a.user_id and a.timestamp]
+    pr = zkdevice.store_punches(repo, dev, rows)
+    users = [_HikUser(u) for u in _search_users(c)]
+    nu, uu, sk = zkdevice.upsert_users(repo, users, False, max_emp)
+    try:
+        info = _json(c.get("/ISAPI/System/deviceInfo?format=json")).get("DeviceInfo", {})
+        serial = info.get("serialNumber", "")
+    except Exception:
+        serial = ""
+    repo.mark_synced(dev["id"], serial)
+    secs = round(time.time() - t0, 1)
+    if pr["door"]:
+        return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+
+
+def set_time(dev, factory=None):
+    c = _conn(dev, factory)
+    body = {"Time": {"timeMode": "manual", "localTime": datetime.now().strftime("%Y-%m-%dT%H:%M:%S") + "+00:00"}}
+    c.put("/ISAPI/System/time?format=json", body)

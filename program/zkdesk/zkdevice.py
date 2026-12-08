@@ -1,0 +1,256 @@
+"""التعامل مع أجهزة البصمة: ZKTeco (افتراضياً، عبر pyzk) أو Hikvision (عبر ISAPI، انظر hikdevice.py).
+كل دالة عامة هنا تفحص brand الجهاز وتُحوِّل العملية لسائق Hikvision عند الحاجة، فتبقى شاشة الأجهزة
+وبقية البرنامج تنادي zkdevice.test/collect/... بلا أي تغيير بغض النظر عن ماركة الجهاز. factory للاختبار."""
+import re, socket, time
+from datetime import datetime
+
+_AR = re.compile("[؀-ۿ]")
+
+
+def _is_hikvision(dev):
+    return (dev.get("brand") or "zkteco").strip().lower() == "hikvision"
+
+
+def _factory(dev):
+    from zk import ZK
+    # ترميز الاسم على جهاز البصمة: أغلب أجهزة ZKTeco العربية تخزّن الاسم بترميز Windows-1256 (بايت واحد
+    # لكل حرف عربي)، لا UTF-8 الافتراضي في pyzk (يأخذ 2-3 بايت لكل حرف عربي). حقل الاسم على الجهاز محدود
+    # بعدد بايتات ثابت (غالباً 24)، فبترميز UTF-8 كان الاسم العربي يُقصّ منتصفه أو يظهر مشوّهاً. cp1256
+    # يسمح بسحب الاسم العربي كاملاً بلا تشويه ولا قصّ.
+    # timeout=8 كان قصيراً جداً لأجهزة متصلة عبر الإنترنت (IP عام لا شبكة محلية) أو عندها مئات
+    # المستخدمين/البصمات: عملية "سحب المستخدمين"/"إصلاح الأسماء المشوّهة" كانت تفشل بـ"timed out" رغم
+    # أن الجهاز متصل فعلاً وعمله سليم، لمجرد أن جلب القائمة الكاملة استغرق أكثر من 8 ثوانٍ.
+    return ZK(dev["ip"], port=int(dev["port"]), timeout=30, password=int(dev.get("password") or 0), force_udp=False, ommit_ping=True, encoding="cp1256")
+
+
+def _fix_mojibake(nm):
+    """تصحيح تلقائي لاسم عربي وصل مشوّهاً: pyzk يفكّ ترميز كل اسم بترميز واحد ثابت (cp1256 هون) بغض النظر
+    عن ترميز الجهاز الفعلي — وبعض أجهزة ZKTeco الأحدث (خصوصاً أجهزة الوجه مثل SpeedFace) تخزّن الاسم
+    UTF-8 فعلياً، فيطلع مشوّهاً (حروف لاتينية غريبة بدل عربي) لو فُكّ بـ cp1256. نجرّب هون إعادة تمثيل
+    البايتات بالترميز الصحيح تلقائياً بدل ما يضل الاسم مشوّهاً بلا أي تدخل يدوي من المستخدم."""
+    if not nm or _AR.search(nm):
+        return nm  # فارغ أو فيه عربي سليم أصلاً — ما في داعي لأي تعديل
+    for enc_out, enc_in in (("cp1256", "utf-8"), ("latin1", "utf-8"), ("utf-8", "cp1256")):
+        try:
+            alt = nm.encode(enc_out, errors="strict").decode(enc_in, errors="strict")
+            if _AR.search(alt):
+                return alt
+        except Exception:
+            continue
+    return nm
+
+
+def _conn(dev, factory=None):
+    return (factory or _factory)(dev).connect()
+
+
+def _bye(c):
+    try:
+        c.enable_device()
+    except Exception:
+        pass
+    try:
+        c.disconnect()
+    except Exception:
+        pass
+
+
+def test(dev, factory=None):
+    """يرجع قائمة خطوات [(الاسم, نجح؟, الرسالة)]."""
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.test(dev, factory)
+    steps = []
+    t = time.time()
+    if factory is None:
+        try:
+            socket.create_connection((dev["ip"], int(dev["port"])), timeout=4).close()
+            steps.append(("الوصول للشبكة", True, "المنفذ %s على %s مفتوح (%d ms)" % (dev["port"], dev["ip"], (time.time() - t) * 1000)))
+        except Exception as e:
+            steps.append(("الوصول للشبكة", False, "لا يمكن الوصول إلى %s:%s (%s). تحقق من الـ IP والكابل وأن الجهاز على نفس الشبكة." % (dev["ip"], dev["port"], e.__class__.__name__)))
+            return steps
+    c = None
+    try:
+        c = _conn(dev, factory)
+        steps.append(("الاتصال بالجهاز", True, "تم الاتصال بنجاح"))
+        info = []
+        for label, fn in (("الاسم", "get_device_name"), ("السيريال", "get_serialnumber"), ("الفيرموير", "get_firmware_version")):
+            try:
+                info.append("%s: %s" % (label, getattr(c, fn)()))
+            except Exception:
+                pass
+        steps.append(("معلومات الجهاز", bool(info), " | ".join(info) or "تعذّرت قراءة المعلومات"))
+        try:
+            dt = c.get_time(); diff = int(abs((datetime.now() - dt).total_seconds()))
+            steps.append(("ساعة الجهاز", diff < 120, "فرق %d ثانية عن الكمبيوتر%s" % (diff, "" if diff < 120 else " — اضغط «ضبط الوقت»")))
+        except Exception as e:
+            steps.append(("ساعة الجهاز", False, "تعذّرت قراءة الوقت: %s" % e))
+    except Exception as e:
+        hint = " (غالباً كلمة سر الاتصال خاطئة)" if "uth" in str(e) else ""
+        steps.append(("الاتصال بالجهاز", False, "فشل: %s%s" % (e, hint)))
+    finally:
+        if c:
+            _bye(c)
+    return steps
+
+
+def device_name(dev, factory=None):
+    """يسحب اسم الجهاز كما هو مضبوط عليه نفسه عبر get_device_name()، لتعبئة حقل الاسم تلقائياً بدل الكتابة
+    اليدوية. يرجع None لو تعذّر الاتصال أو ما كان في اسم."""
+    c = None
+    try:
+        c = _conn(dev, factory)
+        nm = _fix_mojibake((c.get_device_name() or "").strip())
+        return nm or None
+    except Exception:
+        return None
+    finally:
+        if c:
+            _bye(c)
+
+
+def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto"):
+    """name_lang: 'auto' (افتراضي — يكشف اللغة تلقائياً حسب أحرف الاسم كما كان دائماً)، أو 'ar'/'en' لإجبار
+    حفظ الاسم القادم من الجهاز بحقل عربي أو إنجليزي معيّن دائماً بغض النظر عن محتواه — خيار صريح طلبه
+    المستخدم بدل الاعتماد فقط على الكشف التلقائي (مفيد لو جهاز معيّن يخزّن أسماءه دائماً بلغة واحدة)."""
+    new = upd = skipped = 0
+    have = {e["code"]: e for e in repo.employees(active_only=False)}
+    for u in users:
+        code = str(u.user_id).strip()
+        if not code:
+            continue
+        nm = _fix_mojibake((u.name or "").strip())
+        col = {"ar": "name_ar", "en": "name_en"}.get(name_lang) or ("name_ar" if _AR.search(nm) else "name_en")
+        card = str(u.card) if getattr(u, "card", 0) else ""
+        e = have.get(code)
+        if e is None:
+            if max_emp and len(have) >= max_emp:
+                skipped += 1; continue
+            eid = repo.add_employee(code=code, **{col: nm}, card_no=card, device_uid=int(u.uid or 0))
+            have[code] = {"id": eid, "code": code}; new += 1
+        else:
+            kw = {"device_uid": int(u.uid or 0)}
+            if nm and (overwrite or not e.get(col)):
+                kw[col] = nm
+            if card and (overwrite or not e.get("card_no")):
+                kw["card_no"] = card
+            repo.update_employee(e["id"], **kw); upd += 1
+    return new, upd, skipped
+
+
+def store_punches(repo, dev, rows):
+    """يخزّن سجلات البصمة حسب الغرض المضبوط على الجهاز (punch_mode):
+    'attendance' (افتراضي) تُحفظ بجدول الحضور العادي وتدخل بحساب الدوام والرواتب كالمعتاد.
+    'door' (فتح أبواب فقط) لا تُحتسب حضوراً أبداً — لو احتُسبت كانت ستُفسِد حساب الحضور والرواتب (أول/آخر
+    بصمة باليوم)، فتُسجَّل فقط بسجل التدقيق لإبقاء أثر لها بلا التأثير على الحسابات."""
+    if (dev.get("punch_mode") or "attendance") == "door":
+        who = "جهاز: %s" % (dev.get("name") or dev.get("ip") or "")
+        for code, ts, status, punch in rows:
+            repo.audit(who, "فتح باب — الموظف رقم %s الساعة %s" % (code, ts))
+        return {"door": True, "count": len(rows)}
+    return {"door": False, "new": repo.add_punches(dev["id"], rows)}
+
+
+def collect(repo, dev, max_emp=0, factory=None):
+    """سحب سجلات الحضور والمستخدمين وحفظها."""
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.collect(repo, dev, max_emp, factory)
+    t0 = time.time(); c = None
+    try:
+        c = _conn(dev, factory)
+        users = c.get_users() or []
+        atts = c.get_attendance() or []
+        try:
+            serial = c.get_serialnumber() or ""
+        except Exception:
+            serial = ""
+    finally:
+        if c:
+            _bye(c)
+    rows = [(str(a.user_id), a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch) for a in atts if getattr(a, "timestamp", None)]
+    pr = store_punches(repo, dev, rows)
+    nu, uu, sk = upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto")
+    repo.mark_synced(dev["id"], serial)
+    secs = round(time.time() - t0, 1)
+    if pr["door"]:
+        return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+
+
+def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None, name_lang=None):
+    """name_lang: تمرير 'ar'/'en' هون يفرض لغة السحب لهذه العملية بالذات بغض النظر عن إعداد الجهاز
+    المحفوظ (مستخدمة بزر "إصلاح الأسماء المشوّهة" — DevicesPage.on_fix_names — لإجبار إعادة كتابة الاسم
+    بالعربي حتى لو تعطّل تصنيف اللغة التلقائي سابقاً وأنتج أسماء مشوّهة/علامات استفهام محفوظة بقاعدة البيانات)."""
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.pull_users(repo, dev, overwrite, max_emp, factory)
+    c = None
+    try:
+        c = _conn(dev, factory); users = c.get_users() or []
+    finally:
+        if c:
+            _bye(c)
+    new, upd, sk = upsert_users(repo, users, overwrite, max_emp, name_lang or (dev.get("name_lang") or "auto"))
+    return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
+
+
+NAME_MAX = 24  # أقصى عدد أحرف يقبله حقل الاسم على جهاز البصمة (بترميز cp1256 بايت واحد لكل حرف)
+
+
+def push_users(repo, dev, factory=None):
+    """يرسل الموظفين النشطين (رقم+اسم+بطاقة). البصمات نفسها تُسجَّل على الجهاز مباشرة."""
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.push_users(repo, dev, factory)
+    emps, sent, skipped, truncated, c = repo.employees(), 0, [], [], None
+    try:
+        c = _conn(dev, factory)
+        for e in emps:
+            uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() else 0)
+            if not (0 < uid <= 65535):
+                skipped.append(e["code"]); continue
+            card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() else 0
+            # الاسم العربي هو الأساس بهالبرنامج (موظفونا كلهم بالعربي) — نفضّله دائماً على الإنجليزي لو
+            # موجودين الاثنين معاً بملف الموظف، بدل العكس كما كان سابقاً.
+            full = e.get("name_ar") or e.get("name_en") or e["code"]
+            if len(full) > NAME_MAX:
+                truncated.append("%s (%s)" % (full, e["code"]))
+            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=e["code"], card=card)
+            sent += 1
+    finally:
+        if c:
+            _bye(c)
+    return {"sent": sent, "skipped": skipped, "truncated": truncated}
+
+
+def enroll_user(dev, uid, factory=None):
+    """يفتح وضع تسجيل بصمة جديدة على الجهاز مباشرة من البرنامج (بدل الوقوف عند لوحة الجهاز والدخول
+    لقائمة "مستخدم جديد" يدوياً) — صلاحية موسعة لإضافة البصمات عن طريق البرنامج حسب طلب المستخدم: تُستدعى
+    هذه الدالة فيدخل الجهاز بوضع الانتظار فوراً، فيُطلب من الموظف الوقوف عنده ووضع إصبعه (عادة 3 مرات حسب
+    توجيه الجهاز نفسه) ليُسجَّل قالب بصمته. تحظرها الدالة حتى ينتهي الجهاز (نجاحاً أو مهلة)، لذا تُستدعى من
+    خيط خلفية لا خيط الواجهة (انظر DevicesPage.on_enroll بالواجهة)."""
+    if _is_hikvision(dev):
+        return {"ok": False, "msg": "تسجيل بصمة عن بعد غير مدعوم حالياً لأجهزة Hikvision من هذا الزر — سجّلها من لوحة الجهاز مباشرة ثم اسحب المستخدمين."}
+    c = None
+    try:
+        c = _conn(dev, factory)
+        ok = c.enroll_user(uid=uid)
+        return {"ok": bool(ok)}
+    except Exception as e:
+        return {"ok": False, "msg": str(e)}
+    finally:
+        if c:
+            _bye(c)
+
+
+def set_time(dev, factory=None):
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.set_time(dev, factory)
+    c = None
+    try:
+        c = _conn(dev, factory); c.set_time(datetime.now())
+    finally:
+        if c:
+            _bye(c)

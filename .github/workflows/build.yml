@@ -1,0 +1,221 @@
+name: Build Windows installers
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  manager:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Install build dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install -r manager/requirements.txt
+      - name: Test manager (logic + Qt offscreen)
+        working-directory: manager
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -v tests
+      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
+        run: choco install upx -y --no-progress
+      - name: Build License Manager EXE
+        working-directory: manager
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKLicenseManager --icon assets\manager.ico --add-data "assets\manager.ico;assets" --distpath dist_manager --workpath build_manager run_manager.py
+      - name: Build manager installer
+        working-directory: manager
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
+          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_5.1.0.exe)) { Write-Error 'installer not produced'; exit 1 }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZKLicenseManager_Setup
+          path: manager/installer_output/*.exe
+      - name: Publish installer to branch builds-manager
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'builds-manager'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item manager/installer_output/*.exe $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-manager
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "installer build"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-manager
+  program:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Put owner build config in place
+        shell: pwsh
+        run: |
+          if (-not ((Test-Path build_config.json) -or (Test-Path public_key.txt))) { Write-Error 'build_config.json (or public_key.txt) is missing in the repo root. Install ZK License Manager, create the owner password, then add its build_config.json to the repo root.'; exit 1 }
+          New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
+          foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
+      - name: Build ZK Attendance Pro
+        working-directory: program
+        shell: cmd
+        run: call build.bat auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ZKAttendance_Setup
+          path: program/installer_output/*.exe
+      - name: Publish installer to branch builds-program
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'builds-program'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item program/installer_output/*.exe $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-program
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "installer build"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-program
+
+  desktop-tests:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install test dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode
+      - name: Start SQL Server LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Continue'
+          if (-not (Get-Command sqllocaldb -ErrorAction SilentlyContinue)) { choco install sqllocaldb -y --no-progress }
+          sqllocaldb create ZKTest 2>&1 | Out-Host
+          sqllocaldb start ZKTest 2>&1 | Out-Host
+          sqllocaldb info ZKTest | Out-Host
+          python -c "import pyodbc; print(pyodbc.drivers())"
+      - name: Prepare test database
+        shell: pwsh
+        run: |
+          $drv = python -c "import sys; sys.path.insert(0,'program'); from zkdesk.sqlsrv import pick_driver; print(pick_driver())"
+          Write-Host "driver: $drv"
+          sqlcmd -S "(localdb)\ZKTest" -Q "IF DB_ID('zktest') IS NULL CREATE DATABASE zktest" 2>&1 | Out-Host
+          "ZK_TEST_MSSQL=DRIVER={$drv};SERVER=(localdb)\ZKTest;DATABASE=zktest;Trusted_Connection=yes;TrustServerCertificate=yes;" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Run desktop tests (SQLite + SQL Server + Qt offscreen)
+        working-directory: program
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -v tests
+
+  desktop-build:
+    needs: desktop-tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install build dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode
+      - name: Embed owner key / email / bot
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
+          foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
+          python program/tools/prepare_pub.py
+      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
+        run: choco install upx -y --no-progress
+      - name: Build desktop EXE
+        working-directory: program
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO --icon assets\oz_logo.ico --add-data "zkdesk\assets\help;zkdesk\assets\help" --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode run_desktop.py
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build desktop installer
+        working-directory: program
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
+          if (-not (Test-Path installer_output\AUREX_HR_PRO_Setup_6.0.0.exe)) { Write-Error 'installer not produced'; exit 1 }
+      - name: Publish to branch builds-desktop
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'builds-desktop'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item program/installer_output/AUREX_HR_PRO_Setup_6.0.0.exe $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-desktop
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "desktop build"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-desktop
+
+  doctor-build:
+    needs: desktop-tests
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install build dependencies
+        shell: pwsh
+        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk openpyxl pyinstaller qrcode
+      - name: Embed owner key
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
+          foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
+          python program/tools/prepare_pub.py
+      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
+        run: choco install upx -y --no-progress
+      - name: Build Doctor EXE
+        working-directory: program
+        shell: pwsh
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKDoctor --icon assets\logo.ico --hidden-import pyodbc --hidden-import zk --hidden-import openpyxl run_doctor.py
+      - name: Install Inno Setup
+        run: choco install innosetup -y --no-progress
+      - name: Build Doctor installer
+        working-directory: program
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_doctor.iss
+          if (-not (Test-Path installer_output\ZKDoctor_Setup_5.0.5.exe)) { Write-Error 'installer not produced'; exit 1 }
+      - name: Publish to branch builds-doctor
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'builds-doctor'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item program/installer_output/ZKDoctor_Setup_5.0.5.exe $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-doctor
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "doctor build"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-doctor

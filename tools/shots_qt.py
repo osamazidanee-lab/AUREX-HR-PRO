@@ -1,0 +1,147 @@
+"""لقطات حقيقية لواجهتي PySide6 (offscreen): python tools/shots_qt.py manager|desktop OUTDIR"""
+import os, sys, tempfile
+os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
+root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+mode, out = sys.argv[1], os.path.abspath(sys.argv[2]); os.makedirs(out, exist_ok=True)
+from PySide6.QtWidgets import QApplication
+from PySide6.QtGui import QFont
+from PySide6.QtCore import Qt
+app = QApplication([]); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10))
+
+
+def snap(w, name, size=None):
+    if size: w.resize(*size)
+    w.show(); app.processEvents(); app.processEvents()
+    w.grab().save(os.path.join(out, name + ".png")); print("saved", name)
+
+
+if mode == "manager":
+    os.environ["ZKM_DATA_DIR"] = tempfile.mkdtemp()
+    sys.path[:0] = [os.path.join(root, "manager"), os.path.join(root, "manager")]
+    from datetime import date, timedelta
+    from zkapp import licformat as lf
+    from zkmanager import gui, store, telegram_bot, theme
+    theme.apply(app)
+    V = store.Vault(); V.create("Owner-Pass-12345"); gui.store_v = V; gui.BOT = telegram_bot.Bot(V)
+    V.save_tg(token="", enabled=False, bot="OsamaZidanIT_bot", mode="ask", months=12, preset="standard")
+    data = [("شركة النور للتجارة", "B43C-6AA1-8763", 365, "full"), ("مصنع الأمل", "A1B2-C3D4-E5F6", 20, "standard"),
+            ("مكتب الريان", "0F1E-2D3C-4B5A", -10, "basic"), ("مدارس المستقبل", "1A2B-3C4D-5E6F", 200, "full")]
+    for n, m, d, p in data:
+        V.issue(None, n, m, date.today() + timedelta(days=d), lf.PRESETS[p][1], 100, 5, phone="059000000", email="info@example.com")
+    w = gui.MainWindow(); w.resize(1180, 760)
+    gui.BOT.pending["B43C-6AA1-8763"] = {"mid": "B43C-6AA1-8763", "chat": 1, "name": "x", "user": "u", "ts": ""}
+    for k, n in (("home", "01_home"), ("new", "02_new_license"), ("customers", "03_customers"), ("tg", "05_telegram"), ("settings", "06_settings"), ("guide", "08_guide")):
+        w.open(k); w.bg.cur = list(w.bg.tgt); snap(w, n, (1180, 760))
+    snap(gui.CodesDialog(V.customers()[0]), "07_codes_dialog", (680, 600))
+    snap(gui.PasswordDialog(first=True), "00_first_run_password", (460, 240))
+elif mode == "doctor":
+    sys.path.insert(0, os.path.join(root, "program"))
+    from zkdesk.gui import theme
+    from zkdoctor import checks as C, gui as dg
+    theme.apply(app); td = tempfile.mkdtemp()
+    x = C.Ctx(os.path.join(td, "app"), os.path.join(td, "bk")); os.makedirs(x.app_dir); os.makedirs(x.backups)
+    open(os.path.join(x.app_dir, "conn.json"), "w").write("{broken"); open(os.path.join(x.backups, "ZK-auto-1.zkbak"), "wb").write(C.MAGIC + b"x" * 90); open(os.path.join(x.backups, "ZK-old.zkbak"), "wb").write(b"junk")
+    x.tcp = lambda h, p, t=4: None; x.windows = True
+    x.services = lambda: [("MSSQL$SQLEXPRESS", "STOPPED")]
+    w = dg.Main(x); w._show(C.run_all(x)); w.bg.cur = list(w.bg.tgt); w.ring.shown = w.ring.v; snap(w, "01_doctor_problems", (1000, 760))
+    for c in list(C.run_all(x)):
+        if c.fix and not c.fix.startswith("start_sql"): C.apply_fix(c.fix, x)
+    x.services = lambda: [("MSSQL$SQLEXPRESS", "RUNNING")]; w._show(C.run_all(x)); w.ring.shown = w.ring.v; snap(w, "02_doctor_after_fix", (1000, 760))
+else:
+    os.environ["ZK_DATA_DIR"] = tempfile.mkdtemp()
+    sys.path.insert(0, os.path.join(root, "program"))
+    from zkdesk import schema
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    from zkdesk.gui import app as gui
+    from datetime import date, datetime, timedelta
+    from zkdesk.gui import hr_pages, pages, theme
+    theme.apply(app); pages.SYNC = True
+    class FakeLic:
+        info = {"features": ["hr", "payroll", "devices"], "name": "شركة النور", "exp": None}
+        def limits(self): return (100, 5)
+        def has(self, f): return True
+    db = Db.sqlite(); schema.create(db); repo = Repo(db, bytes(range(32)))
+    for d, m in (("المحاسبة", "سامر"), ("المبيعات", "هدى"), ("المستودع", "خالد")): repo.add_department(d, manager=m)
+    sa = repo.add_shift("صباحية"); sb = repo.add_shift("مسائية", "14:00", "22:00")
+    pid = repo.save_pattern(None, "3 صباحي / 3 مسائي / يومان راحة", [sa, sa, sa, sb, sb, sb, 0, 0])
+    names = (("أحمد خالد", "0591111111", "محاسب", 1, "hourly", 22), ("سارة محمود", "0592222222", "مسؤولة مبيعات", 2, "monthly", 2600), ("محمد علي", "0593333333", "أمين مستودع", 3, "hourly", 18),
+             ("ليلى حسن", "0594444444", "سكرتيرة", 1, "monthly", 2200), ("يوسف نبيل", "0595555555", "مندوب", 2, "hourly", 20), ("هنادي سامي", "0596666666", "محاسبة", 1, "monthly", 3000))
+    import random; random.seed(7)
+    start0 = (date.today() - timedelta(days=45)).isoformat()
+    for i, (n, ph, job, dep, st, pay) in enumerate(names, 1):
+        rot = i in (3, 5)
+        repo.add_employee(code=str(i), name_ar=n, phone=ph, job_title=job, dept_id=dep, shift_id=sa, salary_type=st, hourly_rate=pay if st == "hourly" else 0, base_salary=pay if st == "monthly" else 0,
+                          allowances=100, hire_date="2024-03-01", ot_rate=30 if i == 1 else 0, pattern_id=pid if rot else None, pattern_start=start0 if rot else "")
+    repo.save_device(None, "بوابة الدخول الرئيسية", "192.168.1.201"); repo.save_device(None, "مدخل المستودع", "192.168.1.202"); repo.mark_synced(1, "CKPA2133700012")
+    repo.save_device(None, "جهاز الاستقبال (Hikvision)", "192.168.1.210", 80, brand="hikvision", http_user="admin")
+    import zkdesk.attendance as AT
+    emps = {e["code"]: e for e in repo.employees()}; shifts = {s["id"]: s for s in repo.shifts()}; pats = {p["id"]: p for p in repo.patterns()}
+    today = date.today(); rows = []
+    for back in range(0, 62):
+        d = today - timedelta(days=back)
+        for code, e in emps.items():
+            sh = AT.resolver(e, shifts, pats, shifts[sa])(d)
+            if sh is None or (e["pattern_id"] is None and d.weekday() in (4, 5)): continue
+            if random.random() < 0.06 and back: continue
+            st, en = (int(x) for x in sh["start_t"].split(":")[0:1] + [0]), 0
+            inn = datetime(d.year, d.month, d.day, int(sh["start_t"][:2]), 0) + timedelta(minutes=random.choice([-10, -3, 0, 4, 9, 25, 40]))
+            outt = datetime(d.year, d.month, d.day, int(sh["end_t"][:2]), 0) + timedelta(minutes=random.choice([-30, 0, 5, 20, 60, 90]))
+            if back == 0 and outt > datetime.now(): outt = None
+            rows.append((code, inn.strftime("%Y-%m-%d %H:%M:%S"), 0, 0))
+            if outt: rows.append((code, outt.strftime("%Y-%m-%d %H:%M:%S"), 0, 1))
+    repo.add_punches(1, rows)
+    prev = (today.replace(day=1) - timedelta(days=1)).strftime("%Y-%m"); cur = today.strftime("%Y-%m")
+    repo.add_leave(2, "annual", (today + timedelta(days=3)).isoformat(), (today + timedelta(days=9)).isoformat(), "سفر", "approved", "admin")
+    repo.add_leave(4, "sick", today.isoformat(), today.isoformat(), "مراجعة طبيب", "approved", "admin")
+    repo.add_leave(1, "emergency", (today + timedelta(days=12)).isoformat(), (today + timedelta(days=13)).isoformat(), "ظرف عائلي")
+    repo.add_leave(3, "unpaid", (today - timedelta(days=5)).isoformat(), (today - timedelta(days=4)).isoformat(), "", "approved", "admin")
+    repo.add_loan(3, 1200, 200, cur, "سلفة طارئة"); repo.add_loan(5, 600, 150, prev, "")
+    repo.add_adjustment(1, cur, "overtime", 5 * 30, 5, "جرد نهاية الشهر"); repo.add_adjustment(2, cur, "bonus", 150, 0, "إنجاز مبيعات"); repo.add_adjustment(4, cur, "deduction", 40, 0, "تلف عهدة")
+    repo.set_setting("ins_pct", 7); repo.set_setting("tax_pct", 5)
+    from zkdesk import perms
+    repo.add_user("admin", "أسامة زيدان", "Str0ng-Passw0rd!x", "admin", "*"); repo.add_user("hr.noor", "نور (موارد بشرية)", "Another-Str0ng-1!zz", "hr", perms.role_perms("hr"))
+    repo.add_user("acc.sami", "سامي (محاسب)", "Another-Str0ng-1!yy", "accountant", perms.role_perms("accountant")); repo.add_user("view.guest", "ضيف", "Another-Str0ng-1!xx", "viewer", perms.role_perms("viewer"))
+    for what in ("تسجيل دخول", "إضافة موظف", "اعتماد إجازة #1", "تصدير كشف رواتب %s" % prev, "تعديل الموظف 3", "إضافة بند رواتب"): repo.audit("admin", what)
+    admin = {"id": 1, "username": "admin", "full_name": "أسامة زيدان", "role": "admin", "perms": "*"}
+    w = gui.MainWindow(repo, FakeLic(), admin); w.resize(1320, 840)
+    def go(key, name):
+        w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
+    go("home", "01_home")
+    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide", "auto"), 2):
+        if k == "reports": w.page("reports").m.setCurrentIndex(1)
+        if k == "payroll": w.page("payroll").m.setCurrentIndex(1)
+        go(k, "%02d_%s" % (i, k))
+    w.page("reports").m.setCurrentIndex(1); w.page("reports").e.setCurrentIndex(3); go("reports", "20_report_rotation")
+    w.page("payroll").m.setCurrentIndex(1); go("payroll", "21_payroll_now")
+    dv = w.page("devices"); dv.log_box.setPlainText("✅ نتيجة الفحص:\n   ✔ الوصول للشبكة: المنفذ 4370 مفتوح\n   ✔ الاتصال بالجهاز: تم الاتصال بنجاح\n   ✔ ساعة الجهاز: فرق 2 ثانية\n✅ تم: 128 بصمة جديدة من 340"); go("devices", "22_devices_log")
+    snap(gui.EmployeeDialog(repo, repo.employees()[2]), "30_employee_dialog", (600, 560))
+    d = gui.EmployeeDialog(repo, repo.employees()[2]); d.findChild(gui.QWidget); tabs = d.findChildren(gui.QWidget)[0]
+    snap(pages.PatternEditor(repo, repo.patterns()[0]), "31_pattern_editor", (520, 600))
+    snap(hr_pages.UserDialog(repo, repo.users()[1]), "32_user_dialog", (640, 720))
+    snap(hr_pages.AdjustDialog(repo, cur), "33_adjust_dialog", (460, 380))
+    snap(hr_pages.LeaveDialog(repo, True), "34_leave_dialog", (440, 340))
+    snap(pages.ShiftDialog(repo.shifts()[1]), "35_shift_dialog", (440, 520))
+    dd = pages.DeviceDialog(repo, repo.devices()[0]); dd.res.setText("✅ <b>الوصول للشبكة</b>: المنفذ 4370 على 192.168.1.201 مفتوح (12 ms)<br>✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: F18 | السيريال: CKPA2133700012<br>✅ <b>ساعة الجهاز</b>: فرق 2 ثانية"); snap(dd, "36_device_dialog", (460, 440))
+    # جهاز جديد بالنوع الافتراضي ZKTeco (رقم سري) قبل أي اختيار
+    dd_new = pages.DeviceDialog(repo); snap(dd_new, "36a_device_dialog_new_zkteco", (460, 440))
+    # نفس نافذة الإضافة بعد اختيار "Hikvision" من قائمة نوع الجهاز — تتبدّل الحقول لاسم مستخدم/كلمة مرور
+    dd_new_hik = pages.DeviceDialog(repo); dd_new_hik.brand.setCurrentIndex(1); dd_new_hik._sync_brand(); app.processEvents()
+    snap(dd_new_hik, "36b_device_dialog_new_hikvision", (460, 440))
+    # تعديل جهاز Hikvision محفوظ مسبقاً: يفتح مباشرة على نوعه وبياناته الصحيحة
+    hik_dev = next(d for d in repo.devices() if d["brand"] == "hikvision")
+    dd_edit_hik = pages.DeviceDialog(repo, hik_dev); dd_edit_hik.res.setText("✅ <b>الاتصال بالجهاز</b>: تم الاتصال بنجاح<br>✅ <b>معلومات الجهاز</b>: الاسم: DS-K1T341 | الموديل: DS-K1T341 | السيريال: HIK2024001")
+    snap(dd_edit_hik, "36c_device_dialog_edit_hikvision", (460, 440))
+    snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "37_employee_card", (760, 560))
+    snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
+    snap(gui.LoginDialog(db, False), "41_login_dialog")
+    # متحرك: إطارات للخلفية
+    w.open("home"); w.bg.cur = list(w.bg.tgt); import os as _o; _o.makedirs(os.path.join(out, "anim"), exist_ok=True)
+    for k in range(30):
+        w.bg.t += 0.085; app.processEvents(); w.grab().scaled(880, 560, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).save(os.path.join(out, "anim", "f%02d.png" % k))
+    for k, key in enumerate(("leaves", "payroll", "users", "devices")):
+        w.open(key)
+        for j in range(8):
+            w.bg.cur = [QColorLerp(a, b, 0.12 * (j + 1)) for a, b in zip(w.bg.cur, w.bg.tgt)] if False else w.bg.cur
+            w.bg.tick() if hasattr(w.bg, "tick") else None; w.bg.t += 0.1; app.processEvents()
+        w.bg.cur = list(w.bg.tgt); w.bg.t += 0.2; app.processEvents(); w.grab().scaled(880, 560, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).save(os.path.join(out, "anim", "t%d.png" % k))
