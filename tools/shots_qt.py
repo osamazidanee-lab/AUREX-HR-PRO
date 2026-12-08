@@ -162,6 +162,7 @@ else:
     w.open("status"); snap(w, "105_status", (1366, 720))
     w.open("mobile"); w.page("mobile").show_side(1); snap(w, "106_mobile_employees", (1366, 720)); w.page("mobile").show_side(0); snap(w, "107_mobile_manager", (1366, 720))
     snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "108_employee_card", (700, 500))
+    w.page("mobile").show_side(1)
     for k in ("attsearch", "payroll", "status", "mobile"):
         sc = w.stack.widget(w.index[k]); w.open(k); app.processEvents()
         print("scroll", k, "v", sc.verticalScrollBar().maximum(), "h", sc.horizontalScrollBar().maximum(), "window", w.width(), w.height())
