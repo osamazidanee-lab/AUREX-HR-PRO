@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 24 and w.can("payroll")  # 23 + قسم جديد "بيانات الشركة" تحت مجموعة الملفات
+    assert len(w.pages) == 29 and w.can("payroll")  # 24 + خمسة أقسام: نهاية الخدمة، الإنذارات، العُهد، التقييم، الرسوم
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     # شريط التنقّل العلوي (navrow) صار فوق بدل الدرج الجانبي، وهو ظاهر دائماً بشكل افتراضي (لا يُخفى تلقائياً).
@@ -152,6 +152,17 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     sp.repair()
     assert len(repo.employees()) == n_before  # ما انحذفت ولا انضافت بيانات
 
+
+    # الميزات الجديدة: سجلات وبطاقات ونهاية خدمة ورسوم
+    from zkdesk import hrx
+    eid = repo.employees()[0]["id"]
+    for kind in ("warnings", "custody", "reviews"):
+        hrx.add_record(repo, kind, eid, title="x"); pg = w.page(kind); w.open(kind); assert pg.t.rowCount() == 1
+    w.open("departments"); dp = w.page("departments"); assert dp.cards and dp.cur() is None
+    dp.cards[0].setChecked(True); assert dp.cur() is not None
+    w.open("eos"); w.open("charts"); assert w.page("charts").daily.data
+    for pg_key in ("employees", "departments", "devices", "charts", "eos"):
+        w.open(pg_key); assert not w.page(pg_key).grab().isNull()
 
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None
