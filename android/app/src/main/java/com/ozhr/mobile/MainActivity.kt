@@ -243,8 +243,8 @@ class MainActivity : AppCompatActivity() {
                 addView(text(o.optString("emp"), 14.5f, C.INK, true).apply { setPadding(0, dp(8), 0, 0) })
                 addView(text("من ${o.optString("start")} إلى ${o.optString("end")} (${o.optInt("days")} يوم)", 13f, C.MUTED))
                 if (o.optString("note").isNotEmpty()) addView(text("ملاحظة: " + o.optString("note"), 12.5f, C.MUTED))
-                addView(row(button("✓  موافقة", 3) { decide(id, "approve") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } },
-                    button("✕  رفض", 2) { decide(id, "reject") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } }))
+                addView(row(button("✓  موافقة", 3) { decide(id, "approve") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } },
+                    button("✕  رفض", 2) { decide(id, "reject") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } }))
             })
         }
     }
@@ -276,8 +276,8 @@ class MainActivity : AppCompatActivity() {
                         addView(text(o.optString("emp"), 14.5f, C.INK, true).apply { setPadding(0, dp(8), 0, 0) })
                         addView(text("إلى ${o.optString("place")} · الرجوع المتوقع ${o.optString("expected")}", 13f, C.MUTED))
                         if (o.optString("note").isNotEmpty()) addView(text("السبب: " + o.optString("note"), 12.5f, C.MUTED))
-                        addView(row(button("✓  موافقة", 3) { decide(id, "approve", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } },
-                            button("✕  رفض", 2) { decide(id, "reject", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } }))
+                        addView(row(button("✓  موافقة", 3) { decide(id, "approve", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } },
+                            button("✕  رفض", 2) { decide(id, "reject", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } }))
                     }, at++)
                 }
                 if (out.length() > 0) content.addView(section("في مشوار الآن"), at++)
