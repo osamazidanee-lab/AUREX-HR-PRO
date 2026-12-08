@@ -1,0 +1,450 @@
+"""مستودع البيانات: موظفون، أقسام، ورديات. الحقول الحساسة تُشفَّر قبل الحفظ."""
+import re
+from . import crypto
+
+SENSITIVE_TEXT = ("phone", "national_id", "email", "bank_account", "bank_iban")
+SENSITIVE_NUM = ("hourly_rate", "base_salary", "allowances", "ot_rate")
+EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "hire_date", "salary_type", "phone", "national_id", "email",
+            "hourly_rate", "base_salary", "allowances", "auth_methods", "card_no", "device_uid", "notes", "active", "ot_rate", "pattern_id", "pattern_start",
+            # بيانات شخصية/عائلية/وظيفية موسّعة (انظر schema.EMP_NEW2)
+            "marital_status", "kids_count", "dependents_count", "wives_count", "education", "major", "religion", "birth_place", "nationality",
+            "passport_no", "governorate", "region", "address", "emergency_name", "emergency_relation", "emergency_phone",
+            "job_category", "last_promotion", "prev_job", "prev_employer", "appoint_type",
+            # تواريخ انتهاء (انظر schema.EMP_NEW3) — لتنبيهات صفحة "متابعة الموظفين"
+            "iqama_exp", "passport_exp", "contract_end",
+            # بيانات البنك (مشفّرة) + صورة شخصية وصورة هوية (Base64 — انظر schema.EMP_NEW5)
+            "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64")
+
+
+class Repo:
+    def __init__(self, db, master_key):
+        self.db, self.f = db, crypto.Fields(master_key)
+
+    # ---------------- أقسام
+    # ألوان افتراضية مريحة للعين تُسند تلقائياً للأقسام الجديدة التي لا تحدد لوناً (دورية).
+    DEPT_PALETTE = ("#9a6a3c", "#2563eb", "#16a34a", "#dc2626", "#0d9488", "#ca8a04", "#d946ef", "#0ea5e9", "#64748b", "#ec4899")
+
+    def departments(self):
+        rows = self.db.q("SELECT id,name_ar,name_en,manager,color FROM departments ORDER BY name_ar")
+        for i, d in enumerate(rows):
+            if not d.get("color"):
+                d["color"] = self.DEPT_PALETTE[i % len(self.DEPT_PALETTE)]
+        return rows
+
+    def add_department(self, name_ar, name_en="", manager="", color=""):
+        if not name_ar.strip():
+            raise ValueError("اسم القسم مطلوب")
+        return self.db.insert("departments", {"name_ar": name_ar.strip(), "name_en": name_en.strip(), "manager": manager.strip(), "color": color.strip()})
+
+    def delete_department(self, did):
+        self.db.x("DELETE FROM departments WHERE id=?", (did,))
+
+    # ---------------- ورديات
+    def shifts(self):
+        return self.db.q("SELECT id,name,start_t,end_t,grace_min,break_min,ot_mult,weekend,active FROM shifts ORDER BY name")
+
+    def add_shift(self, name, start_t="08:00", end_t="16:00", grace_min=10, break_min=0, ot_mult=1.5, weekend="4,5"):
+        if not name.strip():
+            raise ValueError("اسم الوردية مطلوب")
+        return self.db.insert("shifts", {"name": name.strip(), "start_t": start_t, "end_t": end_t, "grace_min": int(grace_min),
+                                         "break_min": int(break_min), "ot_mult": float(ot_mult), "weekend": weekend})
+
+    # ---------------- موظفون
+    def _enc(self, d):
+        out = dict(d)
+        for k in SENSITIVE_TEXT + SENSITIVE_NUM:
+            if k in out:
+                out[k] = self.f.enc(k, out[k])
+        return out
+
+    def _dec(self, r):
+        r = dict(r)
+        for k in SENSITIVE_TEXT:
+            r[k] = self.f.dec(k, r.get(k, ""))
+        for k in SENSITIVE_NUM:
+            r[k] = self.f.dec_num(k, r.get(k, ""))
+        r["name"] = r.get("name_ar") or r.get("name_en") or r.get("code")
+        return r
+
+    def add_employee(self, **kw):
+        code = str(kw.get("code", "")).strip()
+        if not code:
+            raise ValueError("رقم الموظف مطلوب")
+        if self.db.one("SELECT id FROM employees WHERE code=?", (code,)):
+            raise ValueError("رقم الموظف مستخدم مسبقاً")
+        kw["code"] = code
+        data = {k: kw[k] for k in EMP_COLS if k in kw}
+        return self.db.insert("employees", self._enc(data))
+
+    def update_employee(self, eid, **kw):
+        data = self._enc({k: kw[k] for k in EMP_COLS if k in kw and k != "code"})
+        if not data:
+            return
+        sets = ",".join("%s=?" % k for k in data)
+        self.db.x("UPDATE employees SET %s WHERE id=?" % sets, tuple(data.values()) + (eid,))
+
+    def update_employee_code(self, eid, new_code):
+        """تعديل رقم الموظف من داخل البرنامج (طلب المستخدم: "في تقارير الحضور بدي يكون رقم الموظف ...
+        أني أعدله أنا يكون من البرنامج التعديل"). مفصول عن update_employee عمداً لأن رقم الموظف هو
+        نفسه كود البصمة بالجهاز (ربط البصمات بسجل الموظف)، فلازم تحقّق صريح من عدم التكرار قبل أي تغيير."""
+        new_code = str(new_code or "").strip()
+        if not new_code:
+            raise ValueError("رقم الموظف مطلوب")
+        dup = self.db.one("SELECT id FROM employees WHERE code=? AND id<>?", (new_code, eid))
+        if dup:
+            raise ValueError("رقم الموظف مستخدم مسبقاً لموظف آخر")
+        self.db.x("UPDATE employees SET code=? WHERE id=?", (new_code, eid))
+
+    # ---------------- الرمز الشخصي لتسجيل الدخول/الخروج عبر صفحة الجوال (checkin)
+    def set_employee_pin(self, eid, pin):
+        """يحدِّد/يغيّر الرمز الشخصي (4-8 أرقام) — يُستعمل مرة واحدة لربط جوال الموظف بسجله، مشفَّر
+        بنفس تجزئة كلمات سر المستخدمين (scrypt)، لا يُحفظ ولا يُعرض أبداً نصاً صريحاً."""
+        from zkapp import security
+        pin = (pin or "").strip()
+        if not re.fullmatch(r"\d{4,8}", pin):
+            raise ValueError("الرمز الشخصي يجب أن يكون من 4 إلى 8 أرقام")
+        self.db.x("UPDATE employees SET pin_hash=? WHERE id=?", (security.hash_pw(pin), eid))
+
+    def clear_employee_pin(self, eid):
+        self.db.x("UPDATE employees SET pin_hash='' WHERE id=?", (eid,))
+
+    def check_employee_pin(self, code, pin):
+        """يبحث برقم الموظف (code) — صفحة الجوال لا تعرف المعرّف الداخلي — ويتحقق من الرمز الشخصي.
+        يرجع معرّف الموظف (id) عند التطابق، أو None (رقم خاطئ، رمز خاطئ، موظف معطَّل، أو لا رمز مُعيَّن)."""
+        from zkapp import security
+        r = self.db.one("SELECT id, pin_hash, active FROM employees WHERE code=?", (str(code or "").strip(),))
+        if not r or not r["active"] or not r["pin_hash"]:
+            return None
+        return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
+
+    def employees(self, active_only=True):
+        sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
+        return [self._dec(r) for r in self.db.q(sql)]
+
+    def employee(self, eid):
+        r = self.db.one("SELECT * FROM employees WHERE id=?", (eid,))
+        return self._dec(r) if r else None
+
+    def delete_employee(self, eid):
+        self.db.x("DELETE FROM employees WHERE id=?", (eid,))
+
+
+    # ---------------- تعديلات الأقسام والورديات
+    def update_department(self, did, name_ar, name_en="", manager="", color=""):
+        if not name_ar.strip():
+            raise ValueError("اسم القسم مطلوب")
+        self.db.x("UPDATE departments SET name_ar=?,name_en=?,manager=?,color=? WHERE id=?", (name_ar.strip(), name_en.strip(), manager.strip(), color.strip(), did))
+
+    def update_shift(self, sid, **kw):
+        cols = [k for k in ("name", "start_t", "end_t", "grace_min", "break_min", "ot_mult", "weekend", "active") if k in kw]
+        if not cols:
+            return
+        self.db.x("UPDATE shifts SET %s WHERE id=?" % ",".join(c + "=?" for c in cols), tuple(kw[c] for c in cols) + (sid,))
+
+    def delete_shift(self, sid):
+        self.db.x("DELETE FROM shifts WHERE id=?", (sid,))
+
+    def set_employee_active(self, eid, flag):
+        self.db.x("UPDATE employees SET active=? WHERE id=?", (1 if flag else 0, eid))
+
+    # ---------------- أجهزة
+    def devices(self):
+        return self.db.q("SELECT * FROM devices ORDER BY name")
+
+    def device(self, did):
+        return self.db.one("SELECT * FROM devices WHERE id=?", (did,))
+
+    def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance", name_lang="auto"):
+        name, ip = name.strip(), ip.strip()
+        brand = (brand or "zkteco").strip().lower()
+        if brand not in ("zkteco", "hikvision"):
+            brand = "zkteco"
+        punch_mode = (punch_mode or "attendance").strip().lower()
+        if punch_mode not in ("attendance", "door"):
+            punch_mode = "attendance"
+        name_lang = (name_lang or "auto").strip().lower()
+        if name_lang not in ("auto", "ar", "en"):
+            name_lang = "auto"
+        if not name or not ip:
+            raise ValueError("اسم الجهاز وعنوانه (IP) مطلوبان")
+        data = {"name": name, "ip": ip, "port": int(port), "password": int(password or 0),
+                "brand": brand, "http_user": (http_user or "").strip(), "http_pass": http_pass or "", "punch_mode": punch_mode, "name_lang": name_lang}
+        if did:
+            self.db.x("UPDATE devices SET name=?,ip=?,port=?,password=?,brand=?,http_user=?,http_pass=?,punch_mode=?,name_lang=? WHERE id=?",
+                      (name, ip, data["port"], data["password"], brand, data["http_user"], data["http_pass"], punch_mode, name_lang, did)); return did
+        return self.db.insert("devices", data)
+
+    def delete_device(self, did):
+        self.db.x("DELETE FROM devices WHERE id=?", (did,))
+
+    def mark_synced(self, did, serial=""):
+        from datetime import datetime
+        self.db.x("UPDATE devices SET last_sync=?, serial=CASE WHEN ?='' THEN serial ELSE ? END WHERE id=?",
+                  (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), serial, serial, did))
+
+    # ---------------- بصمات
+    def add_punches(self, device_id, rows, source="sync"):
+        """rows: [(code, 'YYYY-MM-DD HH:MM:SS', status, punch)] → عدد الجديد (يتجاهل المكرر)."""
+        rows = [(str(c), t[:19], int(s or 0), int(p or 0)) for c, t, s, p in rows if c and t]
+        if not rows:
+            return 0
+        lo, hi = min(r[1] for r in rows), max(r[1] for r in rows)
+        have = {(r["code"], r["ts"]) for r in self.db.q("SELECT code,ts FROM punches WHERE device_id=? AND ts>=? AND ts<=?", (device_id, lo, hi))}
+        new, seen = [], set()
+        for c, t, s, p in rows:
+            if (c, t) in have or (c, t) in seen:
+                continue
+            seen.add((c, t)); new.append((device_id, c, t, s, p, source))
+        return self.db.many("INSERT INTO punches(device_id,code,ts,status,punch,source) VALUES(?,?,?,?,?,?)", new)
+
+    def punches(self, start, end_excl):
+        return self.db.q("SELECT code,ts,device_id FROM punches WHERE ts>=? AND ts<? ORDER BY ts", (start, end_excl))
+
+    def recent_punches(self, n=12):
+        rows = self.db.q("SELECT code,ts,device_id FROM punches ORDER BY ts DESC")
+        return rows[:n]
+
+    def punch_log(self, start, end_excl, emp_id=None, limit=500):
+        """سجل بصمات مفصّل بأي مدى زمني (مش بالضرورة شهر كامل): كل بصمة مع اسم الموظف وقسمه واسم الجهاز،
+        وتصنيف تلقائي حسب ترتيبها ضمن بصمات نفس الموظف بنفس اليوم — أول بصمة باليوم = دخول، آخر وحدة =
+        خروج، وأي بصمة بينهما = "خروج بإذن ورجوع" (بصمتان متتاليتان بالنص = خروج ثم عودة، حسب طلب
+        المستخدم: تتبّع الخروج بإذن والرجوع عن طريق البصمة نفسها بلا أي إدخال يدوي إضافي). يرجع الأحدث
+        أولاً، بحد أقصى limit. emp_id قد تكون رقماً مفرداً أو قائمة/مجموعة معرّفات (لتقرير عدة موظفين
+        محدَّدين معاً — طلب المستخدم: اختيار موظفين محدَّدين بدل موظف واحد أو الكل)."""
+        sql = ("SELECT p.id,p.ts,p.code,p.device_id,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
+               "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
+               "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
+        params = [start, end_excl]
+        if emp_id is not None:
+            ids = list(emp_id) if isinstance(emp_id, (list, tuple, set)) else [emp_id]
+            if ids:
+                sql += " AND e.id IN (%s)" % ",".join("?" * len(ids)); params.extend(ids)
+        sql += " ORDER BY p.ts"
+        rows = self.db.q(sql, params)
+        by_day = {}
+        for r in rows:
+            by_day.setdefault((r["code"], r["ts"][:10]), []).append(r)
+        out = []
+        for grp in by_day.values():
+            n = len(grp)
+            for i, r in enumerate(grp):
+                if i == 0:
+                    kind = "in"
+                elif i == n - 1:
+                    kind = "out"
+                else:
+                    kind = "midout" if (i % 2) == 1 else "midin"  # فردي = خروج بإذن، زوجي = عودة من الإذن
+                out.append({"id": r["id"], "ts": r["ts"], "code": r["code"], "emp_id": r["emp_id"],
+                            "name": r["name_ar"] or r["name_en"] or r["code"], "dept": r["dept_name"] or "",
+                            "device": r["device_name"] or "", "kind": kind})
+        out.sort(key=lambda x: x["ts"], reverse=True)
+        return out[:limit]
+
+    def holidays(self):
+        return self.db.q("SELECT id,day,name FROM holidays ORDER BY day")
+
+    def add_holiday(self, day, name=""):
+        self.db.insert("holidays", {"day": day, "name": name})
+
+    def delete_holiday(self, hid):
+        self.db.x("DELETE FROM holidays WHERE id=?", (hid,))
+
+
+    # ---------------- إعدادات عامة
+    def setting(self, k, default=""):
+        r = self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_" + k,))
+        return r["v"] if r else default
+
+    def set_setting(self, k, v):
+        if self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_" + k,)):
+            self.db.x("UPDATE meta SET v=? WHERE k=?", (str(v), "cfg_" + k))
+        else:
+            self.db.insert("meta", {"k": "cfg_" + k, "v": str(v)})
+
+    def backup_pw(self):
+        """كلمة سر النسخ الاحتياطي (تُحفظ مشفّرة بمفتاح القاعدة ولا تدخل داخل النسخ نفسها)."""
+        r = self.db.one("SELECT v FROM meta WHERE k=?", ("bkpw",))
+        return self.f.dec("bkpw", r["v"]) if r and r["v"] else ""
+
+    def set_backup_pw(self, pw):
+        v = self.f.enc("bkpw", pw)
+        if self.db.one("SELECT v FROM meta WHERE k=?", ("bkpw",)):
+            self.db.x("UPDATE meta SET v=? WHERE k=?", (v, "bkpw"))
+        else:
+            self.db.insert("meta", {"k": "bkpw", "v": v})
+
+    # أسرار (توكن البوت...) مشفّرة بمفتاح القاعدة وخارج النسخ الاحتياطي (لأن مفتاح القاعدة يختلف بين الأجهزة)
+    def secret(self, name):
+        r = self.db.one("SELECT v FROM meta WHERE k=?", ("sec_" + name,))
+        try:
+            return self.f.dec("sec_" + name, r["v"]) if r and r["v"] else ""
+        except Exception:
+            return ""
+
+    def set_secret(self, name, value):
+        v = self.f.enc("sec_" + name, value) if value else ""
+        if self.db.one("SELECT v FROM meta WHERE k=?", ("sec_" + name,)):
+            self.db.x("UPDATE meta SET v=? WHERE k=?", (v, "sec_" + name))
+        else:
+            self.db.insert("meta", {"k": "sec_" + name, "v": v})
+
+    def num_setting(self, k, default=0.0):
+        try:
+            return float(self.setting(k, default))
+        except ValueError:
+            return float(default)
+
+    # ---------------- أنظمة التناوب
+    def patterns(self):
+        out = []
+        for r in self.db.q("SELECT id,name,cycle FROM patterns ORDER BY name"):
+            r["cyc"] = [int(x) for x in str(r["cycle"]).split(",") if x.strip() != ""]; out.append(r)
+        return out
+
+    def save_pattern(self, pid, name, cycle):
+        cyc = [int(x) for x in cycle]
+        if not name.strip() or not cyc:
+            raise ValueError("اسم النظام ودورة الأيام مطلوبان")
+        txt = ",".join(str(x) for x in cyc)
+        if pid:
+            self.db.x("UPDATE patterns SET name=?,cycle=? WHERE id=?", (name.strip(), txt, pid)); return pid
+        return self.db.insert("patterns", {"name": name.strip(), "cycle": txt})
+
+    def delete_pattern(self, pid):
+        self.db.x("UPDATE employees SET pattern_id=NULL WHERE pattern_id=?", (pid,)); self.db.x("DELETE FROM patterns WHERE id=?", (pid,))
+
+    # ---------------- الإجازات
+    LEAVE_KINDS = {"annual": ("سنوية", True), "sick": ("مرضية", True), "emergency": ("طارئة", True), "unpaid": ("بدون راتب", False), "other": ("أخرى", True)}
+
+    def add_leave(self, emp_id, kind, start_d, end_d, note="", status="pending", by=""):
+        from datetime import date, datetime
+        a, b = date.fromisoformat(start_d), date.fromisoformat(end_d)
+        if b < a:
+            raise ValueError("تاريخ النهاية قبل البداية")
+        if kind not in self.LEAVE_KINDS:
+            raise ValueError("نوع إجازة غير معروف")
+        return self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": (b - a).days + 1, "status": status,
+                                         "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": by if status != "pending" else ""})
+
+    def leaves(self, emp_id=None):
+        sql = "SELECT * FROM leaves" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY start_d DESC"
+        return self.db.q(sql, (emp_id,) if emp_id else ())
+
+    def set_leave_status(self, lid, status, by=""):
+        self.db.x("UPDATE leaves SET status=?, decided_by=? WHERE id=?", (status, by, lid))
+
+    def delete_leave(self, lid):
+        self.db.x("DELETE FROM leaves WHERE id=?", (lid,))
+
+    def leave_map(self):
+        """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط."""
+        from datetime import date, timedelta
+        out = {}
+        for r in self.db.q("SELECT * FROM leaves WHERE status='approved'"):
+            d, end = date.fromisoformat(r["start_d"]), date.fromisoformat(r["end_d"])
+            m = out.setdefault(r["emp_id"], {})
+            while d <= end:
+                m[d.isoformat()] = (r["kind"], self.LEAVE_KINDS.get(r["kind"], ("", True))[1]); d += timedelta(days=1)
+        return out
+
+    def annual_balance(self, emp_id, year):
+        ent = self.num_setting("annual_days", 21)
+        used = sum(r["days"] for r in self.db.q("SELECT days FROM leaves WHERE emp_id=? AND kind='annual' AND status='approved' AND start_d>=? AND start_d<=?",
+                                                  (emp_id, "%d-01-01" % year, "%d-12-31" % year)))
+        return ent, used, ent - used
+
+    # ---------------- السلف
+    def add_loan(self, emp_id, amount, installment, start_month, note=""):
+        amount, installment = float(amount), float(installment)
+        if amount <= 0 or installment <= 0:
+            raise ValueError("المبلغ والقسط يجب أن يكونا أكبر من صفر")
+        return self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
+                                        "start_month": start_month, "note": note, "stopped": 0})
+
+    def loans(self):
+        out = []
+        for r in self.db.q("SELECT * FROM loans ORDER BY start_month DESC"):
+            r["amount"] = self.f.dec_num("loan_amount", r["amount"]); r["installment"] = self.f.dec_num("loan_inst", r["installment"]); out.append(r)
+        return out
+
+    def stop_loan(self, lid, flag=True):
+        self.db.x("UPDATE loans SET stopped=? WHERE id=?", (1 if flag else 0, lid))
+
+    def delete_loan(self, lid):
+        self.db.x("DELETE FROM loans WHERE id=?", (lid,))
+
+    @staticmethod
+    def loan_due(loan, month):
+        """القسط المستحق في شهر معيّن (0 قبل البداية/بعد السداد/عند الإيقاف) + المتبقي بعده."""
+        if loan["stopped"] or month < loan["start_month"]:
+            return 0.0
+        ym = lambda m: int(m[:4]) * 12 + int(m[5:7]) - 1
+        before = ym(month) - ym(loan["start_month"])
+        left = loan["amount"] - loan["installment"] * before
+        return round(max(0.0, min(loan["installment"], left)), 2)
+
+    # ---------------- مكافآت / خصومات / ساعات إضافية يدوية
+    def add_adjustment(self, emp_id, month, kind, amount=0.0, hours=0.0, note=""):
+        from datetime import datetime
+        if kind not in ("bonus", "deduction", "overtime"):
+            raise ValueError("نوع غير معروف")
+        if float(amount) < 0 or float(hours) < 0:
+            raise ValueError("القيم يجب ألا تكون سالبة")
+        return self.db.insert("adjustments", {"emp_id": emp_id, "month": month, "kind": kind, "hours": float(hours), "amount": self.f.enc("adj_amount", float(amount)),
+                                              "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+
+    def adjustments(self, month=None):
+        out = []
+        for r in self.db.q("SELECT * FROM adjustments" + (" WHERE month=?" if month else "") + " ORDER BY month DESC, id DESC", (month,) if month else ()):
+            r["amount"] = self.f.dec_num("adj_amount", r["amount"]); out.append(r)
+        return out
+
+    def delete_adjustment(self, aid):
+        self.db.x("DELETE FROM adjustments WHERE id=?", (aid,))
+
+    # ---------------- المستخدمون والتدقيق
+    def users(self):
+        return self.db.q("SELECT id,username,full_name,role,perms,active,created,last_login FROM users ORDER BY username")
+
+    def add_user(self, username, full_name, password, role, perms):
+        from datetime import datetime
+        from zkapp import security
+        u = username.strip().lower()
+        if not u or not u.replace("_", "").replace(".", "").isalnum():
+            raise ValueError("اسم المستخدم: أحرف إنجليزية وأرقام فقط")
+        if self.db.one("SELECT id FROM users WHERE username=?", (u,)):
+            raise ValueError("اسم المستخدم مستخدم مسبقاً")
+        bad = security.strong_enough(password, u)
+        if bad:
+            raise ValueError(bad)
+        return self.db.insert("users", {"username": u, "full_name": full_name.strip(), "pass_hash": security.hash_pw(password), "role": role, "perms": perms,
+                                        "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+
+    def update_user(self, uid, full_name, role, perms, active):
+        if not (active and (role == "admin" or perms == "*")):
+            self._guard_admin(uid)
+        self.db.x("UPDATE users SET full_name=?, role=?, perms=?, active=? WHERE id=?", (full_name.strip(), role, perms, 1 if active else 0, uid))
+
+    def set_password(self, uid, password):
+        from zkapp import security
+        u = self.db.one("SELECT username FROM users WHERE id=?", (uid,))
+        bad = security.strong_enough(password, u["username"] if u else "")
+        if bad:
+            raise ValueError(bad)
+        self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(password), uid))
+
+    def delete_user(self, uid):
+        self._guard_admin(uid)
+        self.db.x("DELETE FROM users WHERE id=?", (uid,))
+
+    def _guard_admin(self, excluding):
+        """يمنع إلغاء/حذف/تنزيل آخر مدير نظام نشط."""
+        if not self.db.q("SELECT id FROM users WHERE active=1 AND (role='admin' OR perms='*') AND id<>?", (excluding,)):
+            raise ValueError("يجب أن يبقى مدير نظام نشط واحد على الأقل")
+
+    def audit(self, user, what):
+        from datetime import datetime
+        self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": user or "", "what": str(what)[:480]})
+
+    def audit_list(self, n=300):
+        return self.db.q("SELECT ts,usr,what FROM audit ORDER BY id DESC")[:n]

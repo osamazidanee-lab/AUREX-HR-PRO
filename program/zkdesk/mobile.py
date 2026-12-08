@@ -1,0 +1,711 @@
+"""ربط تطبيق الجوال (OZ_HR Mobile) بالبرنامج: خادم HTTPS محلي + اقتران بكود + توقيع كل طلب.
+
+الأمان (طبقات):
+  1) التشفير: HTTPS بشهادة ذاتية؛ التطبيق يثبّت بصمتها (تصل في رمز QR) فلا يمكن اعتراضها.
+  2) الاقتران: كود من 8 أرقام، صالح 5 دقائق ولمرة واحدة، قفل بعد 5 محاولات خاطئة، وموافقة صريحة من المدير على الكمبيوتر.
+  3) سرّ لكل جهاز لا يُرسل بعد الاقتران: كل طلب يُوقَّع (HMAC-SHA256 + وقت + nonce) فلا يُعاد استخدامه ولا يُنسخ.
+  4) جدار حماية: شبكات خاصة فقط افتراضياً، حد طلبات لكل عنوان، وحظر مؤقت بعد محاولات فاشلة.
+  5) إلغاء أي جهاز فوراً، وكل عملية كتابة تُسجَّل في سجل التدقيق.
+لا علاقة لهذه الوحدة بالتفعيل/الترخيص إطلاقاً (لا تقرأ ولا تكتب أي شيء منه).
+"""
+import hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, threading, time
+from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+from . import attendance as A
+from . import summary
+
+API = "/api/v1"
+CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
+MAX_BODY = 64 * 1024
+CERT_APP_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
+
+
+class ApiError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg); self.status, self.msg = status, msg
+
+
+def data_dir():
+    d = os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1)); return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+def public_ip(opener=None):
+    """يكتشف عنوان IP الخارجي لهذا الإنترنت (يحتاج اتصالاً). يرجع نصاً أو يرمي ValueError."""
+    import urllib.request
+    last = None
+    for url in ("https://api.ipify.org", "https://ipv4.icanhazip.com"):
+        try:
+            raw = (opener or (lambda u: urllib.request.urlopen(u, timeout=8).read()))(url)
+            ip = (raw.decode() if isinstance(raw, bytes) else str(raw)).strip()
+            ipaddress.ip_address(ip)
+            return ip
+        except Exception as e:
+            last = e
+    raise ValueError("تعذّر معرفة العنوان الخارجي (تحقق من الإنترنت): %s" % str(last)[:60])
+
+
+def clean_host(h):
+    """يقبل IP أو اسم نطاق فقط (يرفض الروابط والمسافات والرموز)."""
+    h = (h or "").strip()
+    if not h:
+        return ""
+    try:
+        ipaddress.ip_address(h); return h
+    except ValueError:
+        pass
+    import re
+    if re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+", h):
+        return h.lower()
+    raise ValueError("العنوان غير صالح: اكتب IP أو اسم نطاق فقط")
+
+
+def ensure_cert(d=None):
+    """شهادة TLS ذاتية (تُنشأ مرة واحدة). ترجع (مسار الشهادة، مسار المفتاح، بصمة SHA-256 بالهيكس)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+    d = d or data_dir(); cp, kp = os.path.join(d, "mobile_cert.pem"), os.path.join(d, "mobile_key.pem")
+    if not (os.path.exists(cp) and os.path.exists(kp)):
+        key = ec.generate_private_key(ec.SECP256R1())
+        name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "OZ_HR")])
+        now = datetime.utcnow()
+        cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(x509.random_serial_number())
+                .not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=3650)).sign(key, hashes.SHA256()))
+        with open(kp, "wb") as f:
+            f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+        try:
+            os.chmod(kp, 0o600)
+        except OSError:
+            pass
+        with open(cp, "wb") as f:
+            f.write(cert.public_bytes(serialization.Encoding.PEM))
+    from cryptography.hazmat.primitives.serialization import Encoding
+    with open(cp, "rb") as f:
+        der = x509.load_pem_x509_certificate(f.read()).public_bytes(Encoding.DER)
+    return cp, kp, hashlib.sha256(der).hexdigest()
+
+
+def is_private(ip, allow_public=False):
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return False
+    if allow_public:
+        return True
+    return a.is_private or a.is_loopback or a.is_link_local or a in ipaddress.ip_network("100.64.0.0/10")   # 100.64/10 = Tailscale
+
+
+def sign(secret, method, path, ts, nonce, body=b""):
+    msg = "\n".join([method.upper(), path, str(ts), nonce, hashlib.sha256(body).hexdigest()]).encode()
+    return hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
+
+
+class State:
+    """حالة الخادم: الأكواد، طلبات الاقتران، الأجهزة، حدود الطلبات والحظر."""
+    def __init__(self, repo, now=time.time):
+        self.repo, self.now = repo, now
+        self.lock = threading.RLock()
+        self.code, self.code_exp, self.code_bad, self.locked_until = "", 0, 0, 0
+        self.pending = {}                # pair_id -> {name, dev, ip, exp, secret_poll, status, device_id, secret}
+        self.nonces = {}                 # nonce -> expiry
+        self.hits, self.fails, self.blocked = {}, {}, {}
+        self.emp_qr = {}                 # token -> {eid, exp} لتفعيل تطبيق حضور الموظف بمسح QR من البرنامج
+
+    # ---------- الأجهزة (تُحفظ في الإعدادات؛ أسرارها مشفّرة بمفتاح القاعدة)
+    def devices(self):
+        try:
+            return json.loads(self.repo.setting("mobile_devices", "{}"))
+        except ValueError:
+            return {}
+
+    def _save(self, devs):
+        self.repo.set_setting("mobile_devices", json.dumps(devs, ensure_ascii=False))
+
+    def revoke(self, did):
+        devs = self.devices()
+        if did in devs:
+            devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
+            self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
+
+    # ---------- جوالات الموظفين لتسجيل الدخول/الخروج (صفحة /checkin — منفصلة عن تطبيق المدير أعلاه)
+    def emp_devices(self):
+        try:
+            return json.loads(self.repo.setting("mobile_emp_devices", "{}"))
+        except ValueError:
+            return {}
+
+    def _save_emp(self, devs):
+        self.repo.set_setting("mobile_emp_devices", json.dumps(devs, ensure_ascii=False))
+
+    def emp_pair(self, code, pin, dev, ip):
+        """ربط جوال الموظف بسجله مباشرة (بلا موافقة يدوية — الرمز الشخصي الصحيح هو نفسه التفويض)،
+        بنفس قفل محاولات الكود الخاطئ (self.fail) المستعمل لباقي نقاط النهاية."""
+        eid = self.repo.check_employee_pin(code, pin)
+        if eid is None:
+            self.fail(ip); raise ApiError(403, "رقم الموظف أو الرمز الشخصي غير صحيح")
+        e = self.repo.employee(eid)
+        did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
+        devs = self.emp_devices()
+        devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+        self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
+        self.repo.audit("mobile", "ربط جوال حضور للموظف: %s" % e["name"])
+        return {"emp_device_id": did, "secret": secret, "name": e["name"]}
+
+    def emp_qr_token(self, eid):
+        """رمز تفعيل جوال حضور لمرة واحدة (صالح 10 دقائق) يولّده المدير من تطبيق سطح المكتب لموظف محدَّد
+        ويظهره كرمز QR؛ مسح الموظف للرمز بتطبيق الحضور هو نفسه التفويض (بلا حاجة لإدخال رمز شخصي)."""
+        t = self.now()
+        with self.lock:
+            for k in [k for k, v in self.emp_qr.items() if v["exp"] < t]:
+                self.emp_qr.pop(k)
+            token = secrets.token_urlsafe(24)
+            self.emp_qr[token] = {"eid": eid, "exp": t + 600}
+            return token
+
+    def emp_pair_qr(self, token, dev, app_cert, ip):
+        """ربط تطبيق حضور الموظف (APK) عبر رمز QR يولَّده المدير — بديل مسار الرمز الشخصي emp_pair()،
+        بنفس التحقق من بصمة توقيع التطبيق الرسمي المستعمل بالاقتران العادي (مفتاح التوقيع نفسه لكلا التطبيقين)."""
+        t = self.now()
+        with self.lock:
+            for k in [k for k, v in self.emp_qr.items() if v["exp"] < t]:
+                self.emp_qr.pop(k)
+            info = self.emp_qr.pop(token, None)
+        if not info:
+            self.fail(ip); raise ApiError(403, "رمز QR غير صالح أو منتهي — ولّد رمزاً جديداً من البرنامج")
+        if CERT_APP_SHA256 and not hmac.compare_digest((app_cert or "").lower(), CERT_APP_SHA256.lower()):
+            self.fail(ip); raise ApiError(403, "نسخة التطبيق غير معتمدة")
+        e = self.repo.employee(info["eid"])
+        if not e or not e["active"]:
+            raise ApiError(404, "الموظف غير موجود أو معطَّل")
+        did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
+        devs = self.emp_devices()
+        devs[did] = {"emp_id": e["id"], "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+        self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
+        self.repo.audit("mobile", "ربط جوال حضور عبر QR للموظف: %s" % e["name"])
+        return {"emp_device_id": did, "secret": secret, "name": e["name"]}
+
+    def revoke_emp(self, did):
+        devs = self.emp_devices()
+        if did in devs:
+            devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
+            self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
+
+    def verify_emp(self, method, path, headers, body, ip):
+        """نفس آلية verify() (توقيع HMAC + طابع زمني + nonce لمرة واحدة) لكن لجوالات الموظفين
+        (X-EmpDevice بدل X-Device، سرّ medev_ بدل mdev_)."""
+        did, ts, nonce, sig = (headers.get("X-EmpDevice", ""), headers.get("X-Ts", ""), headers.get("X-Nonce", ""), headers.get("X-Sig", ""))
+        try:
+            ts = int(ts)
+        except ValueError:
+            self.fail(ip); raise ApiError(401, "طلب غير موقّع")
+        devs = self.emp_devices(); d = devs.get(did)
+        secret = self.repo.secret("medev_" + did) if d and d.get("active") else ""
+        if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
+            self.fail(ip); raise ApiError(401, "غير مصرّح")
+        if not hmac.compare_digest(sig, sign(secret, method, path, ts, nonce, body)):
+            self.fail(ip); raise ApiError(401, "توقيع غير صحيح")
+        with self.lock:
+            t = self.now()
+            for k in [k for k, v in self.nonces.items() if v < t]:
+                self.nonces.pop(k)
+            if nonce in self.nonces:
+                self.fail(ip); raise ApiError(401, "طلب مكرر")
+            self.nonces[nonce] = t + 2 * SKEW
+        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+        try:
+            self._save_emp(devs)
+        except Exception:
+            pass
+        return did, d
+
+    # ---------- الكود
+    def new_code(self):
+        with self.lock:
+            self.code = "%08d" % secrets.randbelow(10 ** 8); self.code_exp = self.now() + CODE_TTL; self.code_bad = 0
+            return self.code
+
+    def pair(self, code, name, dev, app_cert, ip):
+        t = self.now()
+        with self.lock:
+            if t < self.locked_until:
+                raise ApiError(429, "الاقتران مقفل مؤقتاً بسبب محاولات خاطئة")
+            if not self.code or t > self.code_exp:
+                raise ApiError(403, "لا يوجد كود صالح — أنشئ كوداً جديداً من البرنامج")
+            if not hmac.compare_digest(str(code), self.code):
+                self.code_bad += 1
+                if self.code_bad >= 5:
+                    self.locked_until = t + 900; self.code = ""
+                raise ApiError(403, "الكود غير صحيح")
+            if CERT_APP_SHA256 and not hmac.compare_digest((app_cert or "").lower(), CERT_APP_SHA256.lower()):
+                raise ApiError(403, "نسخة التطبيق غير معتمدة")
+            self.code = ""                                   # لمرة واحدة
+            pid, poll = secrets.token_hex(8), secrets.token_urlsafe(24)
+            self.pending[pid] = {"name": (name or "جوال")[:40], "dev": (dev or "")[:64], "ip": ip, "exp": t + PAIR_TTL, "poll": poll, "status": "pending"}
+        self.repo.audit("mobile", "طلب ربط جوال: %s من %s" % (self.pending[pid]["name"], ip))
+        return {"pair_id": pid, "poll": poll}
+
+    def pending_list(self):
+        t = self.now()
+        with self.lock:
+            for k in [k for k, v in self.pending.items() if v["exp"] < t]:
+                self.pending.pop(k)
+            return [{"pair_id": k, "name": v["name"], "ip": v["ip"]} for k, v in self.pending.items() if v["status"] == "pending"]
+
+    def decide(self, pid, ok):
+        with self.lock:
+            p = self.pending.get(pid)
+            if not p or p["status"] != "pending":
+                return False
+            if not ok:
+                p["status"] = "rejected"; return True
+            did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
+            devs = self.devices(); devs[did] = {"name": p["name"], "dev": p["dev"], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": p["ip"], "active": True}
+            self._save(devs); self.repo.set_secret("mdev_" + did, secret)
+            p.update(status="approved", device_id=did, secret=secret)
+        self.repo.audit("mobile", "تمت الموافقة على ربط جوال: %s" % p["name"])
+        return True
+
+    def poll(self, pid, poll):
+        with self.lock:
+            p = self.pending.get(pid)
+            if not p or not hmac.compare_digest(p["poll"], poll or ""):
+                raise ApiError(404, "طلب غير موجود أو انتهى")
+            if p["status"] == "approved":
+                self.pending.pop(pid); return {"status": "approved", "device_id": p["device_id"], "secret": p["secret"]}     # يُسلَّم مرة واحدة
+            if p["status"] == "rejected":
+                self.pending.pop(pid); return {"status": "rejected"}
+            return {"status": "pending"}
+
+    # ---------- جدار الحماية
+    def firewall(self, ip):
+        t = self.now()
+        if not is_private(ip, self.repo.setting("mobile_public", "0") == "1"):
+            raise ApiError(403, "العنوان غير مسموح")
+        with self.lock:
+            if self.blocked.get(ip, 0) > t:
+                raise ApiError(429, "محظور مؤقتاً")
+            h = [x for x in self.hits.get(ip, []) if x > t - 60] + [t]; self.hits[ip] = h
+            if len(h) > 120:
+                raise ApiError(429, "طلبات كثيرة")
+
+    def fail(self, ip):
+        t = self.now()
+        with self.lock:
+            f = [x for x in self.fails.get(ip, []) if x > t - 600] + [t]; self.fails[ip] = f
+            if len(f) >= 8:
+                self.blocked[ip] = t + 900; self.fails[ip] = []
+
+    # ---------- التحقق من توقيع الطلب
+    def verify(self, method, path, headers, body, ip):
+        did, ts, nonce, sig = (headers.get("X-Device", ""), headers.get("X-Ts", ""), headers.get("X-Nonce", ""), headers.get("X-Sig", ""))
+        try:
+            ts = int(ts)
+        except ValueError:
+            self.fail(ip); raise ApiError(401, "طلب غير موقّع")
+        devs = self.devices(); d = devs.get(did)
+        secret = self.repo.secret("mdev_" + did) if d and d.get("active") else ""
+        if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
+            self.fail(ip); raise ApiError(401, "غير مصرّح")
+        if not hmac.compare_digest(sig, sign(secret, method, path, ts, nonce, body)):
+            self.fail(ip); raise ApiError(401, "توقيع غير صحيح")
+        with self.lock:
+            t = self.now()
+            for k in [k for k, v in self.nonces.items() if v < t]:
+                self.nonces.pop(k)
+            if nonce in self.nonces:
+                self.fail(ip); raise ApiError(401, "طلب مكرر")
+            self.nonces[nonce] = t + 2 * SKEW
+        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+        try:
+            self._save(devs)
+        except Exception:
+            pass
+        return did, d
+
+
+# ---------------------------------------------------------------- بيانات الواجهة
+def now_data(repo, day=None):
+    day = day or date.today()
+    acc = _days_rows(repo, day)
+    out = {"date": day.isoformat(), "time": datetime.now().strftime("%H:%M"), "inside": 0, "left": 0, "late": 0, "absent": 0, "absent_list": [], "late_list": [], "left_list": []}
+    for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
+        r = drs[0]
+        if r["kind"] == "absent":
+            out["absent"] += 1; out["absent_list"].append({"name": emp["name"], "code": emp["code"]})
+        elif r["first"]:
+            if r["last"] != r["first"]:
+                out["left"] += 1; out["left_list"].append({"name": emp["name"], "code": emp["code"], "last": r["last"]})
+            else:
+                out["inside"] += 1
+            if r["kind"] == "late" or r["late"]:
+                out["late"] += 1; out["late_list"].append({"name": emp["name"], "first": r["first"], "late": r["late"]})
+    return out
+
+
+def _days_rows(repo, day):
+    return summary._days_rows(repo, day, day, day)
+
+
+def employees_data(repo, day=None):
+    day = day or date.today(); acc = _days_rows(repo, day); out = []
+    for e in repo.employees():
+        row = acc.get(e["id"], (e, [{}]))[1][0] if e["id"] in acc else {}
+        state = "none"
+        if row:
+            if row.get("kind") == "absent":
+                state = "absent"
+            elif row.get("first"):
+                state = "late" if row.get("kind") == "late" else ("in" if row["last"] == row["first"] else "left")
+            else:
+                state = row.get("kind") or "none"
+        out.append({"id": e["id"], "code": e["code"], "name": e["name"], "job": e.get("job_title", ""), "state": state})
+    return out
+
+
+def report_data(repo, month):
+    rows_e, rows_p, net = [], [], 0.0
+    for r in sorted(A.month_all(repo, month), key=lambda x: x["emp"]["code"]):
+        s, p = r["s"], r["pay"]
+        late = sum(x["late"] for x in r["rows"])
+        rows_e.append({"name": r["emp"]["name"], "days": sum(1 for x in r["rows"] if x["kind"] in ("present", "late", "offwork")), "absent": s["absent"], "late_min": late, "ot": s["ot"]})
+        rows_p.append({"name": r["emp"]["name"], "gross": p["gross"], "deduct": round(p["deduct"] + p["other_deduct"] + p["ins"] + p["tax"], 2), "loan": p["loan"], "net": p["net"]})
+        net += p["net"]
+    return {"month": month, "employees": rows_e, "payroll": rows_p, "total_net": round(net, 2)}
+
+
+def requests_data(repo):
+    names = {e["id"]: e["name"] for e in repo.employees(False)}
+    return [{"id": l["id"], "kind": repo.LEAVE_KINDS.get(l["kind"], (l["kind"], 0))[0], "emp": names.get(l["emp_id"], "؟"), "start": l["start_d"], "end": l["end_d"], "days": l["days"], "note": l["note"]}
+            for l in repo.leaves() if l["status"] == "pending"]
+
+
+def apk_path():
+    return os.path.join(data_dir(), "OZ_HR_Mobile.apk")
+
+
+def checkin_apk_path():
+    return os.path.join(data_dir(), "AUREX_HR_Checkin.apk")
+
+
+def checkin_status(repo, code):
+    """آخر دخول/خروج اليوم لهذا الموظف — تُعرض بصفحة /checkin بعد كل تسجيل."""
+    today = date.today()
+    rows = sorted(p["ts"] for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+    return {"count": len(rows), "first": rows[0][11:16] if rows else "", "last": rows[-1][11:16] if rows else ""}
+
+
+def do_checkin(repo, eid):
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    repo.add_punches(0, [(e["code"], now, 0, 0)], "mobile")
+    repo.audit("mobile", "تسجيل بصمة عبر صفحة الجوال: %s" % e["name"])
+    st = checkin_status(repo, e["code"])
+    return {"ok": True, "name": e["name"], "time": now[11:16], **st}
+
+
+CHECKIN_PAGE = """<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>AUREX HR PRO — تسجيل حضور</title>
+<style>
+  :root{--bronze:#9a6a3c;--bronze-d:#5c3e22;--bg:#1b140d;--card:#2a1f14;--txt:#f3e7d4;--muted:#c9a06e}
+  *{box-sizing:border-box} body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
+    background:linear-gradient(135deg,#1b140d,#2a1f14 60%,#17120d);font-family:'Segoe UI',Tahoma,sans-serif;color:var(--txt);padding:16px}
+  .card{background:rgba(42,31,20,.9);border:1px solid rgba(201,160,110,.35);border-radius:18px;padding:28px 22px;
+    width:100%;max-width:380px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+  h1{font-size:20px;margin:0 0 4px;color:var(--txt)} .sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+  input{width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid rgba(201,160,110,.4);
+    background:rgba(27,20,13,.8);color:var(--txt);font-size:16px;text-align:center}
+  button{width:100%;padding:13px;margin:8px 0;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
+  .primary{background:linear-gradient(135deg,#c9a06e,#9a6a3c);color:#fff}
+  .in{background:#16a34a;color:#fff} .out{background:#dc2626;color:#fff}
+  .msg{margin-top:14px;font-size:14px;min-height:20px} .ok{color:#4ade80} .err{color:#f87171}
+  .name{font-size:17px;font-weight:700;margin-bottom:2px} .times{color:var(--muted);font-size:13px;margin-bottom:16px}
+  a.reset{color:var(--muted);font-size:12px;display:block;margin-top:14px;text-decoration:underline;cursor:pointer}
+</style></head><body>
+<div class="card" id="card"></div>
+<script>
+const API="/api/v1";
+const store={get k(x){return localStorage.getItem(x)},set:(k,v)=>localStorage.setItem(k,v),del:k=>localStorage.removeItem(k)};
+const $ = sel => document.querySelector(sel);
+function render(html){ $("#card").innerHTML = html; }
+function buf2hex(b){return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+async function hmac(secret, msg){
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), {name:"HMAC", hash:"SHA-256"}, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, enc.encode(msg));
+  return buf2hex(sig);
+}
+async function sha256hex(bytes){ return buf2hex(await crypto.subtle.digest("SHA-256", bytes)); }
+
+async function signedFetch(path, bodyObj, extraHeaders){
+  const body = bodyObj ? JSON.stringify(bodyObj) : "";
+  const bodyBytes = new TextEncoder().encode(body);
+  const ts = Math.floor(Date.now()/1000);
+  const nonce = buf2hex(crypto.getRandomValues(new Uint8Array(12)));
+  const bodyHash = await sha256hex(bodyBytes);
+  const msg = ["POST", path, ts, nonce, bodyHash].join("\\n");
+  const sig = await hmac(store.get("mh_secret"), msg);
+  const headers = Object.assign({"Content-Type":"application/json","X-Ts":String(ts),"X-Nonce":nonce,"X-Sig":sig}, extraHeaders||{});
+  const r = await fetch(path, {method:"POST", headers, body});
+  const j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error(j.error || ("خطأ " + r.status));
+  return j;
+}
+
+// بوابة بصمة/وجه الجوال نفسه قبل أي تسجيل: نسجّل مفتاح أمان بمصادقة المنصّة (Face ID / بصمة الجهاز) مرة
+// واحدة عند الربط، ثم نطلب تأكيده (يفتح نفس شاشة البصمة/الوجه) قبل كل تسجيل — بلا أي اتصال بجهاز البصمة
+// الفعلي بالمكتب (غير ممكن تقنياً من متصفح)، لكنه يربط كل تسجيل بجهاز هذا الموظف تحديداً + بصمته/وجهه هو
+// بالذات لفتح الجوال، كما طلب المستخدم.
+async function biometricRegister(name){
+  if(!window.PublicKeyCredential) return null;
+  try{
+    const cred = await navigator.credentials.create({publicKey:{
+      challenge: crypto.getRandomValues(new Uint8Array(32)),
+      rp:{name:"AUREX HR PRO"}, user:{id:crypto.getRandomValues(new Uint8Array(16)), name:name, displayName:name},
+      pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],
+      authenticatorSelection:{authenticatorAttachment:"platform", userVerification:"required"}, timeout:60000
+    }});
+    return cred ? buf2hex(cred.rawId) : null;
+  }catch(e){ return null; }
+}
+async function biometricVerify(credIdHex){
+  if(!window.PublicKeyCredential || !credIdHex) return true;   // لا دعم بالجهاز/المتصفح: تخطَّ البوابة بدل تعطيل الصفحة بالكامل
+  try{
+    const id = new Uint8Array(credIdHex.match(/.{2}/g).map(h=>parseInt(h,16)));
+    await navigator.credentials.get({publicKey:{challenge:crypto.getRandomValues(new Uint8Array(32)),
+      allowCredentials:[{type:"public-key", id}], userVerification:"required", timeout:60000}});
+    return true;
+  }catch(e){ return false; }
+}
+
+function screenPair(err){
+  render(`
+    <h1>AUREX HR PRO</h1><p class="sub">تسجيل حضور وانصراف بالجوال — أدخل رقم موظفك ورمزك الشخصي أول مرة فقط</p>
+    <input id="code" placeholder="رقم الموظف" inputmode="numeric">
+    <input id="pin" placeholder="الرمز الشخصي" inputmode="numeric" type="password" maxlength="8">
+    <button class="primary" onclick="doPair()">ربط هذا الجوال</button>
+    <div class="msg ${err?'err':''}">${err||''}</div>`);
+}
+window.doPair = async function(){
+  const code = $("#code").value.trim(), pin = $("#pin").value.trim();
+  if(!code || !pin) return screenPair("أدخل رقم الموظف والرمز الشخصي");
+  try{
+    const r = await fetch(API+"/pair/emp", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({code, pin, dev:navigator.userAgent.slice(0,60)})});
+    const j = await r.json();
+    if(!r.ok) return screenPair(j.error || "تعذّر الربط");
+    store.set("mh_id", j.emp_device_id); store.set("mh_secret", j.secret); store.set("mh_name", j.name);
+    const credId = await biometricRegister(j.name);
+    if(credId) store.set("mh_cred", credId);
+    screenMain();
+  }catch(e){ screenPair("تعذّر الاتصال بالبرنامج"); }
+};
+
+function screenMain(msg, ok){
+  render(`
+    <h1>AUREX HR PRO</h1>
+    <div class="name">👋 ${store.get("mh_name")||''}</div>
+    <div class="times" id="times">جاري التحميل...</div>
+    <button class="in" onclick="punch()">✅ تسجيل حضور</button>
+    <button class="out" onclick="punch()">⏹ تسجيل انصراف</button>
+    <div class="msg ${ok===false?'err':ok===true?'ok':''}">${msg||''}</div>
+    <a class="reset" onclick="doReset()">فصل هذا الجوال</a>`);
+  refreshTimes();
+}
+window.doReset = function(){ store.del("mh_id"); store.del("mh_secret"); store.del("mh_name"); store.del("mh_cred"); screenPair(); };
+async function refreshTimes(){
+  try{ const j = await signedFetch(API+"/checkin_status", null, {"X-EmpDevice": store.get("mh_id")});
+    $("#times").textContent = j.first ? ("أول حضور " + j.first + (j.last!==j.first? " — آخر بصمة " + j.last : "")) : "لا توجد بصمة اليوم بعد"; }catch(e){}
+}
+window.punch = async function(){
+  render_loading();
+  const credOk = await biometricVerify(store.get("mh_cred"));
+  if(!credOk){ screenMain("تعذّر التحقق ببصمة/وجه الجوال — حاول مجدداً", false); return; }
+  try{
+    const j = await signedFetch(API+"/checkin", {}, {"X-EmpDevice": store.get("mh_id")});
+    screenMain("تم تسجيل الوقت " + j.time + " ✓", true);
+  }catch(e){ screenMain(e.message, false); }
+};
+function render_loading(){ const t=$("#times"); if(t) t.textContent = "⏳ ..."; }
+
+if(store.get("mh_secret")) screenMain(); else screenPair();
+</script>
+</body></html>"""
+
+
+def handle(st, method, raw_path, body, headers, ip):
+    """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError."""
+    st.firewall(ip)
+    u = urlparse(raw_path); path, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
+    J = lambda o, s=200: (s, "application/json; charset=utf-8", json.dumps(o, ensure_ascii=False).encode("utf-8"))
+    if st.repo.setting("mobile_enabled", "0") != "1":
+        raise ApiError(503, "الربط غير مفعّل")
+    if method == "GET" and path == API + "/ping":
+        return J({"ok": True, "app": "OZ_HR"})
+    if method == "GET" and path == "/checkin":
+        return 200, "text/html; charset=utf-8", CHECKIN_PAGE.encode("utf-8")
+    try:
+        data = json.loads(body.decode("utf-8")) if body else {}
+    except ValueError:
+        raise ApiError(400, "JSON غير صالح")
+    if method == "POST" and path == API + "/pair":
+        try:
+            return J(st.pair(str(data.get("code", "")), str(data.get("name", "")), str(data.get("dev", "")), str(data.get("cert", "")), ip))
+        except ApiError:
+            st.fail(ip); raise
+    if method == "POST" and path == API + "/pair/status":
+        return J(st.poll(str(data.get("pair_id", "")), str(data.get("poll", ""))))
+    if method == "POST" and path == API + "/pair/emp":
+        try:
+            return J(st.emp_pair(str(data.get("code", "")), str(data.get("pin", "")), str(data.get("dev", "")), ip))
+        except ApiError:
+            st.fail(ip); raise
+    if method == "POST" and path == API + "/pair/emp/qr":
+        try:
+            return J(st.emp_pair_qr(str(data.get("token", "")), str(data.get("dev", "")), str(data.get("cert", "")), ip))
+        except ApiError:
+            st.fail(ip); raise
+    if method == "POST" and path == API + "/checkin":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        return J(do_checkin(st.repo, info["emp_id"]))
+    if method == "POST" and path == API + "/checkin_status":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        e = st.repo.employee(info["emp_id"])
+        return J(checkin_status(st.repo, e["code"]) if e else {"count": 0, "first": "", "last": ""})
+    if method == "GET" and path == API + "/checkin/app/version":
+        st.verify_emp(method, raw_path, headers, body, ip)
+        p = checkin_apk_path()
+        return J({"version": st.repo.setting("mobile_checkin_apk_version", ""), "size": os.path.getsize(p) if os.path.exists(p) else 0,
+                  "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.exists(p) else ""})
+    if method == "GET" and path == API + "/checkin/app/apk":
+        st.verify_emp(method, raw_path, headers, body, ip)
+        p = checkin_apk_path()
+        if not os.path.exists(p):
+            raise ApiError(404, "لا يوجد تحديث منشور")
+        return 200, "application/vnd.android.package-archive", open(p, "rb").read()
+    did, dev = st.verify(method, raw_path, headers, body, ip)
+    repo = st.repo
+    if method == "GET" and path == API + "/now":
+        return J(now_data(repo))
+    if method == "GET" and path == API + "/employees":
+        return J(employees_data(repo))
+    if method == "GET" and path.startswith(API + "/employees/"):
+        try:
+            eid = int(path.rsplit("/", 1)[1])
+        except ValueError:
+            raise ApiError(400, "رقم غير صالح")
+        c = summary.employee_card(repo, eid, q.get("month") or date.today().strftime("%Y-%m"))
+        if not c:
+            raise ApiError(404, "غير موجود")
+        return J(c)
+    if method == "GET" and path == API + "/reports/monthly":
+        return J(report_data(repo, q.get("month") or date.today().strftime("%Y-%m")))
+    if method == "GET" and path == API + "/requests":
+        return J(requests_data(repo))
+    if method == "POST" and path.startswith(API + "/requests/"):
+        try:
+            lid = int(path.rsplit("/", 1)[1])
+        except ValueError:
+            raise ApiError(400, "رقم غير صالح")
+        act = data.get("action"); key = str(data.get("key", ""))[:64]
+        if act not in ("approve", "reject"):
+            raise ApiError(400, "إجراء غير معروف")
+        l = next((x for x in repo.leaves() if x["id"] == lid), None)
+        if not l or l["status"] != "pending":
+            return J({"ok": True, "already": True})               # idempotent: مُعالج سابقاً
+        repo.set_leave_status(lid, "approved" if act == "approve" else "rejected", "mobile:" + dev["name"])
+        repo.audit("mobile", "%s طلب إجازة #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", lid, dev["name"]))
+        return J({"ok": True})
+    if method == "GET" and path == API + "/app/version":
+        p = apk_path()
+        return J({"version": repo.setting("mobile_apk_version", ""), "size": os.path.getsize(p) if os.path.exists(p) else 0,
+                  "sha256": hashlib.sha256(open(p, "rb").read()).hexdigest() if os.path.exists(p) else ""})
+    if method == "GET" and path == API + "/app/apk":
+        p = apk_path()
+        if not os.path.exists(p):
+            raise ApiError(404, "لا يوجد تحديث منشور")
+        return 200, "application/vnd.android.package-archive", open(p, "rb").read()
+    raise ApiError(404, "غير موجود")
+
+
+class _H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    timeout = 10
+    server_version = "OZ_HR"
+    sys_version = ""
+
+    def log_message(self, *a):
+        pass
+
+    def _do(self, method):
+        st = self.server.state
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                raise ApiError(413, "كبير")
+            body = self.rfile.read(n) if n else b""
+            code, ctype, out = handle(st, method, self.path, body, self.headers, self.client_address[0])
+        except ApiError as e:
+            code, ctype, out = e.status, "application/json; charset=utf-8", json.dumps({"error": e.msg}, ensure_ascii=False).encode("utf-8")
+        except Exception:
+            code, ctype, out = 500, "application/json", b'{"error":"internal"}'
+        self.send_response(code)
+        for k, v in (("Content-Type", ctype), ("Content-Length", str(len(out))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Connection", "close")):
+            self.send_header(k, v)
+        self.end_headers(); self.wfile.write(out)
+
+    def do_GET(self):
+        self._do("GET")
+
+    def do_POST(self):
+        self._do("POST")
+
+
+class Server:
+    def __init__(self, repo, port=8787):
+        self.repo, self.port, self.state, self.httpd, self.thread = repo, port, State(repo), None, None
+        self.fingerprint = ""
+
+    def start(self):
+        if self.httpd:
+            return
+        cp, kp, self.fingerprint = ensure_cert()
+        h = ThreadingHTTPServer(("0.0.0.0", self.port), _H); h.state = self.state; h.daemon_threads = True
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2; ctx.load_cert_chain(cp, kp)
+        h.socket = ctx.wrap_socket(h.socket, server_side=True)
+        self.httpd = h; self.thread = threading.Thread(target=h.serve_forever, daemon=True); self.thread.start()
+
+    def stop(self):
+        if self.httpd:
+            self.httpd.shutdown(); self.httpd.server_close(); self.httpd = None
+
+    def qr_payload(self, code):
+        d = {"v": 1, "h": lan_ip(), "p": self.port, "c": code, "f": self.fingerprint}
+        x = self.repo.setting("mobile_external", "")
+        if x:
+            d["x"] = x                       # عنوان خارجي احتياطي: يجرّبه التطبيق إن لم يجد الكمبيوتر على الشبكة المحلية
+        return json.dumps(d, separators=(",", ":"))
+
+    def qr_payload_emp(self, token):
+        """نفس شكل qr_payload() لكن لتطبيق حضور الموظف (مفتاح ec بدل c — رمز تفعيل وليس كود اقتران)."""
+        d = {"v": 1, "h": lan_ip(), "p": self.port, "ec": token, "f": self.fingerprint}
+        x = self.repo.setting("mobile_external", "")
+        if x:
+            d["x"] = x
+        return json.dumps(d, separators=(",", ":"))

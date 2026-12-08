@@ -1,0 +1,135 @@
+"""تقارير تيليجرام الآلية (يومي/أسبوعي) + إرسال + جدولة. البوت بوت العميل نفسه (توكن يضعه في البرنامج)."""
+import json, urllib.request
+from datetime import date, datetime
+from . import summary
+
+DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
+
+
+class SendError(Exception):
+    pass
+
+
+def send(token, chat_id, text, opener=None):
+    """يرسل رسالة HTML. opener(req) للاختبار. يرمي SendError برسالة واضحة."""
+    req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token,
+                                 json.dumps({"chat_id": chat_id, "text": text[:4000], "parse_mode": "HTML", "disable_web_page_preview": True}).encode("utf-8"),
+                                 {"Content-Type": "application/json"})
+    try:
+        r = json.loads((opener or (lambda q: urllib.request.urlopen(q, timeout=20).read()))(req).decode("utf-8"))
+    except Exception as e:
+        raise SendError("تعذّر الاتصال بتيليجرام (تحقق من الإنترنت): %s" % str(e)[:80])
+    if not r.get("ok"):
+        d = r.get("description", "خطأ")
+        raise SendError("تيليجرام: %s%s" % (d, " — تأكد من التوكن" if "nauthorized" in d else " — تأكد من رقم المحادثة وأنك أرسلت /start للبوت" if "chat not found" in d else ""))
+    return True
+
+
+def conf(repo):
+    return {"token": repo.secret("tg_token"), "chat": repo.setting("tg_chat", ""), "daily": repo.setting("tg_daily", "0") == "1", "daily_time": repo.setting("tg_daily_time", "20:00"),
+            "weekly": repo.setting("tg_weekly", "0") == "1", "weekly_time": repo.setting("tg_weekly_time", "20:00"), "weekly_day": int(repo.num_setting("tg_weekly_day", 3)),
+            "company": repo.setting("company", ""),
+            "monthly": repo.setting("tg_monthly", "0") == "1", "monthly_time": repo.setting("tg_monthly_time", "09:00"), "monthly_day": int(repo.num_setting("tg_monthly_day", 1)),
+            "commands": repo.setting("tg_commands", "1") == "1"}
+
+
+def due(repo, now=None):
+    """أنواع التقارير المستحقة الآن ولم تُرسَل اليوم: ['daily', 'weekly']."""
+    c = conf(repo); now = now or datetime.now()
+    if not (c["token"] and c["chat"]):
+        return []
+    out, hm, today = [], now.strftime("%H:%M"), now.date().isoformat()
+    if c["daily"] and hm >= c["daily_time"] and repo.setting("tg_last_daily", "") != today:
+        out.append("daily")
+    if c["weekly"] and now.weekday() == c["weekly_day"] and hm >= c["weekly_time"] and repo.setting("tg_last_weekly", "") != today:
+        out.append("weekly")
+    if c["monthly"] and now.day == c["monthly_day"] and hm >= c["monthly_time"] and repo.setting("tg_last_monthly", "") != today:
+        out.append("monthly")
+    return out
+
+
+def build(repo, kind, day=None):
+    """نص التقرير. monthly يرجع قائمة رسالتين (موظفين + رواتب)، والباقي نصاً واحداً."""
+    c = conf(repo); co = c["company"]
+    if kind == "now":
+        return summary.now_report(repo, day, co)
+    if kind == "absent":
+        return summary.now_report(repo, day, co, True)
+    if kind in ("monthly", "month", "payroll"):
+        m = summary._prev_month(day or date.today()) if kind == "monthly" else (day or date.today()).strftime("%Y-%m")
+        if kind == "payroll":
+            return summary.monthly_payroll_report(repo, m, co)
+        if kind == "month":
+            return summary.monthly_employees_report(repo, m, co)
+        return [summary.monthly_employees_report(repo, m, co), summary.monthly_payroll_report(repo, m, co)]
+    return (daily if kind == "daily" else weekly)(repo, day, co)
+
+
+def daily(repo, day, company):
+    return summary.daily_report(repo, day, company)
+
+
+def weekly(repo, day, company):
+    return summary.weekly_report(repo, day, company)
+
+
+def send_report(repo, kind, opener=None, day=None, mark=True):
+    c = conf(repo)
+    if not (c["token"] and c["chat"]):
+        raise SendError("أدخل توكن البوت ورقم المحادثة أولاً")
+    txt = build(repo, kind, day)
+    for t in (txt if isinstance(txt, list) else [txt]):
+        send(c["token"], c["chat"], t, opener)
+    if mark:
+        repo.set_setting("tg_last_" + kind, (day or date.today()).isoformat())
+    return True
+
+
+def run_due(repo, now=None, opener=None):
+    """ينفّذ المستحق؛ يرجع [(النوع، نجح؟، رسالة)] ويسجل الفشل في التدقيق."""
+    res = []
+    for kind in due(repo, now):
+        try:
+            send_report(repo, kind, opener, (now or datetime.now()).date()); res.append((kind, True, "تم الإرسال"))
+            repo.audit("auto", "تقرير تيليجرام %s أُرسل" % ({"daily": "يومي", "weekly": "أسبوعي", "monthly": "شهري"}.get(kind, kind)))
+        except SendError as e:
+            res.append((kind, False, str(e)))
+            repo.set_setting("tg_last_error", "%s %s: %s" % (datetime.now().strftime("%Y-%m-%d %H:%M"), kind, e))
+    return res
+
+
+HELP = ("🤖 <b>أوامر البوت</b>\n/now — الموجودون والغائبون الآن\n/absent — أسماء الغائبين اليوم\n/today — جدول اليوم\n/week — التقرير الأسبوعي\n"
+        "/emp 12 — بطاقة الموظف رقم 12 (حضور وسلف وصافي)\n/month — تقرير الموظفين لهذا الشهر\n/payroll — كشف الرواتب لهذا الشهر\n/help — هذه القائمة")
+COMMANDS = {"/now": "now", "/absent": "absent", "/today": "daily", "/week": "weekly", "/month": "month", "/payroll": "payroll"}
+
+
+def poll_commands(repo, opener=None):
+    """يقرأ رسائل البوت الجديدة ويردّ على الأوامر — فقط من المحادثة المسجلة. يرجع عدد الأوامر المنفذة."""
+    c = conf(repo)
+    if not (c["token"] and c["chat"] and c["commands"]):
+        return 0
+    off = int(repo.num_setting("tg_offset", 0))
+    url = "https://api.telegram.org/bot%s/getUpdates?timeout=0&offset=%d" % (c["token"], off)
+    try:
+        r = json.loads((opener or (lambda q: urllib.request.urlopen(q, timeout=15).read()))(urllib.request.Request(url)).decode("utf-8"))
+    except Exception:
+        return 0
+    n = 0
+    for u in r.get("result", []) if r.get("ok") else []:
+        repo.set_setting("tg_offset", u["update_id"] + 1)
+        m = u.get("message") or {}
+        if str((m.get("chat") or {}).get("id", "")) != str(c["chat"]).strip():
+            continue
+        parts = (m.get("text") or "").strip().split()
+        cmd = parts[0].split("@")[0].lower() if parts else ""
+        try:
+            if cmd == "/emp":
+                txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"]) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"
+                send(c["token"], c["chat"], txt, opener); n += 1
+            elif cmd in COMMANDS:
+                txt = build(repo, COMMANDS[cmd]); send(c["token"], c["chat"], txt, opener); n += 1
+            elif cmd in ("/help", "/start"):
+                send(c["token"], c["chat"], HELP, opener); n += 1
+        except SendError:
+            pass
+    return n

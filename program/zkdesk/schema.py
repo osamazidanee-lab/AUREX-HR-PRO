@@ -1,0 +1,169 @@
+"""مخطط الجداول (المرحلة 1) بصيغتين: T-SQL للإنتاج وSQLite للاختبار. التحديثات عبر قائمة هجرات مرقّمة."""
+
+_COMMON_COLS = {
+    "meta": "k NVARCHAR(100) PRIMARY KEY, v NVARCHAR(MAX) NOT NULL",
+}
+
+MSSQL = [
+    """IF OBJECT_ID('meta') IS NULL CREATE TABLE meta(k NVARCHAR(100) PRIMARY KEY, v NVARCHAR(MAX) NOT NULL)""",
+    """IF OBJECT_ID('users') IS NULL CREATE TABLE users(
+        id INT IDENTITY PRIMARY KEY, username NVARCHAR(60) NOT NULL UNIQUE, full_name NVARCHAR(120) NOT NULL DEFAULT '',
+        pass_hash NVARCHAR(400) NOT NULL, role NVARCHAR(20) NOT NULL DEFAULT 'viewer', perms NVARCHAR(400) NOT NULL DEFAULT '',
+        active BIT NOT NULL DEFAULT 1, created NVARCHAR(20) NOT NULL DEFAULT '', last_login NVARCHAR(20) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('departments') IS NULL CREATE TABLE departments(
+        id INT IDENTITY PRIMARY KEY, name_ar NVARCHAR(120) NOT NULL UNIQUE, name_en NVARCHAR(120) NOT NULL DEFAULT '', manager NVARCHAR(120) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('shifts') IS NULL CREATE TABLE shifts(
+        id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, start_t NVARCHAR(5) NOT NULL DEFAULT '08:00', end_t NVARCHAR(5) NOT NULL DEFAULT '16:00',
+        grace_min INT NOT NULL DEFAULT 10, break_min INT NOT NULL DEFAULT 0, ot_mult FLOAT NOT NULL DEFAULT 1.5,
+        weekend NVARCHAR(20) NOT NULL DEFAULT '4,5', active BIT NOT NULL DEFAULT 1)""",
+    """IF OBJECT_ID('employees') IS NULL CREATE TABLE employees(
+        id INT IDENTITY PRIMARY KEY, code NVARCHAR(30) NOT NULL UNIQUE, name_ar NVARCHAR(120) NOT NULL DEFAULT '', name_en NVARCHAR(120) NOT NULL DEFAULT '',
+        dept_id INT NULL REFERENCES departments(id) ON DELETE SET NULL, job_title NVARCHAR(120) NOT NULL DEFAULT '',
+        shift_id INT NULL REFERENCES shifts(id) ON DELETE SET NULL, hire_date NVARCHAR(10) NOT NULL DEFAULT '',
+        salary_type NVARCHAR(10) NOT NULL DEFAULT 'hourly',
+        phone NVARCHAR(500) NOT NULL DEFAULT '', national_id NVARCHAR(500) NOT NULL DEFAULT '', email NVARCHAR(500) NOT NULL DEFAULT '',
+        hourly_rate NVARCHAR(200) NOT NULL DEFAULT '', base_salary NVARCHAR(200) NOT NULL DEFAULT '', allowances NVARCHAR(200) NOT NULL DEFAULT '',
+        auth_methods NVARCHAR(100) NOT NULL DEFAULT 'finger,palm,password,card,face', card_no NVARCHAR(40) NOT NULL DEFAULT '',
+        device_uid INT NOT NULL DEFAULT 0, notes NVARCHAR(MAX) NOT NULL DEFAULT '', active BIT NOT NULL DEFAULT 1)""",
+    """IF OBJECT_ID('devices') IS NULL CREATE TABLE devices(
+        id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, ip NVARCHAR(60) NOT NULL, port INT NOT NULL DEFAULT 4370,
+        password INT NOT NULL DEFAULT 0, serial NVARCHAR(60) NOT NULL DEFAULT '', last_sync NVARCHAR(20) NOT NULL DEFAULT '', active BIT NOT NULL DEFAULT 1)""",
+    """IF OBJECT_ID('punches') IS NULL CREATE TABLE punches(
+        id INT IDENTITY PRIMARY KEY, device_id INT NOT NULL DEFAULT 0, code NVARCHAR(30) NOT NULL, ts NVARCHAR(19) NOT NULL,
+        status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(10) NOT NULL DEFAULT 'sync')""",
+    """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ux_punch') CREATE UNIQUE INDEX ux_punch ON punches(device_id, code, ts)""",
+    """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_punch_ts') CREATE INDEX ix_punch_ts ON punches(ts)""",
+    """IF OBJECT_ID('holidays') IS NULL CREATE TABLE holidays(id INT IDENTITY PRIMARY KEY, day NVARCHAR(10) NOT NULL UNIQUE, name NVARCHAR(120) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('patterns') IS NULL CREATE TABLE patterns(id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, cycle NVARCHAR(300) NOT NULL)""",
+    """IF OBJECT_ID('leaves') IS NULL CREATE TABLE leaves(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        kind NVARCHAR(20) NOT NULL, start_d NVARCHAR(10) NOT NULL, end_d NVARCHAR(10) NOT NULL, days INT NOT NULL DEFAULT 1,
+        status NVARCHAR(10) NOT NULL DEFAULT 'pending', note NVARCHAR(400) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '', decided_by NVARCHAR(60) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('loans') IS NULL CREATE TABLE loans(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        amount NVARCHAR(200) NOT NULL, installment NVARCHAR(200) NOT NULL, start_month NVARCHAR(7) NOT NULL, note NVARCHAR(400) NOT NULL DEFAULT '', stopped BIT NOT NULL DEFAULT 0)""",
+    """IF OBJECT_ID('adjustments') IS NULL CREATE TABLE adjustments(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        month NVARCHAR(7) NOT NULL, kind NVARCHAR(12) NOT NULL, hours FLOAT NOT NULL DEFAULT 0, amount NVARCHAR(200) NOT NULL, note NVARCHAR(400) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('audit') IS NULL CREATE TABLE audit(id INT IDENTITY PRIMARY KEY, ts NVARCHAR(19) NOT NULL, usr NVARCHAR(60) NOT NULL DEFAULT '', what NVARCHAR(500) NOT NULL DEFAULT '')""",
+]
+
+SQLITE = [
+    "CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL)",
+    """CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT NOT NULL UNIQUE, full_name TEXT NOT NULL DEFAULT '',
+        pass_hash TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'viewer', perms TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1,
+        created TEXT NOT NULL DEFAULT '', last_login TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS departments(id INTEGER PRIMARY KEY AUTOINCREMENT, name_ar TEXT NOT NULL UNIQUE, name_en TEXT NOT NULL DEFAULT '', manager TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS shifts(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, start_t TEXT NOT NULL DEFAULT '08:00', end_t TEXT NOT NULL DEFAULT '16:00',
+        grace_min INTEGER NOT NULL DEFAULT 10, break_min INTEGER NOT NULL DEFAULT 0, ot_mult REAL NOT NULL DEFAULT 1.5, weekend TEXT NOT NULL DEFAULT '4,5', active INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS employees(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT NOT NULL UNIQUE, name_ar TEXT NOT NULL DEFAULT '', name_en TEXT NOT NULL DEFAULT '',
+        dept_id INTEGER REFERENCES departments(id) ON DELETE SET NULL, job_title TEXT NOT NULL DEFAULT '', shift_id INTEGER REFERENCES shifts(id) ON DELETE SET NULL,
+        hire_date TEXT NOT NULL DEFAULT '', salary_type TEXT NOT NULL DEFAULT 'hourly', phone TEXT NOT NULL DEFAULT '', national_id TEXT NOT NULL DEFAULT '',
+        email TEXT NOT NULL DEFAULT '', hourly_rate TEXT NOT NULL DEFAULT '', base_salary TEXT NOT NULL DEFAULT '', allowances TEXT NOT NULL DEFAULT '',
+        auth_methods TEXT NOT NULL DEFAULT 'finger,palm,password,card,face', card_no TEXT NOT NULL DEFAULT '', device_uid INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS devices(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, ip TEXT NOT NULL, port INTEGER NOT NULL DEFAULT 4370,
+        password INTEGER NOT NULL DEFAULT 0, serial TEXT NOT NULL DEFAULT '', last_sync TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS punches(id INTEGER PRIMARY KEY AUTOINCREMENT, device_id INTEGER NOT NULL DEFAULT 0, code TEXT NOT NULL, ts TEXT NOT NULL,
+        status INTEGER NOT NULL DEFAULT 0, punch INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'sync')""",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_punch ON punches(device_id, code, ts)",
+    "CREATE INDEX IF NOT EXISTS ix_punch_ts ON punches(ts)",
+    """CREATE TABLE IF NOT EXISTS holidays(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS patterns(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, cycle TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS leaves(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, kind TEXT NOT NULL,
+        start_d TEXT NOT NULL, end_d TEXT NOT NULL, days INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'pending', note TEXT NOT NULL DEFAULT '',
+        created TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS loans(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, amount TEXT NOT NULL,
+        installment TEXT NOT NULL, start_month TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', stopped INTEGER NOT NULL DEFAULT 0)""",
+    """CREATE TABLE IF NOT EXISTS adjustments(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, month TEXT NOT NULL,
+        kind TEXT NOT NULL, hours REAL NOT NULL DEFAULT 0, amount TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, usr TEXT NOT NULL DEFAULT '', what TEXT NOT NULL DEFAULT '')""",
+]
+
+VERSION = 3
+
+# أعمدة جديدة على جدول الموظفين (ترقية قواعد البيانات القديمة بلا فقدان بيانات)
+EMP_NEW = [("ot_rate", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"), ("pattern_id", "INT NULL", "INTEGER NULL"),
+           ("pattern_start", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
+# بيانات شخصية/عائلية/وظيفية موسّعة (طلب المستخدم المباشر حسب تصميم البرنامج المرجعي القديم "الذاتية"):
+# الحالة الاجتماعية، التعليم، العنوان التفصيلي، جهة اتصال الطوارئ، وبيانات وظيفية إضافية.
+EMP_NEW2 = [("marital_status", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("kids_count", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+            ("dependents_count", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+            ("wives_count", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+            ("education", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("major", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("religion", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("birth_place", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("nationality", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("passport_no", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("governorate", "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("region", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("address", "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("emergency_name", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("emergency_relation", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("emergency_phone", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("job_category", "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("last_promotion", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("prev_job", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("prev_employer", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("appoint_type", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
+# تواريخ انتهاء (إقامة/جواز/عقد) — لتنبيهات صفحة "متابعة الموظفين" (نص YYYY-MM-DD زي باقي حقول التاريخ
+# بالبرنامج، بلا تشفير زي باقي الحقول الشخصية).
+EMP_NEW3 = [("iqama_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("passport_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("contract_end", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
+# لون مميّز لكل قسم (طلب المستخدم: "بدي يجيب لي نظام الأقسام ملونين، كل قسم له لون محدد") — نص Hex
+# (مثل #9a6a3c) يُستعمل كشارة لونية بقوائم الموظفين والتقارير بدل اللون الموحّد القديم.
+DEPT_NEW = [("color", "NVARCHAR(9) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
+# رمز شخصي (PIN من 4-8 أرقام، مشفَّر بنفس تجزئة كلمات سر المستخدمين) لتسجيل الدخول/الخروج عبر صفحة
+# الجوال (checkin) — يربط جوال الموظف بسجله أول مرة، بدل أي كلمة سر أخرى.
+EMP_NEW4 = [("pin_hash", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
+# بيانات البنك (مشفّرة كالهاتف/الهوية) + صورة شخصية وصورة هوية (Base64، غير مشفّرتين — نفس معاملة الصور
+# بباقي البرنامج) — طلب المستخدم المباشر: "بدنا نضيف موضوع البنك... وصورة شخصية لكل موظف... وسحب صورة الهوية".
+EMP_NEW5 = [("bank_name", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("bank_account", "NVARCHAR(400) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("bank_iban", "NVARCHAR(400) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("bank_address", "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("photo_b64", "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            ("id_photo_b64", "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
+# أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
+DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
+           ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+           ("http_pass", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+           # الغرض من الجهاز: 'attendance' (حضور وانصراف، الافتراضي) أو 'door' (فتح أبواب فقط — بصماته
+           # لا تُحتسب حضوراً، تُسجَّل في سجل التدقيق فقط حتى لا تُفسَد حسابات الحضور/الرواتب بالخطأ)
+           ("punch_mode", "NVARCHAR(20) NOT NULL DEFAULT 'attendance'", "TEXT NOT NULL DEFAULT 'attendance'"),
+           # لغة سحب اسم المستخدم من الجهاز (طلب المستخدم المباشر: خيار صريح بدل الاعتماد فقط على الكشف
+           # التلقائي): 'auto' (افتراضي، يحتفظ بالسلوك الحالي)، أو 'ar'/'en' لإجبار سحب الاسم بلغة معيّنة.
+           ("name_lang", "NVARCHAR(10) NOT NULL DEFAULT 'auto'", "TEXT NOT NULL DEFAULT 'auto'")]
+
+
+def _upgrade(db, table, new_cols):
+    if db.kind == "mssql":
+        for col, m, _ in new_cols:
+            db.x("IF COL_LENGTH('%s','%s') IS NULL ALTER TABLE %s ADD %s %s" % (table, col, table, col, m))
+    else:
+        have = {r["name"] for r in db.q("PRAGMA table_info(%s)" % table)}
+        for col, _, l in new_cols:
+            if col not in have:
+                db.x("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, l))
+
+
+def create(db):
+    for stmt in (MSSQL if db.kind == "mssql" else SQLITE):
+        db.x(stmt)
+    _upgrade(db, "employees", EMP_NEW)
+    _upgrade(db, "employees", EMP_NEW2)
+    _upgrade(db, "employees", EMP_NEW3)
+    _upgrade(db, "employees", EMP_NEW4)
+    _upgrade(db, "employees", EMP_NEW5)
+    _upgrade(db, "departments", DEPT_NEW)
+    _upgrade(db, "devices", DEV_NEW)
+    if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
+        db.insert("meta", {"k": "schema", "v": str(VERSION)})
+    else:
+        db.x("UPDATE meta SET v=? WHERE k=?", (str(VERSION), "schema"))

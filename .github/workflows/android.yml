@@ -1,0 +1,54 @@
+name: Build Android APK
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    env:
+      OZ_STORE_PASS: ${{ secrets.OZ_STORE_PASS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Restore signing key from secrets
+        env:
+          KEYSTORE_B64: ${{ secrets.OZ_KEYSTORE_B64 }}
+        run: |
+          test -n "$KEYSTORE_B64"
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          echo "OZ_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+      - name: Build release APK (signed, R8-minified)
+        working-directory: android
+        run: gradle --no-daemon :app:assembleRelease -PappVersion=1.3.0 -PappCode=4
+      - name: Build release APK for employee checkin app
+        working-directory: android
+        run: gradle --no-daemon :checkin:assembleRelease -PcheckinVersion=1.0.0 -PcheckinCode=1
+      - name: Verify signatures
+        run: |
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          APK1=android/app/build/outputs/apk/release/app-release.apk
+          ls -la "$APK1"
+          "$AS" verify --print-certs "$APK1" | tee /tmp/cert1.txt
+          grep -q "0000000000000000000000000000000000000000000000000000000000000000" /tmp/cert1.txt
+          APK2=android/checkin/build/outputs/apk/release/checkin-release.apk
+          ls -la "$APK2"
+          "$AS" verify --print-certs "$APK2" | tee /tmp/cert2.txt
+          grep -q "0000000000000000000000000000000000000000000000000000000000000000" /tmp/cert2.txt
+      - name: Publish to branch builds-android
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/out
+          cp android/app/build/outputs/apk/release/app-release.apk /tmp/out/AUREX_HR_PRO_Mobile_1.3.0.apk
+          cp android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_HR_PRO_Checkin_1.0.0.apk
+          cd /tmp/out && git init -q && git checkout -q -b builds-android
+          git config user.name github-actions && git config user.email actions@users.noreply.github.com
+          git add -A && git commit -q -m "android build"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds-android

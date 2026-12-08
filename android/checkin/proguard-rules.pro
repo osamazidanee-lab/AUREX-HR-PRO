@@ -1,0 +1,3 @@
+-dontwarn com.google.zxing.**
+-repackageclasses ''
+-allowaccessmodification
