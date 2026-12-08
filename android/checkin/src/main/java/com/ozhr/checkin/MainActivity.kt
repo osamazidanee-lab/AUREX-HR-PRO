@@ -96,10 +96,17 @@ class MainActivity : AppCompatActivity() {
         if (sub.isNotEmpty()) addView(text(sub, 13f, C.MUTED).apply { setPadding(0, dp(4), 0, 0) })
     }
 
-    private fun big(label: String, onClick: () -> Unit) = button(label, 0, onClick).apply {
-        textSize = 20f
-        background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.BRONZE); setStroke(dp(12), C.PILL) }
-        layoutParams = LinearLayout.LayoutParams(dp(220), dp(220)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(18); bottomMargin = dp(12) }
+    /** بطاقة الحالة الملوّنة أعلى الشاشة. */
+    private fun hero(title: String, sub: String, from: Long, to: Long) = card().apply {
+        background = grad(from.toInt(), to.toInt(), 28); setPadding(dp(22), dp(20), dp(22), dp(20)); gravity = Gravity.CENTER
+        addView(text(title, 21f, C.WHITE, true).apply { gravity = Gravity.CENTER })
+        if (sub.isNotEmpty()) addView(text(sub, 13.5f, C.WHITE).apply { gravity = Gravity.CENTER; setPadding(0, dp(5), 0, 0) })
+    }
+
+    private fun big(label: String, from: Long, to: Long, onClick: () -> Unit) = button(label, 0, onClick).apply {
+        textSize = 20f; elevation = dp(10).toFloat()
+        background = grad(from.toInt(), to.toInt()).apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(10), C.PILL) }
+        layoutParams = LinearLayout.LayoutParams(dp(224), dp(224)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(20); bottomMargin = dp(14) }
     }
 
     /** يرسم الشاشة حسب حالة اليوم وحالة المشوار. */
@@ -114,15 +121,15 @@ class MainActivity : AppCompatActivity() {
         val info = if (er == null) "" else "${er.optString("kind_label")} — ${er.optString("place")} · الرجوع المتوقع ${er.optString("expected")}"
         when {
             es == "out" -> {
-                body.addView(note("أنت في مشوار منذ ${er!!.optString("out")}", info, C.GREEN))
-                body.addView(big("رجعت من\nالمشوار") { confirm("الرجوع من المشوار") { send("/api/v1/checkin/errand/back", null, "أهلاً برجوعك ✅") } })
+                body.addView(hero("أنت في مشوار منذ ${er!!.optString("out")}", info, 0xFFC2410C, 0xFFB45309))
+                body.addView(big("رجعت من\nالمشوار", 0xFF047857, 0xFF0F766E) { confirm("الرجوع من المشوار") { send("/api/v1/checkin/errand/back", null, "أهلاً برجوعك ✅") } })
             }
             state == "none" -> {
-                body.addView(note("لم تسجّل حضورك اليوم", ""))
-                body.addView(big("👆\nتسجيل حضور") { punch("تسجيل حضور", "تم تسجيل الحضور") })
+                body.addView(hero("صباح العمل 👋", "لم تسجّل حضورك اليوم", 0xFF6D28D9, 0xFF1D4ED8))
+                body.addView(big("👆\nتسجيل حضور", 0xFF047857, 0xFF1D4ED8) { punch("تسجيل حضور", "تم تسجيل الحضور") })
             }
             state == "in" -> {
-                body.addView(note("أنت على رأس عملك", "الحضور الساعة ${s.optString("first")}", C.GREEN))
+                body.addView(hero("أنت على رأس عملك ✅", "الحضور الساعة ${s.optString("first")}", 0xFF047857, 0xFF0F766E))
                 when (es) {
                     "pending" -> {
                         body.addView(note("طلب المشوار بانتظار موافقة المدير", info))
@@ -131,19 +138,19 @@ class MainActivity : AppCompatActivity() {
                     }
                     "approved" -> {
                         body.addView(note("وافق المدير على المشوار ✅", info, C.GREEN))
-                        body.addView(button("بدء المشوار") { confirm("بدء المشوار") { send("/api/v1/checkin/errand/start", null, "بدأ المشوار") } })
+                        body.addView(tile("🚗  بدء المشوار", "اضغط لحظة خروجك", 0xFFC2410C, 0xFFB45309) { confirm("بدء المشوار") { send("/api/v1/checkin/errand/start", null, "بدأ المشوار") } })
                         body.addView(button("إلغاء المشوار", 1) { send("/api/v1/checkin/errand/cancel", null, "أُلغي المشوار") })
                     }
                     else -> {
                         if (es == "rejected") body.addView(note("رُفض طلب المشوار", info, C.RED))
                         if (es == "done") body.addView(note("آخر مشوار: من ${er!!.optString("out")} إلى ${er.optString("back")}", info))
-                        body.addView(button("طلب إذن مشوار") { openForm() })
+                        body.addView(tile("🚗  طلب إذن مشوار", "عمل أو خاص — يوافق عليه المدير", 0xFFC2410C, 0xFFB45309) { openForm() })
                     }
                 }
-                body.addView(button("تسجيل خروج", 2) { punch("تسجيل خروج", "تم تسجيل الخروج") })
+                body.addView(tile("👋  تسجيل خروج", "إنهاء دوام اليوم", 0xFFBE123C, 0xFFBE185D) { punch("تسجيل خروج", "تم تسجيل الخروج") })
             }
             else -> {
-                body.addView(note("انتهى دوامك اليوم", "الحضور ${s.optString("first")} · الخروج ${s.optString("last")}"))
+                body.addView(hero("انتهى دوامك اليوم 🌙", "الحضور ${s.optString("first")} · الخروج ${s.optString("last")}", 0xFF1D4ED8, 0xFF6D28D9))
                 if (es == "done") body.addView(note("آخر مشوار: من ${er!!.optString("out")} إلى ${er.optString("back")}", info))
                 body.addView(button("تسجيل جديد (تصحيح وقت الخروج)", 1) { punch("تسجيل خروج", "تم تسجيل الوقت") })
             }

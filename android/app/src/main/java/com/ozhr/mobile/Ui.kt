@@ -23,37 +23,43 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 
-/** هوية AUREX HR PRO: كحلي وأخضر مزرق، بوضعين نهاري وليلي حسب إعداد الجوال. */
+/** AUREX المدير: بنفسجي وملوّن، بوضعين نهاري وليلي. */
 object C {
     @Volatile var night = false
     private fun pick(l: Long, d: Long): Int = (if (night) d else l).toInt()
-    val BG0: Int get() = pick(0xFFF4F6F8, 0xFF0B1520)
-    val INK: Int get() = pick(0xFF17222D, 0xFFE8EEF4)
-    val MUTED: Int get() = pick(0xFF55636F, 0xFF9FB1C2)
-    val NAVY: Int get() = pick(0xFF0F2A43, 0xFF16304A)
-    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF142433)
-    val EDGE: Int get() = pick(0xFFDCE2E8, 0xFF263B4F)
-    val GREEN: Int get() = pick(0xFF0B625C, 0xFF8FE0C4)
-    val GREEN_BG: Int get() = pick(0xFFE1F3F1, 0xFF123B36)
-    val RED: Int get() = pick(0xFF9C2B27, 0xFFFFA39E)
-    val RED_BG: Int get() = pick(0xFFFBE5E4, 0xFF3F1B1B)
-    val LIME: Int get() = pick(0xFF0E7C74, 0xFF5FD0C2)
-    val LAVENDER: Int get() = pick(0xFF0F2A43, 0xFF9CC7EE)
-    val DARKTXT: Int get() = pick(0xFFFFFFFF, 0xFF08201F)
-    val AMBER: Int get() = pick(0xFF7A5000, 0xFFFFC56B)
-    val AMBER_BG: Int get() = pick(0xFFFDF0D5, 0xFF3A2B0E)
-    val LAV_BG: Int get() = pick(0xFFE6ECF2, 0xFF1B3D5C)
-    val PILL: Int get() = pick(0xFFCDEBE7, 0xFF1D4A4A)
+    val BG0: Int get() = pick(0xFFF5F3FF, 0xFF110E1F)
+    val INK: Int get() = pick(0xFF1E1B3A, 0xFFF1EEFF)
+    val MUTED: Int get() = pick(0xFF5F5A7D, 0xFFADA7CF)
+    val NAVY: Int get() = pick(0xFF4C2FD6, 0xFF3B23A8)
+    val NAVY2: Int get() = pick(0xFF9333EA, 0xFF6B21A8)
+    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF1C1833)
+    val EDGE: Int get() = pick(0xFFEAE6FB, 0xFF2D2850)
+    val GREEN: Int get() = pick(0xFF047857, 0xFF6EE7B7)
+    val GREEN_BG: Int get() = pick(0xFFD1FAE5, 0xFF0F3D30)
+    val RED: Int get() = pick(0xFFBE123C, 0xFFFDA4AF)
+    val RED_BG: Int get() = pick(0xFFFFE4E9, 0xFF45121F)
+    val LIME: Int get() = pick(0xFF6D3BEB, 0xFFA78BFA)
+    val LAVENDER: Int get() = pick(0xFF1D4ED8, 0xFF93C5FD)
+    val DARKTXT: Int get() = pick(0xFFFFFFFF, 0xFF17102E)
+    val AMBER: Int get() = pick(0xFF92400E, 0xFFFCD34D)
+    val AMBER_BG: Int get() = pick(0xFFFEF3C7, 0xFF3F2D07)
+    val LAV_BG: Int get() = pick(0xFFDBEAFE, 0xFF1B2A4D)
+    val PILL: Int get() = pick(0xFFEDE5FF, 0xFF342A66)
     const val WHITE = Color.WHITE
-    const val ON_NAVY = 0xFFB8C7D6.toInt()
-    const val MINT = 0xFF5FD0C2.toInt()
+    const val ON_NAVY = 0xFFE5DBFF.toInt()
+    const val MINT = 0xFF6EE7B7.toInt()
+}
+
+/** تدرّج لوني من زاوية لزاوية. */
+fun Context.grad(from: Int, to: Int, radius: Int = 24): GradientDrawable = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(from, to)).apply {
+    cornerRadius = dp(radius).toFloat()
 }
 
 fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
 /** يمنع لقطات الشاشة، ويضبط الوضع الليلي ولون شريط الحالة قبل بناء الواجهة. */
 fun Activity.secureWindow() {
-    window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+    if (!BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
     C.night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
     window.statusBarColor = C.NAVY
 }
@@ -93,13 +99,13 @@ fun Context.circleIcon(res: Int, tint: Int = C.INK, size: Int = 40, onClick: (()
 }
 
 fun Context.headerBg(): GradientDrawable = GradientDrawable().apply {
-    setColor(C.NAVY); val r = dp(28).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+    orientation = GradientDrawable.Orientation.TL_BR; colors = intArrayOf(C.NAVY, C.NAVY2); val r = dp(32).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
 }
 
 fun Context.logo(size: Int = 44): ImageView = ImageView(this).apply { setImageResource(R.drawable.ic_launcher); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)) }
 
 fun Context.header(title: String, sub: String = ""): LinearLayout = LinearLayout(this).apply {
-    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(22)); background = headerBg()
+    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(20), dp(30), dp(20), dp(30)); background = headerBg()
     addView(logo(46))
     addView(LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0)
@@ -120,12 +126,12 @@ fun Context.topBar(title: String, sub: String, showBack: Boolean, onBack: () -> 
 
 fun Context.section(title: String, hint: String = ""): LinearLayout = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL; setPadding(dp(22), dp(14), dp(22), dp(2))
-    addView(text(title, 15f, C.INK, true)); if (hint.isNotEmpty()) addView(text(hint, 12f, C.MUTED))
+    addView(text(title, 17f, C.INK, true)); if (hint.isNotEmpty()) addView(text(hint, 12f, C.MUTED))
 }
 
 fun Context.card(): LinearLayout = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL; background = glass(20); setPadding(dp(16), dp(13), dp(16), dp(13))
-    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(6), dp(16), dp(6)) }
+    orientation = LinearLayout.VERTICAL; background = solid(C.CARD, 24); elevation = dp(3).toFloat(); setPadding(dp(18), dp(15), dp(18), dp(15))
+    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(7), dp(16), dp(7)) }
 }
 
 /** زر كبير مستدير بأسلوب "Withdraw / Deposit" بالصورة المرجعية: تعبئة لونية صريحة ونص داكن فوقها.
@@ -133,11 +139,11 @@ fun Context.card(): LinearLayout = LinearLayout(this).apply {
 fun Context.button(t: String, kind: Int = 0, onClick: () -> Unit): Button = Button(this).apply {
     text = t; isAllCaps = false; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; stateListAnimator = null
     when (kind) {
-        0 -> { setTextColor(C.DARKTXT); background = solid(C.LIME, 26) }                                   // أساسي ليموني
+        0 -> { setTextColor(C.WHITE); background = grad(C.NAVY, C.NAVY2, 28) }                                   // أساسي ليموني
         1 -> { setTextColor(C.INK); background = glass(26) }                                                                              // ثانوي زجاجي
         2 -> { setTextColor(C.RED); background = solid(C.RED_BG, 26) }                                                                   // خطر
         3 -> { setTextColor(C.GREEN); background = solid(C.GREEN_BG, 26) }                                                               // موافقة
-        else -> { setTextColor(C.DARKTXT); background = solid(C.LAVENDER, 26) }                             // بنفسجي مميّز
+        else -> { setTextColor(C.WHITE); background = grad(0xFF1D4ED8.toInt(), 0xFF0369A1.toInt(), 28) }                             // بنفسجي مميّز
     }
     layoutParams = LinearLayout.LayoutParams(-1, dp(52)).apply { setMargins(dp(16), dp(6), dp(16), dp(6)) }
     setOnClickListener { onClick() }
@@ -183,15 +189,21 @@ class RingView(c: Context, private var percent: Int, private val track: Int, pri
     }
 }
 
-/** بطاقة الدونات الكاملة: مربّع كبير بلون مميّز، نسبة بالمنتصف، وعنوان فوق مثل "Monthly Limit". */
-fun Context.ringCard(title: String, percent: Int, sub: String, bg: Int = C.LAVENDER, trackOnBg: Int = 0x40808080, progressOnBg: Int = C.DARKTXT): LinearLayout = LinearLayout(this).apply {
-    orientation = LinearLayout.VERTICAL; background = solid(bg, 26); setPadding(dp(20), dp(18), dp(20), dp(18))
-    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(6), dp(16), dp(6)) }
-    addView(row(text(title, 15.5f, C.DARKTXT, true), spacer(), icon(R.drawable.ic_chart, C.DARKTXT, 20)))
+/** بطاقة الدونات: تدرّج لوني ونسبة كبيرة بالمنتصف. */
+fun Context.ringCard(title: String, percent: Int, sub: String): LinearLayout = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL; background = grad(C.NAVY, C.NAVY2, 28); elevation = dp(4).toFloat(); setPadding(dp(20), dp(18), dp(20), dp(18))
+    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(8), dp(16), dp(8)) }
+    addView(row(text(title, 16f, C.WHITE, true), spacer(), icon(R.drawable.ic_chart, C.WHITE, 22)))
     addView(FrameLayout(context).apply {
         layoutParams = LinearLayout.LayoutParams(dp(168), dp(168)).apply { gravity = Gravity.CENTER; topMargin = dp(14); bottomMargin = dp(10) }
-        addView(RingView(context, percent, trackOnBg, progressOnBg), FrameLayout.LayoutParams(-1, -1))
-        addView(text("$percent%", 30f, C.DARKTXT, true).apply { layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER) })
+        addView(RingView(context, percent, 0x40FFFFFF, C.MINT), FrameLayout.LayoutParams(-1, -1))
+        addView(text("$percent%", 32f, C.WHITE, true).apply { layoutParams = FrameLayout.LayoutParams(-2, -2, Gravity.CENTER) })
     })
-    addView(text(sub, 13f, C.DARKTXT).apply { gravity = Gravity.CENTER })
+    addView(text(sub, 13f, C.ON_NAVY).apply { gravity = Gravity.CENTER })
+}
+
+/** أيقونة داخل دائرة ملوّنة. */
+fun Context.badge(res: Int, fg: Int, bg: Int, size: Int = 42): FrameLayout = FrameLayout(this).apply {
+    background = solid(bg, size / 2); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+    addView(icon(res, fg, size / 2), FrameLayout.LayoutParams(dp(size / 2), dp(size / 2), Gravity.CENTER))
 }
