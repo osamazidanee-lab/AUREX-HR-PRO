@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
     private var filter = "all"
     private var month = Calendar.getInstance().let { "%04d-%02d".format(it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1) }
     private val names = listOf("الرئيسية", "الموظفون", "الطلبات", "التقارير", "الإعدادات")
-    private val subs = listOf("من حضر ومن غاب الآن", "ابحث وافتح بطاقة أي موظف", "إجازات تنتظر موافقتك", "الرواتب والحضور لكل شهر", "الأمان والربط والتحديث")
+    private val subs = listOf("من حضر ومن غاب الآن", "ابحث وافتح بطاقة أي موظف", "إجازات ومشاوير تنتظر موافقتك", "الرواتب والحضور لكل شهر", "الأمان والربط والتحديث")
     private val icons = listOf(R.drawable.ic_home, R.drawable.ic_users, R.drawable.ic_inbox, R.drawable.ic_chart, R.drawable.ic_gear)
 
     override fun onCreate(b: Bundle?) {
@@ -314,10 +314,10 @@ class MainActivity : AppCompatActivity() {
         val pct = if (days + absent > 0) (100.0 * days / (days + absent)).toInt() else 0
         // بطاقة الدونات: نسبة الحضور الشهرية، بنفس أسلوب بطاقة "Monthly Limit" بالصورة المرجعية
         content.addView(ringCard("نسبة الحضور الشهرية", pct, "$days يوم دوام مقابل $absent يوم غياب لكل الموظفين"))
-        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
+        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0); isBaselineAligned = false
             addAll(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL; background = grad(0xFF047857.toInt(), 0xFF0F766E.toInt()); setPadding(dp(16), dp(14), dp(16), dp(14))
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(5), dp(6), dp(5), dp(6)) }
                 addView(row(icon(R.drawable.ic_chart, C.WHITE, 22), text("  صافي الرواتب", 13.5f, C.WHITE, true)))
                 addView(text(j.optDouble("total_net").toString(), 24f, C.WHITE, true).apply { setPadding(0, dp(4), 0, 0) })
                 addView(text("إجمالي هذا الشهر", 11.5f, C.WHITE))
