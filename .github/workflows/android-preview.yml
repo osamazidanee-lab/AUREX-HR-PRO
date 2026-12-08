@@ -3,9 +3,9 @@ on:
   push:
     branches: [android-new-design]
 permissions:
-  contents: write
+  contents: read
 jobs:
-  preview:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,25 +18,76 @@ jobs:
         with:
           path: ~/.android/debug.keystore
           key: aurex-preview-debug-keystore-v1
-      - name: Build debug APKs
+      - name: Build debug APKs and their screen tests
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug :checkin:assembleDebug
+        run: >
+          gradle --no-daemon :app:assembleDebug :checkin:assembleDebug :app:assembleDebugAndroidTest :checkin:assembleDebugAndroidTest
+          -PappVersion=1.4.${{ github.run_number }} -PappCode=${{ github.run_number }}
+          -PcheckinVersion=1.1.${{ github.run_number }} -PcheckinCode=${{ github.run_number }}
       - name: Give each APK a clear name
         run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk AUREX-HR-Manager-test.apk
-          cp android/checkin/build/outputs/apk/debug/checkin-debug.apk AUREX-HR-Employee-test.apk
-      # archive: false uploads each file as is (no ZIP); the artifact takes the file name
-      - uses: actions/upload-artifact@v7
-        with: { path: AUREX-HR-Manager-test.apk, archive: false, if-no-files-found: error }
-      - uses: actions/upload-artifact@v7
-        with: { path: AUREX-HR-Employee-test.apk, archive: false, if-no-files-found: error }
-      - name: Publish the test APKs to the preview-apk branch (direct download links)
+          mkdir apks
+          cp android/app/build/outputs/apk/debug/app-debug.apk apks/AUREX-HR-Manager-test.apk
+          cp android/checkin/build/outputs/apk/debug/checkin-debug.apk apks/AUREX-HR-Employee-test.apk
+          cp android/app/build/outputs/apk/androidTest/debug/*.apk apks/test-manager.apk
+          cp android/checkin/build/outputs/apk/androidTest/debug/*.apk apks/test-employee.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: apks, path: apks, if-no-files-found: error }
+
+  e2e:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - name: Get the previously published APKs (to test updating over them)
+        run: |
+          mkdir -p /tmp/old
+          if git fetch -q --depth 1 origin preview-apk; then
+            for n in Manager Employee; do git show "FETCH_HEAD:AUREX-HR-$n-test.apk" > "/tmp/old/AUREX-HR-$n-test.apk"; done
+          fi
+      - run: pip install cryptography
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          script: bash android/e2e/run.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: e2e, path: e2e-out }
+
+  publish:
+    needs: [build, e2e]
+    if: always() && needs.build.result == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: apks, path: apks }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: e2e, path: e2e }
+      - name: Publish to the preview-apk branch (APKs only when the screen tests pass)
         env:
           GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.e2e.result }}
         run: |
-          mkdir out && cp AUREX-HR-Manager-test.apk AUREX-HR-Employee-test.apk out/ && cd out
-          git init -q -b preview-apk
+          URL="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git clone -q --depth 1 --branch preview-apk "$URL" out
+          rm -rf out/test-results && mkdir -p out/test-results
+          cp e2e/* out/test-results/ 2>/dev/null || true
+          if [ "$RESULT" = success ]; then cp apks/AUREX-HR-Manager-test.apk apks/AUREX-HR-Employee-test.apk out/; fi
+          cd out
           git config user.name github-actions
           git config user.email github-actions@users.noreply.github.com
-          git add . && git commit -qm "Test APKs from $GITHUB_SHA"
-          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" preview-apk
+          git add -A && git commit -qm "Test results ($RESULT) from $GITHUB_SHA"
+          git push -q "$URL" preview-apk
