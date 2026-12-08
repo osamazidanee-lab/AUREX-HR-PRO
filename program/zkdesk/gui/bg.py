@@ -9,20 +9,20 @@ from . import theme
 PALETTES = {
     # الرئيسية: كرات ضوئية بألوان شعار AUREX HR PRO الحقيقية (بنفسجي كهربائي ← مرجاني-وردي)، مستخرجة
     # حرفياً من صورة الشعار اللي بعتها المستخدم، بدل أي تجربة لونية سابقة.
-    "home": ["#F4F6F8", "#0E7C74", "#0E7C74", "#0E7C74", "#0E7C74"],
-    "employees": ["#0F2A43", "#0E7C74", "#CDEBE7", "#06b6d4", "#22d3ee"],
-    "departments": ["#0F2A43", "#0E7C74", "#0E7C74", "#0ea5e9", "#0E7C74"],
-    "shifts": ["#0F2A43", "#0ea5e9", "#0E7C74", "#22d3ee", "#38bdf8"],
+    "home": ["#F4F6F8", "#2563EB", "#2563EB", "#2563EB", "#2563EB"],
+    "employees": ["#0F2A43", "#2563EB", "#DBEAFE", "#06b6d4", "#22d3ee"],
+    "departments": ["#0F2A43", "#2563EB", "#2563EB", "#0ea5e9", "#2563EB"],
+    "shifts": ["#0F2A43", "#0ea5e9", "#2563EB", "#22d3ee", "#38bdf8"],
     "leaves": ["#08202b", "#14b8a6", "#22c55e", "#38bdf8", "#facc15"],
     "loans": ["#0F2A43", "#f59e0b", "#ef4444", "#f97316", "#fb7185"],
-    "adjust": ["#0F2A43", "#0E7C74", "#f97316", "#f59e0b", "#fde047"],
-    "devices": ["#071a2e", "#06b6d4", "#0E7C74", "#10b981", "#CDEBE7"],
-    "reports": ["#0F2A43", "#0ea5e9", "#0E7C74", "#22d3ee", "#0E7C74"],
+    "adjust": ["#0F2A43", "#2563EB", "#f97316", "#f59e0b", "#fde047"],
+    "devices": ["#071a2e", "#06b6d4", "#2563EB", "#10b981", "#DBEAFE"],
+    "reports": ["#0F2A43", "#0ea5e9", "#2563EB", "#22d3ee", "#2563EB"],
     "payroll": ["#08241f", "#10b981", "#22d3ee", "#facc15", "#34d399"],
-    "settings": ["#0F2A43", "#55636F", "#0E7C74", "#38bdf8", "#CDEBE7"],
-    "users": ["#0F2A43", "#0E7C74", "#0E7C74", "#f43f5e", "#38bdf8"],
-    "audit": ["#0F2A43", "#55636F", "#0ea5e9", "#0E7C74", "#f59e0b"],
-    "license": ["#0F2A43", "#f59e0b", "#0E7C74", "#f97316", "#22d3ee"],
+    "settings": ["#0F2A43", "#55636F", "#2563EB", "#38bdf8", "#DBEAFE"],
+    "users": ["#0F2A43", "#2563EB", "#2563EB", "#f43f5e", "#38bdf8"],
+    "audit": ["#0F2A43", "#55636F", "#0ea5e9", "#2563EB", "#f59e0b"],
+    "license": ["#0F2A43", "#f59e0b", "#2563EB", "#f97316", "#22d3ee"],
 }
 
 
@@ -57,7 +57,7 @@ class AnimatedBackground(QWidget):
         self.update()
 
     def paintEvent(self, e):
-        p = QPainter(self); p.fillRect(self.rect(), QColor("#F4F6F8")); p.end()
+        p = QPainter(self); g = QLinearGradient(0, 0, self.width(), self.height()); g.setColorAt(0, QColor("#F5F8FF")); g.setColorAt(1, QColor("#F7F3FF")); p.fillRect(self.rect(), g); p.end()
 
 
 class GlassTile(QAbstractButton):
@@ -96,14 +96,11 @@ class GlassTile(QAbstractButton):
         hv = self.hover; down = self.isDown()
         r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2 + (2 if down else 0))
         path = QPainterPath(); path.addRoundedRect(r, 16, 16)
-        # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#0E7C74) مطابق لشعار
+        # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#2563EB) مطابق لشعار
         # AUREX HR PRO الحقيقي بدل أي لون سابق ما كان له علاقة بالهوية.
-        bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor("#1B3D5C").lighter(int(100 + 18 * hv))); bg.setColorAt(1, QColor("#0F2A43").lighter(int(100 + 18 * hv)))
-        p.fillPath(path, bg)
-        # توهّج لوني خفيف عند المرور
-        if hv > 0:
-            glow = QRadialGradient(r.center().x(), r.top() + 28, r.width() * .8); gc = QColor("#D9B866"); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
-        pen = QPen(QColor(201, 165, 87, int(150 + 105 * hv))); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
+        accent = QColor(theme.ICON_COLORS.get(self.icon_name, theme.BLUE)[1])
+        fill = QColor(accent); fill.setAlpha(int(14 + 26 * hv)); p.fillPath(path, QColor("#FFFFFF")); p.fillPath(path, fill)
+        edge = QColor(accent); edge.setAlpha(int(70 + 185 * hv)); pen = QPen(edge); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
         # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم). كانت هاي البلاطة ترسم شارتها
         # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
         # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
@@ -112,6 +109,6 @@ class GlassTile(QAbstractButton):
         bm = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2)
         p.drawPixmap(QRectF(badge.x(), badge.y(), sz, sz), bm, QRectF(bm.rect()))
         # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
-        p.setPen(QColor("#F3E7C6")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
+        p.setPen(QColor("#1E293B")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         p.end()

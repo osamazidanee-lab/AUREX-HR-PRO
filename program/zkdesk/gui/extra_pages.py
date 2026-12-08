@@ -41,7 +41,7 @@ class EndOfServicePage(Page):
         for lbl, w in (("الموظف", self.emp), ("تاريخ التعيين", self.hire), ("تاريخ انتهاء الخدمة", self.end), ("آخر أجر شهري (بدون الإضافي)", self.wage), ("سبب الانتهاء", self.reason)):
             f.addRow(lbl, w)
         self.v.addLayout(f)
-        row = QHBoxLayout(); self.c = [card("—", t, "#0E7C74") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
+        row = QHBoxLayout(); self.c = [card("—", t, "#2563EB") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
         for c in self.c:
             row.addWidget(c)
         self.v.addLayout(row); self.note = QLabel(""); self.note.setWordWrap(True); self.v.addWidget(self.note); self.v.addStretch()
@@ -82,7 +82,7 @@ class EndOfServicePage(Page):
 class RecordDialog(QDialog):
     def __init__(self, repo, cfg):
         super().__init__(); self.cfg = cfg; self.setWindowTitle(cfg["add"]); f = rtl_form(QFormLayout(self))
-        f.addRow(dialog_header(cfg["add"], cfg["icon"], "#0E7C74", "#CDEBE7"))
+        f.addRow(dialog_header(cfg["add"], cfg["icon"], "#2563EB", "#DBEAFE"))
         self.emp = _emp_combo(repo); self.day = _date(); f.addRow("الموظف", self.emp); f.addRow("التاريخ", self.day)
         self.title = QComboBox(); self.title.setEditable(True); self.title.addItems(cfg["titles"]); f.addRow(cfg["heads"][0], self.title)
         self.scores = []
@@ -169,8 +169,8 @@ class BarChart(QWidget):
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(QColor("#C9A557")); p.setBrush(QColor("#ffffff")); p.drawRoundedRect(r, 12, 12)
-        f = QFont(self.font()); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
+        p.setPen(QColor("#C7D7FE")); p.setBrush(QColor("#ffffff")); p.drawRoundedRect(r, 12, 12)
+        f = QFont(self.font()); f.setBold(True); p.setFont(f); p.setPen(QColor("#1E293B"))
         p.drawText(QRectF(r.x(), r.y() + 6, r.width(), 22), Qt.AlignCenter, self.title)
         if not self.data:
             p.drawText(r, Qt.AlignCenter, "لا توجد بيانات"); return p.end()
@@ -180,7 +180,7 @@ class BarChart(QWidget):
         for i, (label, v) in enumerate(self.data):
             x = r.x() + 10 + i * w; bh = h * v / top
             p.setPen(Qt.NoPen); p.setBrush(self.color); p.drawRoundedRect(QRectF(x + w * .18, base - bh, w * .64, bh), 4, 4)
-            p.setPen(QColor("#0F2A43"))
+            p.setPen(QColor("#1E293B"))
             p.drawText(QRectF(x, base - bh - 16, w, 14), Qt.AlignCenter, "%g" % v)
             p.drawText(QRectF(x, base + 3, w, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, label)
         p.end()
@@ -191,7 +191,7 @@ class ChartsPage(Page):
         super().__init__(repo, lc, "الرسوم البيانية", "نظرة شهرية على الحضور والتأخير")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
-        self.daily = BarChart("عدد الحاضرين في كل يوم", "#0E7C74"); self.dept = BarChart("أيام التأخير حسب القسم", "#C9A557")
+        self.daily = BarChart("عدد الحاضرين في كل يوم", "#2563EB"); self.dept = BarChart("أيام التأخير حسب القسم", "#F59E0B")
         self.top = BarChart("أكثر 10 موظفين تأخيراً (دقائق)", "#B42318")
         host = QWidget(); hv = QVBoxLayout(host)
         for c in (self.daily, self.dept, self.top):
@@ -374,7 +374,7 @@ class SchedulePage(Page):
                     row.append(sh["name"])
             self.data.append(row); colors.append(None)
         self.t.setHorizontalHeaderLabels(self.head); fill(self.t, self.data, colors)
-        tint = {"راحة": "#E5E9EE", "إجازة": "#CDEBE7", "عطلة رسمية": "#F6E3AE"}
+        tint = {"راحة": "#E5E9EE", "إجازة": "#D1FAE5", "عطلة رسمية": "#FEF3C7"}
         for i, row in enumerate(self.data):
             for j, v in enumerate(row[1:], 1):
                 if v in tint:

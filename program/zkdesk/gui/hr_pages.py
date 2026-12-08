@@ -79,7 +79,7 @@ class LeavesPage(Page):
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1)
         r = QHBoxLayout()
         for text, fn, ic, c1, c2, pm in (
-                ("إجازة جديدة", self.add, "new", "#0E7C74", "#0E7C74", "leaves"),
+                ("إجازة جديدة", self.add, "new", "#2563EB", "#2563EB", "leaves"),
                 ("اعتماد", self.approve, "check", "#16a34a", "#22c55e", "leaves.approve"),
                 ("رفض", self.reject, "ban", "#dc2626", "#ef4444", "leaves.approve"),
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626", "leaves.approve")):
@@ -175,7 +175,7 @@ class LoansPage(Page):
         super().__init__(repo, lc, "السلف والقروض", "تُخصم الأقساط تلقائياً من كشف الرواتب كل شهر حتى السداد")
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         for text, fn, ic, c1, c2 in (
-                ("سلفة جديدة", self.add, "new", "#0E7C74", "#0E7C74"),
+                ("سلفة جديدة", self.add, "new", "#2563EB", "#2563EB"),
                 ("إيقاف / استئناف", self.toggle, "power", "#55636F", "#1B3D5C"),
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="loans"))
@@ -220,7 +220,7 @@ class AdjustDialog(QDialog):
     def __init__(self, repo, month):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("مكافأة / خصم / ساعات إضافية")); fit_window(self, 440, 380, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        v.addWidget(dialog_header(T("مكافأة / خصم / ساعات إضافية"), "gift", "#0E7C74", "#f97316"))
+        v.addWidget(dialog_header(T("مكافأة / خصم / ساعات إضافية"), "gift", "#2563EB", "#f97316"))
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
         f = rtl_form(QFormLayout()); bv.addLayout(f)
         self.emp = emp_combo(repo); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.setCurrentIndex(max(0, self.m.findText(month)))
@@ -266,7 +266,7 @@ class AdjustPage(Page):
         super().__init__(repo, lc, "المكافآت والخصومات والإضافي", "ساعات إضافية يدوية بسعر مستقل عن الراتب، ومكافآت وخصومات تدخل كشف الشهر تلقائياً")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
         self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
-        for text, fn, ic, c1, c2 in (("إضافة", self.add, "new", "#0E7C74", "#0E7C74"), ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
+        for text, fn, ic, c1, c2 in (("إضافة", self.add, "new", "#2563EB", "#2563EB"), ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="adjust"))
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="adjust")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
 
@@ -293,7 +293,7 @@ class UserDialog(QDialog):
     def __init__(self, repo, user=None):
         super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 620, 680, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        v.addWidget(dialog_header(T("مستخدم") if user else T("مستخدم جديد"), "shield", "#0E7C74", "#0E7C74", T("الصلاحيات")))
+        v.addWidget(dialog_header(T("مستخدم") if user else T("مستخدم جديد"), "shield", "#2563EB", "#2563EB", T("الصلاحيات")))
         body = QWidget(); v0 = QVBoxLayout(body); v0.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1); v = v0
         f = rtl_form(QFormLayout()); self.u, self.fn, self.pw = QLineEdit(user["username"] if user else ""), QLineEdit(user["full_name"] if user else ""), QLineEdit()
         self.u.setEnabled(user is None); self.pw.setEchoMode(QLineEdit.Password); self.pw.setPlaceholderText("12 حرفاً فأكثر مع أحرف وأرقام" if not user else "اتركها فارغة للإبقاء")
@@ -355,7 +355,7 @@ class UsersPage(Page):
         super().__init__(repo, lc, "المستخدمون والصلاحيات", "حدّد لكل مستخدم ما يستطيع فعله وما لا يستطيع — الأزرار والصفحات تُقفل تلقائياً")
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.edit); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         for text, fn, ic, c1, c2 in (
-                ("مستخدم جديد", self.add, "new", "#0E7C74", "#0E7C74"),
+                ("مستخدم جديد", self.add, "new", "#2563EB", "#2563EB"),
                 ("تعديل / صلاحيات", self.edit, "edit", "#f59e0b", "#ca8a04"),
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="users"))
@@ -368,7 +368,7 @@ class UsersPage(Page):
         self.rows = self.repo.users(); out = []
         for u in self.rows:
             g = perms.parse(u); out.append((u["username"], u["full_name"], perms.ROLES.get(u["role"], ("", 0))[0] or u["role"], "كل الصلاحيات" if "*" in g else "%d صلاحية" % len(g), "نشط" if u["active"] else "موقوف", u["last_login"]))
-        self._disp = out; fill(self.t, out, [None if u["active"] else "#0E7C74" for u in self.rows])
+        self._disp = out; fill(self.t, out, [None if u["active"] else "#2563EB" for u in self.rows])
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
@@ -401,7 +401,7 @@ class AuditPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "سجل التدقيق", "من فعل ماذا ومتى — آخر 300 عملية")
         self.t = make_table(["الوقت", "المستخدم", "العملية"]); self.v.addWidget(self.t, 1); r = QHBoxLayout()
-        r.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#0E7C74"))
+        r.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#2563EB"))
         r.addWidget(icon_btn("تصدير", self.export, "download", "#10b981", "#0ea5e9", perm="export")); r.addStretch(); self.v.addLayout(r); self.refresh()
 
     def refresh(self):
@@ -424,7 +424,7 @@ class FollowUpPage(Page):
         self.absth.setValue(int(self.repo.num_setting("follow_absent_th", 2)))
         top.addWidget(self.absth); top.addWidget(QLabel("عتبة أيام التأخير")); self.lateth = QSpinBox(); self.lateth.setRange(1, 31)
         self.lateth.setValue(int(self.repo.num_setting("follow_late_th", 3)))
-        top.addWidget(self.lateth); top.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#0E7C74")); top.addStretch(); self.v.addLayout(top)
+        top.addWidget(self.lateth); top.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#2563EB")); top.addStretch(); self.v.addLayout(top)
         self.v.addWidget(QLabel("<b>⚠️ غياب أو تأخير متكرر هذا الشهر</b>"))
         self.t1 = make_table(self.LATE_H); self.v.addWidget(self.t1, 1)
         r1 = QHBoxLayout(); r1.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — غياب وتأخير", self.LATE_H, self._late_rows, "follow_late"), "download", "#10b981", "#0ea5e9", perm="export")); r1.addStretch(); self.v.addLayout(r1)
@@ -476,7 +476,7 @@ class RulesPage(Page):
         f = rtl_form(QFormLayout()); self.days, self.ins, self.tax = QSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         self.days.setRange(0, 90); self.ins.setRange(0, 50); self.tax.setRange(0, 60); self.ins.setDecimals(2); self.tax.setDecimals(2)
         f.addRow("رصيد الإجازة السنوية (يوم/سنة)", self.days); f.addRow("التأمين الاجتماعي على الموظف (%)", self.ins); f.addRow("ضريبة الدخل (%) — نسبة مبسّطة ثابتة", self.tax)
-        self.v.addLayout(f); self.v.addWidget(icon_btn("حفظ", self.save, "save", "#0E7C74", "#0E7C74", perm="payroll.rules", primary=True))
+        self.v.addLayout(f); self.v.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="payroll.rules", primary=True))
         self.v.addWidget(QLabel("التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك."))
         self.v.addStretch(); self.refresh()
 
