@@ -1,6 +1,8 @@
 """منطق الميزات الإضافية (بلا واجهة): نهاية الخدمة، رقم واتساب، سجلات الإنذارات والعُهد والتقييم."""
 import base64, html
+import math
 from datetime import date, datetime, timedelta
+from . import attendance as A
 
 END_REASONS = (("fired", "إنهاء من صاحب العمل / انتهاء العقد / ترك مبرر (م 42-1)"), ("resign", "استقالة (م 42-2)"))
 
@@ -141,3 +143,98 @@ def alerts(repo, today=None, days=60):
                     soon += 1
     pending = repo.db.one("SELECT COUNT(*) AS n FROM leaves WHERE status=?", ("pending",))["n"]
     return gone, soon, pending
+
+
+# ------------------------------------------------------------------ طلبات السلف من الجوال
+def add_loan_request(repo, emp_id, amount, months, note=""):
+    amount, months = float(amount), int(months)
+    if not (0 < amount <= 1000000):          # يرفض أيضاً nan و inf
+        raise ValueError("مبلغ السلفة غير صالح")
+    if not 1 <= months <= 36:
+        raise ValueError("عدد الأشهر من 1 إلى 36")
+    if repo.db.one("SELECT id FROM hr_loan_requests WHERE emp_id=? AND status='pending'", (emp_id,)):
+        raise ValueError("لديك طلب سلفة بانتظار الرد")
+    return repo.db.insert("hr_loan_requests", {"emp_id": emp_id, "amount": repo.f.enc("loan_amount", round(amount, 2)), "months": months, "note": str(note)[:200],
+                                               "status": "pending", "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": ""})
+
+
+def loan_requests(repo, status="pending"):
+    out = []
+    for r in repo.db.q("SELECT * FROM hr_loan_requests WHERE status=? ORDER BY id", (status,)):
+        r["amount"] = repo.f.dec_num("loan_amount", r["amount"]); out.append(r)
+    return out
+
+
+def next_month(today=None):
+    d = today or date.today()
+    return "%04d-%02d" % ((d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1))
+
+
+def decide_loan_request(repo, rid, approve, by="", today=None):
+    """عند الموافقة تُنشأ سلفة تبدأ أقساطها من الشهر القادم."""
+    r = next((x for x in loan_requests(repo) if x["id"] == rid), None)
+    if not r:
+        raise ValueError("الطلب غير موجود أو بُتّ فيه")
+    if approve:
+        installment = math.ceil(round(r["amount"] * 100 / r["months"], 6)) / 100
+        repo.add_loan(r["emp_id"], r["amount"], installment, next_month(today), "طلب من الجوال: " + r["note"])
+    repo.db.x("UPDATE hr_loan_requests SET status=?, decided_by=? WHERE id=?", ("approved" if approve else "rejected", by, rid))
+
+
+# ------------------------------------------------------------------ المناسبات والالتزام
+def occasions(repo, days=14, today=None):
+    """أعياد الميلاد وذكرى التعيين خلال المدة: [(بعد كم يوم، التاريخ، الاسم، الوصف)]."""
+    today = today or date.today(); out = []
+    for e in repo.employees():
+        for field, kind in (("birth_date", "birth"), ("hire_date", "hire")):
+            try:
+                d = date.fromisoformat(str(e.get(field) or ""))
+            except ValueError:
+                continue
+            for year in (today.year, today.year + 1):
+                try:
+                    nxt = d.replace(year=year)
+                except ValueError:
+                    nxt = date(year, 3, 1)
+                if nxt >= today:
+                    break
+            left, n = (nxt - today).days, nxt.year - d.year
+            if left <= days and n > 0:
+                out.append((left, nxt.isoformat(), e["name"], "عيد ميلاد" if kind == "birth" else "ذكرى تعيين (%d سنة)" % n))
+    return sorted(out)
+
+
+def committed(month_data, top=5):
+    """الأكثر التزاماً من نتيجة attendance.month_all: أقل غياب ثم أقل تأخير ثم أكثر حضور."""
+    rows = [(x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"]) for x in month_data if x["s"]["present"]]
+    return sorted(rows, key=lambda r: (r[2], r[3], r[4], -r[1], r[0]))[:top]
+
+
+def attendance_message(kind, name, time_="", company="", today=None):
+    day = (today or date.today()).isoformat()
+    if kind == "late":
+        body = "سُجّل حضورك اليوم %s الساعة %s بعد موعد الدوام. نرجو الالتزام بالموعد." % (day, time_)
+    else:
+        body = "لم نسجّل لك بصمة حضور اليوم %s. نرجو إعلامنا بسبب الغياب." % day
+    return "مرحباً %s،\n%s%s" % (name, body, "\n%s" % company if company else "")
+
+
+# ------------------------------------------------------------------ قسيمة أسبوعية
+def week_start(d=None):
+    """السبت الذي يبدأ به أسبوع d."""
+    d = d or date.today()
+    return d - timedelta(days=(d.weekday() - 5) % 7)
+
+
+def week_pay(repo, emp, start, today=None):
+    """أجر أسبوع (سبت–جمعة). الشهري: الأساسي والبدلات × 12 ÷ 52. بلا سلف وتأمين وضريبة ومكافآت (تُحسب شهرياً)."""
+    end = start + timedelta(days=6)
+    shifts = {s["id"]: s for s in repo.shifts()}
+    dflt = next((s for s in shifts.values() if s["active"]), None)
+    fn = A.resolver(emp, shifts, {p["id"]: p for p in repo.patterns()}, dflt)
+    punches = [p["ts"] for p in repo.punches(start.isoformat() + " 00:00:00", (end + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == emp["code"]]
+    hol = {h["day"]: h["name"] for h in repo.holidays()}
+    rows, s = A.range_rows(fn, punches, start, end, hol, today, repo.leave_map().get(emp["id"]))
+    weekly = {**emp, "base_salary": float(emp.get("base_salary") or 0) * 12 / 52, "allowances": float(emp.get("allowances") or 0) * 12 / 52}
+    shift = next((fn(start + timedelta(days=i)) for i in range(7) if fn(start + timedelta(days=i))), dflt)
+    return {"emp": emp, "start": start.isoformat(), "end": end.isoformat(), "rows": rows, "s": s, "pay": A.payroll(weekly, shift, s)}

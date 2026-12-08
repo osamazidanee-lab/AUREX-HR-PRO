@@ -50,6 +50,8 @@ MSSQL = [
         title NVARCHAR(200) NOT NULL, detail NVARCHAR(500) NOT NULL DEFAULT '', state NVARCHAR(60) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('hr_files') IS NULL CREATE TABLE hr_files(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL, name NVARCHAR(200) NOT NULL,
         size INT NOT NULL DEFAULT 0, data NVARCHAR(MAX) NOT NULL, created NVARCHAR(20) NOT NULL DEFAULT '')""",
+    """IF OBJECT_ID('hr_loan_requests') IS NULL CREATE TABLE hr_loan_requests(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL, amount NVARCHAR(200) NOT NULL,
+        months INT NOT NULL DEFAULT 1, note NVARCHAR(200) NOT NULL DEFAULT '', status NVARCHAR(20) NOT NULL DEFAULT 'pending', created NVARCHAR(20) NOT NULL DEFAULT '', decided_by NVARCHAR(60) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('audit') IS NULL CREATE TABLE audit(id INT IDENTITY PRIMARY KEY, ts NVARCHAR(19) NOT NULL, usr NVARCHAR(60) NOT NULL DEFAULT '', what NVARCHAR(500) NOT NULL DEFAULT '')""",
 ]
 
@@ -90,10 +92,12 @@ SQLITE = [
         detail TEXT NOT NULL DEFAULT '', state TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS hr_files(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL, name TEXT NOT NULL,
         size INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL, created TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS hr_loan_requests(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL, amount TEXT NOT NULL, months INTEGER NOT NULL DEFAULT 1,
+        note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL, usr TEXT NOT NULL DEFAULT '', what TEXT NOT NULL DEFAULT '')""",
 ]
 
-VERSION = 4
+VERSION = 5
 
 # أعمدة جديدة على جدول الموظفين (ترقية قواعد البيانات القديمة بلا فقدان بيانات)
 EMP_NEW = [("ot_rate", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"), ("pattern_id", "INT NULL", "INTEGER NULL"),
@@ -146,6 +150,8 @@ EMP_NEW5 = [("bank_name", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DE
             ("photo_b64", "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
             ("id_photo_b64", "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+EMP_NEW6 = [("birth_date", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
 DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DEFAULT 'zkteco'"),
            ("http_user", "NVARCHAR(120) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -177,6 +183,7 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW3)
     _upgrade(db, "employees", EMP_NEW4)
     _upgrade(db, "employees", EMP_NEW5)
+    _upgrade(db, "employees", EMP_NEW6)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):

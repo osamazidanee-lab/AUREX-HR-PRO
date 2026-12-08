@@ -103,6 +103,20 @@ else:
     repo.add_user("admin", "أسامة زيدان", "Str0ng-Passw0rd!x", "admin", "*"); repo.add_user("hr.noor", "نور (موارد بشرية)", "Another-Str0ng-1!zz", "hr", perms.role_perms("hr"))
     repo.add_user("acc.sami", "سامي (محاسب)", "Another-Str0ng-1!yy", "accountant", perms.role_perms("accountant")); repo.add_user("view.guest", "ضيف", "Another-Str0ng-1!xx", "viewer", perms.role_perms("viewer"))
     for what in ("تسجيل دخول", "إضافة موظف", "اعتماد إجازة #1", "تصدير كشف رواتب %s" % prev, "تعديل الموظف 3", "إضافة بند رواتب"): repo.audit("admin", what)
+    # بيانات تجريبية للميزات الجديدة: شعار وبيانات شركة، طلب سلفة، مناسبات
+    from PySide6.QtGui import QPixmap, QPainter, QColor
+    from zkdesk import hrx
+    from zkdesk.mobile import data_dir as mobile_data_dir
+    logo = QPixmap(220, 220); logo.fill(Qt.transparent); lp = QPainter(logo); lp.setRenderHint(QPainter.Antialiasing)
+    lp.setPen(Qt.NoPen); lp.setBrush(QColor("#0F766E")); lp.drawEllipse(6, 6, 208, 208)
+    lp.setPen(QColor("white")); lf_ = QFont("Segoe UI"); lf_.setPixelSize(110); lf_.setBold(True); lp.setFont(lf_); lp.drawText(logo.rect(), Qt.AlignCenter, "ن"); lp.end()
+    logo.save(os.path.join(mobile_data_dir(), "company_logo.png"), "PNG")
+    for k, v in (("company_name", "شركة النور للتجارة"), ("company_address", "غزة — شارع تجريبي"), ("company_phone", "059-000-0000"), ("company_email", "info@example.com")):
+        repo.set_setting(k, v)
+    for i, e in enumerate(repo.employees()[:2]):
+        repo.update_employee(e["id"], birth_date=(date.today() + timedelta(days=i * 3)).replace(year=1992).isoformat())
+    hrx.add_loan_request(repo, repo.employees()[1]["id"], 900, 3, "قسط جامعة")
+    pages.set_active_repo(repo)
     admin = {"id": 1, "username": "admin", "full_name": "أسامة زيدان", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin); w.resize(1320, 840)
     def go(key, name):
@@ -137,6 +151,44 @@ else:
     snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "37_employee_card", (760, 560))
     snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
     snap(gui.LoginDialog(db, False), "41_login_dialog")
+    # الميزات الجديدة ومستندات PDF
+    from zkdesk.gui import more, pdf
+    from zkdesk import mobile
+    snap(more.committed_dialog(w, repo), "60_committed", (640, 440))
+    snap(more.occasions_dialog(w, repo), "61_occasions", (640, 440))
+    snap(more.loan_requests_dialog(w, repo, "admin"), "62_loan_requests", (680, 440))
+    snap(more.week_dialog(w, repo, repo.employees()[1]), "63_week_dialog", (460, 280))
+    from PySide6.QtPdf import QPdfDocument
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QImage
+    def pdf_png(name, html, landscape=False):
+        path = os.path.join(out, name + ".pdf"); pdf.write(path, html, landscape)
+        doc = QPdfDocument(None); doc.load(path)
+        for i in range(doc.pageCount()):
+            pt = doc.pagePointSize(i); img = doc.render(i, QSize(int(pt.width() * 1.7), int(pt.height() * 1.7)))
+            bg = QImage(img.size(), QImage.Format_RGB32); bg.fill(QColor("white")); bp = QPainter(bg); bp.drawImage(0, 0, img); bp.end()
+            bg.save(os.path.join(out, "%s_p%d.png" % (name, i + 1))); print("pdf", name, "page", i + 1, "of", doc.pageCount())
+    month = AT.month_all(repo, prev)
+    pdf_png("70_slip_month", pages.slip_html(prev, month[1]))
+    pdf_png("71_slip_week", more.week_html(hrx.week_pay(repo, repo.employees()[0], hrx.week_start(today - timedelta(days=7)))))
+    w.dash.refresh(); pdf_png("72_daily", more.daily_html(w.dash.rows))
+    pdf_png("73_report", pages._table_html("كشف رواتب تجريبي", ["الرقم", "الموظف", "أيام الحضور", "الصافي"], [[x["emp"]["code"], x["emp"]["name"], x["s"]["present"], "%.2f" % x["pay"]["net"]] for x in month]))
+    pdf_png("74_letter", hrx.letter_html("salary", repo.employees()[1], "شركة النور للتجارة").replace("<h2 align='center'>شركة النور للتجارة</h2>", pdf.header(pdf.company())))
+    url = "https://192.168.1.10:8787/checkin"; qr = os.path.join(out, "qr.png"); more.qr_image(url, 600).save(qr, "PNG")
+    pdf_png("75_qr_poster", more.qr_poster_html(url, qr))
+    # صفحة الحضور على الجوال
+    try:
+        from playwright.sync_api import sync_playwright
+        from pathlib import Path
+        page_file = Path(out, "checkin.html"); page_file.write_text(mobile.CHECKIN_PAGE, encoding="utf-8")
+        with sync_playwright() as pw:
+            br = pw.chromium.launch(); pg = br.new_page(viewport={"width": 390, "height": 760})
+            pg.goto(page_file.as_uri()); pg.wait_for_timeout(600); pg.screenshot(path=os.path.join(out, "80_checkin_first.png"))
+            for fn, nm in (("screenMain()", "81_checkin_main"), ("screenLoan()", "82_checkin_loan")):
+                pg.evaluate(fn); pg.wait_for_timeout(400); pg.screenshot(path=os.path.join(out, nm + ".png"))
+            br.close()
+    except Exception as ex:
+        print("checkin shots failed:", ex)
     # متحرك: إطارات للخلفية
     w.open("home"); w.bg.cur = list(w.bg.tgt); import os as _o; _o.makedirs(os.path.join(out, "anim"), exist_ok=True)
     for k in range(30):

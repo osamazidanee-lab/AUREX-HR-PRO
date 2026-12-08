@@ -537,6 +537,9 @@ QFrame#navrow QToolButton#navmenubtn:hover { background: #EFF6FF; border-color: 
 QPushButton#alert_gone { background: #FFE4E6; color: #BE123C; border: 1px solid #FDA4AF; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#alert_soon { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#alert_pending { background: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
+QPushButton#alert_loanreq { background: #FFEDD5; color: #9A3412; border: 1px solid #FDBA74; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
+QPushButton#alert_occasions { background: #EDE9FE; color: #5B21B6; border: 1px solid #C4B5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
+QPushButton#quick { background: #FFFFFF; color: #1D4ED8; border: 1px solid #93C5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0EAFF, stop:.5 #EDE9FE, stop:1 #E0F2FE); border: 1px solid #C7D7FE; border-radius: 16px; }
 QFrame#pagehead QLabel#pagetitle { color: #1E293B; font-size: 20px; font-weight: 800; }
 QFrame#pagehead QLabel#pagehint { color: #475569; font-size: 11px; }

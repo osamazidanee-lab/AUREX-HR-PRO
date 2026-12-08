@@ -372,6 +372,11 @@ class MobilePage(Page):
         self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.checkin_url)
         ck_hint = QLabel("اطلب من كل موظف فتح هذا الرابط من متصفح جواله مرة واحدة، ثم إدخال رقمه الوظيفي ورمزه الشخصي (عيّنه له من بطاقة الموظف ← تبويب «جوال الحضور»)، ثم فتح القفل ببصمة/وجه جواله. أول زيارة قد يُظهر المتصفح تحذير «الاتصال غير خاص» لأن شهادة الخادم ذاتية التوقيع — هذا متوقّع، والموظف يضغط «متابعة» أو «زيارة الموقع على أي حال».")
         ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); ckv.addWidget(ck_hint)
+        qb = QHBoxLayout()
+        qb.addWidget(icon_btn("إظهار QR صفحة الحضور", self.show_checkin_qr, "phone", "", "", perm="automation"))
+        qb.addWidget(icon_btn("لافتة QR للطباعة (PDF)", self.save_checkin_poster, "print", "", "", perm="automation"))
+        qb.addStretch(); ckv.addLayout(qb)
+        self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); ckv.addWidget(self.checkin_qr)
 
         ckv.addWidget(QLabel(T("2) تطبيق AUREX HR PRO Checkin (APK مستقل):")))
         qr_row = QHBoxLayout()
@@ -516,6 +521,39 @@ class MobilePage(Page):
         did = self._id(self.emp_devs.currentItem()); s = self.srv()
         if did and s:
             s.state.revoke_emp(did); self.tick()
+
+    def _checkin_ready(self):
+        if not self.need("automation"):
+            return ""
+        if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
+            say(self, "فعّل «تفعيل الربط مع الجوال» واضغط «حفظ وتطبيق» أولاً.", True, "ربط الجوال"); return ""
+        from .. import mobile
+        return "https://%s:%d/checkin" % (mobile.lan_ip(), self.srv().port)
+
+    def show_checkin_qr(self):
+        url = self._checkin_ready()
+        if url:
+            from . import more
+            try:
+                self.checkin_qr.setPixmap(QPixmap.fromImage(more.qr_image(url, 280))); self.checkin_qr.show()
+            except ImportError:
+                say(self, "مكتبة QR غير متوفرة؛ استخدم الرابط المكتوب.", True, "ربط الجوال")
+
+    def save_checkin_poster(self):
+        url = self._checkin_ready()
+        if not url:
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "لافتة QR", "checkin_qr.pdf", "PDF (*.pdf)")
+        if not path:
+            return
+        import tempfile
+        from . import more, pdf
+        try:
+            png = os.path.join(tempfile.mkdtemp(prefix="aurex_qr_"), "qr.png"); more.qr_image(url, 600).save(png, "PNG")
+            pdf.write(path, more.qr_poster_html(url, png))
+        except (OSError, ImportError) as ex:
+            return say(self, "تعذّر إنشاء اللافتة: %s" % ex, True)
+        say(self, "تم الحفظ:\n" + path)
 
     def make_emp_qr(self):
         if not self.need("automation"):

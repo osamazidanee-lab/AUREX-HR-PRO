@@ -319,6 +319,8 @@ class LettersPage(Page):
             self.html = hrx.letter_html(self.kind.currentData(), e, self.repo.setting("company_name", ""), self.to.text().strip())
         except ValueError as ex:
             return self.view.setPlainText(str(ex))
+        from . import pdf
+        self.html = self.html.replace("<h2 align='center'>%s</h2>" % __import__("html").escape(self.repo.setting("company_name", "") or ""), pdf.header(pdf.company()), 1)
         self.view.setHtml(self.html)
 
     def _doc(self):
