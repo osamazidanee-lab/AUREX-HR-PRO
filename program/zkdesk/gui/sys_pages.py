@@ -115,16 +115,16 @@ class BackupPage(Page):
         self.win = win
         r = QHBoxLayout()
         for text, fn, ic, c1, c2 in (
-                ("نسخة احتياطية كاملة الآن", self.full, "save", "#0E7C74", "#0E7C74"),
-                ("استرجاع من ملف", self.restore, "refresh", "#0ea5e9", "#0E7C74"),
-                ("تغيير كلمة سر النسخ", self.change_bk, "key", "#f59e0b", "#0E7C74"),
+                ("نسخة احتياطية كاملة الآن", self.full, "save", "#2563EB", "#2563EB"),
+                ("استرجاع من ملف", self.restore, "refresh", "#0ea5e9", "#2563EB"),
+                ("تغيير كلمة سر النسخ", self.change_bk, "key", "#f59e0b", "#2563EB"),
                 ("تغيير كلمة سر قاعدة البيانات", self.change_db, "lock", "#55636F", "#1B3D5C")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="backup"))
         r.addStretch(); self.v.addLayout(r)
         f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
         self.auto = QCheckBox("نسخة تلقائية كاملة عند إغلاق البرنامج (تُحفظ آخر 10)"); self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSpecialValueText("معطّل"); self.idle.setSuffix(" دقيقة")
         g.addRow(self.auto); g.addRow("القفل التلقائي عند عدم النشاط", self.idle)
-        sv = icon_btn("حفظ الإعدادات", self.save, "save", "#0E7C74", "#0E7C74", perm="backup", primary=True); g.addRow(sv); self.v.addWidget(f)
+        sv = icon_btn("حفظ الإعدادات", self.save, "save", "#2563EB", "#2563EB", perm="backup", primary=True); g.addRow(sv); self.v.addWidget(f)
         fc = QFrame(); fc.setObjectName("card"); gc = rtl_form(QFormLayout(fc))
         self.dirlbl = QLabel(); self.dirlbl.setObjectName("hint"); self.dirlbl.setWordWrap(True)
         rr = QHBoxLayout()
@@ -260,11 +260,11 @@ class AutoPage(Page):
         g.addRow(self.late); g.addRow("تنبيه إن لم يحضر بعد مرور", self.noshow)
         row = QHBoxLayout()
         for text, fn, ic, c1, c2, primary in (
-            ("حفظ", self.save, "save", "#0E7C74", "#0E7C74", True),
-            ("تجربة يومي", lambda: self.test("daily"), "telegram", "#0ea5e9", "#0E7C74", False),
-            ("تجربة أسبوعي", lambda: self.test("weekly"), "telegram", "#0ea5e9", "#0E7C74", False),
+            ("حفظ", self.save, "save", "#2563EB", "#2563EB", True),
+            ("تجربة يومي", lambda: self.test("daily"), "telegram", "#0ea5e9", "#2563EB", False),
+            ("تجربة أسبوعي", lambda: self.test("weekly"), "telegram", "#0ea5e9", "#2563EB", False),
             ("الوضع الآن", lambda: self.test("now"), "check", "#22c55e", "#16a34a", False),
-            ("تجربة شهري", lambda: self.test("monthly"), "telegram", "#0ea5e9", "#0E7C74", False),
+            ("تجربة شهري", lambda: self.test("monthly"), "telegram", "#0ea5e9", "#2563EB", False),
         ):
             row.addWidget(icon_btn(text, fn, ic, c1, c2, perm="automation", primary=primary))
         row.addStretch(); g.addRow(row); self.v.addWidget(f)
@@ -273,8 +273,8 @@ class AutoPage(Page):
         self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة")
         g2.addRow("سحب البصمات تلقائياً كل", self.sync)
         r3 = QHBoxLayout()
-        r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#0E7C74", perm="automation"))
-        r3.addWidget(icon_btn("حفظ", self.save, "save", "#0E7C74", "#0E7C74", perm="automation", primary=True))
+        r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#2563EB", perm="automation"))
+        r3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
         r3.addStretch(); g2.addRow(r3)
         self.status = QLabel(""); self.status.setWordWrap(True); g2.addRow("آخر حالة", self.status); self.v.addWidget(f2)
         h = QLabel("<b>كيف تجهّز تيليجرام؟</b> 1) أنشئ بوتاً من @BotFather وانسخ التوكن.  2) أرسل /start للبوت من حسابك (أو أضفه لمجموعة).  3) رقم المحادثة: أرسل رسالة لـ @userinfobot فيعطيك رقمك.  "
@@ -341,13 +341,13 @@ class MobilePage(Page):
         self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
         self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
         self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري — للاتصال من خارج الشركة)")
-        eb = icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "#0ea5e9", "#0E7C74", perm="automation")
+        eb = icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "#0ea5e9", "#2563EB", perm="automation")
         er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(eb)
         hint = QLabel("للاتصال من خارج الشركة: 1) اضغط «اكتشاف IP الخارجي».  2) في الراوتر افتح المنفذ (Port Forwarding) من هذا المنفذ إلى عنوان هذا الكمبيوتر أعلاه.  3) فعّل الخيار السابق واحفظ، ثم أنشئ كود ربط — سيحمل العنوانين، والتطبيق يجرّب المحلي أولاً ثم الخارجي. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
         g.addRow(self.on); g.addRow("المنفذ", self.port); g.addRow(self.pub); g.addRow("عنوان هذا الكمبيوتر", self.addr); g.addRow("العنوان الخارجي", er); g.addRow(hint)
         r = QHBoxLayout()
-        r.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "#0E7C74", "#0E7C74", perm="automation", primary=True))
-        r.addWidget(icon_btn("إنشاء كود ربط", self.make_code, "key", "#CDEBE7", "#0E7C74", perm="automation"))
+        r.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
+        r.addWidget(icon_btn("إنشاء كود ربط", self.make_code, "key", "#DBEAFE", "#2563EB", perm="automation"))
         r.addStretch(); g.addRow(r); self.v.addWidget(f)
         self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); self.v.addWidget(self.codebox)
         self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); self.v.addWidget(self.paylbl)
@@ -376,7 +376,7 @@ class MobilePage(Page):
         ckv.addWidget(QLabel(T("2) تطبيق AUREX HR PRO Checkin (APK مستقل):")))
         qr_row = QHBoxLayout()
         self.emp_pick = QComboBox(); qr_row.addWidget(self.emp_pick, 1)
-        qr_row.addWidget(icon_btn("توليد QR تفعيل", self.make_emp_qr, "phone", "#0E7C74", "#0E7C74", perm="automation"))
+        qr_row.addWidget(icon_btn("توليد QR تفعيل", self.make_emp_qr, "phone", "#2563EB", "#2563EB", perm="automation"))
         ckv.addLayout(qr_row)
         self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); ckv.addWidget(self.emp_qr_img)
         self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); self.emp_qr_txt.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.emp_qr_txt)
@@ -583,20 +583,20 @@ class MobilePage(Page):
 # كل عقدة: (الاسم، الوصف، أيقونة (الاسم، لون1، لون2) أو None، الأبناء) — الأيقونة توضّح طبيعة كل جزء
 # بنظرة سريعة بدل قراءة كل سطر نص بالشجرة.
 CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server)", "كل البيانات تُخزَّن هنا؛ كل جزء تحتها يقرأ منها ويكتب فيها عبر طبقة Repo", ("db", "#10b981", "#0ea5e9"), [
-    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة بالبرنامج تتكلم مع القاعدة من خلاله، لا مباشرة", ("list", "#0E7C74", "#06b6d4"), [
-        ("الموظفون، الأقسام، الورديات، الأنماط", "الجداول الأساسية؛ منها تُبنى كل الحسابات", ("emp", "#0E7C74", "#CDEBE7"), []),
-        ("الحضور (Punches)", "تُسحب من الأجهزة أو تُدخل يدوياً، وتُحسب منها كل التقارير والرواتب", ("finger", "#06b6d4", "#0E7C74"), []),
-        ("الإجازات، السلف، المكافآت والخصومات", "تدخل حساب كشف الرواتب الشهري تلقائياً", ("gift", "#0E7C74", "#f97316"), []),
+    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة بالبرنامج تتكلم مع القاعدة من خلاله، لا مباشرة", ("list", "#2563EB", "#06b6d4"), [
+        ("الموظفون، الأقسام، الورديات، الأنماط", "الجداول الأساسية؛ منها تُبنى كل الحسابات", ("emp", "#2563EB", "#DBEAFE"), []),
+        ("الحضور (Punches)", "تُسحب من الأجهزة أو تُدخل يدوياً، وتُحسب منها كل التقارير والرواتب", ("finger", "#06b6d4", "#2563EB"), []),
+        ("الإجازات، السلف، المكافآت والخصومات", "تدخل حساب كشف الرواتب الشهري تلقائياً", ("gift", "#2563EB", "#f97316"), []),
         ("كشف الرواتب", "يُحسب من الحضور + الإجازات + السلف + المكافآت + قواعد الرواتب معاً، لحظة الطلب", ("money", "#10b981", "#22d3ee"), []),
-        ("المستخدمون والصلاحيات", "تتحكم بأي صفحة وأي زر يظهر فعّال لكل مستخدم يدخل البرنامج", ("shield", "#0E7C74", "#0E7C74"), []),
-        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب...) تُسجَّل هون تلقائياً", ("list", "#0ea5e9", "#0E7C74"), []),
-        ("الإعدادات (settings/secrets)", "كل مفاتيح وكلمات سر تيليجرام والجوال والنسخ الاحتياطي تُحفظ هون مشفّرة", ("lock", "#55636F", "#0E7C74"), []),
+        ("المستخدمون والصلاحيات", "تتحكم بأي صفحة وأي زر يظهر فعّال لكل مستخدم يدخل البرنامج", ("shield", "#2563EB", "#2563EB"), []),
+        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب...) تُسجَّل هون تلقائياً", ("list", "#0ea5e9", "#2563EB"), []),
+        ("الإعدادات (settings/secrets)", "كل مفاتيح وكلمات سر تيليجرام والجوال والنسخ الاحتياطي تُحفظ هون مشفّرة", ("lock", "#55636F", "#2563EB"), []),
     ]),
-    ("أجهزة البصمة (ZKTeco عبر pyzk)", "تتصل بالشبكة المحلية مباشرة من البرنامج؛ السحب/الإرسال يحدّث جدولي الموظفين والحضور بالقاعدة", ("finger", "#06b6d4", "#0E7C74"), []),
+    ("أجهزة البصمة (ZKTeco عبر pyzk)", "تتصل بالشبكة المحلية مباشرة من البرنامج؛ السحب/الإرسال يحدّث جدولي الموظفين والحضور بالقاعدة", ("finger", "#06b6d4", "#2563EB"), []),
     ("السحب التلقائي والتنبيهات (automation.tick)", "مؤقّت داخل البرنامج يعمل كل دقيقة طالما مفتوح؛ يسحب من الأجهزة ويرسل تنبيهات تيليجرام تلقائياً", ("cycle", "#0ea5e9", "#22c55e"), []),
-    ("ربط الجوال (mobile.Server)", "خادم صغير يعمل بخيط منفصل داخل نفس البرنامج؛ تطبيق الجوال يتصل به بالشبكة المحلية (أو عبر Tailscale/فتح منفذ)، وهو بدوره يقرأ ويكتب بنفس القاعدة عبر Repo", ("device", "#0E7C74", "#22c55e"), []),
-    ("تقارير تيليجرام (tgreport)", "يقرأ من القاعدة فقط، ويرسل عبر الإنترنت لبوت تيليجرام المضبوط بالإعدادات", ("telegram", "#0ea5e9", "#0E7C74"), []),
-    ("الترخيص (licensing.Licensing)", "يتحقق عند كل فتح للبرنامج؛ يتحكم بحدود عدد الموظفين والأجهزة المسموحة، ولا يلمس بيانات القاعدة", ("key", "#f59e0b", "#0E7C74"), []),
+    ("ربط الجوال (mobile.Server)", "خادم صغير يعمل بخيط منفصل داخل نفس البرنامج؛ تطبيق الجوال يتصل به بالشبكة المحلية (أو عبر Tailscale/فتح منفذ)، وهو بدوره يقرأ ويكتب بنفس القاعدة عبر Repo", ("device", "#2563EB", "#22c55e"), []),
+    ("تقارير تيليجرام (tgreport)", "يقرأ من القاعدة فقط، ويرسل عبر الإنترنت لبوت تيليجرام المضبوط بالإعدادات", ("telegram", "#0ea5e9", "#2563EB"), []),
+    ("الترخيص (licensing.Licensing)", "يتحقق عند كل فتح للبرنامج؛ يتحكم بحدود عدد الموظفين والأجهزة المسموحة، ولا يلمس بيانات القاعدة", ("key", "#f59e0b", "#2563EB"), []),
     ("التحديث التلقائي (selfupdate)", "الوحيد اللي يتصل بالإنترنت خارج الشبكة المحلية دايماً؛ يقرأ ملف الإصدار من مستودع التحديث على GitHub (إن ضُبط) ويُنزّل المثبّت الجديد فقط عند الموافقة", ("cycle", "#22c55e", "#0ea5e9"), []),
     ("النسخ الاحتياطي (backup)", "ينسخ أو يستعيد ملف القاعدة نفسه مباشرة (مشفّراً بكلمة سر)؛ لا علاقة له بالأجهزة أو الإنترنت", ("db", "#10b981", "#0ea5e9"), []),
 ])
@@ -625,7 +625,7 @@ class CircularConnectionDiagram(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
         w, h = self.width(), self.height()
         bg = QPainterPath(); bg.addRoundedRect(QRectF(0, 0, w, h), 18, 18)
-        bgrad = QLinearGradient(0, 0, w, h); bgrad.setColorAt(0, QColor("#0F2A43")); bgrad.setColorAt(.55, QColor("#0F2A43")); bgrad.setColorAt(1, QColor("#0F2A43"))
+        bgrad = QLinearGradient(0, 0, w, h); bgrad.setColorAt(0, QColor("#FFFFFF")); bgrad.setColorAt(.55, QColor("#F5F8FF")); bgrad.setColorAt(1, QColor("#EEF2FF"))
         p.fillPath(bg, QBrush(bgrad))
         n = max(1, len(self.nodes))
         cx, cy = w / 2.0, h / 2.0
@@ -645,24 +645,24 @@ class CircularConnectionDiagram(QWidget):
         # الشارة المركزية: AUREX HR PRO
         cr = 46
         glow = QRadialGradient(QPointF(cx, cy), cr * 1.8)
-        glow.setColorAt(0, QColor(14, 124, 116, 130)); glow.setColorAt(1, QColor(14, 124, 116, 0))
+        glow.setColorAt(0, QColor(37, 99, 235, 130)); glow.setColorAt(1, QColor(37, 99, 235, 0))
         p.setPen(Qt.NoPen); p.setBrush(QBrush(glow)); p.drawEllipse(QPointF(cx, cy), cr * 1.8, cr * 1.8)
         cg = QLinearGradient(cx - cr, cy - cr, cx + cr, cy + cr)
-        cg.setColorAt(0, QColor("#0E7C74")); cg.setColorAt(.6, QColor("#0E7C74")); cg.setColorAt(1, QColor("#0E7C74"))
+        cg.setColorAt(0, QColor("#2563EB")); cg.setColorAt(.6, QColor("#2563EB")); cg.setColorAt(1, QColor("#2563EB"))
         p.setBrush(QBrush(cg)); p.setPen(QPen(QColor(255, 255, 255, 90), 2)); p.drawEllipse(QPointF(cx, cy), cr, cr)
         p.setPen(QColor("#ffffff")); f = QFont("Georgia", 20); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(cx - cr, cy - cr, cr * 2, cr * 2), Qt.AlignCenter, "A")
-        p.setPen(QColor("#F4F6F8")); f2 = QFont("Segoe UI", 9); f2.setBold(True); p.setFont(f2)
+        p.setPen(QColor("#1E293B")); f2 = QFont("Segoe UI", 9); f2.setBold(True); p.setFont(f2)
         p.drawText(QRectF(cx - 70, cy + cr + 6, 140, 18), Qt.AlignCenter, "AUREX HR PRO")
         # العقد المحيطة: شارة زجاجية + تسمية + حالة
         self._hit = []
         for (x, y), (label, icon, ok, detail) in zip(pts, self.nodes):
-            badge_pm = theme.badge(icon, "#0E7C74", "#0E7C74", int(node_r * 2)).pixmap(int(node_r * 2), int(node_r * 2))
+            badge_pm = theme.badge(icon, "#2563EB", "#2563EB", int(node_r * 2)).pixmap(int(node_r * 2), int(node_r * 2))
             p.drawPixmap(int(x - node_r), int(y - node_r), badge_pm)
             dot_c = color(ok)
-            p.setBrush(QBrush(dot_c)); p.setPen(QPen(QColor("#0F2A43"), 2))
+            p.setBrush(QBrush(dot_c)); p.setPen(QPen(QColor("#FFFFFF"), 2))
             p.drawEllipse(QPointF(x - node_r * .78, y + node_r * .78), 7, 7)
-            p.setPen(QColor("#F4F6F8")); f3 = QFont("Segoe UI", 8); f3.setBold(True); p.setFont(f3)
+            p.setPen(QColor("#1E293B")); f3 = QFont("Segoe UI", 8); f3.setBold(True); p.setFont(f3)
             p.drawText(QRectF(x - 70, y + node_r + 6, 140, 16), Qt.AlignCenter, T(label))
             p.setPen(dot_c); f4 = QFont("Segoe UI", 7.5); p.setFont(f4)
             p.drawText(QRectF(x - 90, y + node_r + 22, 180, 28), Qt.AlignCenter | Qt.TextWordWrap, detail[:46])
@@ -734,7 +734,7 @@ class ConnectionDiagram(QWidget):
     def _draw_node(self, p, rect, name, icon, small=False):
         path = QPainterPath(); path.addRoundedRect(rect, 14, 14)
         bg = QLinearGradient(rect.topLeft(), rect.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, 235)); bg.setColorAt(1, QColor(232, 241, 242, 215))
-        p.fillPath(path, bg); p.setPen(QPen(QColor(14, 124, 116, 100), 1.2)); p.drawPath(path)
+        p.fillPath(path, bg); p.setPen(QPen(QColor(37, 99, 235, 100), 1.2)); p.drawPath(path)
         sz = 28 if small else 34
         if icon:
             ic, c1, c2 = icon
@@ -785,12 +785,12 @@ class DoorGatesDiagram(QWidget):
                 y += self.NODE_H + self.VGAP
             x = x0 + col * (self.NODE_W + self.HGAP)
             rect = QRectF(x, y, self.NODE_W, self.NODE_H)
-            ring = QColor("#22c55e") if is_open else QColor("#0E7C74")
+            ring = QColor("#22c55e") if is_open else QColor("#2563EB")
             path = QPainterPath(); path.addRoundedRect(rect, 16, 16)
             bg = QLinearGradient(rect.topLeft(), rect.bottomRight())
             bg.setColorAt(0, QColor(255, 255, 255, 235)); bg.setColorAt(1, QColor(240, 253, 244, 215) if is_open else QColor(241, 245, 249, 215))
             p.fillPath(path, bg); p.setPen(QPen(ring, 2)); p.drawPath(path)
-            sz = 36; c1, c2 = ("#22c55e", "#15803d") if is_open else ("#0E7C74", "#55636F")
+            sz = 36; c1, c2 = ("#22c55e", "#15803d") if is_open else ("#2563EB", "#55636F")
             pm = theme.badge("lock", c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 10), pm)
             f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
@@ -986,8 +986,8 @@ class UpdatePage(Page):
         self.bar = pages.QProgressBar() if hasattr(pages, "QProgressBar") else None
         v.addWidget(self.status); v.addWidget(self.notes)
         row = QHBoxLayout()
-        self.chk = icon_btn("فحص التحديثات", self.do_check, "refresh", "#0ea5e9", "#0E7C74")
-        self.go = icon_btn("تنزيل وتثبيت الآن", self.do_update, "download", "#0E7C74", "#0E7C74", primary=True); self.go.hide()
+        self.chk = icon_btn("فحص التحديثات", self.do_check, "refresh", "#0ea5e9", "#2563EB")
+        self.go = icon_btn("تنزيل وتثبيت الآن", self.do_update, "download", "#2563EB", "#2563EB", primary=True); self.go.hide()
         row.addWidget(self.chk); row.addWidget(self.go); row.addStretch(); v.addLayout(row)
         self.v.addWidget(f); self.v.addStretch()
 

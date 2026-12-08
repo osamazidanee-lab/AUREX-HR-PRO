@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "6.1.1"
+VERSION = "6.2.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -41,9 +41,7 @@ def msg(parent, title, text, error=False):
 
 # ------------------------------------------------------------------ شاشة بدء التشغيل
 class SplashScreen(QSplashScreen):
-    """شاشة بدء تشغيل دائرية بهوية Aurora: هالة وهج ثلاثية الألوان (بنفسجي/مرجاني/ذهبي) + شكل مُسدّس
-    زخرفي خلف الدائرة + حلقة تحميل بتدرّج قوسي (Conic) + شارة زجاجية بحرف الشعار A — مطابقة لمخطط
-    Splash.dc.html المعتمد. تُرسم مرّة واحدة على QPixmap لأنها تظهر لثوانٍ قليلة فقط أثناء الإقلاع."""
+    """شاشة بدء تشغيل فاتحة بشعار A؛ تظهر لثوانٍ أثناء الإقلاع."""
 
     def __init__(self):
         pm = self._paint(560, "جارِ تهيئة البرنامج...")
@@ -59,66 +57,44 @@ class SplashScreen(QSplashScreen):
     def _paint(size, status_text):
         pm = QPixmap(size, size); pm.fill(Qt.transparent)
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        cx = cy = size / 2.0
-
-        # خلفية دائرية داكنة متدرّجة (نفس خلفية Splash.dc.html)
-        bg = QRadialGradient(QPointF(cx, size * .42), size * .75)
-        bg.setColorAt(0, QColor("#0F2A43")); bg.setColorAt(.55, QColor("#0F2A43")); bg.setColorAt(1, QColor("#0F2A43"))
-        path = QPainterPath(); path.addEllipse(QRectF(0, 0, size, size)); p.fillPath(path, QBrush(bg))
-
-        ring_cx, ring_cy, ring_r = cx, size * .34, size * .22
-        # هالة توهّج ثلاثية الألوان
-        for dx, dy, col, rad in ((-.12, -.1, QColor(14, 124, 116, 140), 1.25), (.13, .12, QColor(14, 124, 116, 110), 1.3), (0, 0, QColor(95, 208, 194, 55), 1.5)):
-            g = QRadialGradient(QPointF(ring_cx + dx * ring_r * 2, ring_cy + dy * ring_r * 2), ring_r * rad)
-            g.setColorAt(0, col); c2 = QColor(col); c2.setAlpha(0); g.setColorAt(1, c2)
-            p.setPen(Qt.NoPen); p.setBrush(QBrush(g)); p.drawEllipse(QPointF(ring_cx, ring_cy), ring_r * rad, ring_r * rad)
-
-        # شكل مُسدّس زخرفي خلف الدائرة ("أشكال مميزة" بدل دائرة ملساء فقط)
-        hexpath = QPainterPath()
-        hr_ = ring_r * 1.18
-        for i in range(6):
-            import math
-            ang = math.pi / 2 + i * math.pi / 3
-            x, y = ring_cx + hr_ * math.cos(ang), ring_cy - hr_ * math.sin(ang)
-            hexpath.lineTo(x, y) if i else hexpath.moveTo(x, y)
-        hexpath.closeSubpath()
-        hg = QLinearGradient(ring_cx - hr_, ring_cy - hr_, ring_cx + hr_, ring_cy + hr_)
-        hg.setColorAt(0, QColor(95, 208, 194, 34)); hg.setColorAt(1, QColor(14, 124, 116, 18))
-        p.setBrush(QBrush(hg)); p.setPen(QPen(QColor(255, 255, 255, 36), 1)); p.drawPath(hexpath)
-
-        # حلقة التحميل القوسية (Conic) بتدرّج بنفسجي ← مرجاني ← ذهبي
-        cg = QConicalGradient(QPointF(ring_cx, ring_cy), 90)
-        for stop, col in ((0.0, "#0E7C74"), (.33, "#0E7C74"), (.55, "#5FD0C2"), (.72, "#0E7C74"), (.78, "#00000000"), (1.0, "#00000000")):
-            cg.setColorAt(stop, QColor(col))
-        p.setPen(QPen(QBrush(cg), size * .018, Qt.SolidLine, Qt.RoundCap))
-        p.setBrush(Qt.NoBrush)
-        p.drawEllipse(QPointF(ring_cx, ring_cy), ring_r * .96, ring_r * .96)
-
-        # اللوح الزجاجي + شارة الحرف A
-        glass_r = ring_r * .9
-        gpath = QPainterPath(); gpath.addEllipse(QPointF(ring_cx, ring_cy), glass_r, glass_r)
-        gg = QLinearGradient(ring_cx - glass_r, ring_cy - glass_r, ring_cx + glass_r, ring_cy + glass_r)
-        gg.setColorAt(0, QColor(255, 255, 255, 40)); gg.setColorAt(1, QColor(255, 255, 255, 8))
-        p.setBrush(QBrush(gg)); p.setPen(QPen(QColor(255, 255, 255, 90), 1.3)); p.drawPath(gpath)
-
-        badge_r = glass_r * .74
-        bpath = QPainterPath(); bpath.addEllipse(QPointF(ring_cx, ring_cy), badge_r, badge_r)
-        bgrad = QLinearGradient(ring_cx - badge_r, ring_cy - badge_r, ring_cx + badge_r, ring_cy + badge_r)
-        bgrad.setColorAt(0, QColor("#0E7C74")); bgrad.setColorAt(.55, QColor("#0E7C74")); bgrad.setColorAt(1, QColor("#0E7C74"))
-        p.setBrush(QBrush(bgrad)); p.setPen(Qt.NoPen); p.drawPath(bpath)
-        p.setPen(QColor("#ffffff")); f = QFont("Georgia", int(badge_r * .95)); f.setBold(True); p.setFont(f)
-        p.drawText(QRectF(ring_cx - badge_r, ring_cy - badge_r, badge_r * 2, badge_r * 2), Qt.AlignCenter, "A")
-
-        # الاسم + الوصف + نص الحالة
-        ty = ring_cy + ring_r * 1.55
-        p.setPen(QColor("#CDEBE7")); f2 = QFont("Segoe UI", int(size * .034)); f2.setBold(True); p.setFont(f2)
-        p.drawText(QRectF(0, ty, size, size * .05), Qt.AlignCenter, "AUREX HR PRO")
-        p.setPen(QColor("#0E7C74")); f3 = QFont("Segoe UI", int(size * .018)); p.setFont(f3)
-        p.drawText(QRectF(0, ty + size * .05, size, size * .035), Qt.AlignCenter, "نظام إدارة الموارد البشرية والحضور والرواتب")
-        p.setPen(QColor("#CDEBE7")); f4 = QFont("Segoe UI", int(size * .02)); p.setFont(f4)
-        p.drawText(QRectF(0, ty + size * .11, size, size * .04), Qt.AlignCenter, status_text)
+        card = QRectF(8, size * .14, size - 16, size * .72)
+        g = QLinearGradient(card.topLeft(), card.bottomRight()); g.setColorAt(0, QColor("#FFFFFF")); g.setColorAt(1, QColor("#E8EEFF"))
+        p.setPen(QPen(QColor("#C7D7FE"), 2)); p.setBrush(QBrush(g)); p.drawRoundedRect(card, 34, 34)
+        logo = _oz_pixmap().scaledToWidth(int(size * .3), Qt.SmoothTransformation)
+        p.drawPixmap(int((size - logo.width()) / 2), int(size * .2), logo)
+        ty = size * .53
+        p.setPen(QColor("#1E293B")); f2 = QFont("Segoe UI", int(size * .036)); f2.setBold(True); p.setFont(f2)
+        p.drawText(QRectF(0, ty, size, size * .07), Qt.AlignCenter, "AUREX HR PRO")
+        p.setPen(QColor("#64748B")); p.setFont(QFont("Segoe UI", int(size * .019)))
+        p.drawText(QRectF(0, ty + size * .08, size, size * .05), Qt.AlignCenter, "نظام إدارة الموارد البشرية والحضور والرواتب")
+        p.setPen(QColor("#2563EB")); p.setFont(QFont("Segoe UI", int(size * .02)))
+        p.drawText(QRectF(0, ty + size * .2, size, size * .05), Qt.AlignCenter, status_text)
         p.end()
         return pm
+
+
+def auth_card(dlg, title, sub):
+    """بطاقة بيضاء برأس شعار A لشاشات الدخول وقاعدة البيانات."""
+    dlg.setObjectName("authwin"); dlg.setMinimumWidth(460)
+    outer = QVBoxLayout(dlg); outer.setContentsMargins(18, 18, 18, 18)
+    card = QFrame(); card.setObjectName("authcard"); outer.addWidget(card)
+    v = QVBoxLayout(card); v.setContentsMargins(28, 20, 28, 22); v.setSpacing(9)
+    v.addWidget(brand_label(68))
+    for text, name in (("AUREX HR PRO", "authsub"), (title, "authtitle"), (sub, "authsub")):
+        if text:
+            l = QLabel(text); l.setObjectName(name); l.setAlignment(Qt.AlignCenter); l.setWordWrap(True); v.addWidget(l)
+    return v
+
+
+def auth_field(v, label, w, ic):
+    l = QLabel(label); l.setObjectName("authfield"); v.addWidget(l)
+    w.setMinimumHeight(42); w.addAction(theme.lux(ic, 24), QLineEdit.LeadingPosition); v.addWidget(w)
+
+
+def auth_buttons(v, ok_text, on_ok, on_cancel):
+    bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel))
+    ok = bb.button(QDialogButtonBox.Ok); ok.setText(ok_text); ok.setObjectName("primary"); ok.setMinimumWidth(180)
+    bb.accepted.connect(on_ok); bb.rejected.connect(on_cancel); v.addSpacing(4); v.addWidget(bb)
 
 
 class UnlockDialog(QDialog):
@@ -129,31 +105,29 @@ class UnlockDialog(QDialog):
         super().__init__()
         self.first, self.fails = first, 0
         self.setWindowTitle("AUREX HR PRO - " + (T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات")))
-        fit_window(self, 480, 300, margin=24, min_w=0, min_h=0)
-        v = QVBoxLayout(self); v.addWidget(brand_label(200))
-        v.addWidget(QLabel(("هذا أول تشغيل: اختر <b>كلمة سر لقاعدة البيانات</b>. ستُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت." if first
-                            else "أدخل كلمة سر قاعدة البيانات لفتح البرنامج.")))
-        f = rtl_form(QFormLayout()); self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(DEFAULT_SERVER)
+        v = auth_card(self, T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات"),
+                      "هذا أول تشغيل: اختر كلمة سر لقاعدة البيانات. ستُطلب عند كل فتح، ولا يمكن استرجاعها إن نُسيت." if first
+                      else "أدخل كلمة سر قاعدة البيانات لفتح البرنامج.")
+        self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(DEFAULT_SERVER)
         for w in (self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
-        f.addRow("كلمة سر قاعدة البيانات", self.pw)
+        auth_field(v, "كلمة سر قاعدة البيانات", self.pw, "lock")
         if first:
-            f.addRow("تأكيد كلمة السر", self.pw2); f.addRow("خادم SQL Server", self.server)
-        v.addLayout(f)
+            auth_field(v, "تأكيد كلمة السر", self.pw2, "lock"); auth_field(v, "خادم SQL Server", self.server, "db")
         self.remember_pw = QCheckBox("تذكّر كلمة السر على هذا الجهاز (لن تُطلب عند كل فتح)")
         if vault.supported():
             # افتراضياً مفعّلة: أغلب الأجهزة التي يُنزَّل عليها البرنامج جهاز شخصي واحد لموظف واحد، فتذكّر كلمة
             # السر هو الخيار الأنسب لمعظم المستخدمين. تبقى اختيارية ويقدر أي مستخدم يلغي تفعيلها متى شاء.
             self.remember_pw.setChecked(True)
             v.addWidget(self.remember_pw)
-            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("hint")
+            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("authwarn")
             v.addWidget(hint)
             if not first:
                 saved = vault.recall("dbpass")
                 if saved:
                     self.pw.setText(saved)
-        self.err = QLabel(""); self.err.setStyleSheet("color:#dc2626"); v.addWidget(self.err)
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        self.err = QLabel(""); self.err.setObjectName("autherr"); self.err.setWordWrap(True); v.addWidget(self.err)
+        auth_buttons(v, "فتح" if not first else "إنشاء", self.accept, self.reject)
         self.pw.setFocus()
 
 
@@ -231,43 +205,33 @@ class LoginDialog(QDialog):
         super().__init__()
         self.db, self.first, self.user, self.fails = repo_db, first, None, 0
         self.setWindowTitle(T("إنشاء حساب المدير") if first else (T("البرنامج مقفل - أدخل كلمة السر") if lock_user else T("تسجيل الدخول")))
-        self.setObjectName("loginwin")
-        # واجهة دخول جديدة (طلب المستخدم المباشر): بطاقة زجاجية مصغّرة بنفس طابع Pastel Glass بدل نموذج
-        # رمادي بسيط، مع أيقونة داخل حقلي اسم المستخدم وكلمة السر بدل نص عادي.
-        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0)
-        card = QFrame(); card.setObjectName("logincard"); outer.addWidget(card)
-        f = rtl_form(QFormLayout(card)); f.setContentsMargins(30, 26, 30, 26); f.setSpacing(12)
-        f.addRow(brand_label(190))
-        title = QLabel(T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else T("👋 أهلاً بك مجدداً")))
-        title.setObjectName("logintitle"); title.setAlignment(Qt.AlignCenter); f.addRow(title)
+        v = auth_card(self, T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else T("👋 أهلاً بك مجدداً")),
+                      "" if first or lock_user else "ادخل باسم المستخدم وكلمة السر")
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
-        self.u.addAction(theme.icon("emp", "#0E7C74"), QLineEdit.LeadingPosition)
         for w in (self.p, self.p2):
-            w.setEchoMode(QLineEdit.Password); w.addAction(theme.icon("lock", "#0E7C74"), QLineEdit.LeadingPosition)
-        for w in (self.fn, self.u, self.p, self.p2):
-            w.setObjectName("logininput"); w.setMinimumHeight(38)
+            w.setEchoMode(QLineEdit.Password)
         if first:
-            f.addRow("الاسم الكامل", self.fn)
-        f.addRow("اسم المستخدم", self.u); f.addRow("كلمة السر", self.p)
+            auth_field(v, "الاسم الكامل", self.fn, "customers")
+        auth_field(v, "اسم المستخدم", self.u, "emp"); auth_field(v, "كلمة السر", self.p, "lock")
         if lock_user:
             self.u.setText(lock_user); self.u.setReadOnly(True)
         if first:
-            f.addRow("تأكيد كلمة السر", self.p2)
+            auth_field(v, "تأكيد كلمة السر", self.p2, "lock")
         self.remember = QCheckBox("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز")
         if vault.supported() and not first:
             # افتراضياً مفعّلة لنفس السبب: الجهاز شخصي غالباً، فتذكّر بيانات الدخول أنسب لمعظم المستخدمين،
             # ويقدر أي مستخدم يلغي تفعيلها.
             self.remember.setChecked(True)
-            f.addRow(self.remember)
-            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."); hint.setWordWrap(True); hint.setObjectName("hint")
-            f.addRow(hint)
+            v.addWidget(self.remember)
+            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."); hint.setWordWrap(True); hint.setObjectName("authwarn")
+            v.addWidget(hint)
             su, sp = vault.recall("login_user"), vault.recall("login_pass")
             if su and (not lock_user or lock_user == su):
                 if not lock_user:
                     self.u.setText(su)
                 if sp and not lock_user:   # شاشة القفل لا تعبّئ كلمة السر أبداً
                     self.p.setText(sp)
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
+        auth_buttons(v, "إنشاء" if first else "دخول", self.go, self.reject)
 
     def go(self):
         from datetime import datetime
@@ -333,37 +297,37 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
-    "company": ("بيانات الشركة", "settings", "#0E7C74", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
-    "employees": ("الموظفون", "emp", "#0E7C74", "#CDEBE7", "employees", "الملفات والرواتب"),
-    "departments": ("الأقسام", "dept", "#0E7C74", "#0E7C74", "departments", "هيكل الشركة"),
-    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#0E7C74", "shifts", "ثابت أو تناوب"),
+    "company": ("بيانات الشركة", "settings", "#2563EB", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
+    "employees": ("الموظفون", "emp", "#2563EB", "#DBEAFE", "employees", "الملفات والرواتب"),
+    "departments": ("الأقسام", "dept", "#2563EB", "#2563EB", "departments", "هيكل الشركة"),
+    "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#2563EB", "shifts", "ثابت أو تناوب"),
     "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
     "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
-    "adjust": ("مكافآت وإضافي", "gift", "#0E7C74", "#f97316", "adjust", "إضافي بسعر مستقل"),
-    "eos": ("نهاية الخدمة", "wallet", "#0E7C74", "#CDEBE7", "employees.salary", "حساب المكافأة"),
-    "warnings": ("الإنذارات", "ban", "#0E7C74", "#CDEBE7", "employees.edit", "الإنذارات والمخالفات"),
-    "custody": ("العُهد", "key", "#0E7C74", "#CDEBE7", "employees.edit", "تسليم وإرجاع"),
-    "reviews": ("تقييم الأداء", "check", "#0E7C74", "#CDEBE7", "employees.edit", "تقييم دوري"),
-    "charts": ("الرسوم البيانية", "chart", "#0E7C74", "#CDEBE7", "reports", "الحضور والتأخير"),
-    "files": ("ملفات الموظفين", "db", "#0E7C74", "#CDEBE7", "employees.edit", "المرفقات"),
-    "letters": ("الخطابات", "print", "#0E7C74", "#CDEBE7", "employees.salary", "تعريف راتب وخبرة"),
-    "schedule": ("جدول الدوام", "cal", "#0E7C74", "#CDEBE7", "shifts", "أسبوع كامل"),
-    "devices": ("أجهزة البصمة", "device", "#06b6d4", "#0E7C74", "devices", "سحب وإرسال"),
+    "adjust": ("مكافآت وإضافي", "gift", "#2563EB", "#f97316", "adjust", "إضافي بسعر مستقل"),
+    "eos": ("نهاية الخدمة", "wallet", "#2563EB", "#DBEAFE", "employees.salary", "حساب المكافأة"),
+    "warnings": ("الإنذارات", "ban", "#2563EB", "#DBEAFE", "employees.edit", "الإنذارات والمخالفات"),
+    "custody": ("العُهد", "key", "#2563EB", "#DBEAFE", "employees.edit", "تسليم وإرجاع"),
+    "reviews": ("تقييم الأداء", "check", "#2563EB", "#DBEAFE", "employees.edit", "تقييم دوري"),
+    "charts": ("الرسوم البيانية", "chart", "#2563EB", "#DBEAFE", "reports", "الحضور والتأخير"),
+    "files": ("ملفات الموظفين", "db", "#2563EB", "#DBEAFE", "employees.edit", "المرفقات"),
+    "letters": ("الخطابات", "print", "#2563EB", "#DBEAFE", "employees.salary", "تعريف راتب وخبرة"),
+    "schedule": ("جدول الدوام", "cal", "#2563EB", "#DBEAFE", "shifts", "أسبوع كامل"),
+    "devices": ("أجهزة البصمة", "device", "#06b6d4", "#2563EB", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
-    "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#0E7C74", "reports", "تأخير وغياب"),
-    "attsearch": ("فهرس الحضور", "finger", "#0E7C74", "#0E7C74", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
+    "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#2563EB", "reports", "تأخير وغياب"),
+    "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
-    "rules": ("قواعد الرواتب", "settings", "#55636F", "#0E7C74", "payroll.rules", "تأمين وضريبة ورصيد"),
-    "users": ("المستخدمون", "shield", "#0E7C74", "#0E7C74", "users", "الصلاحيات"),
-    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#0E7C74", "audit", "من فعل ماذا"),
-    "license": ("الترخيص", "key", "#f59e0b", "#0E7C74", "license", "معلومات الجهاز"),
-    "mobile": ("ربط الجوال", "device", "#0E7C74", "#22c55e", "automation", "تطبيق AUREX HR PRO Mobile"),
+    "rules": ("قواعد الرواتب", "settings", "#55636F", "#2563EB", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "users": ("المستخدمون", "shield", "#2563EB", "#2563EB", "users", "الصلاحيات"),
+    "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
+    "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
+    "mobile": ("ربط الجوال", "device", "#2563EB", "#22c55e", "automation", "تطبيق AUREX HR PRO Mobile"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
-    "guide": ("دليل الاستخدام", "list", "#0E7C74", "#06b6d4", "guide", "شرح كل شيء"),
+    "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
-    "help": ("مركز المساعدة", "list", "#f97316", "#0E7C74", "guide", "فيديوهات قصيرة لكل خطوة"),
+    "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
 GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews")),
@@ -469,7 +433,7 @@ class MainWindow(QMainWindow):
         self.menu_btn = QPushButton("☰"); self.menu_btn.setObjectName("menubtn"); self.menu_btn.setFixedSize(42, 42)
         self.menu_btn.setToolTip(T("إظهار/إخفاء شريط الأقسام العلوي")); self.menu_btn.clicked.connect(self._toggle_drawer)
         bl.addWidget(self.menu_btn)
-        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#0E7C74", "#CDEBE7", 30)); self.back.setIconSize(QSize(26, 26))
+        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#2563EB", "#DBEAFE", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
@@ -596,13 +560,6 @@ class MainWindow(QMainWindow):
         theme.apply(QApplication.instance(), self.dark_on)
         self.repo.set_setting("dark_mode", "1" if self.dark_on else "0")
         self.theme_btn.setText("☀️" if self.dark_on else "🌙")
-
-    def _toggle_stats(self):
-        """زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية (طلب المستخدم: تصغيرها وإخفاؤها خلف
-        زر ظهور/إخفاء واحد بدل ظهورها دائماً)."""
-        showing = not self.stats_box.isVisible()
-        self.stats_box.setVisible(showing)
-        self.stats_toggle.setText(T("▾ إخفاء الإحصائيات") if showing else T("▸ إظهار الإحصائيات"))
 
     def _toggle_drawer(self):
         """زر ☰: يظهر/يخفي شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم. الشريط العلوي ظاهر
@@ -749,17 +706,15 @@ class MainWindow(QMainWindow):
         inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(14); v.setContentsMargins(0, 0, 6, 0)
         # بانر ترحيبي مصغّر (طلب المستخدم المباشر: الجزء العلوي كان ياخد مساحة كبيرة جداً — صار أرفع
         # بكثير بهوامش وحجم شعار/خط أصغر، بلا تغيير بالمحتوى نفسه).
-        hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(14, 8, 14, 8)
-        hl.addWidget(brand_label(40))
-        tl = QVBoxLayout(); tl.setSpacing(1)
-        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); t1.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
-        t2 = QLabel(T("نظام إدارة الموارد البشرية")); t2.setObjectName("herosub")
-        t3 = QLabel(T("معاً .. نحو بيئة عمل أفضل")); t3.setObjectName("herotag")
-        tl.addWidget(t1); tl.addWidget(t2); tl.addWidget(t3); hl.addLayout(tl, 1)
-        wl = QVBoxLayout(); wl.setSpacing(2); wl.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
-        w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); w1.setAlignment(Qt.AlignRight)
-        w2 = QLabel(T("اختر القسم من الشريط العلوي")); w2.setObjectName("herotag"); w2.setAlignment(Qt.AlignRight)
-        wl.addWidget(w1); wl.addWidget(w2); hl.addLayout(wl)
+        # شريط الترحيب: الشعار ← أرقام حضور اليوم ← التحية
+        hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(12, 8, 12, 8); hl.setSpacing(10)
+        hl.addWidget(brand_label(32))
+        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); hl.addWidget(t1)
+        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); hl.addWidget(self.dash, 1)
+        self.dash.setVisible(self.can("reports"))
+        if not self.can("reports"):
+            hl.addStretch(1)
+        w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); hl.addWidget(w1)
         v.addWidget(hero)
         self.alert_row = QHBoxLayout(); self.alert_btns = {}
         for name, target in (("gone", "followup"), ("soon", "followup"), ("pending", "leaves")):
@@ -771,7 +726,7 @@ class MainWindow(QMainWindow):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
                 return None
-            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:700;color:#0E7C74"); gl.addWidget(lab)
+            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:800;color:#1E3A8A"); gl.addWidget(lab)
             # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة.
             row = FlowLayout(margin=0, hspacing=12, vspacing=12)
             for k in allowed:
@@ -784,14 +739,6 @@ class MainWindow(QMainWindow):
                 if g:
                     row.addWidget(g, max(g.n, 3))
             v.addLayout(row)
-        self.stats_box = QWidget(); sv = QVBoxLayout(self.stats_box); sv.setContentsMargins(0, 0, 0, 0)
-        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); sv.addWidget(self.dash)
-        self.dash.setVisible(self.can("reports"))
-        self.stats_toggle = QPushButton(T("▾ إخفاء الإحصائيات")); self.stats_toggle.setObjectName("statstoggle")
-        self.stats_toggle.clicked.connect(self._toggle_stats)
-
-        v.addWidget(self.stats_toggle, 0, Qt.AlignRight)
-        v.addWidget(self.stats_box)
         if gs["company"]:
             v.addWidget(gs["company"])
         footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
