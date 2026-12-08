@@ -29,7 +29,7 @@ def test_build_scopes_and_kinds():
     two = attreport.build(r, "detail", [a, c], d, d)
     assert two["headers"][0] == "الموظف" and len(two["rows"]) == 2 and len(two["kinds"]) == 2
     full = attreport.build(r, "summary", None, d, d)
-    assert full["count"] == 3 and full["rows"][-1][1] == "الإجمالي" and full["rows"][-1][2] == 2 and full["totals"]["present"] == 2
+    assert full["count"] == 3 and full["rows"][-1][1] == "الإجمالي" and full["rows"][-1][2] == 1 and full["totals"]["present"] == 1      # بصمة واحدة = يوم ناقص لا يُعدّ حضوراً
     mx = attreport.build(r, "matrix", [a], d, d)
     assert mx["headers"] == ["اسم الموظف", "29/11"] and mx["rows"][0][1] != "0"
     assert len(attreport.build(r, "log", [a], d, d)["rows"]) == 2 and len(attreport.build(r, "log", None, d, d)["rows"]) == 3

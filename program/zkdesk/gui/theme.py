@@ -543,7 +543,7 @@ QPushButton#quick { background: #FFFFFF; color: #1D4ED8; border: 1px solid #93C5
 QPushButton#seg { background: #FFFFFF; color: #475569; border: 1px solid #DBE4F5; border-radius: 10px; padding: 6px 12px; font-weight: 800; }
 QPushButton#seg:checked { background: #E6F0FF; color: #1D4ED8; border: 2px solid #3B82F6; }
 QPushButton#bigtile { background: #FFFFFF; color: #1E293B; border: 2px solid #DBE4F5; border-radius: 16px; padding: 8px; font-size: 15px; font-weight: 800; }
-QPushButton#bigtile:checked { background: #E6F0FF; color: #1D4ED8; border-color: #3B82F6; }
+QPushButton#bigtile:checked { background: #2563EB; color: #FFFFFF; border-color: #2563EB; }
 QFrame#loading { background: #FFFFFF; border: 2px solid #93C5FD; border-radius: 16px; }
 QFrame#emphead { background: #F0F6FF; border: 1px solid #DBE4F5; border-radius: 14px; }
 QLabel#empname { color: #1E293B; font-size: 19px; font-weight: 800; }

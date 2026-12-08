@@ -1851,7 +1851,7 @@ class PayrollPage(Page):
             acts.addWidget(icon_btn(text, fn, ic, "", "", perm=perm))
         acts.addStretch(); self.v.addLayout(acts)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260); self.v.addWidget(self.t, 1)
-        self.data = []; self.res = []; self.loading = Loading(self)
+        self.data = []; self.res = []; self.loading = Loading(self); self._head.hide()
 
     def refresh(self):
         """حساب رواتب كل الموظفين (شهر كامل × كل الموظفين) عملية ثقيلة حسابياً — كانت تُنفَّذ مباشرة على

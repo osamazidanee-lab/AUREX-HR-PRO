@@ -14,7 +14,7 @@ KINDS = (("summary", "ملخص", "chart"), ("detail", "يوم بيوم", "cal"),
 class AttendanceSearchPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "فهرس الحضور والبحث", "ابحث، حدّد من تريد، اختر نوع التقرير — ثم اطبع أو صدّر ما تراه")
-        self.v.setSpacing(6)
+        self._head.hide(); self.v.setSpacing(6)
         self.emps, self.checked, self.one = [], set(), None
         self.scope, self.kind, self.data = "all", "summary", None
         self._loading = self._pending = False
@@ -26,7 +26,7 @@ class AttendanceSearchPage(Page):
         today = date.today()
         self.d1, self.d2 = QDateEdit(QDate(today.year, today.month, 1)), QDateEdit(QDate(today.year, today.month, today.day))
         for label, d in (("من", self.d1), ("إلى", self.d2)):
-            d.setCalendarPopup(True); d.setDisplayFormat("yyyy-MM-dd"); d.dateChanged.connect(lambda *_: self._timer.start())
+            d.setCalendarPopup(True); d.setDisplayFormat("yyyy-MM-dd"); d.setLayoutDirection(Qt.LeftToRight); d.dateChanged.connect(lambda *_: self._timer.start())
             top.addWidget(QLabel(T(label))); top.addWidget(d)
         for label, key in (("اليوم", "day"), ("الأسبوع", "week"), ("الشهر", "month")):
             b = QPushButton(T(label)); b.setObjectName("seg"); b.clicked.connect(lambda _=False, k=key: self.period(k)); top.addWidget(b)
@@ -54,7 +54,7 @@ class AttendanceSearchPage(Page):
         self.marks = marks; sv.addWidget(marks)
         self.list = QListWidget(); self.list.itemChanged.connect(self._item_changed); self.list.currentItemChanged.connect(self._current_changed); sv.addWidget(self.list, 1)
         body.addWidget(side)
-        self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(220); body.addWidget(self.t, 1)
+        self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(180); body.addWidget(self.t, 1)
         self.v.addLayout(body, 1)
         self.loading = Loading(self)
 
@@ -167,7 +167,7 @@ class AttendanceSearchPage(Page):
         for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
             c.big.setText("%g" % round(res["totals"][k], 1))
         self.t.setRowCount(0); self.t.setColumnCount(len(res["headers"])); self.t.setHorizontalHeaderLabels([T(h) for h in res["headers"]])
-        self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents if len(res["headers"]) > 8 else QHeaderView.Stretch)
+        self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents if len(res["headers"]) > 11 else QHeaderView.Stretch)
         colors = attreport.KIND_COL if kind == "log" else STATUS_COL
         fill(self.t, res["rows"], [colors.get(k) for k in res["kinds"]] if res["kinds"] else None)
         note = "%d موظف — %d سطر" % (res["count"], len(res["rows"]))
