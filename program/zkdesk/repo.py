@@ -13,7 +13,7 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # تواريخ انتهاء (انظر schema.EMP_NEW3) — لتنبيهات صفحة "متابعة الموظفين"
             "iqama_exp", "passport_exp", "contract_end",
             # بيانات البنك (مشفّرة) + صورة شخصية وصورة هوية (Base64 — انظر schema.EMP_NEW5)
-            "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64")
+            "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64", "birth_date")
 
 
 class Repo:
@@ -126,7 +126,7 @@ class Repo:
         return self._dec(r) if r else None
 
     def delete_employee(self, eid):
-        for t in ("hr_warnings", "hr_custody", "hr_reviews", "hr_files"):
+        for t in ("hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests"):
             self.db.x("DELETE FROM %s WHERE emp_id=?" % t, (eid,))
         self.db.x("DELETE FROM employees WHERE id=?", (eid,))
 

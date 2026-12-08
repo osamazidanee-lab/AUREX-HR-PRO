@@ -3,7 +3,7 @@ import os, sys, json, urllib.parse
 from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QPainterPath, QColor, QPen, QBrush,
                             QLinearGradient, QRadialGradient, QConicalGradient)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
                                QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
@@ -14,7 +14,7 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import extra_pages as xp, hr_pages as hr, pages, sys_pages, theme
+from . import extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
@@ -720,7 +720,14 @@ class MainWindow(QMainWindow):
         for name, target in (("gone", "followup"), ("soon", "followup"), ("pending", "leaves")):
             b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
             b.clicked.connect(lambda _=False, k=target: self.open(k)); self.alert_btns[name] = (b, target); self.alert_row.addWidget(b)
-        self.alert_row.addStretch(); v.addLayout(self.alert_row)
+        for name, ic_fn in (("loanreq", self._loan_requests), ("occasions", lambda: more.occasions_dialog(self, self.repo).exec())):
+            b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
+            b.clicked.connect(lambda _=False, f=ic_fn: f()); self.alert_btns[name] = (b, "loans" if name == "loanreq" else "employees"); self.alert_row.addWidget(b)
+        self.alert_row.addStretch()
+        if self.can("reports"):
+            for text, fn in (("🏆 الأكثر التزاماً", lambda: more.committed_dialog(self, self.repo).exec()), ("🖨 تقرير اليوم PDF", self._daily_pdf)):
+                b = QPushButton(T(text)); b.setObjectName("quick"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, f=fn: f()); self.alert_row.addWidget(b)
+        v.addLayout(self.alert_row)
 
         def group(gname, keys):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
@@ -753,10 +760,32 @@ class MainWindow(QMainWindow):
             counts = dict(zip(("gone", "soon", "pending"), hrx.alerts(self.repo)))
         except Exception:
             return
-        text = {"gone": "⛔ وثائق منتهية: %d", "soon": "⏳ تنتهي خلال 60 يوماً: %d", "pending": "📅 طلبات إجازة بانتظارك: %d"}
+        try:
+            counts["loanreq"] = len(hrx.loan_requests(self.repo)); counts["occasions"] = len(hrx.occasions(self.repo))
+        except Exception:
+            counts.setdefault("loanreq", 0); counts.setdefault("occasions", 0)
+        text = {"gone": "⛔ وثائق منتهية: %d", "soon": "⏳ تنتهي خلال 60 يوماً: %d", "pending": "📅 طلبات إجازة بانتظارك: %d",
+                "loanreq": "💰 طلبات سلف من الجوال: %d", "occasions": "🎂 مناسبات قريبة: %d"}
         for name, (b, target) in self.alert_btns.items():
             b.setText(T(text[name]) % counts[name])
             b.setVisible(bool(counts[name]) and self.can(SECTIONS[target][4]))
+
+    def _loan_requests(self):
+        def changed():
+            self._refresh_alerts(); self.pages["loans"].refresh()
+        more.loan_requests_dialog(self, self.repo, self.user["username"], changed).exec()
+
+    def _daily_pdf(self):
+        if not self.can("export"):
+            return pages.say(self, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
+        self.dash.refresh()
+        path, _ = QFileDialog.getSaveFileName(self, "تقرير اليوم", "daily_%s.pdf" % __import__("datetime").date.today().isoformat(), "PDF (*.pdf)")
+        if path:
+            try:
+                pdf.write(path, more.daily_html(self.dash.rows))
+            except OSError as ex:
+                return pages.say(self, "تعذّر الحفظ: %s" % ex, True)
+            self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)
 
     def open(self, key):
         if key != "home" and not self.can(SECTIONS[key][4]):

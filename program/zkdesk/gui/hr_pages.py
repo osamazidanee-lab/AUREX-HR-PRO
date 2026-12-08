@@ -179,7 +179,13 @@ class LoansPage(Page):
                 ("إيقاف / استئناف", self.toggle, "power", "#55636F", "#1B3D5C"),
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="loans"))
+        r.addWidget(icon_btn("طلبات الجوال", self.requests, "phone", "", "", perm="loans"))
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="loans")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+
+    def requests(self):
+        if self.need("loans"):
+            from . import more
+            more.loan_requests_dialog(self, self.repo, getattr(self, "username", ""), self.refresh).exec()
 
     def export(self):
         export_table(self, "السلف والقروض", self.HEAD, self._disp, "loans")

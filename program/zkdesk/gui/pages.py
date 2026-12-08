@@ -308,22 +308,14 @@ def QApplication_restore():
 
 # ------------------------------------------------------------------ تصدير
 def _table_html(title, headers, rows):
-    esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;")
-    img, cname = _company_brand_html()
-    # لون رؤوس التقارير المطبوعة صار بنفسجي-كهربائي (#2563EB) بدل الكحلي القديم (#1B3D5C) ليطابق هوية
-    # AUREX HR PRO الحقيقية حتى بالمستندات المطبوعة/PDF، مش بس شاشة البرنامج.
-    head = "<table width='100%%' style='margin-bottom:4px'><tr><td>%s</td><td align='right'><h2 style='color:#2563EB;margin:0'>%s</h2></td></tr></table>" % (img, esc(cname)) if (img or cname) else ""
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:9pt'>%s<h2 style='color:#2563EB'>%s</h2><p>%s &mdash; Osama Zidan IT &amp; Communication Technology</p>" % (head, esc(title), datetime.now().strftime("%Y-%m-%d %H:%M"))
-    html += "<table border='1' cellspacing='0' cellpadding='4' width='100%'><tr style='background:#2563EB;color:white'>" + "".join("<th>%s</th>" % esc(h) for h in headers) + "</tr>"
-    for r in rows:
-        html += "<tr>" + "".join("<td align='center'>%s</td>" % esc(c) for c in r) + "</tr>"
-    return html + "</table></body></html>"
+    from . import pdf
+    total = bool(rows) and "الإجمالي" in [str(c) for c in rows[-1][:3]]
+    return pdf.page(title, pdf.table(headers, rows, total))
 
 
 def save_pdf(path, title, headers, rows):
-    doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows))
-    w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); w.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
-    doc.print_(w)
+    from . import pdf
+    pdf.write(path, _table_html(title, headers, rows), len(headers) > 7)
 
 
 def print_table(parent, title, headers, rows):
@@ -510,7 +502,16 @@ class DashboardPage(Page):
         t = make_table(["الموظف", col2[kind]]); fill(t, rows); v.addWidget(t)
         btns = QHBoxLayout(); exp = icon_btn("تصدير", lambda: export_table(d, titles[kind], ["الموظف", col2[kind]], rows, kind), "download", "#10b981", "#0ea5e9")
         close = QPushButton("إغلاق"); close.clicked.connect(d.accept)
-        btns.addWidget(exp); btns.addStretch(); btns.addWidget(close); v.addLayout(btns)
+        btns.addWidget(exp)
+        if kind in ("late", "absent"):
+            def send():
+                from . import more
+                i = t.currentRow()
+                if not 0 <= i < len(rows):
+                    return say(d, "اختر موظفاً من القائمة أولاً")
+                more.whatsapp_attendance(d, self.repo, kind, rows[i][0], rows[i][1])
+            btns.addWidget(icon_btn("رسالة واتساب", send, "telegram", "", "", perm="export"))
+        btns.addStretch(); btns.addWidget(close); v.addLayout(btns)
         d.exec()
 
 
@@ -563,12 +564,13 @@ class EmployeeDialog(QDialog):
             sp.setMaximum(50); sp.setValue(int(e.get(k) or 0))
         self.edu, self.major, self.religion = QLineEdit(g("education")), QLineEdit(g("major")), QLineEdit(g("religion"))
         self.nationality, self.birth_place, self.passport = QLineEdit(g("nationality")), QLineEdit(g("birth_place")), QLineEdit(g("passport_no"))
+        self.birth_date = QLineEdit(g("birth_date")); self.birth_date.setPlaceholderText("1990-05-21")
         t2b = QWidget(); v2b = QVBoxLayout(t2b)
         gb1 = QGroupBox(T("الحالة الاجتماعية والعائلة")); f1 = rtl_form(QFormLayout(gb1))
         for lbl, w in (("الحالة الاجتماعية", self.marital), ("عدد الأبناء", self.kids), ("عدد المعالين", self.deps), ("عدد الزوجات", self.wives)):
             f1.addRow(lbl, w)
         gb2 = QGroupBox(T("التعليم والهوية")); f2 = rtl_form(QFormLayout(gb2))
-        for lbl, w in (("المؤهل العلمي", self.edu), ("التخصص", self.major), ("الديانة", self.religion), ("الجنسية", self.nationality), ("مكان الميلاد", self.birth_place), ("رقم جواز السفر", self.passport)):
+        for lbl, w in (("المؤهل العلمي", self.edu), ("التخصص", self.major), ("الديانة", self.religion), ("الجنسية", self.nationality), ("تاريخ الميلاد", self.birth_date), ("مكان الميلاد", self.birth_place), ("رقم جواز السفر", self.passport)):
             f2.addRow(lbl, w)
         v2b.addWidget(gb1); v2b.addWidget(gb2); v2b.addStretch()
         tabs.addTab(t2b, "الحالة الاجتماعية والتعليم")
@@ -714,7 +716,7 @@ class EmployeeDialog(QDialog):
                  auth_methods=",".join(k for k, c in self.meth.items() if c.isChecked()), active=1 if self.active.isChecked() else 0,
                  marital_status=self.marital.currentData(), kids_count=self.kids.value(), dependents_count=self.deps.value(), wives_count=self.wives.value(),
                  education=self.edu.text().strip(), major=self.major.text().strip(), religion=self.religion.text().strip(), nationality=self.nationality.text().strip(),
-                 birth_place=self.birth_place.text().strip(), passport_no=self.passport.text().strip(), governorate=self.gov.text().strip(), region=self.region.text().strip(),
+                 birth_date=self.birth_date.text().strip(), birth_place=self.birth_place.text().strip(), passport_no=self.passport.text().strip(), governorate=self.gov.text().strip(), region=self.region.text().strip(),
                  address=self.addr.text().strip(), emergency_name=self.em_name.text().strip(), emergency_relation=self.em_rel.text().strip(), emergency_phone=self.em_phone.text().strip(),
                  job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
                  appoint_type=self.apptype.currentData(), iqama_exp=self.iqama_exp.text().strip(), passport_exp=self.passport_exp.text().strip(),
@@ -2099,7 +2101,7 @@ class PayrollPage(Page):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.total = QLabel(""); top.addWidget(self.total)
-        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("📊 مقارنة شهرية", self.compare)); top.addWidget(btn("💬 واتساب", self.whatsapp, perm="export"))
+        top.addWidget(btn("📋 تفاصيل الراتب الشهري", self.details)); top.addWidget(btn("🧾 قسيمة الراتب", self.slip, perm="export")); top.addWidget(btn("🗓 قسيمة أسبوعية PDF", self.weekly, perm="export")); top.addWidget(btn("📊 مقارنة شهرية", self.compare)); top.addWidget(btn("💬 واتساب", self.whatsapp, perm="export"))
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.v.addWidget(self.t, 1); self.data = []; self.res = []; self.refresh()
 
@@ -2174,6 +2176,16 @@ class PayrollPage(Page):
         if path:
             save_slip(path, self.m.currentText(), x, self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
 
+    def weekly(self):
+        i = self.t.currentRow()
+        if not (0 <= i < len(self.res)):
+            return say(self, "اختر موظفاً من الجدول أولاً")
+        if not self.need("export"):
+            return
+        from . import more
+        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        more.week_dialog(self, self.repo, self.res[i]["emp"], company, self.log).exec()
+
     def whatsapp(self):
         """ينسخ القسيمة ويفتح محادثة الموظف؛ المستخدم يلصق ويرسل بنفسه (الراتب لا يوضع في الرابط)."""
         i = self.t.currentRow()
@@ -2226,23 +2238,23 @@ def _slip_rows(x):
             ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])]
 
 
-def save_slip(path, month, x, company=""):
+def slip_html(month, x, company=""):
+    from . import pdf
     e, s, p = x["emp"], x["s"], x["pay"]
-    rows = _slip_rows(x)
-    img, cname = _company_brand_html()
-    company = cname or company  # اسم الشركة من "بيانات الشركة" أولى من اسم الترخيص لو انحفظ
-    head = "<table width='100%%'><tr><td>%s</td></tr></table>" % img if img else ""
-    # نفس لون هوية AUREX HR PRO البنفسجي-الكهربائي (#2563EB) بدل الكحلي القديم (#1B3D5C) بقسيمة الراتب،
-    # وخلفية خانة الصافي صارت لافندر فاتح (#F4F6F8) بدل الأزرق الباهت القديم (#F4F6F8) ليطابق الهوية.
-    html = "<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt'>%s<h2 style='color:#2563EB'>قسيمة راتب — %s</h2><p>%s</p>" % (head, month, company)
-    html += "<p><b>الموظف:</b> %s (%s) &nbsp; <b>المسمى:</b> %s</p><p>أيام الحضور %d | الغياب %d | إجازات %d | التأخير %d دقيقة | الساعات %g | الإضافي %g</p>" % (
-        e["name"], e["code"], e["job_title"], s["present"], s["absent"], s["leave_days"] + s["unpaid_days"], s["late_min"], s["hours"], s["ot"])
-    html += "<table border='1' cellspacing='0' cellpadding='6' width='100%'><tr style='background:#2563EB;color:white'><th>البند</th><th>المبلغ</th></tr>"
-    for k, v in rows:
-        if v:
-            html += "<tr><td>%s</td><td align='center'>%.2f</td></tr>" % (k, v)
-    html += "<tr style='background:#F4F6F8'><td><b>الصافي</b></td><td align='center'><b>%.2f</b></td></tr></table><p style='color:#666'>Osama Zidan — IT &amp; Communication Technology</p></body></html>" % p["net"]
-    doc = QTextDocument(); doc.setHtml(html); w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); doc.print_(w)
+    body = pdf.info([("الموظف", e["name"]), ("الرقم الوظيفي", e["code"]), ("المسمى", e["job_title"]),
+                     ("نوع الأجر", "بالساعة" if e.get("salary_type") == "hourly" else "شهري (دوام كامل)")])
+    body += pdf.info([("أيام الحضور", s["present"]), ("الغياب", s["absent"]), ("الإجازات", s["leave_days"] + s["unpaid_days"]),
+                      ("التأخير (دقيقة)", s["late_min"]), ("الساعات", "%g" % s["hours"]), ("الإضافي", "%g" % s["ot"])], 6)
+    items = [(k, "%.2f" % v if v > 0 else "", "%.2f" % -v if v < 0 else "") for k, v in _slip_rows(x) if v]
+    items.append(("الإجمالي", "%.2f" % sum(v for _, v in _slip_rows(x) if v > 0), "%.2f" % -sum(v for _, v in _slip_rows(x) if v < 0)))
+    body += pdf.table(["البند", "استحقاق", "استقطاع"], items, True) + pdf.highlight("صافي الراتب", "%.2f" % p["net"])
+    body += pdf.signatures(["المحاسب", "المدير", "توقيع الموظف"])
+    return pdf.page("قسيمة راتب شهرية", body, "عن شهر %s" % month, company)
+
+
+def save_slip(path, month, x, company=""):
+    from . import pdf
+    pdf.write(path, slip_html(month, x, company))
 
 
 class PatternsDialog(QDialog):

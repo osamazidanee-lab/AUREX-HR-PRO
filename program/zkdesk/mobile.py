@@ -439,24 +439,37 @@ def do_leave_request(repo, eid, data):
     return {"ok": True}
 
 
+def do_loan_request(repo, eid, data):
+    from . import hrx
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    try:
+        hrx.add_loan_request(repo, eid, data.get("amount"), data.get("months"), data.get("note", ""))
+    except (ValueError, TypeError) as ex:
+        raise ApiError(400, str(ex) if isinstance(ex, ValueError) else "بيانات غير صالحة")
+    repo.audit("mobile", "طلب سلفة من جوال الموظف: %s" % e["name"])
+    return {"ok": True}
+
+
 CHECKIN_PAGE = """<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>AUREX HR PRO — تسجيل حضور</title>
 <style>
-  :root{--bronze:#9a6a3c;--bronze-d:#5c3e22;--bg:#1b140d;--card:#2a1f14;--txt:#f3e7d4;--muted:#c9a06e}
+  :root{--bg:#f5f8ff;--card:#ffffff;--txt:#1e293b;--muted:#64748b}
   *{box-sizing:border-box} body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;
-    background:linear-gradient(135deg,#1b140d,#2a1f14 60%,#17120d);font-family:'Segoe UI',Tahoma,sans-serif;color:var(--txt);padding:16px}
-  .card{background:rgba(42,31,20,.9);border:1px solid rgba(201,160,110,.35);border-radius:18px;padding:28px 22px;
-    width:100%;max-width:380px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+    background:linear-gradient(135deg,#eef4ff,#f3eeff);font-family:'Segoe UI',Tahoma,sans-serif;color:var(--txt);padding:16px}
+  .card{background:#ffffff;border:1px solid #dbe4f5;border-radius:18px;padding:28px 22px;
+    width:100%;max-width:380px;text-align:center;box-shadow:0 10px 30px rgba(37,99,235,.15)}
   h1{font-size:20px;margin:0 0 4px;color:var(--txt)} .sub{color:var(--muted);font-size:13px;margin:0 0 20px}
-  select{width:100%;padding:12px;margin:8px 0;border-radius:10px;background:#1b140d;color:var(--txt);font-size:16px}
-  input{width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid rgba(201,160,110,.4);
-    background:rgba(27,20,13,.8);color:var(--txt);font-size:16px;text-align:center}
+  select{width:100%;padding:12px;margin:8px 0;border-radius:10px;background:#f8faff;color:var(--txt);font-size:16px}
+  input{width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid #c7d7fe;
+    background:#f8faff;color:var(--txt);font-size:16px;text-align:center}
   button{width:100%;padding:13px;margin:8px 0;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
-  .primary{background:linear-gradient(135deg,#c9a06e,#9a6a3c);color:#fff}
+  .primary{background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff}
   .in{background:#16a34a;color:#fff} .out{background:#dc2626;color:#fff}
-  .msg{margin-top:14px;font-size:14px;min-height:20px} .ok{color:#4ade80} .err{color:#f87171}
+  .msg{margin-top:14px;font-size:14px;min-height:20px} .ok{color:#059669} .err{color:#e11d48} .loan{background:#d97706;color:#fff}
   .name{font-size:17px;font-weight:700;margin-bottom:2px} .times{color:var(--muted);font-size:13px;margin-bottom:16px}
   a.reset{color:var(--muted);font-size:12px;display:block;margin-top:14px;text-decoration:underline;cursor:pointer}
 </style></head><body>
@@ -546,6 +559,7 @@ function screenMain(msg, ok){
     <button class="in" onclick="punch()">✅ تسجيل حضور</button>
     <button class="out" onclick="punch()">⏹ تسجيل انصراف</button>
     <button class="primary" onclick="screenLeave()">📅 طلب إجازة</button>
+    <button class="loan" onclick="screenLoan()">💰 طلب سلفة</button>
     <div class="msg ${ok===false?'err':ok===true?'ok':''}">${msg||''}</div>
     <a class="reset" onclick="doReset()">فصل هذا الجوال</a>`);
   refreshTimes();
@@ -567,6 +581,23 @@ window.sendLeave = async function(){
   if(!body.start || !body.end) return screenLeave("حدّد تاريخ البداية والنهاية");
   try{ await signedFetch(API+"/checkin/leave", body, {"X-EmpDevice": store.get("mh_id")}); screenMain("أُرسل طلب الإجازة، بانتظار موافقة الإدارة", true); }
   catch(e){ screenLeave(e.message); }
+};
+window.screenLoan = function(err){
+  render(`
+    <h1>طلب سلفة</h1>
+    <input id="amount" type="number" min="1" inputmode="decimal" placeholder="المبلغ">
+    <input id="months" type="number" min="1" max="36" inputmode="numeric" placeholder="على كم شهر؟">
+    <input id="lnote" placeholder="السبب (اختياري)" maxlength="200">
+    <button class="primary" onclick="sendLoan()">إرسال الطلب</button>
+    <div class="msg ${err?'err':''}" id="lmsg"></div>
+    <a class="reset" onclick="screenMain()">رجوع</a>`);
+  if(err) $("#lmsg").textContent = err;
+};
+window.sendLoan = async function(){
+  const body = {amount:Number($("#amount").value), months:parseInt($("#months").value,10), note:$("#lnote").value};
+  if(!body.amount || !body.months) return screenLoan("أدخل المبلغ وعدد الأشهر");
+  try{ await signedFetch(API+"/checkin/loan", body, {"X-EmpDevice": store.get("mh_id")}); screenMain("أُرسل طلب السلفة، بانتظار موافقة الإدارة", true); }
+  catch(e){ screenLoan(e.message); }
 };
 window.doReset = function(){ store.del("mh_id"); store.del("mh_secret"); store.del("mh_name"); store.del("mh_cred"); screenPair(); };
 async function refreshTimes(){
@@ -627,6 +658,9 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin/leave":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_leave_request(st.repo, info["emp_id"], data))
+    if method == "POST" and path == API + "/checkin/loan":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        return J(do_loan_request(st.repo, info["emp_id"], data))
     if method == "POST" and path == API + "/checkin_status":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         e = st.repo.employee(info["emp_id"])
