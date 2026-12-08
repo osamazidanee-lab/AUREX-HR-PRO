@@ -1,9 +1,7 @@
 PASS old Manager
 PASS old Employee
-NOTE Manager: previous build used another key, it must be uninstalled once
-PASS fresh Manager
-NOTE Employee: previous build used another key, it must be uninstalled once
-PASS fresh Employee
+PASS update Manager
+PASS update Employee
 PASS test Manager
 PASS test Employee
 PASS com.ozhr.checkin.E2E#a_checkinAndAskErrand
