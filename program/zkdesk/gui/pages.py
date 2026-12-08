@@ -125,7 +125,7 @@ def fill(t, rows, colors=None):
         for j, c in enumerate(r):
             it = QTableWidgetItem("" if c is None else str(c)); it.setTextAlignment(Qt.AlignCenter)
             if colors and colors[i]:
-                it.setForeground(QColor(colors[i]))
+                it.setForeground(QColor(theme.ink(colors[i])))
             t.setItem(i, j, it)
     for j in auto:
         h.setSectionResizeMode(j, QHeaderView.ResizeToContents)
@@ -236,11 +236,11 @@ class ActionTile(QPushButton):
             accent = QColor("#94A3B8")
         fill = QColor(accent); fill.setAlpha(255 if self.primary else 55 if self.isDown() else 38 if over else 16)
         edge = QColor(accent); edge.setAlpha(255 if over else 110)
-        p.setPen(Qt.NoPen); p.setBrush(QColor("#FFFFFF")); p.drawRoundedRect(r, 14, 14)
+        p.setPen(Qt.NoPen); p.setBrush(QColor(theme.c("#FFFFFF"))); p.drawRoundedRect(r, 14, 14)
         p.setPen(edge); p.setBrush(fill); p.drawRoundedRect(r, 14, 14)
         p.drawPixmap(QRectF(r.center().x() - 17, r.top() + 6, 34, 34).toRect(), theme.lux(self.ic, 34).pixmap(68, 68))
         f = QFont(self.font()); f.setBold(True); f.setPointSizeF(8.5); p.setFont(f)
-        p.setPen(QColor("#FFFFFF" if self.primary else "#1E293B"))
+        p.setPen(QColor("#FFFFFF" if self.primary else theme.ink("#1E293B")))
         p.drawText(QRectF(r.x() + 3, r.top() + 43, r.width() - 6, r.height() - 44), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text())
         p.end()
 
@@ -265,12 +265,12 @@ class RecordCard(QPushButton):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
         r = QRectF(self.rect()).adjusted(3, 3, -3, -3); on = self.isChecked()
-        p.setPen(QPen(QColor("#2563EB" if on else "#C7D7FE"), 3 if on else 1)); p.setBrush(QColor("#EFF6FF" if on else "#FFFFFF")); p.drawRoundedRect(r, 16, 16)
+        p.setPen(QPen(QColor("#2563EB" if on else theme.c("#C7D7FE", "line")), 3 if on else 1)); p.setBrush(QColor(theme.c("#EFF6FF" if on else "#FFFFFF"))); p.drawRoundedRect(r, 16, 16)
         p.setPen(Qt.NoPen); p.setBrush(QColor(self.color)); p.drawRoundedRect(QRectF(r.right() - 12, r.top() + 12, 6, r.height() - 24), 3, 3)
         p.drawPixmap(QRectF(r.right() - 70, r.top() + 12, 46, 46).toRect(), theme.lux(self.ic, 46).pixmap(92, 92))
-        f = QFont(self.font()); f.setBold(True); f.setPointSizeF(12); p.setFont(f); p.setPen(QColor("#1E3A8A"))
+        f = QFont(self.font()); f.setBold(True); f.setPointSizeF(12); p.setFont(f); p.setPen(QColor(theme.ink("#1E3A8A")))
         p.drawText(QRectF(r.x() + 12, r.top() + 12, r.width() - 92, 46), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter | Qt.TextWordWrap, self.title)
-        f.setBold(False); f.setPointSizeF(9); p.setFont(f); p.setPen(QColor("#475569"))
+        f.setBold(False); f.setPointSizeF(9); p.setFont(f); p.setPen(QColor(theme.ink("#475569")))
         for i, line in enumerate(self.lines):
             p.drawText(QRectF(r.x() + 12, r.top() + 62 + 20 * i, r.width() - 36, 20), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, line)
         p.end()

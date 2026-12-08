@@ -165,7 +165,7 @@ else:
     from zkdesk.gui import updateprompt
     from PySide6.QtGui import QColor, QPainter
     w.open("home")
-    up = updateprompt.UpdatePrompt(w, repo, {"version": "6.4.0", "notes": "مثال: تحسين سرعة لوحة التحكم وإصلاحات عامة."}, "6.3.2")
+    up = updateprompt.UpdatePrompt(w, repo, {"version": "10.1.0", "notes": "مثال: تحسينات وإصلاحات."}, "10.0.0")
     up.show(); app.processEvents(); up.adjustSize(); app.processEvents()
     base = w.grab(); dim = QPainter(base); dim.fillRect(base.rect(), QColor(15, 23, 42, 110))
     pm = up.grab(); dim.drawPixmap((base.width() - pm.width()) // 2, (base.height() - pm.height()) // 2, pm); dim.end()
@@ -174,6 +174,27 @@ else:
     for k in ("attsearch", "payroll", "status", "mobile"):
         sc = w.stack.widget(w.index[k]); w.open(k); app.processEvents()
         print("scroll", k, "v", sc.verticalScrollBar().maximum(), "h", sc.horizontalScrollBar().maximum(), "window", w.width(), w.height())
+    # الوضع الليلي
+    repo.set_setting("dark_mode", "1"); theme.apply(app, True)
+    nw = gui.MainWindow(repo, FakeLic(), admin); nw.resize(1366, 720)
+    def night(key, name):
+        nw.open(key); nw.bg.cur = list(nw.bg.tgt); app.processEvents(); snap(nw, name, (1366, 720))
+    for i, k in enumerate(("home", "employees", "payroll", "attsearch", "status", "mobile", "leaves", "devices", "reports", "charts", "letters", "schedule", "rules", "users", "backup", "guide", "loans", "shifts", "company", "update", "followup", "auto", "gates", "help")):
+        if k in nw.index:
+            if k == "payroll": nw.page("payroll").m.setCurrentIndex(1)
+            night(k, "N%02d_%s" % (i, k))
+    for name, dlg, size in (("N30_card", pages.EmployeeCardDialog(repo, repo.employees()[0], True), (700, 500)),
+                            ("N31_employee_dialog", gui.EmployeeDialog(repo, repo.employees()[2]), (600, 560)),
+                            ("N32_leave_dialog", hr_pages.LeaveDialog(repo, True), (440, 340)),
+                            ("N33_device_dialog", pages.DeviceDialog(repo, repo.devices()[0]), (460, 440))):
+        snap(dlg, name, size)
+    nw.open("home"); up2 = updateprompt.UpdatePrompt(nw, repo, {"version": "10.1.0", "notes": "مثال: تحسينات وإصلاحات."}, "10.0.0")
+    up2.show(); app.processEvents(); up2.adjustSize(); app.processEvents()
+    base = nw.grab(); dim = QPainter(base); dim.fillRect(base.rect(), QColor(0, 0, 0, 130))
+    pm = up2.grab(); dim.drawPixmap((base.width() - pm.width()) // 2, (base.height() - pm.height()) // 2, pm); dim.end()
+    base.save(os.path.join(out, "N34_update_prompt.png")); up2.close(); nw.close()
+    repo.set_setting("dark_mode", "0"); theme.apply(app, False)
+    w.open("home"); app.processEvents(); snap(w, "110_light_again", (1366, 720))
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf
     from zkdesk import mobile
