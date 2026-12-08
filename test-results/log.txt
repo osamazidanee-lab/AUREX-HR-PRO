@@ -1,0 +1,66 @@
+PASS old Manager
+PASS old Employee
+FAIL update Manager: Performing Streamed Install
+adb: failed to install apks/AUREX-HR-Manager-test.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.ozhr.mobile.preview signatures do not match newer version; ignoring!]
+FAIL update Employee: Performing Streamed Install
+adb: failed to install apks/AUREX-HR-Employee-test.apk: Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.ozhr.checkin.preview signatures do not match newer version; ignoring!]
+PASS test Manager
+PASS test Employee
+FAIL com.ozhr.checkin.E2E#a_checkinAndAskErrand
+java.lang.SecurityException: Permission Denial: starting instrumentation ComponentInfo{com.ozhr.checkin.preview.test/androidx.test.runner.AndroidJUnitRunner} from pid=2348, uid=2000 not allowed because package com.ozhr.checkin.preview.test does not have a signature matching the target com.ozhr.checkin.preview
+INSTRUMENTATION_STATUS: Error=Permission Denial: starting instrumentation ComponentInfo{com.ozhr.checkin.preview.test/androidx.test.runner.AndroidJUnitRunner} from pid=2348, uid=2000 not allowed because package com.ozhr.checkin.preview.test does not have a signature matching the target com.ozhr.checkin.preview
+INSTRUMENTATION_STATUS: id=ActivityManagerService
+INSTRUMENTATION_STATUS_CODE: -1
+	at android.os.Parcel.createExceptionOrNull(Parcel.java:3057)
+	at android.os.Parcel.createException(Parcel.java:3041)
+	at android.os.Parcel.readException(Parcel.java:3024)
+	at android.os.Parcel.readException(Parcel.java:2966)
+	at android.app.IActivityManager$Stub$Proxy.startInstrumentation(IActivityManager.java:6182)
+	at com.android.commands.am.Instrument.run(Instrument.java:533)
+	at com.android.commands.am.Am.runInstrument(Am.java:208)
+	at com.android.commands.am.Am.onRun(Am.java:85)
+	at com.android.internal.os.BaseCommand.run(BaseCommand.java:62)
+	at com.android.commands.am.Am.main(Am.java:54)
+	at com.android.internal.os.RuntimeInit.nativeFinishInit(Native Method)
+	at com.android.internal.os.RuntimeInit.main(RuntimeInit.java:359)
+Caused by: android.os.RemoteException: Remote stack trace:
+	at com.android.server.am.ActivityManagerService.startInstrumentation(ActivityManagerService.java:15526)
+	at android.app.IActivityManager$Stub.onTransact(IActivityManager.java:2977)
+	at com.android.server.am.ActivityManagerService.onTransact(ActivityManagerService.java:2720)
+	at android.os.Binder.execTransactInternal(Binder.java:1339)
+	at android.os.Binder.execTransact(Binder.java:1275)
+FAIL com.ozhr.mobile.E2E#b_allScreensAndApprove
+java.lang.SecurityException: Permission Denial: starting instrumentation ComponentInfo{com.ozhr.mobile.preview.test/androidx.test.runner.AndroidJUnitRunner} from pid=2373, uid=2000 not allowed because package com.ozhr.mobile.preview.test does not have a signature matching the target com.ozhr.mobile.preview
+	at android.os.Parcel.createExceptionOrNull(Parcel.java:3057)
+	at android.os.Parcel.createException(Parcel.java:3041)
+	at android.os.Parcel.readException(Parcel.java:3024)
+	at android.os.Parcel.readException(Parcel.java:2966)
+	at android.app.IActivityManager$Stub$Proxy.startInstrumentation(IActivityManager.java:6182)
+	at com.android.commands.am.Instrument.run(Instrument.java:533)
+	at com.android.commands.am.Am.runInstrument(Am.java:208)
+	at com.android.commands.am.Am.onRun(Am.java:85)
+	at com.android.internal.os.BaseCommand.run(BaseCommand.java:62)
+	at com.android.commands.am.Am.main(Am.java:54)
+	at com.android.internal.os.RuntimeInit.nativeFinishInit(Native Method)
+	at com.android.internal.os.RuntimeInit.main(RuntimeInit.java:359)
+INSTRUMENTATION_STATUS: Error=Permission Denial: starting instrumentation ComponentInfo{com.ozhr.mobile.preview.test/androidx.test.runner.AndroidJUnitRunner} from pid=2373, uid=2000 not allowed because package com.ozhr.mobile.preview.test does not have a signature matching the target com.ozhr.mobile.preview
+INSTRUMENTATION_STATUS: id=ActivityManagerService
+INSTRUMENTATION_STATUS_CODE: -1
+FAIL com.ozhr.checkin.E2E#c_errandAndCheckout
+INSTRUMENTATION_STATUS: Error=Permission Denial: starting instrumentation ComponentInfo{com.ozhr.checkin.preview.test/androidx.test.runner.AndroidJUnitRunner} from pid=2391, uid=2000 not allowed because package com.ozhr.checkin.preview.test does not have a signature matching the target com.ozhr.checkin.preview
+java.lang.SecurityException: Permission Denial: starting instrumentation ComponentInfo{com.ozhr.checkin.preview.test/androidx.test.runner.AndroidJUnitRunner} from pid=2391, uid=2000 not allowed because package com.ozhr.checkin.preview.test does not have a signature matching the target com.ozhr.checkin.preview
+	at android.os.Parcel.createExceptionOrNull(Parcel.java:3057)
+	at android.os.Parcel.createException(Parcel.java:3041)
+	at android.os.Parcel.readException(Parcel.java:3024)
+	at android.os.Parcel.readException(Parcel.java:2966)
+	at android.app.IActivityManager$Stub$Proxy.startInstrumentation(IActivityManager.java:6182)
+	at com.android.commands.am.Instrument.run(Instrument.java:533)
+INSTRUMENTATION_STATUS: id=ActivityManagerService
+	at com.android.commands.am.Am.runInstrument(Am.java:208)
+	at com.android.commands.am.Am.onRun(Am.java:85)
+	at com.android.internal.os.BaseCommand.run(BaseCommand.java:62)
+	at com.android.commands.am.Am.main(Am.java:54)
+	at com.android.internal.os.RuntimeInit.nativeFinishInit(Native Method)
+	at com.android.internal.os.RuntimeInit.main(RuntimeInit.java:359)
+INSTRUMENTATION_STATUS_CODE: -1
+PASS no crashes
