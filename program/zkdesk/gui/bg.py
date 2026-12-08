@@ -98,20 +98,20 @@ class GlassTile(QAbstractButton):
         path = QPainterPath(); path.addRoundedRect(r, 16, 16)
         # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#0E7C74) مطابق لشعار
         # AUREX HR PRO الحقيقي بدل أي لون سابق ما كان له علاقة بالهوية.
-        bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, int(215 + 30 * hv))); bg.setColorAt(1, QColor(232, 241, 242, int(180 + 55 * hv)))
+        bg = QLinearGradient(r.topLeft(), r.bottomRight()); bg.setColorAt(0, QColor("#1B3D5C").lighter(int(100 + 18 * hv))); bg.setColorAt(1, QColor("#0F2A43").lighter(int(100 + 18 * hv)))
         p.fillPath(path, bg)
         # توهّج لوني خفيف عند المرور
         if hv > 0:
-            glow = QRadialGradient(r.center().x(), r.top() + 28, r.width() * .8); gc = QColor(self.c1); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
-        pen = QPen(QColor(14, 124, 116, int(70 + 120 * hv))); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
+            glow = QRadialGradient(r.center().x(), r.top() + 28, r.width() * .8); gc = QColor("#D9B866"); gc.setAlpha(int(70 * hv)); glow.setColorAt(0, gc); glow.setColorAt(1, QColor(0, 0, 0, 0)); p.fillPath(path, glow)
+        pen = QPen(QColor(201, 165, 87, int(150 + 105 * hv))); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
         # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم). كانت هاي البلاطة ترسم شارتها
         # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
         # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
         # تماماً متل باقي البرنامج، وهذا أهم مكان كانت تظهر فيه (كل بلاطات الشاشة الرئيسية).
         sz = max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
-        bm = theme.badge(self.icon_name, self.c1, self.c2, int(sz)).pixmap(int(sz), int(sz))
+        bm = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2)
         p.drawPixmap(QRectF(badge.x(), badge.y(), sz, sz), bm, QRectF(bm.rect()))
         # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
-        p.setPen(QColor("#0F2A43")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
+        p.setPen(QColor("#F3E7C6")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         p.end()
