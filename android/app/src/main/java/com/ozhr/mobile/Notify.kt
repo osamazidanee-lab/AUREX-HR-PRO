@@ -95,10 +95,11 @@ class NotifyActionReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         val id = i.getIntExtra("id", -1); val act = i.getStringExtra("act") ?: return
         if (id < 0) return
-        c.getSystemService(NotificationManager::class.java).cancel(id)
+        c.getSystemService(NotificationManager::class.java).cancel(i.getIntExtra("nid", id))
+        val what = i.getStringExtra("what") ?: "requests"
         val store = Store(c); val api = Api.from(store) ?: return
         Thread {
-            try { api.json("POST", "/api/v1/requests/$id", JSONObject().put("action", act)) } catch (_: Exception) {}
+            try { api.json("POST", "/api/v1/$what/$id", JSONObject().put("action", act)) } catch (_: Exception) {}
         }.start()
     }
 }
@@ -163,6 +164,22 @@ class WatchService : Service() {
             ) else emptyList()
             Notifier.alert(this, Notifier.REQUESTS, 100, if (fresh == 1) "طلب جديد بانتظار موافقتك" else "$fresh طلبات جديدة", if (fresh == 1) who else "افتح التطبيق لمراجعتها", actions)
         }
+        // أذونات مشاوير جديدة (في try حتى لا يتعطل الباقي مع برنامج كمبيوتر أقدم)
+        try {
+            val er = JSONObject(api.json("GET", "/api/v1/errands")).optJSONArray("pending") ?: JSONArray()
+            val seenE = seen(st, "n_errand"); val curE = mutableSetOf<String>()
+            var n = 0; var name = ""; var eid = -1
+            for (i in 0 until er.length()) { val o = er.getJSONObject(i); val id = o.optString("id"); curE.add(id)
+                if (id !in seenE) { n++; name = o.optString("emp") + " — " + o.optString("kind_label") + " إلى " + o.optString("place"); eid = o.optInt("id") } }
+            st.put("n_errand", curE.joinToString("|"))
+            if (n > 0 && !first) {
+                val actions = if (n == 1 && eid >= 0) listOf(
+                    NotificationCompat.Action(0, "✓ موافقة", actionIntent(eid, "approve", 202, "errands", 104)),
+                    NotificationCompat.Action(0, "✕ رفض", actionIntent(eid, "reject", 203, "errands", 104))
+                ) else emptyList()
+                Notifier.alert(this, Notifier.REQUESTS, 104, if (n == 1) "طلب إذن مشوار" else "$n طلبات مشاوير", if (n == 1) name else "افتح التطبيق لمراجعتها", actions)
+            }
+        } catch (_: Exception) {}
         // متأخرون جدد اليوم
         val now = JSONObject(api.json("GET", "/api/v1/now"))
         val day = now.optString("date"); val oldL = seen(st, "n_late_" + day); val curL = mutableSetOf<String>()
@@ -180,8 +197,8 @@ class WatchService : Service() {
         if (leftNames.isNotEmpty() && !first) Notifier.alert(this, Notifier.ATTENDANCE, 103, if (leftNames.size == 1) "انصرف موظف" else "انصرف ${leftNames.size} موظفين", leftNames.take(4).joinToString("، "))
     }
 
-    private fun actionIntent(id: Int, act: String, reqCode: Int): PendingIntent {
-        val i = Intent(this, NotifyActionReceiver::class.java).putExtra("id", id).putExtra("act", act)
+    private fun actionIntent(id: Int, act: String, reqCode: Int, what: String = "requests", nid: Int = 100): PendingIntent {
+        val i = Intent(this, NotifyActionReceiver::class.java).putExtra("id", id).putExtra("act", act).putExtra("what", what).putExtra("nid", nid)
         return PendingIntent.getBroadcast(this, reqCode, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

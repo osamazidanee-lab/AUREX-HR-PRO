@@ -235,8 +235,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun requests() = load("/api/v1/requests") { s ->
         val a = JSONArray(s)
-        if (a.length() == 0) content.addView(empty(R.drawable.ic_inbox, "لا توجد طلبات", "عندما يُقدَّم طلب إجازة يظهر هنا لتوافق عليه أو ترفضه"))
-        else content.addView(section("${a.length()} طلب بانتظار قرارك", "اضغط موافقة أو رفض — يُحدَّث الكمبيوتر فوراً"))
+        errands(a.length() == 0)
+        if (a.length() > 0) content.addView(section("${a.length()} طلب إجازة بانتظار قرارك", "اضغط موافقة أو رفض — يُحدَّث الكمبيوتر فوراً"))
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i); val id = o.getInt("id")
             content.addView(card().apply {
@@ -250,11 +250,48 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun decide(id: Int, act: String) {
+    private fun decide(id: Int, act: String, what: String = "requests") {
         val api = Api.from(store) ?: return
         Thread {
-            try { api.json("POST", "/api/v1/requests/$id", JSONObject().put("action", act)); runOnUiThread { select(2) } }
+            try { api.json("POST", "/api/v1/$what/$id", JSONObject().put("action", act)); runOnUiThread { select(2) } }
             catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message ?: "فشل", Toast.LENGTH_LONG).show() } }
+        }.start()
+    }
+
+    /** أذونات المشاوير أعلى تبويب الطلبات: المعلّقة بزرّي موافقة/رفض، ثم من هم في مشوار الآن. */
+    private fun errands(noLeaves: Boolean) {
+        val my = gen; val api = Api.from(store) ?: return
+        Thread {
+            val j = try { JSONObject(api.json("GET", "/api/v1/errands")) } catch (e: Exception) { null }
+            runOnUiThread {
+                if (my != gen) return@runOnUiThread
+                val pending = j?.optJSONArray("pending") ?: JSONArray()
+                val out = j?.optJSONArray("out") ?: JSONArray()
+                var at = 0
+                if (j == null) content.addView(card().apply { addView(text("تعذّر تحميل المشاوير — حدّث برنامج الكمبيوتر أو أعد المحاولة", 13f, C.MUTED)) }, at++)
+                if (pending.length() > 0) content.addView(section("${pending.length()} إذن مشوار بانتظار قرارك"), at++)
+                for (i in 0 until pending.length()) {
+                    val o = pending.getJSONObject(i); val id = o.getInt("id")
+                    content.addView(card().apply {
+                        addView(row(icon(R.drawable.ic_exit, C.LAVENDER, 22), text("  ${o.optString("kind_label")}", 15.5f, C.INK, true), spacer(), chip("بانتظار", C.AMBER, C.AMBER_BG)))
+                        addView(text(o.optString("emp"), 14.5f, C.INK, true).apply { setPadding(0, dp(8), 0, 0) })
+                        addView(text("إلى ${o.optString("place")} · الرجوع المتوقع ${o.optString("expected")}", 13f, C.MUTED))
+                        if (o.optString("note").isNotEmpty()) addView(text("السبب: " + o.optString("note"), 12.5f, C.MUTED))
+                        addView(row(button("✓  موافقة", 3) { decide(id, "approve", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } },
+                            button("✕  رفض", 2) { decide(id, "reject", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } }))
+                    }, at++)
+                }
+                if (out.length() > 0) content.addView(section("في مشوار الآن"), at++)
+                for (i in 0 until out.length()) {
+                    val o = out.getJSONObject(i)
+                    content.addView(card().apply {
+                        addView(text(o.optString("emp"), 14.5f, C.INK, true))
+                        addView(text("${o.optString("kind_label")} إلى ${o.optString("place")} · خرج ${o.optString("out")} · المتوقع ${o.optString("expected")}", 12.5f, C.MUTED))
+                    }, at++)
+                }
+                if (noLeaves && j != null && pending.length() == 0 && out.length() == 0)
+                    content.addView(empty(R.drawable.ic_inbox, "لا توجد طلبات", "طلبات الإجازة وأذونات المشاوير تظهر هنا"))
+            }
         }.start()
     }
 

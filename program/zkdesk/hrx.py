@@ -3,6 +3,7 @@ import base64, html
 import math
 from datetime import date, datetime, timedelta
 from . import attendance as A
+from . import errands
 
 END_REASONS = (("fired", "إنهاء من صاحب العمل / انتهاء العقد / ترك مبرر (م 42-1)"), ("resign", "استقالة (م 42-2)"))
 
@@ -234,7 +235,8 @@ def week_pay(repo, emp, start, today=None):
     fn = A.resolver(emp, shifts, {p["id"]: p for p in repo.patterns()}, dflt)
     punches = [p["ts"] for p in repo.punches(start.isoformat() + " 00:00:00", (end + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == emp["code"]]
     hol = {h["day"]: h["name"] for h in repo.holidays()}
-    rows, s = A.range_rows(fn, punches, start, end, hol, today, repo.leave_map().get(emp["id"]))
+    rows, s = A.range_rows(fn, punches, start, end, hol, today, repo.leave_map().get(emp["id"]),
+                           errands.private_map(repo).get(emp["id"]))
     weekly = {**emp, "base_salary": float(emp.get("base_salary") or 0) * 12 / 52, "allowances": float(emp.get("allowances") or 0) * 12 / 52}
     shift = next((fn(start + timedelta(days=i)) for i in range(7) if fn(start + timedelta(days=i))), dflt)
     return {"emp": emp, "start": start.isoformat(), "end": end.isoformat(), "rows": rows, "s": s, "pay": A.payroll(weekly, shift, s)}
