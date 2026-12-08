@@ -14,12 +14,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import attsearch, extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme
+from . import attsearch, extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "6.3.1"
+VERSION = "6.3.2"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -931,6 +931,8 @@ def main():
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     win.showMaximized()
+    if win.can("backup"):                             # نفس صلاحية صفحة «التحديث»
+        updateprompt.check_on_start(win, repo, VERSION)
     return app.exec()
 
 
