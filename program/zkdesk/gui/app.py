@@ -14,7 +14,7 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme
+from . import attsearch, extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
@@ -462,7 +462,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: pages.AttendanceSearchPage(repo, lc),
+                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
@@ -802,14 +802,6 @@ class MainWindow(QMainWindow):
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
-        self._fade(w)
-
-    def _fade(self, w):
-        if pages.SYNC:
-            return
-        eff = QGraphicsOpacityEffect(w); w.setGraphicsEffect(eff)
-        an = QPropertyAnimation(eff, b"opacity", w); an.setDuration(320); an.setStartValue(0.0); an.setEndValue(1.0); an.setEasingCurve(QEasingCurve.OutCubic)
-        an.finished.connect(lambda: w.setGraphicsEffect(None)); w._fade_anim = an; an.start()
 
     def _toggle_lang(self):
         from PySide6.QtWidgets import QMessageBox
