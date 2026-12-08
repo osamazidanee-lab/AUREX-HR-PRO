@@ -202,3 +202,22 @@ def test_attendance_search_and_background_delivery(tmp_path, monkeypatch):
     pg.set_scope("group"); assert pg.ids() == [] and pg.data["rows"] == []
     pg.mark_shown(True); assert pg.data["count"] == 1
     pg.set_scope("all"); pg.set_kind("detail"); assert pg.t.rowCount() >= 2 and pg.t.columnCount() == 11
+
+
+def test_update_prompt_later_and_failed_download(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from zkdesk import selfupdate
+    from zkdesk.gui import pages, updateprompt
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(pages, "SYNC", True)
+    monkeypatch.setattr(updateprompt.backup, "auto_backup", lambda repo: "x.zkbak")
+
+    def boom(info, progress=None):
+        raise selfupdate.UpdateError("لا اتصال")
+    monkeypatch.setattr(selfupdate, "download", boom)
+    monkeypatch.setattr(selfupdate, "install_and_restart", lambda p: (_ for _ in ()).throw(AssertionError("must not install")))
+    d = updateprompt.UpdatePrompt(None, None, {"version": "9.9.9", "notes": "<b>x</b>"}, "6.3.2")
+    d.show(); d.start()
+    assert not d.busy and d.now.isEnabled() and "لا اتصال" in d.status.text()
+    d.later.click()
+    assert not d.isVisible()
