@@ -1,6 +1,7 @@
-"""التحديث التلقائي لـ OZ_HR.
-يفحص البرنامج ملف manifest صغيراً (latest.json) في مستودع GitHub عام مخصص لذلك فقط (لا كود ولا أسرار فيه)،
-فيقارن رقم النسخة، ويُنزّل المثبّت من رابط Release عام (بلا توكن)، ويتحقق من بصمته SHA-256 قبل تشغيله.
+"""التحديث التلقائي لـ AUREX HR PRO.
+يفحص البرنامج ملف latest.json الذي ينشره بناء GitHub بجانب المثبّت في فرع builds-desktop، فيقارن رقم النسخة،
+ويُنزّل المثبّت (بلا توكن)، ويتحقق من بصمته SHA-256 قبل تشغيله.
+تنبيه: من يملك صلاحية الدفع إلى المستودع يملك نشر تحديث — فعّل التحقق بخطوتين على حساب GitHub.
 """
 import hashlib
 import json
@@ -10,9 +11,9 @@ import sys
 import tempfile
 import urllib.request
 
-# اسم المستودع العام المخصص لملف التحديث فقط (owner/repo). يُضبط من هنا بعد إنشائه.
-UPDATE_REPO = os.environ.get("ZK_UPDATE_REPO", "")
-MANIFEST_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % UPDATE_REPO if UPDATE_REPO else ""
+# مستودع التحديث (owner/repo).
+UPDATE_REPO = os.environ.get("ZK_UPDATE_REPO", "osamazidanee-lab/AUREX-HR-PRO")
+MANIFEST_URL = "https://raw.githubusercontent.com/%s/builds-desktop/latest.json" % UPDATE_REPO if UPDATE_REPO else ""
 
 
 class UpdateError(Exception):
@@ -87,7 +88,9 @@ def install_and_restart(installer_path):
     """يشغّل المثبّت بصمت (يبقي بياناتك وترخيصك) ثم يُنهي البرنامج الحالي ليكمل المثبّت ويعيد تشغيله."""
     flags = ["/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/RESTARTAPPLICATIONS"]
     if sys.platform == "win32":
-        subprocess.Popen([installer_path] + flags, close_fds=True)
+        # بدون هذا يرث البرنامج المعاد فتحه متغيرات PyInstaller للنسخة المغلقة فيفشل تشغيله
+        env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+        subprocess.Popen([installer_path] + flags, close_fds=True, env=env)
     else:  # لا يعمل فعلياً إلا على ويندوز؛ هذا فقط حتى لا ينهار الاختبار على غير ويندوز
         pass
     os._exit(0)

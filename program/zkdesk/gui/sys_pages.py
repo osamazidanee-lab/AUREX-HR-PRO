@@ -1012,7 +1012,7 @@ class UpdatePage(Page):
     def do_update(self):
         if not self.info:
             return
-        if not pages.ask(self, "سيُنزَّل التحديث ويُثبَّت ويُعاد فتح البرنامج تلقائياً. بياناتك وترخيصك يبقيان كما هما. متابعة؟"):
+        if not pages.ask(self, "خذ نسخة احتياطية أولاً. سيُنزَّل التحديث ويُثبَّت (وافق على طلب صلاحية ويندوز) ثم يُعاد فتح البرنامج. متابعة؟"):
             return
         self.status.setText("جاري التنزيل..."); self.go.setEnabled(False)
 

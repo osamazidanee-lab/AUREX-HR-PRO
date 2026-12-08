@@ -101,3 +101,12 @@ def test_download_verifies_sha256(tmp_path, monkeypatch):
         assert False
     except selfupdate.UpdateError:
         pass
+
+
+def test_update_points_to_build_branch_and_versions_match():
+    import os, re
+    assert selfupdate.MANIFEST_URL.endswith("/builds-desktop/latest.json")
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    iss = open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
+    app = open(os.path.join(root, "zkdesk", "gui", "app.py"), encoding="utf-8").read()
+    assert re.search(r'#define AppVer "([\d.]+)"', iss).group(1) == re.search(r'^VERSION = "([\d.]+)"', app, re.M).group(1)
