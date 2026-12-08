@@ -4,7 +4,7 @@ from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnima
 from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QPainterPath, QColor, QPen, QBrush,
                             QLinearGradient, QRadialGradient, QConicalGradient)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
+                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
@@ -358,8 +358,9 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#0E7C74", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("⚙️ الإعدادات العامة", ("company",)), ("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
-          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help"))]
+GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
+          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help")),
+          ("⚙️ الإعدادات العامة", ("company",))]
 
 
 class FlowLayout(QLayout):
@@ -477,15 +478,9 @@ class MainWindow(QMainWindow):
         # وكل زر يفتح قائمة منسدلة (QMenu) فيها أيقونة + اسم كل قسم بالمجموعة — بدل شبكة أيقونات كبيرة
         # تاخد مساحة رأسية دائماً. هذا يوفّر مساحة الشاشة ومصمَّم ليكون خفيف (لا صور/تحريك إضافي).
         self.navrow = QFrame(); self.navrow.setObjectName("navrow")
-        self.navrow.setFixedWidth(220)
-        ov = QVBoxLayout(self.navrow); ov.setContentsMargins(4, 8, 4, 8)
-        side = QWidget(); side.setObjectName("sidebody"); nv = QVBoxLayout(side); nv.setContentsMargins(6, 0, 6, 0); nv.setSpacing(2)
-        scroll = QScrollArea(); scroll.setObjectName("sidescroll"); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame)
-        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); scroll.setWidget(side); ov.addWidget(scroll)
-        body = QHBoxLayout(); body.setSpacing(10); body.setContentsMargins(0, 0, 0, 0)
-        body.addWidget(self.navrow)
-        self.stack = QStackedWidget(); body.addWidget(self.stack, 1)
-        root.addLayout(body, 1)
+        nv = FlowLayout(self.navrow, margin=8, hspacing=4, vspacing=4)
+        root.addWidget(self.navrow)
+        self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
@@ -514,14 +509,12 @@ class MainWindow(QMainWindow):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
-            tag = QLabel(T(gname)); tag.setObjectName("navgrouptag"); nv.addWidget(tag)
             for key, title, ic, c1, c2 in visible:
                 btn = QToolButton(); btn.setObjectName("navmenubtn"); btn.setText(T(title))
-                btn.setIcon(theme.badge(ic, c1, c2, 22)); btn.setIconSize(QSize(20, 20))
-                btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon); btn.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+                btn.setIcon(theme.lux(ic, 36)); btn.setIconSize(QSize(36, 36))
+                btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
-        nv.addStretch()
         # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
         # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
         self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
@@ -731,26 +724,9 @@ class MainWindow(QMainWindow):
         tl.addWidget(t1); tl.addWidget(t2); tl.addWidget(t3); hl.addLayout(tl, 1)
         wl = QVBoxLayout(); wl.setSpacing(2); wl.setAlignment(Qt.AlignVCenter | Qt.AlignRight)
         w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); w1.setAlignment(Qt.AlignRight)
-        w2 = QLabel(T("اختر القسم من القائمة الجانبية")); w2.setObjectName("herotag"); w2.setAlignment(Qt.AlignRight)
+        w2 = QLabel(T("اختر القسم من الشريط العلوي")); w2.setObjectName("herotag"); w2.setAlignment(Qt.AlignRight)
         wl.addWidget(w1); wl.addWidget(w2); hl.addLayout(wl)
         v.addWidget(hero)
-        # صف زر إظهار/إخفاء الإحصائيات: المستخدم طلب تصغير بطاقات الإحصائيات وأرصدة الإجازات/حالة الأجهزة
-        # وإخفاءها خلف زر واحد (إظهار/إخفاء) بدل ظهورها دائماً بحجمها الكامل — فصارت بطاقات مصغّرة (mini)
-        # داخل قسم واحد قابل للطي بالكامل بضغطة.
-        self.stats_box = QWidget(); sv = QVBoxLayout(self.stats_box); sv.setContentsMargins(0, 0, 0, 0); sv.setSpacing(10)
-        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); sv.addWidget(self.dash)
-        ops = QHBoxLayout(); ops.setSpacing(10)
-        self.dash.setVisible(self.can("reports"))
-        if self.can("leaves"):
-            ops.addWidget(self._leave_balances_panel(), 1)
-        if self.can("devices"):
-            ops.addWidget(self._devices_status_panel(), 1)
-        sv.addLayout(ops)
-        self.stats_toggle = QPushButton(T("▾ إخفاء الإحصائيات")); self.stats_toggle.setObjectName("statstoggle")
-        self.stats_toggle.clicked.connect(self._toggle_stats)
-        v.addWidget(self.stats_toggle, 0, Qt.AlignRight)
-        v.addWidget(self.stats_box)
-
         def group(gname, keys):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
@@ -761,70 +737,29 @@ class MainWindow(QMainWindow):
             for k in allowed:
                 title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
             gl.addLayout(row); g.n = len(allowed); return g
-        gs = [group(n, k) for n, k in GROUPS]
-        if gs[0]:
-            v.addWidget(gs[0])
-        row2 = QHBoxLayout(); row2.setSpacing(12)
-        for g in gs[1:]:
-            if g:
-                row2.addWidget(g, g.n)
-        v.addLayout(row2)
+        gs = {k[0]: group(n, k) for n, k in GROUPS}
+        for keys in (("employees", "devices"), ("payroll", "users")):
+            row = QHBoxLayout(); row.setSpacing(12)
+            for g in (gs[k] for k in keys):
+                if g:
+                    row.addWidget(g, max(g.n, 3))
+            v.addLayout(row)
+        self.stats_box = QWidget(); sv = QVBoxLayout(self.stats_box); sv.setContentsMargins(0, 0, 0, 0)
+        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); sv.addWidget(self.dash)
+        self.dash.setVisible(self.can("reports"))
+        self.stats_toggle = QPushButton(T("▾ إخفاء الإحصائيات")); self.stats_toggle.setObjectName("statstoggle")
+        self.stats_toggle.clicked.connect(self._toggle_stats)
+
+        v.addWidget(self.stats_toggle, 0, Qt.AlignRight)
+        v.addWidget(self.stats_box)
+        if gs["company"]:
+            v.addWidget(gs["company"])
         footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
         fl.addWidget(QLabel(T("AUREX HR PRO — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
         v.addWidget(footer)
         v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
-
-    def _leave_balances_panel(self):
-        """عمود أرصدة الإجازات لأوّل 5 موظفين نشطين (السنة الحالية) — جزء من صف العمليات السريع بالرئيسية."""
-        from datetime import date
-        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
-        lab = QLabel(T("📅 أرصدة الإجازات")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#0E7C74"); gl.addWidget(lab)
-        try:
-            emps = [e for e in self.repo.employees() if e.get("active", 1)][:5]
-        except Exception:
-            emps = []
-        if not emps:
-            gl.addWidget(QLabel(T("لا يوجد موظفون نشطون")))
-            return f
-        year = date.today().year
-        for e in emps:
-            try:
-                ent, used, rem = self.repo.annual_balance(e["id"], year)
-            except Exception:
-                continue
-            row = QHBoxLayout(); nm = QLabel(e.get("name", "")); nm.setMinimumWidth(80); nm.setStyleSheet("font-size:11px"); row.addWidget(nm, 1)
-            bar = QProgressBar(); bar.setMaximum(max(int(ent), 1)); bar.setValue(max(0, min(int(used), max(int(ent), 1))))
-            bar.setFixedWidth(90); bar.setFixedHeight(11); bar.setFormat("%d/%d" % (used, ent)); bar.setTextVisible(True)
-            f2 = bar.font(); f2.setPointSizeF(7.5); bar.setFont(f2)
-            row.addWidget(bar); gl.addLayout(row)
-        return f
-
-    def _devices_status_panel(self):
-        """عمود حالة الأجهزة (متصل تقريباً = سُحب منه خلال 24 ساعة) — جزء من صف العمليات السريع بالرئيسية."""
-        import datetime as _dt
-        f = QFrame(); f.setObjectName("card"); gl = QVBoxLayout(f); gl.setContentsMargins(10, 6, 10, 8); gl.setSpacing(3)
-        lab = QLabel(T("🔌 حالة الأجهزة")); lab.setStyleSheet("font-size:12px;font-weight:700;color:#0E7C74"); gl.addWidget(lab)
-        try:
-            devs = self.repo.devices()
-        except Exception:
-            devs = []
-        if not devs:
-            gl.addWidget(QLabel(T("لا توجد أجهزة مضافة")))
-            return f
-        now = _dt.datetime.now()
-        for d in devs[:5]:
-            online = False
-            ls = d.get("last_sync")
-            if ls:
-                try:
-                    online = (now - _dt.datetime.strptime(str(ls)[:19], "%Y-%m-%d %H:%M:%S")) < _dt.timedelta(hours=24)
-                except Exception:
-                    online = False
-            dot = "🟢" if online else "⚪"
-            lbl = QLabel("%s %s — %s" % (dot, d.get("name", ""), ls or T("لم يُسحب بعد"))); lbl.setWordWrap(True); lbl.setStyleSheet("font-size:11px"); gl.addWidget(lbl)
-        return f
 
     def open(self, key):
         if key != "home" and not self.can(SECTIONS[key][4]):

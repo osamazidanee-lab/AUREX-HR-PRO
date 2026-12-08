@@ -127,11 +127,9 @@ QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: n
 QProgressBar { border: 1px solid rgba(14, 124, 116,0.35); border-radius: 8px; text-align: center; background: white; }
 QProgressBar::chunk { background: #0E7C74; border-radius: 7px; }
 
-QFrame#navrow { background: #0F2A43; border: none; border-radius: 12px; }
-QScrollArea#sidescroll, QWidget#sidebody { background: transparent; border: none; }
-QFrame#navrow QLabel#navgrouptag { color: #9FB3C6; font-size: 11px; font-weight: 700; padding: 10px 6px 3px; }
-QFrame#navrow QToolButton#navmenubtn { color: #E6EDF3; text-align: right; padding: 6px 8px; border: none; border-radius: 8px; }
-QFrame#navrow QToolButton#navmenubtn:hover { background: #1B3D5C; }
+QFrame#navrow { background: #0F2A43; border: 1px solid #C9A557; border-radius: 14px; }
+QFrame#navrow QToolButton#navmenubtn { color: #F3E7C6; font-size: 11px; font-weight: 700; padding: 4px 2px; border: 1px solid transparent; border-radius: 10px; }
+QFrame#navrow QToolButton#navmenubtn:hover { background: #1B3D5C; border-color: #C9A557; color: #ffffff; }
 """
 
 QSS_DARK = """
@@ -239,11 +237,9 @@ QAbstractSpinBox::up-button, QAbstractSpinBox::down-button { width: 0; border: n
 QProgressBar { border: 1px solid rgba(255,255,255,0.14); border-radius: 8px; text-align: center; background: #0F2A43; }
 QProgressBar::chunk { background: #0E7C74; border-radius: 7px; }
 
-QFrame#navrow { background: #0F2A43; border: none; border-radius: 12px; }
-QScrollArea#sidescroll, QWidget#sidebody { background: transparent; border: none; }
-QFrame#navrow QLabel#navgrouptag { color: #9FB3C6; font-size: 11px; font-weight: 700; padding: 10px 6px 3px; }
-QFrame#navrow QToolButton#navmenubtn { color: #E6EDF3; text-align: right; padding: 6px 8px; border: none; border-radius: 8px; }
-QFrame#navrow QToolButton#navmenubtn:hover { background: #1B3D5C; }
+QFrame#navrow { background: #0F2A43; border: 1px solid #C9A557; border-radius: 14px; }
+QFrame#navrow QToolButton#navmenubtn { color: #F3E7C6; font-size: 11px; font-weight: 700; padding: 4px 2px; border: 1px solid transparent; border-radius: 10px; }
+QFrame#navrow QToolButton#navmenubtn:hover { background: #1B3D5C; border-color: #C9A557; color: #ffffff; }
 """
 
 
@@ -531,6 +527,21 @@ def badge(name, c1, c2, size=44):
     p.setPen(QPen(QColor(255, 255, 255, 190), 1.2)); p.drawPath(path)
     glyph = _pix(ICONS[name], 64, "#ffffff").scaled(int(size * .52), int(size * .52), Qt.KeepAspectRatio, Qt.SmoothTransformation)
     p.drawPixmap(int(cx - glyph.width() / 2), int(cy - glyph.height() / 2), glyph)
+    p.end()
+    return QIcon(pm)
+
+
+def lux(name, size=44):
+    """أيقونة فاخرة: لوح ذهبي برمز كحلي."""
+    s = size * 2
+    pm = QPixmap(s, s); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+    r = QRectF(2, 2, s - 4, s - 4)
+    g = QLinearGradient(r.topLeft(), r.bottomRight())
+    g.setColorAt(0, QColor("#F6E3AE")); g.setColorAt(.5, QColor("#D9B866")); g.setColorAt(1, QColor("#A9822F"))
+    p.setPen(QPen(QColor("#FFF3CF"), 2)); p.setBrush(QBrush(g)); p.drawRoundedRect(r, s * .28, s * .28)
+    glyph = _pix(ICONS[name], 128, "#0F2A43").scaled(int(s * .62), int(s * .62), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    p.drawPixmap((s - glyph.width()) // 2, (s - glyph.height()) // 2, glyph)
     p.end()
     return QIcon(pm)
 
