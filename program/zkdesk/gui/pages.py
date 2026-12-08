@@ -348,6 +348,11 @@ def export_pdf(parent, title, headers, rows, name="report"):
     say(parent, "تم الحفظ:\n%s" % path); return path
 
 
+def _xlsx(path, headers, rows, title):
+    from . import pdf
+    export.to_xlsx(path, headers, rows, title, pdf.company())
+
+
 def export_xlsx(parent, title, headers, rows, name="report"):
     """زر "📊 Excel" منفصل: يحفظ مباشرة بصيغة Excel بلا اختيار صيغة إضافي."""
     if hasattr(parent, "can") and not parent.can("export"):
@@ -358,7 +363,7 @@ def export_xlsx(parent, title, headers, rows, name="report"):
     if not path:
         return None
     try:
-        path = path if path.lower().endswith(".xlsx") else path + ".xlsx"; export.to_xlsx(path, headers, rows, title)
+        path = path if path.lower().endswith(".xlsx") else path + ".xlsx"; _xlsx(path, headers, rows, title)
     except Exception as e:
         return say(parent, "تعذّر التصدير: %s" % e, True)
     say(parent, "تم الحفظ:\n%s" % path); return path
@@ -378,7 +383,7 @@ def export_table(parent, title, headers, rows, name="report"):
         elif low.endswith(".csv"):
             export.to_csv(path, headers, rows)
         else:
-            path = path if low.endswith(".xlsx") else path + ".xlsx"; export.to_xlsx(path, headers, rows, title)
+            path = path if low.endswith(".xlsx") else path + ".xlsx"; _xlsx(path, headers, rows, title)
     except Exception as e:
         say(parent, "تعذّر التصدير: %s" % e, True); return None
     say(parent, "تم الحفظ:\n%s" % path); return path

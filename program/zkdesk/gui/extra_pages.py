@@ -2,7 +2,7 @@
 import os
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPageSize, QPainter, QPdfWriter, QTextDocument
+from PySide6.QtGui import QColor, QFont, QPainter, QTextDocument
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
 from .. import attendance as A, hrx
@@ -320,7 +320,7 @@ class LettersPage(Page):
         except ValueError as ex:
             return self.view.setPlainText(str(ex))
         from . import pdf
-        self.html = pdf.ltr(self.html).replace("<h2 align='center'>%s</h2>" % __import__("html").escape(self.repo.setting("company_name", "") or ""), pdf.header(pdf.company()), 1)
+        self.html = pdf.letter(self.html)
         self.view.setHtml(self.html)
 
     def _doc(self):
@@ -331,7 +331,8 @@ class LettersPage(Page):
             return
         path, _ = QFileDialog.getSaveFileName(self, "حفظ الخطاب", "letter.pdf", "PDF (*.pdf)")
         if path:
-            w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); self._doc().print_(w)
+            from . import pdf
+            pdf.write(path, self.html)
             self.log("خطاب PDF"); say(self, "تم الحفظ:\n%s" % path)
 
     def print_(self):

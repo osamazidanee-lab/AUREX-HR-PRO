@@ -77,7 +77,7 @@ def daily_html(rows):
     body = pdf.info([("حضروا", len(rows["present"])), ("متأخرون", len(rows["late"])), ("لم يبصموا", len(rows["absent"])), ("في إجازة", len(rows["onleave"]))], 4)
     for key, title, col in (("late", "المتأخرون", "وقت الحضور"), ("absent", "لم يبصموا", "الوقت"), ("onleave", "في إجازة", "نوع الإجازة"), ("present", "الحاضرون", "وقت الحضور")):
         if rows[key]:
-            body += "<h3 style='color:#1E3A8A'>%s</h3>" % title + pdf.table(["م", "الموظف", col], [(i, n, v) for i, (n, v) in enumerate(rows[key], 1)])
+            body += "<h3 style='color:#1E40AF'>%s</h3>" % title + pdf.table(["م", "الموظف", col], [(i, n, v) for i, (n, v) in enumerate(rows[key], 1)])
     return pdf.page("تقرير الدوام اليومي", body, date.today().isoformat())
 
 
