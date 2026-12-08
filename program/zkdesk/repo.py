@@ -126,7 +126,7 @@ class Repo:
         return self._dec(r) if r else None
 
     def delete_employee(self, eid):
-        for t in ("hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests"):
+        for t in ("hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands"):
             self.db.x("DELETE FROM %s WHERE emp_id=?" % t, (eid,))
         self.db.x("DELETE FROM employees WHERE id=?", (eid,))
 

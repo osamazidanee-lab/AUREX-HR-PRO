@@ -3,6 +3,8 @@
 import calendar
 from datetime import date, datetime, timedelta
 
+from . import errands
+
 FMT = "%Y-%m-%d %H:%M:%S"
 DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 DEFAULT_SHIFT = {"start_t": "08:00", "end_t": "16:00", "grace_min": 10, "break_min": 0, "ot_mult": 1.5, "weekend": "4,5"}
@@ -30,7 +32,7 @@ def is_weekend(d, shift):
 ALL_OFF = {**DEFAULT_SHIFT, "weekend": "0,1,2,3,4,5,6"}
 
 
-def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
+def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, away=None):
     """times: بصمات اليوم (datetime). leave: (kind, paid) لإجازة معتمدة. rest: يوم راحة بنظام التناوب."""
     today = today or date.today()
     sh = {**DEFAULT_SHIFT, **{k: v for k, v in (shift or {}).items() if v is not None}}
@@ -38,7 +40,7 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
         sh = ALL_OFF
     times = sorted(times)
     r = {"date": d.isoformat(), "day": DAYS_AR[d.weekday()], "first": "", "last": "", "hours": 0.0, "late": 0, "early": 0, "ot": 0.0,
-         "status": "", "n": len(times), "kind": "", "shift": (shift or {}).get("name", "") if not rest else "راحة"}
+         "status": "", "n": len(times), "kind": "", "errand": 0, "shift": (shift or {}).get("name", "") if not rest else "راحة"}
     off = is_weekend(d, sh) or bool(holiday)
     if not times:
         if leave:
@@ -63,7 +65,10 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
         r.update(status="بصمة ناقصة", kind="incomplete"); return r
     start, end = _m(sh["start_t"]), _m(sh["end_t"])
     fm, lm = f.hour * 60 + f.minute, l.hour * 60 + l.minute
-    worked = max(0, (l - f).total_seconds() / 60 - int(sh["break_min"]))
+    # المشاوير الخاصة تُخصم: الجزء الواقع بين أول بصمة وآخر بصمة فقط
+    gone = sum(max(0.0, (min(b, l) - max(a, f)).total_seconds()) for a, b in (away or [])) / 60
+    r["errand"] = int(round(gone))
+    worked = max(0, (l - f).total_seconds() / 60 - int(sh["break_min"]) - gone)
     r["hours"] = round(worked / 60, 2)
     if off:
         r["ot"] = r["hours"]; r.update(status="عمل في عطلة", kind="offwork"); return r
@@ -77,10 +82,10 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
 LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 
 
-def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None):
+def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, errands=None):
     """متل month_rows بالضبط لكن بمدى تواريخ حر (a..b ضمناً) بدل حصره بشهر كامل — يسمح ببحث/تقرير حضور
     موظف لأي مدى (أسبوع، مدى مخصص، أو حتى يوم واحد) بلا تكرار منطق day_row."""
-    holidays, leaves = holidays or {}, leaves or {}
+    holidays, leaves, errands = holidays or {}, leaves or {}, errands or {}
     by = {}
     for ts in punches:
         t = ts if isinstance(ts, datetime) else datetime.strptime(str(ts)[:19], FMT)
@@ -88,20 +93,21 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None):
     rows, d = [], a
     while d <= b:
         sh = shift(d) if callable(shift) else shift
-        rows.append(day_row(d, sh, by.get(d, []), holidays.get(d.isoformat()), today, leaves.get(d.isoformat()), rest=callable(shift) and sh is None)); d += timedelta(days=1)
+        rows.append(day_row(d, sh, by.get(d, []), holidays.get(d.isoformat()), today, leaves.get(d.isoformat()), rest=callable(shift) and sh is None, away=errands.get(d.isoformat()))); d += timedelta(days=1)
     work_days = sum(1 for r in rows if r["kind"] not in ("off", "offwork"))
     s = {"present": sum(1 for r in rows if r["kind"] in ("present", "late", "offwork")), "absent": sum(1 for r in rows if r["kind"] == "absent"),
          "late_days": sum(1 for r in rows if r["late"]), "late_min": sum(r["late"] for r in rows), "early_min": sum(r["early"] for r in rows),
          "hours": round(sum(r["hours"] for r in rows), 2), "ot": round(sum(r["ot"] for r in rows), 2),
          "incomplete": sum(1 for r in rows if r["kind"] == "incomplete"), "work_days": work_days,
-         "leave_days": sum(1 for r in rows if r["kind"] == "leave"), "unpaid_days": sum(1 for r in rows if r["kind"] == "unpaid")}
+         "leave_days": sum(1 for r in rows if r["kind"] == "leave"), "unpaid_days": sum(1 for r in rows if r["kind"] == "unpaid"),
+         "errand_min": sum(r["errand"] for r in rows if r["kind"] not in ("off", "offwork"))}
     return rows, s
 
 
-def month_rows(shift, punches, month, holidays=None, today=None, leaves=None):
+def month_rows(shift, punches, month, holidays=None, today=None, leaves=None, errands=None):
     """shift: dict أو دالة d→dict|None (None = يوم راحة بالتناوب). leaves: {YYYY-MM-DD: (kind, paid)}."""
     a, b = month_range(month)
-    return range_rows(shift, punches, a, b, holidays, today, leaves)
+    return range_rows(shift, punches, a, b, holidays, today, leaves, errands)
 
 
 def payroll(emp, shift, s, x=None):
@@ -119,6 +125,7 @@ def payroll(emp, shift, s, x=None):
         daily = base / wd
         gross = base
         deduct_abs = round(daily * (s["absent"] + s.get("unpaid_days", 0)), 2)
+        deduct_abs = round(deduct_abs + daily / sched_h * s.get("errand_min", 0) / 60, 2)      # مشاوير خاصة
         auto_rate = ot_rate or (daily / sched_h) * mult
     else:
         gross = round(max(0.0, s["hours"] - s["ot"]) * rate, 2)
@@ -155,6 +162,7 @@ def month_all(repo, month, emp_id=None, today=None):
     pats = {p["id"]: p for p in repo.patterns()}
     hol = {h["day"]: h["name"] for h in repo.holidays()}
     lm = repo.leave_map()
+    em = errands.private_map(repo)
     loans = repo.loans(); adj = repo.adjustments(month)
     ins, tax = repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0)
     a, _ = month_range(month)
@@ -166,7 +174,7 @@ def month_all(repo, month, emp_id=None, today=None):
         if emp_id and e["id"] != emp_id:
             continue
         fn = resolver(e, shifts, pats, dflt)
-        rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]))
+        rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]), em.get(e["id"]))
         # تحسين أداء: كنا نستدعي fn(date) مرتين لكل يوم (بالشرط وبالقيمة) ونُعيد تحليل التاريخ من نص —
         # مع شركة فيها مئات الموظفين × أيام الشهر هذا يتضاعف بسرعة ويُبطئ فتح كشف الرواتب. نحسبها مرّة
         # واحدة فقط لكل يوم بدل تكرارها.
