@@ -548,6 +548,12 @@ def lux(name, size=44):
 
 
 PAGE_QSS = """
+QFrame#navrow QToolButton#navtab { color: #CDD9E5; background: transparent; border: none; border-bottom: 3px solid transparent; padding: 5px 14px; font-size: 13px; font-weight: 800; }
+QFrame#navrow QToolButton#navtab:hover { color: #ffffff; }
+QFrame#navrow QToolButton#navtab:checked { color: #F6E3AE; border-bottom: 3px solid #D9B866; }
+QPushButton#alert_gone { background: #B42318; color: #ffffff; border: none; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
+QPushButton#alert_soon { background: #D9B866; color: #0F2A43; border: none; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
+QPushButton#alert_pending { background: #0E7C74; color: #ffffff; border: none; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QFrame#pagehead { background: #0F2A43; border: 1px solid #C9A557; border-radius: 14px; }
 QFrame#pagehead QLabel#pagetitle { color: #F6E3AE; font-size: 20px; font-weight: 800; }
 QFrame#pagehead QLabel#pagehint { color: #CDD9E5; font-size: 11px; }

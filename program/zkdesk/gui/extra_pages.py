@@ -1,9 +1,10 @@
 """صفحات الميزات الإضافية: نهاية الخدمة، الإنذارات، العُهد، تقييم الأداء، الرسوم البيانية."""
-from datetime import date, datetime
+import os
+from datetime import date, timedelta
 from PySide6.QtCore import QDate, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtGui import QColor, QFont, QPageSize, QPainter, QPdfWriter, QTextDocument
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
 from .. import attendance as A, hrx
 from . import pages
 from .pages import Page, action_tile, ar, ask, card, dialog_header, fill, make_table, month_choices, rtl_form, say
@@ -224,3 +225,157 @@ class ChartsPage(Page):
             for chart, data in zip((self.daily, self.dept, self.top), res):
                 chart.set_data(data)
         pages.run_bg(self, work, done)
+
+
+def _reload_emps(combo, repo):
+    keep = combo.currentData(); combo.blockSignals(True); combo.clear()
+    for e in repo.employees():
+        combo.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+    combo.setCurrentIndex(max(combo.findData(keep), 0)); combo.blockSignals(False)
+
+
+# ------------------------------------------------------------------ ملفات الموظفين
+class FilesPage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "ملفات الموظفين", "عقود وهويات وشهادات — تُحفظ مشفّرة داخل قاعدة البيانات (حتى 5 ميجابايت للملف)")
+        row = QHBoxLayout()
+        row.addWidget(action_tile("إضافة ملف", self.on_add, "upload", perm="employees.edit", primary=True))
+        row.addWidget(action_tile("حفظ نسخة", self.on_save, "download", perm="export"))
+        row.addWidget(action_tile("حذف", self.on_del, "trash", perm="employees.edit")); row.addStretch(); self.v.addLayout(row)
+        self.emp = _emp_combo(repo); self.emp.currentIndexChanged.connect(self.show_files); self.v.addWidget(self.emp)
+        self.t = make_table(["الملف", "الحجم (ك.ب)", "تاريخ الإضافة"]); self.v.addWidget(self.t, 1); self.rows = []; self.show_files()
+
+    def refresh(self):
+        _reload_emps(self.emp, self.repo); self.show_files()
+
+    def show_files(self, *_):
+        eid = self.emp.currentData(); self.rows = hrx.files(self.repo, eid) if eid else []
+        fill(self.t, [(r["name"], max(1, r["size"] // 1024), r["created"]) for r in self.rows])
+
+    def cur(self):
+        i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def on_add(self):
+        eid = _picked(self.emp)
+        if eid is None or not self.need("employees.edit"):
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "اختر ملفاً")
+        if not path:
+            return
+        try:
+            if os.path.getsize(path) > hrx.MAX_FILE:
+                raise ValueError("الحد الأقصى للملف 5 ميجابايت")
+            with open(path, "rb") as f:
+                hrx.add_file(self.repo, eid, os.path.basename(path), f.read())
+        except (OSError, ValueError) as ex:
+            return say(self, str(ex), True)
+        self.log("إضافة ملف لموظف"); self.show_files()
+
+    def on_save(self):
+        r = self.cur()
+        if not r or not self.need("export"):
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "حفظ نسخة", os.path.basename(r["name"]))
+        if not path:
+            return
+        try:
+            with open(path, "wb") as f:
+                f.write(hrx.file_content(self.repo, r["id"]))
+        except OSError as ex:
+            return say(self, str(ex), True)
+        self.log("حفظ نسخة من ملف موظف"); say(self, "تم الحفظ:\n%s" % path)
+
+    def on_del(self):
+        r = self.cur()
+        if r and self.need("employees.edit") and ask(self, "حذف الملف «%s»؟" % r["name"]):
+            hrx.delete_file(self.repo, r["id"]); self.log("حذف ملف موظف"); self.show_files()
+
+
+# ------------------------------------------------------------------ الخطابات
+class LettersPage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "الخطابات", "تعريف راتب، شهادة خبرة، إفادة عمل — معاينة ثم PDF أو طباعة")
+        row = QHBoxLayout()
+        row.addWidget(action_tile("حفظ PDF", self.pdf, "download", perm="export", primary=True))
+        row.addWidget(action_tile("طباعة", self.print_, "print", perm="export")); row.addStretch(); self.v.addLayout(row)
+        f = rtl_form(QFormLayout()); self.emp = _emp_combo(repo); self.kind = QComboBox()
+        for k, t in hrx.LETTERS:
+            self.kind.addItem(t, k)
+        self.to = QLineEdit(); self.to.setPlaceholderText("مثال: بنك فلسطين (اتركه فارغاً: إلى من يهمه الأمر)")
+        f.addRow("الموظف", self.emp); f.addRow("نوع الخطاب", self.kind); f.addRow("الجهة", self.to); self.v.addLayout(f)
+        self.view = QTextBrowser(); self.v.addWidget(self.view, 1); self.html = ""
+        self.emp.currentIndexChanged.connect(self.build); self.kind.currentIndexChanged.connect(self.build); self.to.textChanged.connect(self.build)
+        self.build()
+
+    def refresh(self):
+        _reload_emps(self.emp, self.repo); self.build()
+
+    def build(self, *_):
+        self.html = ""
+        e = next((e for e in self.repo.employees() if e["id"] == self.emp.currentData()), None)
+        if not e:
+            return self.view.setPlainText("اختر موظفاً")
+        try:
+            self.html = hrx.letter_html(self.kind.currentData(), e, self.repo.setting("company_name", ""), self.to.text().strip())
+        except ValueError as ex:
+            return self.view.setPlainText(str(ex))
+        self.view.setHtml(self.html)
+
+    def _doc(self):
+        d = QTextDocument(); d.setHtml(self.html); return d
+
+    def pdf(self):
+        if not self.html or not self.need("export"):
+            return
+        path, _ = QFileDialog.getSaveFileName(self, "حفظ الخطاب", "letter.pdf", "PDF (*.pdf)")
+        if path:
+            w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); self._doc().print_(w)
+            self.log("خطاب PDF"); say(self, "تم الحفظ:\n%s" % path)
+
+    def print_(self):
+        if not self.html or not self.need("export"):
+            return
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        pr = QPrinter(QPrinter.HighResolution); dlg = QPrintDialog(pr, self)
+        if dlg.exec() == QPrintDialog.Accepted:
+            self._doc().print_(pr); self.log("طباعة خطاب")
+
+
+# ------------------------------------------------------------------ جدول الدوام الأسبوعي
+class SchedulePage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "جدول الدوام الأسبوعي", "وردية كل موظف في كل يوم، مع العطل والإجازات المعتمدة")
+        top = QHBoxLayout(); self.day = _date(); self.day.dateChanged.connect(self.refresh)
+        top.addWidget(QLabel("أسبوع تاريخ")); top.addWidget(self.day); top.addStretch()
+        top.addWidget(pages.btn("🖨 طباعة", lambda: pages.print_table(self, "جدول الدوام", self.head, self.data), perm="export"))
+        top.addWidget(pages.btn("📊 Excel", lambda: pages.export_xlsx(self, "جدول الدوام", self.head, self.data, "schedule"), perm="export"))
+        self.v.addLayout(top); self.head, self.data = [], []
+        self.t = make_table(["الموظف"] + [""] * 7); self.v.addWidget(self.t, 1)
+
+    def refresh(self, *_):
+        d = self.day.date().toPython()
+        start = d - timedelta(days=(d.weekday() + 2) % 7)          # الأسبوع يبدأ السبت
+        days = [start + timedelta(days=i) for i in range(7)]
+        shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+        pats = {p["id"]: p for p in self.repo.patterns()}; hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map()
+        self.head = ["الموظف"] + ["%s %s" % (A.DAYS_AR[x.weekday()], x.strftime("%m-%d")) for x in days]
+        self.data, colors = [], []
+        for e in self.repo.employees():
+            shift_of = A.resolver(e, shifts, pats, dflt); row = [e["name"]]
+            for x in days:
+                iso, sh = x.isoformat(), shift_of(x)
+                if iso in hol:
+                    row.append("عطلة رسمية")
+                elif iso in lm.get(e["id"], {}):
+                    row.append("إجازة")
+                elif sh is None or A.is_weekend(x, sh):
+                    row.append("راحة")
+                else:
+                    row.append(sh["name"])
+            self.data.append(row); colors.append(None)
+        self.t.setHorizontalHeaderLabels(self.head); fill(self.t, self.data, colors)
+        tint = {"راحة": "#E5E9EE", "إجازة": "#CDEBE7", "عطلة رسمية": "#F6E3AE"}
+        for i, row in enumerate(self.data):
+            for j, v in enumerate(row[1:], 1):
+                if v in tint:
+                    self.t.item(i, j).setBackground(QColor(tint[v]))

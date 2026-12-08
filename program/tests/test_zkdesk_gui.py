@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 29 and w.can("payroll")  # 24 + خمسة أقسام: نهاية الخدمة، الإنذارات، العُهد، التقييم، الرسوم
+    assert len(w.pages) == 32 and w.can("payroll")  # 24 + ثمانية أقسام جديدة
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     # شريط التنقّل العلوي (navrow) صار فوق بدل الدرج الجانبي، وهو ظاهر دائماً بشكل افتراضي (لا يُخفى تلقائياً).
@@ -161,7 +161,13 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     w.open("departments"); dp = w.page("departments"); assert dp.cards and dp.cur() is None
     dp.cards[0].setChecked(True); assert dp.cur() is not None
     w.open("eos"); w.open("charts"); assert w.page("charts").daily.data
-    for pg_key in ("employees", "departments", "devices", "charts", "eos"):
+    hrx.add_file(repo, eid, "a.txt", b"abc"); w.open("files"); assert w.page("files").t.rowCount() == 1
+    w.open("letters"); assert w.page("letters").html
+    w.open("schedule"); assert w.page("schedule").t.rowCount() == len(repo.employees())
+    w.open("payroll"); assert not w.nav_tabs[w.nav_group_of["payroll"]][1].isHidden()
+    assert w.nav_tabs[w.nav_group_of["employees"]][1].isHidden()
+    w.open("home")
+    for pg_key in ("employees", "departments", "devices", "charts", "eos", "files", "letters", "schedule"):
         w.open(pg_key); assert not w.page(pg_key).grab().isNull()
 
     from zkdesk.gui.app import brand_label

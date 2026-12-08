@@ -419,6 +419,26 @@ def do_checkin(repo, eid):
     return {"ok": True, "name": e["name"], "time": now[11:16], **st}
 
 
+def do_leave_request(repo, eid, data):
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    mine = repo.leaves(eid)
+    if sum(1 for x in mine if x["status"] == "pending") >= 3:
+        raise ApiError(429, "لديك 3 طلبات معلّقة، انتظر الرد عليها")
+    a, b = str(data.get("start", "")), str(data.get("end", ""))
+    try:
+        if len(a) != 10 or len(b) != 10 or (datetime.strptime(b, "%Y-%m-%d") - datetime.strptime(a, "%Y-%m-%d")).days > 90:
+            raise ValueError("تحقق من التواريخ (90 يوماً كحد أقصى)")
+        if any(x["status"] != "rejected" and x["start_d"] <= b and a <= x["end_d"] for x in mine):
+            raise ValueError("يوجد طلب أو إجازة بنفس الفترة")
+        repo.add_leave(eid, str(data.get("kind", "")), a, b, note=str(data.get("note", ""))[:200])
+    except ValueError as ex:
+        raise ApiError(400, str(ex))
+    repo.audit("mobile", "طلب إجازة من جوال الموظف: %s (%s → %s)" % (e["name"], a, b))
+    return {"ok": True}
+
+
 CHECKIN_PAGE = """<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
@@ -430,6 +450,7 @@ CHECKIN_PAGE = """<!doctype html>
   .card{background:rgba(42,31,20,.9);border:1px solid rgba(201,160,110,.35);border-radius:18px;padding:28px 22px;
     width:100%;max-width:380px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.4)}
   h1{font-size:20px;margin:0 0 4px;color:var(--txt)} .sub{color:var(--muted);font-size:13px;margin:0 0 20px}
+  select{width:100%;padding:12px;margin:8px 0;border-radius:10px;background:#1b140d;color:var(--txt);font-size:16px}
   input{width:100%;padding:12px;margin:8px 0;border-radius:10px;border:1px solid rgba(201,160,110,.4);
     background:rgba(27,20,13,.8);color:var(--txt);font-size:16px;text-align:center}
   button{width:100%;padding:13px;margin:8px 0;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
@@ -442,7 +463,7 @@ CHECKIN_PAGE = """<!doctype html>
 <div class="card" id="card"></div>
 <script>
 const API="/api/v1";
-const store={get k(x){return localStorage.getItem(x)},set:(k,v)=>localStorage.setItem(k,v),del:k=>localStorage.removeItem(k)};
+const store={get:k=>localStorage.getItem(k),set:(k,v)=>localStorage.setItem(k,v),del:k=>localStorage.removeItem(k)};
 const $ = sel => document.querySelector(sel);
 function render(html){ $("#card").innerHTML = html; }
 function buf2hex(b){return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
@@ -524,10 +545,29 @@ function screenMain(msg, ok){
     <div class="times" id="times">جاري التحميل...</div>
     <button class="in" onclick="punch()">✅ تسجيل حضور</button>
     <button class="out" onclick="punch()">⏹ تسجيل انصراف</button>
+    <button class="primary" onclick="screenLeave()">📅 طلب إجازة</button>
     <div class="msg ${ok===false?'err':ok===true?'ok':''}">${msg||''}</div>
     <a class="reset" onclick="doReset()">فصل هذا الجوال</a>`);
   refreshTimes();
 }
+window.screenLeave = function(err){
+  render(`
+    <h1>طلب إجازة</h1>
+    <select id="kind"><option value="annual">سنوية</option><option value="sick">مرضية</option><option value="emergency">طارئة</option><option value="unpaid">بدون راتب</option><option value="other">أخرى</option></select>
+    <p class="sub">من</p><input id="from" type="date">
+    <p class="sub">إلى</p><input id="to" type="date">
+    <input id="note" placeholder="ملاحظة (اختياري)" maxlength="200">
+    <button class="primary" onclick="sendLeave()">إرسال الطلب</button>
+    <div class="msg ${err?'err':''}" id="lmsg"></div>
+    <a class="reset" onclick="screenMain()">رجوع</a>`);
+  if(err) $("#lmsg").textContent = err;
+};
+window.sendLeave = async function(){
+  const body = {kind:$("#kind").value, start:$("#from").value, end:$("#to").value, note:$("#note").value};
+  if(!body.start || !body.end) return screenLeave("حدّد تاريخ البداية والنهاية");
+  try{ await signedFetch(API+"/checkin/leave", body, {"X-EmpDevice": store.get("mh_id")}); screenMain("أُرسل طلب الإجازة، بانتظار موافقة الإدارة", true); }
+  catch(e){ screenLeave(e.message); }
+};
 window.doReset = function(){ store.del("mh_id"); store.del("mh_secret"); store.del("mh_name"); store.del("mh_cred"); screenPair(); };
 async function refreshTimes(){
   try{ const j = await signedFetch(API+"/checkin_status", null, {"X-EmpDevice": store.get("mh_id")});
@@ -584,6 +624,9 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_checkin(st.repo, info["emp_id"]))
+    if method == "POST" and path == API + "/checkin/leave":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        return J(do_leave_request(st.repo, info["emp_id"], data))
     if method == "POST" and path == API + "/checkin_status":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         e = st.repo.employee(info["emp_id"])

@@ -8,14 +8,15 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"ZKBK2"
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
-TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews"]
+TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files"]
 # اسم الحقل المشفّر لكل عمود (AAD)
 ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "hourly_rate", "base_salary", "allowances", "ot_rate")},
-       "loans": {"amount": "loan_amount", "installment": "loan_inst"}, "adjustments": {"amount": "adj_amount"}}
+       "loans": {"amount": "loan_amount", "installment": "loan_inst"}, "adjustments": {"amount": "adj_amount"},
+       "hr_files": {"data": "file_data"}}
 # أقسام النسخة الجزئية: اسم القسم -> جداوله (الأب أولاً)
 SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays"], "leaves": ["leaves"], "loans": ["loans"],
             "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches"], "users": ["users"], "audit": ["audit"],
-            "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"]}
+            "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"], "files": ["hr_files"]}
 
 
 class BackupError(Exception):
