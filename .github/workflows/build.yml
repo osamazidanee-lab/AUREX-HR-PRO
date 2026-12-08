@@ -155,7 +155,8 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
-          if (-not (Test-Path installer_output\AUREX_HR_PRO_Setup_6.1.0.exe)) { Write-Error 'installer not produced'; exit 1 }
+          $ver = [regex]::Match((Get-Content installer_desktop.iss -Raw), '#define AppVer "([\d.]+)"').Groups[1].Value
+          if (-not (Test-Path "installer_output\AUREX_HR_PRO_Setup_$ver.exe")) { Write-Error 'installer not produced'; exit 1 }
       - name: Publish to branch builds-desktop
         shell: pwsh
         env:
@@ -163,7 +164,17 @@ jobs:
         run: |
           $tmp = Join-Path $env:RUNNER_TEMP 'builds-desktop'
           New-Item -ItemType Directory -Force $tmp | Out-Null
-          Copy-Item program/installer_output/AUREX_HR_PRO_Setup_6.1.0.exe $tmp
+          $ver = [regex]::Match((Get-Content program/installer_desktop.iss -Raw), '#define AppVer "([\d.]+)"').Groups[1].Value
+          $name = "AUREX_HR_PRO_Setup_$ver.exe"
+          Copy-Item "program/installer_output/$name" $tmp
+          # ملف الفحص الذي يقرأه زر «التحديث» داخل البرنامج
+          $manifest = [ordered]@{
+            version = $ver
+            url = "https://raw.githubusercontent.com/$($env:GITHUB_REPOSITORY)/builds-desktop/$name"
+            sha256 = (Get-FileHash (Join-Path $tmp $name) -Algorithm SHA256).Hash.ToLower()
+            notes = (Get-Content program/RELEASE_NOTES.txt -Raw -Encoding utf8).Trim()
+          }
+          [IO.File]::WriteAllText((Join-Path $tmp 'latest.json'), ($manifest | ConvertTo-Json), [Text.UTF8Encoding]::new($false))
           Set-Location $tmp
           git init -q
           git checkout -q -b builds-desktop

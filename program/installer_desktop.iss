@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "6.1.0"
+#define AppVer "6.1.1"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -68,6 +68,8 @@ Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Mobile"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=TCP profile=private enable=yes"; Flags: runhidden
 Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent
+; التحديث من داخل البرنامج تثبيت صامت: أعد فتح البرنامج بحساب المستخدم نفسه لا بحساب المدير
+Filename: "{app}\AUREX_HR_PRO.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden; RunOnceId: "DelFwMobile"
