@@ -16,10 +16,12 @@ jobs:
       - name: Build debug APKs
         working-directory: android
         run: gradle --no-daemon :app:assembleDebug :checkin:assembleDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AUREX-preview-apk
-          path: |
-            android/app/build/outputs/apk/debug/app-debug.apk
-            android/checkin/build/outputs/apk/debug/checkin-debug.apk
-          if-no-files-found: error
+      - name: Give each APK a clear name
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk AUREX-HR-Manager-test.apk
+          cp android/checkin/build/outputs/apk/debug/checkin-debug.apk AUREX-HR-Employee-test.apk
+      # archive: false uploads each file as is (no ZIP); the artifact takes the file name
+      - uses: actions/upload-artifact@v7
+        with: { path: AUREX-HR-Manager-test.apk, archive: false, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        with: { path: AUREX-HR-Employee-test.apk, archive: false, if-no-files-found: error }
