@@ -203,8 +203,9 @@ class Repo:
         return self.db.q("SELECT code,ts,device_id FROM punches WHERE ts>=? AND ts<? ORDER BY ts", (start, end_excl))
 
     def recent_punches(self, n=12):
-        rows = self.db.q("SELECT code,ts,device_id FROM punches ORDER BY ts DESC")
-        return rows[:n]
+        # الحدّ داخل الاستعلام نفسه: تحميل جدول البصمات كاملاً كان يبطّئ لوحة التحكم مع تراكم السنين
+        top, limit = ("TOP %d " % int(n), "") if self.db.kind == "mssql" else ("", " LIMIT %d" % int(n))
+        return self.db.q("SELECT %scode,ts,device_id FROM punches ORDER BY ts DESC%s" % (top, limit))
 
     def punch_log(self, start, end_excl, emp_id=None, limit=500):
         """سجل بصمات مفصّل بأي مدى زمني (مش بالضرورة شهر كامل): كل بصمة مع اسم الموظف وقسمه واسم الجهاز،
