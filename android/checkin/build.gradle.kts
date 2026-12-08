@@ -22,6 +22,8 @@ android {
         buildConfigField("String", "EXPECTED_CERT", "\"$expectedCert\"")
     }
     signingConfigs {
+        // نسخ التجربة: مفتاح ثابت يمرَّر من البناء، حتى يُثبَّت التحديث فوق النسخة السابقة
+        System.getenv("OZ_DEBUG_KS")?.let { ks -> getByName("debug") { storeFile = file(ks); storePassword = "android"; keyAlias = "androiddebugkey"; keyPassword = "android" } }
         create("release") {
             storeFile = file(System.getenv("OZ_KEYSTORE") ?: "../release.p12")
             storePassword = System.getenv("OZ_STORE_PASS") ?: ""

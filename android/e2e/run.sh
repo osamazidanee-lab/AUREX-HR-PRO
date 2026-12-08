@@ -17,8 +17,15 @@ for pair in "Manager:manager" "Employee:employee"; do
   n=${pair%:*}
   if [ -f "/tmp/old/AUREX-HR-$n-test.apk" ]; then install "old $n" "/tmp/old/AUREX-HR-$n-test.apk"; fi
 done
-install "update Manager" -r apks/AUREX-HR-Manager-test.apk
-install "update Employee" -r apks/AUREX-HR-Employee-test.apk
+update() { # $1 = label, $2 = apk, $3 = package
+  if r=$(adb install -r "$2" 2>&1) && echo "$r" | grep -q Success; then say "PASS update $1"
+  elif echo "$r" | grep -q INSTALL_FAILED_UPDATE_INCOMPATIBLE; then
+    say "NOTE $1: previous build used another key, it must be uninstalled once"
+    adb uninstall "$3" > /dev/null; install "fresh $1" "$2"
+  else say "FAIL update $1: $r"; FAIL=1; fi
+}
+update Manager apks/AUREX-HR-Manager-test.apk com.ozhr.mobile.preview
+update Employee apks/AUREX-HR-Employee-test.apk com.ozhr.checkin.preview
 install "test Manager" -r -t apks/test-manager.apk
 install "test Employee" -r -t apks/test-employee.apk
 adb logcat -c
