@@ -50,6 +50,9 @@ STRINGS = {
     "🕒 الحضور والبصمة": "🕒 Attendance & Devices",
     "💰 الرواتب": "💰 Payroll",
     "🛡 الإدارة": "🛡 Administration",
+    "👥 الموظفون": "👥 Employees", "🕒 الدوام والحضور": "🕒 Time & attendance", "🔌 الأجهزة والربط": "🔌 Devices & links",
+    "ملفات الموظفين": "Employee files", "الخطابات": "Letters", "جدول الدوام": "Schedule", "نهاية الخدمة": "End of service",
+    "الإنذارات": "Warnings", "العُهد": "Custody", "تقييم الأداء": "Reviews", "الرسوم البيانية": "Charts",
     # عناوين الأقسام ووصفها
     "الموظفون": "Employees", "الملفات والرواتب": "Files & salaries",
     "الأقسام": "Departments", "هيكل الشركة": "Company structure",

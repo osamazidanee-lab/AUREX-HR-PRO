@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBo
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
 from .. import backup, crypto, dbpass, schema, sqlsrv, vault
-from .. import i18n
+from .. import hrx, i18n
 from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
@@ -345,6 +345,9 @@ SECTIONS = {
     "custody": ("العُهد", "key", "#0E7C74", "#CDEBE7", "employees.edit", "تسليم وإرجاع"),
     "reviews": ("تقييم الأداء", "check", "#0E7C74", "#CDEBE7", "employees.edit", "تقييم دوري"),
     "charts": ("الرسوم البيانية", "chart", "#0E7C74", "#CDEBE7", "reports", "الحضور والتأخير"),
+    "files": ("ملفات الموظفين", "db", "#0E7C74", "#CDEBE7", "employees.edit", "المرفقات"),
+    "letters": ("الخطابات", "print", "#0E7C74", "#CDEBE7", "employees.salary", "تعريف راتب وخبرة"),
+    "schedule": ("جدول الدوام", "cal", "#0E7C74", "#CDEBE7", "shifts", "أسبوع كامل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#0E7C74", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#0E7C74", "reports", "تأخير وغياب"),
@@ -363,8 +366,11 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#0E7C74", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust", "warnings", "custody", "reviews", "eos")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "charts", "auto", "mobile")),
-          ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help")),
+GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews")),
+          ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "charts")),
+          ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
+          ("🔌 الأجهزة والربط", ("devices", "doors", "mobile", "auto", "status")),
+          ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("company",))]
 
 
@@ -483,7 +489,9 @@ class MainWindow(QMainWindow):
         # وكل زر يفتح قائمة منسدلة (QMenu) فيها أيقونة + اسم كل قسم بالمجموعة — بدل شبكة أيقونات كبيرة
         # تاخد مساحة رأسية دائماً. هذا يوفّر مساحة الشاشة ومصمَّم ليكون خفيف (لا صور/تحريك إضافي).
         self.navrow = QFrame(); self.navrow.setObjectName("navrow")
-        nv = FlowLayout(self.navrow, margin=8, hspacing=4, vspacing=4)
+        nbox = QVBoxLayout(self.navrow); nbox.setContentsMargins(8, 6, 8, 6); nbox.setSpacing(4)
+        tabs = QHBoxLayout(); tabs.setSpacing(4); nbox.addLayout(tabs)
+        self.nav_tabs, self.nav_group_of = [], {}
         root.addWidget(self.navrow)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}
@@ -496,7 +504,7 @@ class MainWindow(QMainWindow):
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
-                   "eos": lambda: xp.EndOfServicePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
+                   "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
@@ -516,12 +524,19 @@ class MainWindow(QMainWindow):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
+            gi = len(self.nav_tabs)
+            tab = QToolButton(); tab.setObjectName("navtab"); tab.setText(T(gname)); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab.clicked.connect(lambda _=False, i=gi: self._show_group(i)); tabs.addWidget(tab)
+            holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder)
+            self.nav_tabs.append((tab, holder))
             for key, title, ic, c1, c2 in visible:
+                self.nav_group_of[key] = gi
                 btn = QToolButton(); btn.setObjectName("navmenubtn"); btn.setText(T(title))
                 btn.setIcon(theme.lux(ic, 36)); btn.setIconSize(QSize(36, 36))
                 btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
+        tabs.addStretch(); self._show_group(0)
         # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
         # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
         self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
@@ -541,6 +556,11 @@ class MainWindow(QMainWindow):
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self.cur = "home"; self.open("home")
+
+    def _show_group(self, gi):
+        """يعرض أيقونات مجموعة واحدة تحت تبويبها."""
+        for i, (tab, holder) in enumerate(self.nav_tabs):
+            tab.setChecked(i == gi); holder.setVisible(i == gi)
 
     def _global_search(self):
         """بحث عام: يفتح صفحة الموظفين مع النص بمربع بحثها (بالاسم/الرقم/الهاتف) لو طابق موظفاً واحداً
@@ -734,6 +754,12 @@ class MainWindow(QMainWindow):
         w2 = QLabel(T("اختر القسم من الشريط العلوي")); w2.setObjectName("herotag"); w2.setAlignment(Qt.AlignRight)
         wl.addWidget(w1); wl.addWidget(w2); hl.addLayout(wl)
         v.addWidget(hero)
+        self.alert_row = QHBoxLayout(); self.alert_btns = {}
+        for name, target in (("gone", "followup"), ("soon", "followup"), ("pending", "leaves")):
+            b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
+            b.clicked.connect(lambda _=False, k=target: self.open(k)); self.alert_btns[name] = (b, target); self.alert_row.addWidget(b)
+        self.alert_row.addStretch(); v.addLayout(self.alert_row)
+
         def group(gname, keys):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
@@ -745,7 +771,7 @@ class MainWindow(QMainWindow):
                 title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
             gl.addLayout(row); g.n = len(allowed); return g
         gs = {k[0]: group(n, k) for n, k in GROUPS}
-        for keys in (("employees", "devices"), ("payroll", "users")):
+        for keys in (("employees", "shifts"), ("payroll", "devices"), ("users",)):
             row = QHBoxLayout(); row.setSpacing(12)
             for g in (gs[k] for k in keys):
                 if g:
@@ -768,15 +794,27 @@ class MainWindow(QMainWindow):
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
 
+    def _refresh_alerts(self):
+        try:
+            counts = dict(zip(("gone", "soon", "pending"), hrx.alerts(self.repo)))
+        except Exception:
+            return
+        text = {"gone": "⛔ وثائق منتهية: %d", "soon": "⏳ تنتهي خلال 60 يوماً: %d", "pending": "📅 طلبات إجازة بانتظارك: %d"}
+        for name, (b, target) in self.alert_btns.items():
+            b.setText(T(text[name]) % counts[name])
+            b.setVisible(bool(counts[name]) and self.can(SECTIONS[target][4]))
+
     def open(self, key):
         if key != "home" and not self.can(SECTIONS[key][4]):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
+        if key in getattr(self, "nav_group_of", {}):
+            self._show_group(self.nav_group_of[key])
         self.stack.setCurrentIndex(self.index[key])
         w = self.stack.currentWidget()
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
-            self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self.dash.refresh()
+            self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self.dash.refresh(); self._refresh_alerts()
         else:
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
