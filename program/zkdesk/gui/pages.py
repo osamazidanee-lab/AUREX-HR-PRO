@@ -149,18 +149,28 @@ def head(title, hint=""):
     """رأس الصفحة: عنوان ووصف، مع مكان شارة أيقونة فارغ (مخفي افتراضياً) تملأه set_icon() لاحقاً — هيك
     كل صفحات البرنامج (~24 صفحة) تاخد شارة أيقونة بالرأس بتغيير واحد هون بدل تعديل كل صنف صفحة لحاله
     (مطابق لرأس الصفحة بمخطط GenericList.dc.html المعتمد: شارة + عنوان + وصف)."""
-    w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
+    w = QFrame(); w.setObjectName("pagehead"); h = QHBoxLayout(w); h.setContentsMargins(16, 10, 16, 10); h.setSpacing(12)
     icon_lbl = QLabel(); icon_lbl.setFixedSize(0, 0); icon_lbl.hide(); h.addWidget(icon_lbl)
     tl = QVBoxLayout(); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(0)
-    t = QLabel(T(title)); t.setObjectName("title"); tl.addWidget(t)
+    t = QLabel(T(title)); t.setObjectName("pagetitle"); tl.addWidget(t)
     if hint:
-        hn = QLabel(T(hint)); hn.setObjectName("hint"); hn.setWordWrap(True); tl.addWidget(hn)
+        hn = QLabel(T(hint)); hn.setObjectName("pagehint"); hn.setWordWrap(True); tl.addWidget(hn)
     h.addLayout(tl, 1); w._icon_lbl = icon_lbl
     return w
 
 
+def _role(text):
+    """لون الزر حسب وظيفته: حذف أحمر، طباعة/تصدير/استيراد أخضر."""
+    if "حذف" in text:
+        return "danger"
+    if any(k in text for k in ("طباعة", "PDF", "Excel", "تصدير", "استيراد")):
+        return "file"
+    return ""
+
+
 def btn(text, fn, tip="", perm=None):
-    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm)
+    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm); b.setProperty("role", _role(text))
+    b.setCursor(Qt.PointingHandCursor)
     if tip:
         b.setToolTip(tip)
     return b
@@ -181,8 +191,8 @@ def dialog_header(title, ic, c1, c2, sub=""):
 def icon_btn(text, fn, ic, c1, c2, tip="", perm=None, primary=False, size=20):
     """زر بشارة أيقونة زجاجية بدل الإيموجي النصي بأول العنوان (طلب المستخدم المباشر: نظام أيقونات
     موحّد لكل الأزرار — طباعة/تصدير/استيراد/تعديل/حذف/تفعيل...)."""
-    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm)
-    b.setIcon(theme.badge(ic, c1, c2, size)); b.setIconSize(QSize(size, size))
+    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm); b.setProperty("role", _role(text))
+    b.setCursor(Qt.PointingHandCursor); b.setIcon(theme.lux(ic, size)); b.setIconSize(QSize(size, size))
     if primary:
         b.setObjectName("primary")
     if tip:
@@ -320,14 +330,14 @@ class Page(QWidget):
     def __init__(self, repo, lc, title, hint=""):
         super().__init__()
         self.repo, self.lc = repo, lc
-        self.can = lambda key: True; self.username = ""
+        self.can = lambda key: True; self.username = ""; self.setObjectName("page")
         self.v = QVBoxLayout(self); self.v.setSpacing(10); self._head = head(title, hint); self.v.addWidget(self._head)
 
     def set_icon(self, ic, c1, c2, size=46):
         """يملأ شارة الأيقونة برأس الصفحة (تُستدعى من MainWindow عند إنشاء كل صفحة، بألوان/أيقونة
         SECTIONS[key] — انظر head() أعلاه)."""
         lbl = self._head._icon_lbl
-        lbl.setPixmap(theme.badge(ic, c1, c2, size).pixmap(size, size)); lbl.setFixedSize(size, size); lbl.show()
+        lbl.setPixmap(theme.lux(ic, size).pixmap(size, size)); lbl.setFixedSize(size, size); lbl.show()
 
     def need(self, key):
         if self.can(key):
@@ -863,7 +873,7 @@ class EmployeesPage(Page):
         self.dept = QComboBox(); self.dept.currentIndexChanged.connect(self._apply_filter)
         self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self._apply_filter)
         top.addWidget(self.q, 1); top.addWidget(self.dept); top.addWidget(self.inactive); self.v.addLayout(top)
-        self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card); self.v.addWidget(self.t, 1)
+        self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card)
         # نظام أيقونات موحّد بدل الإيموجي النصي (طلب المستخدم المباشر) — كل زر شارة زجاجية بلون مميز
         # بدل نص فقط، مطابق لمخطط GenericList.dc.html المعتمد. "إضافة" زر أساسي (primary) بتدرّج الهوية.
         row = QHBoxLayout()
@@ -877,7 +887,7 @@ class EmployeesPage(Page):
                 ("تصدير كامل Excel", self.on_export_full, "download", "#10b981", "#22c55e", "export", False),
                 ("استيراد Excel", self.on_import_xlsx, "upload", "#0E7C74", "#f97316", "employees.edit", False)):
             row.addWidget(icon_btn(text, fn, ic, c1, c2, perm=pm, primary=primary))
-        self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row)
+        self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row); self.v.addWidget(self.t, 1)
         self.rows, self._all, self._dn, self._dc, self._sn = [], [], {}, {}, {}; self.refresh()
 
     def _fill_depts(self):
@@ -1754,7 +1764,7 @@ class AttendanceSearchPage(Page):
         # المستخدم المباشر: "خيار موجود خانة موظفين كلهم أو عدد محدد من الموظفين من تاريخ كذا لتاريخ كذا".
         rep = QHBoxLayout(); self.report_ids = None
         rep.addWidget(QLabel("<b>تقرير مُجمَّع لعدة موظفين:</b>"))
-        self.pick_btn = btn("👥 اختيار الموظفين", self.pick_employees); rep.addWidget(self.pick_btn)
+        self.pick_btn = btn("👥 اختيار الموظفين", self.pick_employees); top.insertWidget(2, self.pick_btn)
         self.pick_lbl = QLabel(""); self.pick_lbl.setObjectName("hint"); rep.addWidget(self.pick_lbl); rep.addStretch()
         rep.addWidget(btn("🖨 طباعة", self.combined_print, perm="export"))
         rep.addWidget(btn("📄 PDF", self.combined_pdf, perm="export"))
@@ -1767,10 +1777,10 @@ class AttendanceSearchPage(Page):
         mx.addWidget(btn("📄 PDF", self.matrix_pdf, perm="export"))
         mx.addWidget(btn("📊 Excel", self.matrix_xlsx, perm="export"))
         self.v.addLayout(mx); self._update_pick_label()
-        self.v.addWidget(QLabel("<b>تفاصيل الحضور يوماً بيوم</b> (اختر موظفاً أعلاه)"))
-        self.t = make_table(self.DET_H); self.v.addWidget(self.t, 1)
-        self.v.addWidget(QLabel("<b>سجل البصمات</b> (الأحدث أولاً — كل الموظفين، أو الموظف المختار فقط)"))
-        self.log = make_table(self.LOG_H, False); self.log.horizontalHeader().setStretchLastSection(True); self.v.addWidget(self.log, 1)
+        tabs = QTabWidget()
+        self.t = make_table(self.DET_H); tabs.addTab(self.t, T("تفاصيل الحضور يوماً بيوم"))
+        self.log = make_table(self.LOG_H, False); self.log.horizontalHeader().setStretchLastSection(True); tabs.addTab(self.log, T("سجل البصمات"))
+        self.v.addWidget(tabs, 1)
         self.cur_rows = (self.DET_H, []); self._fill_matches()
 
     def _fill_matches(self):
