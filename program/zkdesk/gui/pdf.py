@@ -36,7 +36,7 @@ def header(c, fallback_name=""):
     lines = [c["address"], "  |  ".join(x for x in (c["phone"], c["email"]) if x), "الرقم الضريبي / السجل: %s" % c["tax_no"] if c["tax_no"] else ""]
     text = "<span style='font-size:18pt;font-weight:700;color:%s'>%s</span>" % (NAVY, esc(name))
     text += "".join("<br><span style='font-size:8.5pt;color:%s'>%s</span>" % (GREY, esc(x)) for x in lines if x)
-    logo = "<img src='%s' height='72'>" % QUrl.fromLocalFile(c["logo"]).toString() if c["logo"] else ""
+    logo = "<img src='%s' height='64'>" % QUrl.fromLocalFile(c["logo"]).toString() if c["logo"] else ""
     return ("<table width='100%%' cellspacing='0' cellpadding='4'><tr><td width='65%%' align='right'>%s</td><td width='35%%' align='left'>%s</td></tr></table>"
             "<table width='100%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:3pt'>&nbsp;</td></tr></table>") % (text, logo, BLUE)
 
@@ -80,7 +80,7 @@ def signatures(names):
 
 def page(title, body, sub="", fallback_name=""):
     stamp = ltr(datetime.now().strftime("%Y-%m-%d %H:%M"))
-    foot = ("<br><table width='100%%' cellpadding='4'><tr><td bgcolor='%s' align='center'><span style='color:%s;font-size:8pt'>طُبع في %s — AUREX HR PRO — Osama Zidan IT &amp; Communication Technology</span></td></tr></table>"
+    foot = ("<table width='100%%' cellpadding='4'><tr><td bgcolor='%s' align='center'><span style='color:%s;font-size:8pt'>طُبع في %s — AUREX HR PRO — Osama Zidan IT &amp; Communication Technology</span></td></tr></table>"
             % (SOFT, GREY, stamp))
     return ("<html dir='rtl'><body style='font-family:Segoe UI;font-size:10pt;color:#1E293B'>%s%s%s%s</body></html>"
             % (header(company(), fallback_name), band(title, sub), body, foot))
