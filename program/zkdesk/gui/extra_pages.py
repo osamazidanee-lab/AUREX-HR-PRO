@@ -1,0 +1,226 @@
+"""صفحات الميزات الإضافية: نهاية الخدمة، الإنذارات، العُهد، تقييم الأداء، الرسوم البيانية."""
+from datetime import date, datetime
+from PySide6.QtCore import QDate, QRectF, Qt
+from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+from .. import attendance as A, hrx
+from . import pages
+from .pages import Page, action_tile, ar, ask, card, dialog_header, fill, make_table, month_choices, rtl_form, say
+
+
+def _date(d=None):
+    w = QDateEdit(d or QDate.currentDate()); w.setCalendarPopup(True); w.setDisplayFormat("yyyy-MM-dd"); return w
+
+
+def _emp_combo(repo):
+    c = QComboBox()
+    for e in repo.employees():
+        c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+    c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
+    c.completer().setFilterMode(Qt.MatchContains); c.completer().setCompletionMode(c.completer().CompletionMode.PopupCompletion)
+    return c
+
+
+def _picked(combo):
+    """الموظف المختار فعلاً (None لو النص المكتوب لا يطابق أحداً)."""
+    i = combo.findText(combo.currentText())
+    return combo.itemData(i) if i >= 0 else None
+
+
+# ------------------------------------------------------------------ نهاية الخدمة
+class EndOfServicePage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "مكافأة نهاية الخدمة", "حساب تقديري حسب قانون العمل الفلسطيني رقم 7 لسنة 2000 (المادتان 42 و45) — راجع المحاسب أو المحامي قبل الصرف")
+        f = rtl_form(QFormLayout()); self.emp = _emp_combo(repo); self.hire = _date(); self.end = _date()
+        self.wage = QDoubleSpinBox(); self.wage.setRange(0, 10000000); self.wage.setDecimals(2)
+        self.reason = QComboBox()
+        for k, t in hrx.END_REASONS:
+            self.reason.addItem(t, k)
+        for lbl, w in (("الموظف", self.emp), ("تاريخ التعيين", self.hire), ("تاريخ انتهاء الخدمة", self.end), ("آخر أجر شهري (بدون الإضافي)", self.wage), ("سبب الانتهاء", self.reason)):
+            f.addRow(lbl, w)
+        self.v.addLayout(f)
+        row = QHBoxLayout(); self.c = [card("—", t, "#0E7C74") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
+        for c in self.c:
+            row.addWidget(c)
+        self.v.addLayout(row); self.note = QLabel(""); self.note.setWordWrap(True); self.v.addWidget(self.note); self.v.addStretch()
+        self.emp.currentIndexChanged.connect(self.load_emp)
+        for sig in (self.hire.dateChanged, self.end.dateChanged, self.wage.valueChanged, self.reason.currentIndexChanged):
+            sig.connect(self.calc)
+        self.load_emp()
+
+    def refresh(self):
+        """الصفحة تُبنى مرة واحدة، فنعيد قراءة الموظفين عند كل فتح (قد يكونوا أُضيفوا بعدها)."""
+        keep = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
+        for e in self.repo.employees():
+            self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+        self.emp.setCurrentIndex(max(self.emp.findData(keep), 0)); self.emp.blockSignals(False); self.load_emp()
+
+    def load_emp(self, *_):
+        e = next((e for e in self.repo.employees() if e["id"] == self.emp.currentData()), None)
+        if e:
+            d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
+            self.hire.setDate(d if d.isValid() else QDate.currentDate())
+            self.wage.setValue(float(e.get("base_salary") or 0) if e.get("salary_type") != "hourly" else 0)
+        self.calc()
+
+    def calc(self, *_):
+        try:
+            y, ratio, total = hrx.end_of_service(self.hire.date().toPython(), self.end.date().toPython(), self.wage.value(), self.reason.currentData())
+        except ValueError as ex:
+            self.note.setText("⚠️ %s" % ex)
+            for c in self.c:
+                c.big.setText("—")
+            return
+        for c, t in zip(self.c, ("%.2f" % y, "%d%%" % round(ratio * 100), "%.2f" % total)):
+            c.big.setText(t)
+        self.note.setText("لا تُستحق المكافأة قبل إتمام سنة." if y < 1 else ("أدخل آخر أجر شهري." if not self.wage.value() else ""))
+
+
+# ------------------------------------------------------------------ سجلات (إنذارات / عُهد / تقييم)
+class RecordDialog(QDialog):
+    def __init__(self, repo, cfg):
+        super().__init__(); self.cfg = cfg; self.setWindowTitle(cfg["add"]); f = rtl_form(QFormLayout(self))
+        f.addRow(dialog_header(cfg["add"], cfg["icon"], "#0E7C74", "#CDEBE7"))
+        self.emp = _emp_combo(repo); self.day = _date(); f.addRow("الموظف", self.emp); f.addRow("التاريخ", self.day)
+        self.title = QComboBox(); self.title.setEditable(True); self.title.addItems(cfg["titles"]); f.addRow(cfg["heads"][0], self.title)
+        self.scores = []
+        for name in cfg.get("scores", ()):
+            s = QSpinBox(); s.setRange(1, 5); s.setValue(3); self.scores.append((name, s)); f.addRow("%s (1-5)" % name, s)
+        self.detail = QLineEdit(); f.addRow("ملاحظات", self.detail)
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); f.addRow(bb)
+
+    def vals(self):
+        state = self.cfg.get("state", "")
+        if self.scores:
+            state = "%.1f / 5" % (sum(s.value() for _, s in self.scores) / float(len(self.scores)))
+        return dict(day=self.day.date().toString("yyyy-MM-dd"), title=self.title.currentText(), detail=self.detail.text(), state=state)
+
+
+CONFIGS = {
+    "warnings": dict(page="الإنذارات والمخالفات", hint="سجل الإنذارات لكل موظف", add="إنذار جديد", icon="ban",
+                     titles=["تنبيه شفوي", "إنذار أول", "إنذار ثانٍ", "إنذار نهائي", "مخالفة دوام"], heads=("النوع", "الحالة")),
+    "custody": dict(page="العُهد", hint="ما استلمه الموظف من أجهزة ومفاتيح، وما أُعيد منها", add="تسليم عهدة", icon="key",
+                    titles=["لابتوب", "هاتف", "مفاتيح", "بطاقة دخول", "سيارة"], heads=("العهدة", "الحالة"), state="مع الموظف"),
+    "reviews": dict(page="تقييم الأداء", hint="تقييم دوري: الالتزام والأداء والتعاون", add="تقييم جديد", icon="check",
+                    titles=["تقييم شهري", "تقييم ربع سنوي", "تقييم سنوي", "نهاية فترة التجربة"], heads=("الفترة", "النتيجة"), scores=("الالتزام", "الأداء", "التعاون")),
+}
+
+
+class RecordsPage(Page):
+    def __init__(self, repo, lc, kind):
+        cfg = CONFIGS[kind]; super().__init__(repo, lc, cfg["page"], cfg["hint"]); self.kind, self.cfg = kind, cfg
+        row = QHBoxLayout()
+        row.addWidget(action_tile(cfg["add"], self.on_add, "new", perm="employees.edit", primary=True))
+        if kind == "custody":
+            row.addWidget(action_tile("تم الإرجاع", self.on_return, "check", perm="employees.edit"))
+        row.addWidget(action_tile("حذف", self.on_del, "trash", perm="employees.edit"))
+        row.addWidget(action_tile("تصدير", self.on_export, "download", perm="export"))
+        row.addStretch(); self.v.addLayout(row)
+        self.head = ["التاريخ", "الرقم", "الموظف", cfg["heads"][0], cfg["heads"][1], "ملاحظات"]
+        self.t = make_table(self.head); self.v.addWidget(self.t, 1); self.rows, self.data = [], []; self.refresh()
+
+    def refresh(self):
+        emps = {e["id"]: e for e in self.repo.employees(False)}
+        self.rows = [r for r in hrx.records(self.repo, self.kind) if r["emp_id"] in emps]
+        self.data = [(r["day"], emps[r["emp_id"]]["code"], emps[r["emp_id"]]["name"], r["title"], r["state"], r["detail"]) for r in self.rows]
+        fill(self.t, self.data)
+
+    def cur(self):
+        i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
+
+    def on_add(self):
+        if not self.need("employees.edit"):
+            return
+        d = RecordDialog(self.repo, self.cfg)
+        if d.exec() != QDialog.Accepted:
+            return
+        eid = _picked(d.emp)
+        if eid is None:
+            return say(self, "اختر الموظف من القائمة.", True)
+        try:
+            hrx.add_record(self.repo, self.kind, eid, **d.vals())
+        except ValueError as ex:
+            return say(self, str(ex), True)
+        self.log("%s" % self.cfg["add"]); self.refresh()
+
+    def on_return(self):
+        r = self.cur()
+        if r and self.need("employees.edit"):
+            hrx.set_state(self.repo, self.kind, r["id"], "أُعيدت %s" % date.today().isoformat()); self.log("إرجاع عهدة"); self.refresh()
+
+    def on_del(self):
+        r = self.cur()
+        if r and self.need("employees.edit") and ask(self, "حذف السجل المحدد؟"):
+            hrx.delete_record(self.repo, self.kind, r["id"]); self.log("حذف من «%s»" % self.cfg["page"]); self.refresh()
+
+    def on_export(self):
+        pages.export_table(self, self.cfg["page"], self.head, self.data, self.kind)
+
+
+# ------------------------------------------------------------------ الرسوم البيانية
+class BarChart(QWidget):
+    def __init__(self, title, color):
+        super().__init__(); self.title, self.color, self.data = title, QColor(color), []; self.setMinimumHeight(220)
+
+    def set_data(self, data):
+        self.data = data; self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        p.setPen(QColor("#C9A557")); p.setBrush(QColor("#ffffff")); p.drawRoundedRect(r, 12, 12)
+        f = QFont(self.font()); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
+        p.drawText(QRectF(r.x(), r.y() + 6, r.width(), 22), Qt.AlignCenter, self.title)
+        if not self.data:
+            p.drawText(r, Qt.AlignCenter, "لا توجد بيانات"); return p.end()
+        top = max(v for _, v in self.data) or 1
+        w = (r.width() - 20) / len(self.data); base = r.bottom() - 34; h = base - r.y() - 52
+        f.setBold(False); f.setPointSizeF(7.5); p.setFont(f)
+        for i, (label, v) in enumerate(self.data):
+            x = r.x() + 10 + i * w; bh = h * v / top
+            p.setPen(Qt.NoPen); p.setBrush(self.color); p.drawRoundedRect(QRectF(x + w * .18, base - bh, w * .64, bh), 4, 4)
+            p.setPen(QColor("#0F2A43"))
+            p.drawText(QRectF(x, base - bh - 16, w, 14), Qt.AlignCenter, "%g" % v)
+            p.drawText(QRectF(x, base + 3, w, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, label)
+        p.end()
+
+
+class ChartsPage(Page):
+    def __init__(self, repo, lc):
+        super().__init__(repo, lc, "الرسوم البيانية", "نظرة شهرية على الحضور والتأخير")
+        top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
+        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
+        self.daily = BarChart("عدد الحاضرين في كل يوم", "#0E7C74"); self.dept = BarChart("أيام التأخير حسب القسم", "#C9A557")
+        self.top = BarChart("أكثر 10 موظفين تأخيراً (دقائق)", "#B42318")
+        host = QWidget(); hv = QVBoxLayout(host)
+        for c in (self.daily, self.dept, self.top):
+            hv.addWidget(c)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(host); self.v.addWidget(sc, 1)
+
+    def refresh(self):
+        """يُحسب عند فتح الصفحة فقط (حساب شهر كامل ثقيل) وبخيط خلفية."""
+        if not self.m.count() or getattr(self, "_loading", False):
+            return
+        self._loading = True; self.m.setEnabled(False); month = self.m.currentText()
+
+        def work():
+            y, mo = int(month[:4]), int(month[5:7])
+            end = date(y + (mo == 12), mo % 12 + 1, 1)
+            days = {}
+            for p in self.repo.punches(month + "-01 00:00:00", end.isoformat() + " 00:00:00"):
+                days.setdefault(p["ts"][8:10], set()).add(p["code"])
+            res = A.month_all(self.repo, month, None)
+            names = {d["id"]: d["name_ar"] for d in self.repo.departments()}
+            by_dept = {}
+            for x in res:
+                n = names.get(x["emp"].get("dept_id"), "بلا قسم"); by_dept[n] = by_dept.get(n, 0) + x["s"]["late_days"]
+            late = sorted(((x["emp"]["name"], x["s"]["late_min"]) for x in res if x["s"]["late_min"]), key=lambda t: -t[1])[:10]
+            return [(k, len(v)) for k, v in sorted(days.items())], sorted(by_dept.items(), key=lambda t: -t[1])[:12], late
+
+        def done(res, err):
+            self._loading = False; self.m.setEnabled(True)
+            if err:
+                return say(self, "تعذّر حساب الرسوم: %s" % err, True)
+            for chart, data in zip((self.daily, self.dept, self.top), res):
+                chart.set_data(data)
+        pages.run_bg(self, work, done)

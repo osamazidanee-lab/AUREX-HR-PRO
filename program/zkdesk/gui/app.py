@@ -14,7 +14,7 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import hr_pages as hr, pages, sys_pages, theme
+from . import extra_pages as xp, hr_pages as hr, pages, sys_pages, theme
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
@@ -340,6 +340,11 @@ SECTIONS = {
     "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
     "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
     "adjust": ("مكافآت وإضافي", "gift", "#0E7C74", "#f97316", "adjust", "إضافي بسعر مستقل"),
+    "eos": ("نهاية الخدمة", "wallet", "#0E7C74", "#CDEBE7", "employees.salary", "حساب المكافأة"),
+    "warnings": ("الإنذارات", "ban", "#0E7C74", "#CDEBE7", "employees.edit", "الإنذارات والمخالفات"),
+    "custody": ("العُهد", "key", "#0E7C74", "#CDEBE7", "employees.edit", "تسليم وإرجاع"),
+    "reviews": ("تقييم الأداء", "check", "#0E7C74", "#CDEBE7", "employees.edit", "تقييم دوري"),
+    "charts": ("الرسوم البيانية", "chart", "#0E7C74", "#CDEBE7", "reports", "الحضور والتأخير"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#0E7C74", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#0E7C74", "reports", "تأخير وغياب"),
@@ -358,7 +363,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#0E7C74", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "auto", "mobile")),
+GROUPS = [("👥 الموارد البشرية", ("employees", "departments", "shifts", "leaves", "loans", "adjust", "warnings", "custody", "reviews", "eos")), ("🕒 الحضور والبصمة", ("devices", "doors", "reports", "attsearch", "followup", "charts", "auto", "mobile")),
           ("💰 الرواتب", ("payroll", "rules")), ("🛡 الإدارة", ("users", "audit", "backup", "license", "status", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("company",))]
 
@@ -491,6 +496,8 @@ class MainWindow(QMainWindow):
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
+                   "eos": lambda: xp.EndOfServicePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
+                   "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.

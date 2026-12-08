@@ -8,13 +8,14 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"ZKBK2"
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
-TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit"]
+TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews"]
 # اسم الحقل المشفّر لكل عمود (AAD)
 ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "hourly_rate", "base_salary", "allowances", "ot_rate")},
        "loans": {"amount": "loan_amount", "installment": "loan_inst"}, "adjustments": {"amount": "adj_amount"}}
 # أقسام النسخة الجزئية: اسم القسم -> جداوله (الأب أولاً)
 SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays"], "leaves": ["leaves"], "loans": ["loans"],
-            "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches"], "users": ["users"], "audit": ["audit"]}
+            "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches"], "users": ["users"], "audit": ["audit"],
+            "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"]}
 
 
 class BackupError(Exception):
@@ -78,6 +79,7 @@ def restore(repo, blob, pw, tables=None):
     """يستبدل محتوى الجداول المطلوبة بما في النسخة (عملية ذرّية). يرجع عدد الصفوف المستعادة."""
     data = open_blob(blob, pw)
     have = data["tables"]
+    full = tables is None or set(TABLES) <= set(tables)       # يشمل نسخاً أقدم ينقصها بعض الجداول
     tables = [t for t in (tables or TABLES) if t in have]
     if not tables:
         raise BackupError("النسخة لا تحتوي هذا القسم")
@@ -107,7 +109,7 @@ def restore(repo, blob, pw, tables=None):
                     cur.execute(sql, tuple(vals)); n += 1
                 if db.kind == "mssql" and "id" in cols:
                     cur.execute("SET IDENTITY_INSERT %s OFF" % t)
-            if tables == TABLES or set(TABLES) <= set(tables):
+            if full:
                 cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
                 for r in data.get("cfg", []):
                     cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"]))
