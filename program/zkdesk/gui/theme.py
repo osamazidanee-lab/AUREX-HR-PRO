@@ -548,6 +548,8 @@ def lux(name, size=44):
 
 
 PAGE_QSS = """
+QScrollArea#pagescroll { background: transparent; border: none; }
+QWidget#page QDateEdit { min-width: 118px; }
 QFrame#navrow QToolButton#navtab { color: #CDD9E5; background: transparent; border: none; border-bottom: 3px solid transparent; padding: 5px 14px; font-size: 13px; font-weight: 800; }
 QFrame#navrow QToolButton#navtab:hover { color: #ffffff; }
 QFrame#navrow QToolButton#navtab:checked { color: #F6E3AE; border-bottom: 3px solid #D9B866; }

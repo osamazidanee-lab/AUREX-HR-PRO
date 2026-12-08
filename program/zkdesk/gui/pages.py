@@ -204,7 +204,7 @@ class ActionTile(QPushButton):
     """زر كبير: أيقونة ذهبية فوق النص. يبقى QPushButton فتنطبق عليه الصلاحيات."""
     def __init__(self, text, ic, primary=False, danger=False):
         super().__init__(T(text)); self.ic, self.primary, self.danger = ic, primary, danger
-        self.setFixedSize(118, 86); self.setCursor(Qt.PointingHandCursor); self.setToolTip(T(text)); self.setAttribute(Qt.WA_Hover)
+        self.setFixedSize(112, 72); self.setCursor(Qt.PointingHandCursor); self.setToolTip(T(text)); self.setAttribute(Qt.WA_Hover)
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
@@ -213,10 +213,10 @@ class ActionTile(QPushButton):
         c = QColor(fill_c); c = c.lighter(118) if over else c
         c = c.darker(115) if self.isDown() else c
         p.setPen(QColor("#C9A557")); p.setBrush(c); p.drawRoundedRect(r, 14, 14)
-        p.drawPixmap(QRectF(r.center().x() - 21, r.top() + 8, 42, 42).toRect(), theme.lux(self.ic, 42).pixmap(84, 84))
+        p.drawPixmap(QRectF(r.center().x() - 17, r.top() + 6, 34, 34).toRect(), theme.lux(self.ic, 34).pixmap(68, 68))
         f = QFont(self.font()); f.setBold(True); f.setPointSizeF(8.5); p.setFont(f)
         p.setPen(QColor("#0F2A43" if self.primary else "#F6E3AE"))
-        p.drawText(QRectF(r.x() + 3, r.top() + 52, r.width() - 6, r.height() - 54), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text())
+        p.drawText(QRectF(r.x() + 3, r.top() + 43, r.width() - 6, r.height() - 44), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text())
         p.end()
 
 
@@ -940,7 +940,7 @@ class EmployeesPage(Page):
         top.addWidget(self.q, 1); top.addWidget(self.dept); top.addWidget(self.inactive)
         stats = QHBoxLayout(); self.stat = [card(0, t, "#0E7C74") for t in ("إجمالي الموظفين", "النشطون", "المعطَّلون", "الأقسام")]
         for c in self.stat:
-            stats.addWidget(c)
+            c.big.setStyleSheet("font-size:19px"); c.layout().setContentsMargins(6, 3, 6, 3); c.layout().setSpacing(0); stats.addWidget(c)
         self.v.addLayout(stats)
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card)
         # نظام أيقونات موحّد بدل الإيموجي النصي (طلب المستخدم المباشر) — كل زر شارة زجاجية بلون مميز
@@ -957,7 +957,7 @@ class EmployeesPage(Page):
                 ("استيراد Excel", self.on_import_xlsx, "upload", "#0E7C74", "#f97316", "employees.edit", False)):
             row.addWidget(action_tile(text, fn, ic, perm=pm, primary=primary))
         self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row); self.v.addLayout(top); self.v.addWidget(self.t, 1)
-        self.t.verticalHeader().setDefaultSectionSize(40)
+        self.t.verticalHeader().setDefaultSectionSize(40); self.t.setIconSize(QSize(30, 30)); self.t.setMinimumHeight(380)
         self.rows, self._all, self._dn, self._dc, self._sn = [], [], {}, {}, {}; self.refresh()
 
     def _fill_depts(self):

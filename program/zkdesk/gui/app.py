@@ -519,7 +519,7 @@ class MainWindow(QMainWindow):
                 # كل الصفحات (~24) تاخد شارتها دفعة وحدة بدل تعديل كل صنف صفحة لحاله.
                 if hasattr(w, "set_icon"):
                     w.set_icon(ic, c1, c2)
-                self.pages[key] = w; self.index[key] = self.stack.addWidget(w)
+                self.pages[key] = w; self.index[key] = self.stack.addWidget(self._scrollable(w))
                 if self.can(perm):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
@@ -556,6 +556,13 @@ class MainWindow(QMainWindow):
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self.cur = "home"; self.open("home")
+
+    @staticmethod
+    def _scrollable(page):
+        """كل صفحة داخل منطقة تمرير: النافذة لا تكبر عن شاشة اللابتوب مهما طال محتوى الصفحة."""
+        sc = QScrollArea(); sc.setObjectName("pagescroll"); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(page)
+        sc.viewport().setAutoFillBackground(False); page.setAutoFillBackground(False)
+        return sc
 
     def _show_group(self, gi):
         """يعرض أيقونات مجموعة واحدة تحت تبويبها."""
@@ -745,7 +752,7 @@ class MainWindow(QMainWindow):
         hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(14, 8, 14, 8)
         hl.addWidget(brand_label(40))
         tl = QVBoxLayout(); tl.setSpacing(1)
-        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle")
+        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); t1.setAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter)
         t2 = QLabel(T("نظام إدارة الموارد البشرية")); t2.setObjectName("herosub")
         t3 = QLabel(T("معاً .. نحو بيئة عمل أفضل")); t3.setObjectName("herotag")
         tl.addWidget(t1); tl.addWidget(t2); tl.addWidget(t3); hl.addLayout(tl, 1)
@@ -811,7 +818,7 @@ class MainWindow(QMainWindow):
         if key in getattr(self, "nav_group_of", {}):
             self._show_group(self.nav_group_of[key])
         self.stack.setCurrentIndex(self.index[key])
-        w = self.stack.currentWidget()
+        w = self.pages.get(key) or self.stack.currentWidget()
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
             self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self.dash.refresh(); self._refresh_alerts()

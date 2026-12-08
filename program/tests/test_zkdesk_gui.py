@@ -170,5 +170,9 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     for pg_key in ("employees", "departments", "devices", "charts", "eos", "files", "letters", "schedule"):
         w.open(pg_key); assert not w.page(pg_key).grab().isNull()
 
+    # شاشة لابتوب: الحد الأدنى للنافذة يجب أن يتّسع لها
+    need = w.minimumSizeHint()
+    assert need.height() <= 700 and need.width() <= 1366, (need.width(), need.height())
+
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None
