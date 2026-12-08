@@ -115,6 +115,8 @@ else:
     w.page("reports").m.setCurrentIndex(1); w.page("reports").e.setCurrentIndex(3); go("reports", "20_report_rotation")
     w.page("payroll").m.setCurrentIndex(1); go("payroll", "21_payroll_now")
     dv = w.page("devices"); dv.log_box.setPlainText("✅ نتيجة الفحص:\n   ✔ الوصول للشبكة: المنفذ 4370 مفتوح\n   ✔ الاتصال بالجهاز: تم الاتصال بنجاح\n   ✔ ساعة الجهاز: فرق 2 ثانية\n✅ تم: 128 بصمة جديدة من 340"); go("devices", "22_devices_log")
+    for k, n in (("home", "50_laptop_home"), ("employees", "51_laptop_employees"), ("devices", "52_laptop_devices")):
+        w.open(k); w.resize(1366, 720); app.processEvents(); snap(w, n, (1366, 720)); print(n, "size", w.width(), w.height())
     snap(gui.EmployeeDialog(repo, repo.employees()[2]), "30_employee_dialog", (600, 560))
     d = gui.EmployeeDialog(repo, repo.employees()[2]); d.findChild(gui.QWidget); tabs = d.findChildren(gui.QWidget)[0]
     snap(pages.PatternEditor(repo, repo.patterns()[0]), "31_pattern_editor", (520, 600))
