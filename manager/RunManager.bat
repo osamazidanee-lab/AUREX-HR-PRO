@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title ZK License Manager
+title AUREX HR PRO License Manager
 set "PY="
 for %%V in (3.13 3.12 3.11) do (
   if not defined PY (

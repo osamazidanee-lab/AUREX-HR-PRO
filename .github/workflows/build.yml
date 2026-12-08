@@ -28,16 +28,16 @@ jobs:
       - name: Build License Manager EXE
         working-directory: manager
         shell: pwsh
-        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKLicenseManager --icon assets\manager.ico --add-data "assets\manager.ico;assets" --distpath dist_manager --workpath build_manager run_manager.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO_License_Manager --icon assets\manager.ico --add-data "assets\manager.ico;assets" --distpath dist_manager --workpath build_manager run_manager.py
       - name: Build manager installer
         working-directory: manager
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
-          if (-not (Test-Path installer_output\ZKLicenseManager_Setup_5.1.0.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe)) { Write-Error 'installer not produced'; exit 1 }
       - uses: actions/upload-artifact@v4
         with:
-          name: ZKLicenseManager_Setup
+          name: AUREX_HR_PRO_License_Manager_Setup
           path: manager/installer_output/*.exe
       - name: Publish installer to branch builds-manager
         shell: pwsh

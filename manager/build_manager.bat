@@ -1,9 +1,9 @@
 @echo off
 setlocal
 cd /d "%~dp0"
-title Build ZK License Manager
+title Build AUREX HR PRO License Manager
 echo ==============================================================
-echo  Building ZK License Manager  (Windows 10 / 11 / Server)
+echo  Building AUREX HR PRO License Manager  (Windows 10 / 11 / Server)
 echo  Please wait 3-6 minutes. Do NOT close this window.
 echo ==============================================================
 set "PY="
@@ -25,26 +25,27 @@ if defined PY goto havepy
 echo.
 echo FAILED: could not install Python automatically.
 echo Install Python 3.11 or newer from https://www.python.org/downloads/
-echo (tick "Add python.exe to PATH"), then run build.bat again.
+echo (tick "Add python.exe to PATH"), then run build_manager.bat again.
 pause
 exit /b 1
 
 :havepy
 echo Using Python: %PY%
 taskkill /f /im ZKLicenseManager.exe >nul 2>&1
+taskkill /f /im AUREX_HR_PRO_License_Manager.exe >nul 2>&1
 %PY% -m pip install -r requirements.txt
 if errorlevel 1 goto fail
 
 echo.
-echo [1/3] Building ZK License Manager ...
-%PY% -m PyInstaller --noconfirm --clean --onefile --noconsole --name ZKLicenseManager --icon assets\manager.ico --distpath dist_manager --workpath build_manager run_manager.py
+echo [1/3] Building AUREX HR PRO License Manager ...
+%PY% -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO_License_Manager --icon assets\manager.ico --add-data "assets\manager.ico;assets" --distpath dist_manager --workpath build_manager run_manager.py
 if errorlevel 1 goto fail
-if not exist "dist_manager\ZKLicenseManager.exe" goto fail
+if not exist "dist_manager\AUREX_HR_PRO_License_Manager.exe" goto fail
 
 echo.
 echo [2/3] Self-test of the built manager ...
 if exist "%TEMP%\zkm_selftest.txt" del "%TEMP%\zkm_selftest.txt"
-start /wait "" "dist_manager\ZKLicenseManager.exe" --selftest "%TEMP%\zkm_selftest.txt"
+start /wait "" "dist_manager\AUREX_HR_PRO_License_Manager.exe" --selftest "%TEMP%\zkm_selftest.txt"
 findstr /c:"SELFTEST_OK" "%TEMP%\zkm_selftest.txt" >nul 2>&1
 if errorlevel 1 goto selftestfail
 
@@ -67,15 +68,15 @@ if not defined ISCC goto noiscc
 if errorlevel 1 goto fail
 set "DESK=%USERPROFILE%\Desktop"
 for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do set "DESK=%%D"
-copy /y "installer_output\ZKLicenseManager_Setup_1.0.0.exe" "%DESK%\ZKLicenseManager_Setup_1.0.0.exe" >nul
+copy /y "installer_output\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe" "%DESK%\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe" >nul
 echo.
 echo ==============================================================
-echo  DONE.  ZKLicenseManager_Setup_1.0.0.exe is on your Desktop.
+echo  DONE.  AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe is on your Desktop.
 echo  KEEP IT FOR YOURSELF ONLY - do not give it to customers.
 echo  Install it: Next - Next - Install - Finish, then create your
 echo  owner password. Your keys: %%APPDATA%%\ZKLicenseManager
 echo ==============================================================
-if /i not "%~1"=="auto" start "" "%DESK%\ZKLicenseManager_Setup_1.0.0.exe"
+if /i not "%~1"=="auto" start "" "%DESK%\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe"
 goto end
 
 :noiscc

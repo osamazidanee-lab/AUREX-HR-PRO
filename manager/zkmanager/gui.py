@@ -9,9 +9,12 @@ from PySide6.QtWidgets import (QInputDialog, QAbstractItemView, QApplication, QH
                                QPushButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu)
 from zkapp import licformat as lf
 from . import guide, mailer, mail_bot, store, telegram_bot, theme
-from .widgets import AnimatedBackground, Clock, GlassTile, stat_card
+from .widgets import Clock, Tile, stat_card
 from .telegram_bot import add_months
 
+APP_NAME = "AUREX HR PRO"
+APP_TITLE = "AUREX HR PRO - مدير التراخيص"
+VERSION = "6.0.0"
 IDLE_LOCK = 15 * 60
 STL = {"active": "ساري", "soon": "قريب الانتهاء", "expired": "منتهي", "archived": "مؤرشف"}
 STCOL = {"active": "#0a7a4a", "soon": "#c47a00", "expired": "#c0293f", "archived": "#777777"}
@@ -25,7 +28,7 @@ def ar(bb):
     return bb
 
 
-def say(parent, text, error=False, title="مدير التراخيص"):
+def say(parent, text, error=False, title=APP_TITLE):
     (QMessageBox.warning if error else QMessageBox.information)(parent, title, text)
 
 
@@ -47,9 +50,11 @@ class PasswordDialog(QDialog):
     def __init__(self, first=False, locked=False):
         super().__init__()
         self.first, self.seed = first, None
-        self.setWindowTitle("الإعداد الأول - كلمة سر المالك" if first else "مدير التراخيص - دخول")
-        self.resize(420, 200)
-        f = QFormLayout(self)
+        self.setWindowTitle(APP_NAME + (" - الإعداد الأول" if first else " - دخول"))
+        self.resize(440, 260)
+        f = QFormLayout(self); f.setContentsMargins(24, 20, 24, 20); f.setSpacing(10)
+        mark = QLabel(); mark.setPixmap(theme.logo(72, "#17141F")); mark.setAlignment(Qt.AlignCenter); f.addRow(mark)
+        name = QLabel(APP_NAME); name.setObjectName("title"); name.setAlignment(Qt.AlignCenter); name.setLayoutDirection(Qt.LeftToRight); f.addRow(name)
         msg = ("اختر كلمة سر المالك (10 أحرف فأكثر). تُنشأ بها مفتاحك الخاص ولا تُسترجع إن ضاعت." if first else
                ("انتهت جلسة الخمول. أدخل كلمة السر لمتابعة العمل." if locked else "أدخل كلمة سر المالك."))
         l = QLabel(msg); l.setWordWrap(True); f.addRow(l)
@@ -62,11 +67,11 @@ class PasswordDialog(QDialog):
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); f.addRow(bb)
         if first:
             kb = QPushButton("🔑 استيراد مفتاح المالك (ملف .zkowner) — لتطابق مفتاح البرنامج"); kb.clicked.connect(self.import_owner); f.addRow(kb)
-            self.kl = QLabel(""); self.kl.setStyleSheet("color:#34d399"); f.addRow(self.kl)
+            self.kl = QLabel(""); self.kl.setStyleSheet("color:#15803d"); f.addRow(self.kl)
             rb = QPushButton("♻️ استرجاع من ملف نسخة (.zkvault) — نقل من جهاز آخر"); rb.clicked.connect(self.restore_file); f.addRow(rb)
             last = store.list_backups()
             if last:
-                lb = QLabel("وُجدت نسخ سابقة في %s (آخرها %s). الأفضل استرجاعها بدل إنشاء مفتاح جديد." % (store.backup_dir(), last[0][1])); lb.setWordWrap(True); lb.setStyleSheet("color:#ffb36b"); f.addRow(lb)
+                lb = QLabel("وُجدت نسخ سابقة في %s (آخرها %s). الأفضل استرجاعها بدل إنشاء مفتاح جديد." % (store.backup_dir(), last[0][1])); lb.setWordWrap(True); lb.setStyleSheet("color:#b45309"); f.addRow(lb)
         self.fails, self.block = 0, 0.0
 
     def import_owner(self):
@@ -187,7 +192,7 @@ class LicenseForm(QWidget):
         for i, (k, name) in enumerate(lf.FEATURES):
             cb = QCheckBox(name); self.feats[k] = cb; gl.addWidget(cb, 1 + i // 2, i % 2)
         v.addWidget(g2)
-        self.issue_btn = QPushButton("إصدار الترخيص"); self.issue_btn.clicked.connect(self.issue); v.addWidget(self.issue_btn)
+        self.issue_btn = QPushButton("إصدار الترخيص"); self.issue_btn.setObjectName("primary"); self.issue_btn.clicked.connect(self.issue); v.addWidget(self.issue_btn)
         self.mode.currentIndexChanged.connect(self.sync_mode); self.apply_preset(); self.sync_mode()
 
     def sync_mode(self):
@@ -286,23 +291,22 @@ class CodesDialog(QDialog):
 # ------------------------------------------------------------------ الصفحات
 class HomePage(QWidget):
     """الشاشة الرئيسية: ترحيب، بطاقات الحالة، بلاطات الأقسام، المتابعة والنشاط."""
-    TILES = [("new", "ترخيص جديد", "new", "#10b981", "#06b6d4", "إصدار كود تفعيل"), ("customers", "العملاء", "customers", "#0E7C74", "#0E7C74", "التراخيص والتجديد"),
-             ("tg", "تيليجرام", "telegram", "#0ea5e9", "#0E7C74", "طلبات وموافقة"), ("mail", "طلبات البريد", "mail", "#0E7C74", "#0E7C74", "استقبال تلقائي"),
-             ("settings", "الإعدادات والنسخ", "settings", "#55636F", "#0E7C74", "ملف .zkvault"),
-             ("guide", "دليل الاستخدام", "list", "#0E7C74", "#f59e0b", "شرح خطوة بخطوة")]
+    TILES = [("new", "ترخيص جديد", "new", "#5B2EE5", "#B07CFF", "إصدار كود تفعيل"), ("customers", "العملاء", "customers", "#7A3FF2", "#B07CFF", "التراخيص والتجديد"),
+             ("tg", "تيليجرام", "telegram", "#3D6BE5", "#7AA8FF", "طلبات وموافقة"), ("mail", "طلبات البريد", "mail", "#FF5C8A", "#FF9E7A", "استقبال تلقائي"),
+             ("settings", "الإعدادات والنسخ", "settings", "#3A344A", "#6B6480", "ملف .zkvault"),
+             ("guide", "دليل الاستخدام", "list", "#E0447A", "#FF9E7A", "شرح خطوة بخطوة")]
 
     def __init__(self, win):
         super().__init__()
         self.win = win
         v = QVBoxLayout(self); v.setSpacing(12)
-        t = QLabel("مرحباً بك في مركز التراخيص 👋"); t.setObjectName("title"); t.setStyleSheet("font-size:26px"); v.addWidget(t)
         self.sub = QLabel(); self.sub.setObjectName("hint"); v.addWidget(self.sub)
-        row = QHBoxLayout(); self.cards = [stat_card(0, c, col) for c, col in (("إجمالي التراخيص", "#0E7C74"), ("سارية", "#16a34a"), ("قريبة الانتهاء", "#ca8a04"), ("منتهية", "#dc2626"), ("طلبات معلّقة", "#0ea5e9"))]
+        row = QHBoxLayout(); self.cards = [stat_card(0, c, col) for c, col in (("إجمالي التراخيص", "#5B2EE5"), ("سارية", "#15803d"), ("قريبة الانتهاء", "#b45309"), ("منتهية", "#be123c"), ("طلبات معلّقة", "#E0447A"))]
         [row.addWidget(c) for c in self.cards]; v.addLayout(row)
-        g = QFrame(); g.setObjectName("card"); gl = QHBoxLayout(g); gl.setSpacing(12)
+        gl = QHBoxLayout(); gl.setSpacing(12)
         for key, title, ic, c1, c2, sub in self.TILES:
-            tile = GlassTile(key, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, k=key: self.win.open(k)); gl.addWidget(tile)
-        v.addWidget(g)
+            tile = Tile(key, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, k=key: self.win.open(k)); gl.addWidget(tile)
+        v.addLayout(gl)
         lr = QHBoxLayout()
         l1, l2 = QVBoxLayout(), QVBoxLayout(); self.soon, self.log = QListWidget(), QListWidget()
         l1.addWidget(QLabel("<b>⏳ تحتاج متابعة (تنتهي خلال 30 يوماً أو منتهية)</b>")); l1.addWidget(self.soon); l2.addWidget(QLabel("<b>🕘 آخر النشاطات</b>")); l2.addWidget(self.log)
@@ -623,7 +627,7 @@ class SettingsPage(QWidget):
     def test_mail(self):
         st = store_v.settings()
         try:
-            mailer.send(st.get("smtp", {}), st.get("owner_email", ""), "اختبار مدير التراخيص", "رسالة اختبار من ZK License Manager.")
+            mailer.send(st.get("smtp", {}), st.get("owner_email", ""), "اختبار مدير التراخيص", "رسالة اختبار من " + APP_TITLE)
             say(self, "أُرسلت رسالة اختبار إلى %s" % st.get("owner_email", ""))
         except mailer.MailError as e:
             say(self, str(e), True)
@@ -683,48 +687,56 @@ class ActivityFilter(QObject):
 
 
 class MainWindow(QMainWindow):
-    """مركز قيادة: شاشة رئيسية ببلاطات زجاجية فوق خلفية بيضاء متحركة؛ كل قسم يُفتح بلمسة لونه."""
-    NAV = [("new", "ترخيص جديد", "new", "#10b981", "#06b6d4"), ("customers", "العملاء والتراخيص", "customers", "#0E7C74", "#0E7C74"), ("tg", "تيليجرام", "telegram", "#0ea5e9", "#0E7C74"),
-           ("mail", "طلبات البريد", "mail", "#0E7C74", "#0E7C74"), ("settings", "الإعدادات والنسخ", "settings", "#55636F", "#0E7C74"), ("guide", "دليل الاستخدام", "list", "#0E7C74", "#f59e0b")]
+    """شريط جانبي ثابت للأقسام + رأس صفحة + محتوى."""
+    NAV = [("home", "الرئيسية", "home"), ("new", "ترخيص جديد", "new"), ("customers", "العملاء والتراخيص", "customers"), ("tg", "تيليجرام", "telegram"),
+           ("mail", "طلبات البريد", "mail"), ("settings", "الإعدادات والنسخ", "settings"), ("guide", "دليل الاستخدام", "list")]
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("ZK License Manager 5.1.0 - مركز التراخيص"); self.resize(1180, 780)
+        self.setWindowTitle("%s %s - مدير التراخيص" % (APP_NAME, VERSION)); self.resize(1240, 820)
         self.last, self.quitting = time.time(), False
-        self.bg = AnimatedBackground(theme_name="home"); self.setCentralWidget(self.bg)
-        root = QVBoxLayout(self.bg); root.setContentsMargins(16, 12, 16, 8); root.setSpacing(10)
-        bar = QFrame(); bar.setObjectName("card"); bl = QHBoxLayout(bar); bl.setContentsMargins(12, 6, 12, 6)
-        self.back = QPushButton("  الرئيسية"); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#0E7C74", "#0E7C74", 26)); self.back.setIconSize(QSize(20, 20)); self.back.clicked.connect(lambda: self.open("home"))
-        self.crumb = QLabel("ZK License Manager"); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
-        self.dock = QHBoxLayout(); self.dock.setSpacing(6); bl.addLayout(self.dock)
-        self.botlbl = QLabel(); self.botlbl.setObjectName("hint"); bl.addWidget(self.botlbl)
-        self.clock = Clock(); bl.addWidget(self.clock)
-        root.addWidget(bar)
+        page = QWidget(); page.setObjectName("root"); self.setCentralWidget(page)
+        outer = QHBoxLayout(page); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
+        side = QFrame(); side.setObjectName("sidebar"); side.setFixedWidth(230); sv = QVBoxLayout(side); sv.setContentsMargins(14, 20, 14, 14); sv.setSpacing(4)
+        mark = QLabel(); mark.setPixmap(theme.logo(60)); mark.setAlignment(Qt.AlignCenter); sv.addWidget(mark)
+        for text, name in ((APP_NAME, "brand"), ("مدير التراخيص", "brandsub")):
+            l = QLabel(text); l.setObjectName(name); l.setAlignment(Qt.AlignCenter); sv.addWidget(l)
+        sv.addSpacing(18)
+        self.navbtns = {}
+        for k, title, ic in self.NAV:
+            b = QPushButton("  " + title); b.setObjectName("nav"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
+            b.setIcon(theme.icon(ic, "#B07CFF")); b.setIconSize(QSize(18, 18)); b.clicked.connect(lambda _=False, kk=k: self.open(kk))
+            sv.addWidget(b); self.navbtns[k] = b
+        sv.addStretch()
+        self.botlbl = QLabel(); self.botlbl.setObjectName("hint"); self.botlbl.setWordWrap(True); self.botlbl.setAlignment(Qt.AlignCenter); sv.addWidget(self.botlbl)
+        outer.addWidget(side)
+        root = QVBoxLayout(); root.setContentsMargins(22, 14, 22, 10); root.setSpacing(12); outer.addLayout(root, 1)
+        bl = QHBoxLayout(); self.crumb = QLabel(); self.crumb.setObjectName("title"); bl.addWidget(self.crumb); bl.addStretch()
+        self.clock = Clock(); bl.addWidget(self.clock); root.addLayout(bl)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.home = HomePage(self)
         self.form, self.cust, self.tg, self.mail, self.set, self.gd = LicenseForm(self.issued), Customers(self), TelegramPage(self), EmailPage(self), SettingsPage(), GuidePage()
         self.pages = {"home": self.home, "new": self.form, "customers": self.cust, "tg": self.tg, "mail": self.mail, "settings": self.set, "guide": self.gd}
-        self.titles = {k: t for k, t, *_ in self.NAV}; self.titles["home"] = "ZK License Manager"
+        self.titles = {k: t for k, t, _ in self.NAV}
         self.index = {}
         for k, w in self.pages.items():
             self.index[k] = self.stack.addWidget(w)
-        for k, title, ic, c1, c2 in self.NAV:
-            b = QPushButton(); b.setObjectName("dock"); b.setIcon(theme.badge(ic, c1, c2, 36)); b.setIconSize(QSize(34, 34)); b.setToolTip(title); b.clicked.connect(lambda _=False, kk=k: self.open(kk)); self.dock.addWidget(b)
         self.keybar = QLabel(); self.keybar.setAlignment(Qt.AlignCenter); self.keybar.setTextInteractionFlags(Qt.TextSelectableByMouse); self.keybar.setObjectName("hint")
-        self.statusBar().addPermanentWidget(self.keybar); self.statusBar().setStyleSheet("background: rgba(255,255,255,0.8); color: #55636F;")
+        self.statusBar().addPermanentWidget(self.keybar); self.statusBar().setStyleSheet("background: #ffffff; color: #6B6480; border-top: 1px solid #E7E2F1;")
         self.cur = "home"; self.open("home")
         self.tray = None
         if QSystemTrayIcon.isSystemTrayAvailable():
             self.tray = QSystemTrayIcon(self.windowIcon() if not self.windowIcon().isNull() else QApplication.windowIcon(), self)
             m = QMenu(); a1 = QAction("فتح المدير", self); a1.triggered.connect(self.bring); a2 = QAction("إيقاف نهائي", self); a2.triggered.connect(self.quit_all)
-            m.addAction(a1); m.addAction(a2); self.tray.setContextMenu(m); self.tray.setToolTip("ZK License Manager"); self.tray.activated.connect(lambda r: self.bring() if r == QSystemTrayIcon.Trigger else None)
+            m.addAction(a1); m.addAction(a2); self.tray.setContextMenu(m); self.tray.setToolTip(APP_TITLE); self.tray.activated.connect(lambda r: self.bring() if r == QSystemTrayIcon.Trigger else None)
             self.tray.show()
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(5000)
         self.flt = ActivityFilter(self); QApplication.instance().installEventFilter(self.flt)
 
     def open(self, key):
-        self.cur = key; self.bg.set_theme(key); self.stack.setCurrentIndex(self.index[key])
-        self.back.setVisible(key != "home"); self.crumb.setText("  " + self.titles[key] if key != "home" else "ZK License Manager")
+        self.cur = key; self.stack.setCurrentIndex(self.index[key]); self.crumb.setText(self.titles[key])
+        for k, btn in self.navbtns.items():
+            btn.setChecked(k == key)
         self.refresh_all()
 
     def refresh_all(self):
@@ -736,8 +748,8 @@ class MainWindow(QMainWindow):
             warn = "   —   ⚠️ تعذّر حفظ النسخة التلقائية: " + store_v.backup_error[:60]
         self.keybar.setText("🔑 بصمة مفتاحك: %s   —   يجب أن تظهر نفس البصمة في برنامج العميل%s" % (lf.key_id(store_v.public_text()), warn))
         on = bool(BOT and BOT.on); mon = bool(MAILBOT and MAILBOT.on)
-        self.botlbl.setText("● تيليجرام %s  •  ● البريد %s" % ("يعمل" if on else "متوقف", "يعمل" if mon else "متوقف"))
-        self.botlbl.setStyleSheet("color:%s" % ("#16a34a" if (on or mon) else "#0E7C74"))
+        self.botlbl.setText("● تيليجرام %s\n● البريد %s" % ("يعمل" if on else "متوقف", "يعمل" if mon else "متوقف"))
+        self.botlbl.setStyleSheet("color:%s" % ("#4ade80" if (on or mon) else "#A79FBA"))
         w = self.stack.currentWidget()
         if hasattr(w, "refresh"):
             w.refresh()
@@ -781,7 +793,7 @@ class MainWindow(QMainWindow):
         if self.quitting or not ((BOT.on or MAILBOT.on) and self.tray):
             BOT.stop(); MAILBOT.stop(); store_v.lock(); e.accept(); QApplication.quit(); return
         e.ignore(); self.hide()
-        self.tray.showMessage("ZK License Manager", "يعمل الاستقبال التلقائي بالخلفية. للإيقاف: أيقونة الساعة ← إيقاف نهائي.", QSystemTrayIcon.Information, 4000)
+        self.tray.showMessage(APP_TITLE, "يعمل الاستقبال التلقائي بالخلفية. للإيقاف: أيقونة الساعة ← إيقاف نهائي.", QSystemTrayIcon.Information, 4000)
 
     def quit_all(self):
         self.quitting = True; BOT.stop(); MAILBOT.stop(); store_v.lock(); QApplication.quit()
@@ -797,6 +809,7 @@ def main():
         ico = os.path.join(sys._MEIPASS, "assets", "manager.ico")
     if os.path.exists(ico):
         app.setWindowIcon(QIcon(ico))
+    app.setApplicationName(APP_NAME)
     first = not store.initialized()
     d = PasswordDialog(first=first)
     if d.exec() != QDialog.Accepted:

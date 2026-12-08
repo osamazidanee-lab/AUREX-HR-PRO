@@ -1,0 +1,56 @@
+name: Build license manager only
+on:
+  push:
+    branches: [manager-6.0]
+permissions:
+  contents: write
+jobs:
+  manager:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.11' }
+      - name: Install tools
+        shell: pwsh
+        run: choco install innosetup -y --no-progress; python -m pip install -r manager/requirements.txt
+      - name: Test
+        working-directory: manager
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m pytest -v tests
+      - name: Screenshots
+        run: python tools/shots_manager.py shots
+      - name: Build EXE
+        working-directory: manager
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO_License_Manager --icon assets\manager.ico --add-data "assets\manager.ico;assets" --distpath dist_manager --workpath build_manager run_manager.py
+      - name: Self-test EXE
+        working-directory: manager
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'selftest.txt'
+          Start-Process -Wait dist_manager\AUREX_HR_PRO_License_Manager.exe -ArgumentList '--selftest', "`"$out`""
+          if ((Get-Content $out -Raw) -notmatch 'SELFTEST_OK') { Write-Error 'self-test failed'; exit 1 }
+      - name: Build installer
+        working-directory: manager
+        shell: pwsh
+        run: |
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
+          if (-not (Test-Path installer_output\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe)) { Write-Error 'installer not produced'; exit 1 }
+      - name: Publish to branch builds-manager-6
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tmp = Join-Path $env:RUNNER_TEMP 'out'
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Copy-Item manager/installer_output/*.exe $tmp
+          Copy-Item shots/*.png $tmp
+          Set-Location $tmp
+          git init -q
+          git checkout -q -b builds-manager-6
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "license manager 6.0.0"
+          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-manager-6
