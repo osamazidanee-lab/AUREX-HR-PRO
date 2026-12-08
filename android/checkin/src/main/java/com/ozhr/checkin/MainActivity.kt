@@ -47,9 +47,17 @@ class MainActivity : AppCompatActivity() {
     private fun build() {
         val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(30)) }
         col.addView(header("تسجيل الحضور", store.get("name") ?: ""))
+        col.addView(android.widget.TextClock(this).apply {
+            format12Hour = "HH:mm"; format24Hour = "HH:mm"; textSize = 52f; setTextColor(C.INK); typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setPadding(0, dp(14), 0, dp(4))
+        })
         statusCard = card().apply { addView(text("جارٍ التحميل...", 14f, C.MUTED)) }
         col.addView(statusCard)
-        col.addView(button("👆  بصمة وتسجيل دخول/خروج") { onPunch() })
+        col.addView(button("👆\nسجّل ببصمتك") { onPunch() }.apply {
+            textSize = 18f
+            background = android.graphics.drawable.GradientDrawable().apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setColor(C.BRONZE); setStroke(dp(12), C.PILL) }
+            layoutParams = LinearLayout.LayoutParams(dp(220), dp(220)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(18); bottomMargin = dp(12) }
+        })
         msg = text("", 13f, C.MUTED, true).apply { gravity = Gravity.CENTER; setPadding(dp(20), dp(8), dp(20), 0) }
         col.addView(msg)
         col.addView(text("يُسجَّل الوقت تلقائياً كدخول أو خروج حسب ترتيبه بنفس اليوم — لا حاجة لاختيار نوع التسجيل.", 12f, C.MUTED).apply { gravity = Gravity.CENTER; setPadding(dp(24), dp(10), dp(24), 0) })

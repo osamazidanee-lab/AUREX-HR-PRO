@@ -40,13 +40,13 @@ class MainActivity : AppCompatActivity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(24)) }
         val scroll = ScrollView(this).apply { addView(content); isFillViewport = true; layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; background = glass(30); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6))
+            orientation = LinearLayout.HORIZONTAL; background = glass(28); setPadding(dp(6), dp(6), dp(6), dp(6))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(14)) }
         }
         navItems = names.mapIndexed { i, n ->
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(6)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                addView(icon(icons[i], C.MUTED, 22)); addView(text(n, 11f, C.MUTED, true).apply { gravity = Gravity.CENTER })
+                addView(icon(icons[i], C.MUTED, 22).apply { layoutParams = LinearLayout.LayoutParams(dp(56), dp(30)); setPadding(0, dp(4), 0, dp(4)) }); addView(text(n, 11f, C.MUTED, true).apply { gravity = Gravity.CENTER })
                 setOnClickListener { select(i) }
             }
         }
@@ -57,8 +57,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHeader(i: Int) {
         titleBox.removeAllViews()
-        titleBox.addView(topBar(names[i], showBack = i != 0, onBack = { select(0) }, onMenu = { select(4) }))
-        titleBox.addView(text(subs[i], 12.5f, C.MUTED).apply { setPadding(dp(66), 0, dp(18), dp(10)) })
+        titleBox.addView(topBar(names[i], subs[i], showBack = i != 0, onBack = { select(0) }, onMenu = { select(4) }))
     }
 
     override fun onStart() {
@@ -90,8 +89,8 @@ class MainActivity : AppCompatActivity() {
     private fun select(i: Int) {
         tab = i; gen++
         navItems.forEachIndexed { k, v ->
-            val on = k == i; val col = if (on) C.DARKTXT else C.MUTED
-            v.background = if (on) solid(C.LIME, 22) else null
+            val on = k == i; val col = if (on) C.INK else C.MUTED
+            v.getChildAt(0).background = if (on) solid(C.PILL, 15) else null
             (v.getChildAt(0) as android.widget.ImageView).setColorFilter(col); (v.getChildAt(1) as TextView).setTextColor(col)
         }
         showHeader(i); content.removeAllViews()
@@ -126,24 +125,35 @@ class MainActivity : AppCompatActivity() {
      * بالصورة المرجعية؛ filled=false تبقى بطاقة زجاجية داكنة عادية برقم ملوّن (للإحصاءات الثانوية). */
     private fun stat(label: String, hint: String, value: Int, color: Int, ic: Int, filled: Boolean = false): LinearLayout = card().apply {
         layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
-        val fg = if (filled) C.DARKTXT else C.INK; val num = if (filled) C.DARKTXT else color; val mut = if (filled) 0xB312160D.toInt() else C.MUTED
+        val fg = if (filled) C.DARKTXT else C.INK; val num = if (filled) C.DARKTXT else color; val mut = if (filled) C.DARKTXT else C.MUTED
         if (filled) background = solid(color, 22)
-        addView(row(icon(ic, if (filled) C.DARKTXT else color, 22), text("  $label", 13.5f, fg, true)))
+        addView(row(icon(ic, if (filled) C.DARKTXT else color, 18), text(" $label", 12.5f, fg, true)))
+        setPadding(dp(10), dp(12), dp(10), dp(12))
         addView(text(value.toString(), 38f, num, true).apply { setPadding(0, dp(4), 0, 0) })
         addView(text(hint, 11.5f, mut))
     }
 
     private fun home() = load("/api/v1/now") { s ->
         val j = JSONObject(s)
-        content.addView(card().apply {
-            addView(row(icon(R.drawable.ic_home, C.LAVENDER, 22), text("  لوحة AUREX HR PRO", 20f, C.INK, true)))
-            addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 12.5f, C.MUTED).apply { setPadding(0, dp(4), 0, 0) })
+        val inside = j.optInt("inside")
+        val total = inside + j.optInt("left") + j.optInt("absent")
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = solid(C.NAVY, 24); setPadding(dp(18), dp(16), dp(18), dp(16))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) }
+            addView(android.widget.FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(104), dp(104))
+                addView(RingView(context, if (total > 0) 100 * inside / total else 0, 0x33FFFFFF, C.MINT), android.widget.FrameLayout.LayoutParams(-1, -1))
+                addView(text(inside.toString(), 28f, C.WHITE, true), android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), 0)
+                addView(text("موجودون الآن", 18f, C.WHITE, true))
+                addView(text("من $total بين حاضر ومنصرف وغائب", 12.5f, C.ON_NAVY))
+                addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 11.5f, C.ON_NAVY))
+            })
         })
-        // صفّ الحضور/الغياب: بطاقتان ممتلئتان ليموني/بنفسجي بأسلوب "Withdraw / Deposit" بالصورة المرجعية
         content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("موجودون", "داخل الشركة الآن", j.optInt("inside"), C.LIME, R.drawable.ic_check, true), stat("غائبون", "لم يبصموا اليوم", j.optInt("absent"), C.LAVENDER, R.drawable.ic_cross, true)) })
-        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("متأخرون", "بصموا بعد المهلة", j.optInt("late"), C.AMBER, R.drawable.ic_clock), stat("انصرفوا", "أنهوا دوامهم", j.optInt("left"), C.GREEN, R.drawable.ic_exit)) })
+            addAll(stat("غائبون", "لم يبصموا", j.optInt("absent"), C.RED, R.drawable.ic_cross), stat("متأخرون", "بعد المهلة", j.optInt("late"), C.AMBER, R.drawable.ic_clock), stat("انصرفوا", "أنهوا الدوام", j.optInt("left"), C.INK, R.drawable.ic_exit)) })
         listBlock("الغائبون اليوم", "لم تُسجَّل لهم بصمة", j.optJSONArray("absent_list"), R.drawable.ic_cross, C.RED) { o -> o.optString("name") to "رقم ${o.optString("code")}" }
         listBlock("المتأخرون", "بصموا بعد وقت الدوام", j.optJSONArray("late_list"), R.drawable.ic_clock, C.AMBER) { o -> o.optString("name") to "بصم ${o.optString("first")} — تأخير ${o.optInt("late")} دقيقة" }
         if (j.optInt("absent") == 0 && j.optInt("late") == 0) content.addView(empty(R.drawable.ic_check, "كل شيء على ما يرام", "لا غياب ولا تأخير حتى الآن"))
@@ -274,7 +284,7 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
                 addView(row(icon(R.drawable.ic_chart, C.DARKTXT, 22), text("  صافي الرواتب", 13.5f, C.DARKTXT, true)))
                 addView(text(j.optDouble("total_net").toString(), 24f, C.DARKTXT, true).apply { setPadding(0, dp(4), 0, 0) })
-                addView(text("إجمالي هذا الشهر", 11.5f, 0xB312160D.toInt()))
+                addView(text("إجمالي هذا الشهر", 11.5f, C.DARKTXT))
             }, stat("الموظفون", "عدد من لهم كشف هذا الشهر", e.length(), C.LAVENDER, R.drawable.ic_users, true)) })
         content.addView(section("كشف الرواتب", "صافي كل موظف بعد الخصومات والأقساط"))
         val p = j.optJSONArray("payroll") ?: JSONArray()
