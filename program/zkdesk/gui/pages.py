@@ -2242,7 +2242,7 @@ def slip_html(month, x, company=""):
     from . import pdf
     e, s, p = x["emp"], x["s"], x["pay"]
     body = pdf.info([("الموظف", e["name"]), ("الرقم الوظيفي", e["code"]), ("المسمى", e["job_title"]),
-                     ("نوع الأجر", "بالساعة" if e.get("salary_type") == "hourly" else "شهري (دوام كامل)")])
+                     ("نوع الأجر", "بالساعة" if e.get("salary_type") == "hourly" else "شهري (دوام كامل)")], 4)
     body += pdf.info([("أيام الحضور", s["present"]), ("الغياب", s["absent"]), ("الإجازات", s["leave_days"] + s["unpaid_days"]),
                       ("التأخير (دقيقة)", s["late_min"]), ("الساعات", "%g" % s["hours"]), ("الإضافي", "%g" % s["ot"])], 6)
     items = [(k, "%.2f" % v if v > 0 else "", "%.2f" % -v if v < 0 else "") for k, v in _slip_rows(x) if v]

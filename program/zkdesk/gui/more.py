@@ -85,16 +85,16 @@ def daily_html(rows):
 def week_html(w, company_name=""):
     e, s, p = w["emp"], w["s"], w["pay"]
     body = pdf.info([("الموظف", e["name"]), ("الرقم الوظيفي", e["code"]), ("المسمى", e.get("job_title") or ""),
-                     ("نوع الأجر", "بالساعة" if e["salary_type"] == "hourly" else "شهري (دوام كامل)"), ("من", w["start"]), ("إلى", w["end"])])
+                     ("نوع الأجر", "بالساعة" if e["salary_type"] == "hourly" else "شهري (دوام كامل)"), ("من", w["start"]), ("إلى", w["end"])], 3)
     body += pdf.table(["اليوم", "التاريخ", "دخول", "خروج", "الساعات", "تأخير (د)", "الحالة"],
-                      [(r["day"], r["date"], r["first"] or "—", r["last"] if r["last"] != r["first"] else "—", "%g" % r["hours"], r["late"], r["status"] or "—") for r in w["rows"]])
+                      [(r["day"], r["date"], r["first"] or "—", r["last"] if r["last"] != r["first"] else "—", "%g" % r["hours"], r["late"], r["status"] or "—") for r in w["rows"]], pad=3)
     items = [(k, "%.2f" % v) for k, v in (("الأساسي / أجر الساعات", p["gross"]), ("خصم الغياب والإجازة بدون راتب", -p["deduct"]), ("البدلات", p["allow"]), ("أجر الإضافي (%g س)" % s["ot"], p["ot_pay"])) if v]
-    body += "<br>" + pdf.table(["البند", "المبلغ"], items) + pdf.highlight("صافي أجر الأسبوع", "%.2f" % p["net"])
+    body += "<br>" + pdf.table(["البند", "المبلغ"], items, pad=3) + pdf.highlight("صافي أجر الأسبوع", "%.2f" % p["net"])
     note = "لا تشمل القسيمة الأسبوعية السلف والتأمين والضريبة والمكافآت والخصومات اليدوية؛ تُحتسب في الكشف الشهري."
     if w["end"] >= date.today().isoformat():
         note += " تنبيه: هذا الأسبوع لم ينتهِ بعد."
     body += "<p style='color:#64748B;font-size:8.5pt'>%s</p>" % note + pdf.signatures(["المحاسب", "المدير", "توقيع الموظف"])
-    return pdf.page("قسيمة راتب أسبوعية", body, "%s → %s" % (w["start"], w["end"]), company_name)
+    return pdf.page("قسيمة راتب أسبوعية", body, "من %s إلى %s" % (w["start"], w["end"]), company_name)
 
 
 def week_dialog(parent, repo, emp, company_name="", log=lambda t: None):

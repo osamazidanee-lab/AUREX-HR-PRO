@@ -320,7 +320,7 @@ class LettersPage(Page):
         except ValueError as ex:
             return self.view.setPlainText(str(ex))
         from . import pdf
-        self.html = self.html.replace("<h2 align='center'>%s</h2>" % __import__("html").escape(self.repo.setting("company_name", "") or ""), pdf.header(pdf.company()), 1)
+        self.html = pdf.ltr(self.html).replace("<h2 align='center'>%s</h2>" % __import__("html").escape(self.repo.setting("company_name", "") or ""), pdf.header(pdf.company()), 1)
         self.view.setHtml(self.html)
 
     def _doc(self):
