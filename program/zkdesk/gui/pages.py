@@ -2014,9 +2014,10 @@ class AttendanceSearchPage(Page):
         for p in self.repo.punches(start, end_excl):
             by_code.setdefault(p["code"], []).append(p["ts"])
         rows = []
+        emap = errands.private_map(self.repo)
         for e in emps:
             fn = A.resolver(e, shifts, pats, dflt)
-            rrows, _ = A.range_rows(fn, by_code.get(e["code"], []), a, b, hol, None, lmap.get(e["id"]), errands.private_map(self.repo).get(e["id"]))
+            rrows, _ = A.range_rows(fn, by_code.get(e["code"], []), a, b, hol, None, lmap.get(e["id"]), emap.get(e["id"]))
             rows.extend((e["name"], r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rrows)
         return rows
 
@@ -2065,9 +2066,10 @@ class AttendanceSearchPage(Page):
             days.append(d); d += timedelta(days=1)
         headers = ["اسم الموظف"] + [dd.strftime("%d/%m/%Y") for dd in days]
         rows = []
+        emap = errands.private_map(self.repo)
         for e in emps:
             fn = A.resolver(e, shifts, pats, dflt)
-            rrows, _ = A.range_rows(fn, by_code.get(e["code"], []), a, b, hol, None, lmap.get(e["id"]), errands.private_map(self.repo).get(e["id"]))
+            rrows, _ = A.range_rows(fn, by_code.get(e["code"], []), a, b, hol, None, lmap.get(e["id"]), emap.get(e["id"]))
             hmap = {r["date"]: (r["hours"] or 0) for r in rrows}
             rows.append([e["name"]] + [("%g" % hmap[dd.isoformat()]) if hmap.get(dd.isoformat()) else "0" for dd in days])
         return headers, rows
