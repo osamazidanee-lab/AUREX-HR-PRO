@@ -3,7 +3,7 @@ on:
   push:
     branches: [android-new-design]
 permissions:
-  contents: read
+  contents: write
 jobs:
   preview:
     runs-on: ubuntu-latest
@@ -25,3 +25,13 @@ jobs:
         with: { path: AUREX-HR-Manager-test.apk, archive: false, if-no-files-found: error }
       - uses: actions/upload-artifact@v7
         with: { path: AUREX-HR-Employee-test.apk, archive: false, if-no-files-found: error }
+      - name: Publish the test APKs to the preview-apk branch (direct download links)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir out && cp AUREX-HR-Manager-test.apk AUREX-HR-Employee-test.apk out/ && cd out
+          git init -q -b preview-apk
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add . && git commit -qm "Test APKs from $GITHUB_SHA"
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" preview-apk
