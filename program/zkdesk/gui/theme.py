@@ -540,6 +540,14 @@ QPushButton#alert_pending { background: #D1FAE5; color: #065F46; border: 1px sol
 QPushButton#alert_loanreq { background: #FFEDD5; color: #9A3412; border: 1px solid #FDBA74; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#alert_occasions { background: #EDE9FE; color: #5B21B6; border: 1px solid #C4B5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#quick { background: #FFFFFF; color: #1D4ED8; border: 1px solid #93C5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
+QPushButton#seg { background: #FFFFFF; color: #475569; border: 1px solid #DBE4F5; border-radius: 10px; padding: 6px 12px; font-weight: 800; }
+QPushButton#seg:checked { background: #E6F0FF; color: #1D4ED8; border: 2px solid #3B82F6; }
+QPushButton#bigtile { background: #FFFFFF; color: #1E293B; border: 2px solid #DBE4F5; border-radius: 16px; padding: 8px; font-size: 15px; font-weight: 800; }
+QPushButton#bigtile:checked { background: #E6F0FF; color: #1D4ED8; border-color: #3B82F6; }
+QFrame#loading { background: #FFFFFF; border: 2px solid #93C5FD; border-radius: 16px; }
+QFrame#emphead { background: #F0F6FF; border: 1px solid #DBE4F5; border-radius: 14px; }
+QLabel#empname { color: #1E293B; font-size: 19px; font-weight: 800; }
+QLabel#empnet { background: #ECFDF5; color: #065F46; border-radius: 12px; padding: 9px; font-size: 17px; font-weight: 800; }
 QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0EAFF, stop:.5 #EDE9FE, stop:1 #E0F2FE); border: 1px solid #C7D7FE; border-radius: 16px; }
 QFrame#pagehead QLabel#pagetitle { color: #1E293B; font-size: 20px; font-weight: 800; }
 QFrame#pagehead QLabel#pagehint { color: #475569; font-size: 11px; }

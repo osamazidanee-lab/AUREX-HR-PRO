@@ -151,6 +151,20 @@ else:
     snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "37_employee_card", (760, 560))
     snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
     snap(gui.LoginDialog(db, False), "41_login_dialog")
+    # إعادة تصميم الجولة الثالثة
+    w.resize(1366, 720)
+    ap_ = w.page("attsearch")
+    w.open("attsearch"); snap(w, "100_attsearch_all", (1366, 720))
+    ap_.search.setText("2"); ap_._timer.stop(); ap_.set_kind("detail"); snap(w, "101_attsearch_one", (1366, 720))
+    ap_.search.setText(""); ap_.set_scope("group"); ap_.checked = {1, 3}; ap_._fill_list(); ap_.set_kind("summary"); snap(w, "102_attsearch_group", (1366, 720))
+    w.open("payroll"); snap(w, "103_payroll", (1366, 720))
+    lo = w.page("payroll").loading; pages.SYNC = False; lo.start("جارٍ تحميل بيانات الرواتب ..."); pages.SYNC = True; snap(w, "104_loading", (1366, 720)); lo.stop()
+    w.open("status"); snap(w, "105_status", (1366, 720))
+    w.open("mobile"); w.page("mobile").show_side(1); snap(w, "106_mobile_employees", (1366, 720)); w.page("mobile").show_side(0); snap(w, "107_mobile_manager", (1366, 720))
+    snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "108_employee_card", (700, 500))
+    for k in ("attsearch", "payroll", "status", "mobile"):
+        sc = w.stack.widget(w.index[k]); w.open(k); app.processEvents()
+        print("scroll", k, "v", sc.verticalScrollBar().maximum(), "h", sc.horizontalScrollBar().maximum(), "window", w.width(), w.height())
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf
     from zkdesk import mobile

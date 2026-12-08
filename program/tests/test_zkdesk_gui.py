@@ -176,3 +176,29 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
 
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None
+
+
+def test_attendance_search_and_background_delivery(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path))
+    import threading, time
+    from zkdesk.gui import attsearch, pages, theme
+    qa = QApplication.instance() or QApplication([]); theme.apply(qa)
+    # نتيجة العمل الخلفي يجب أن تصل على خيط الواجهة
+    pages.SYNC = False
+    owner, got = pages.QWidget(), []
+    pages.run_bg(owner, lambda: threading.current_thread().name, lambda r, e: got.append((r, e, threading.current_thread() is threading.main_thread())))
+    for _ in range(200):
+        qa.processEvents(); time.sleep(0.02)
+        if got:
+            break
+    assert got and got[0][1] is None and got[0][2], got
+    pages.SYNC = True
+    db = Db.sqlite(); schema.create(db); repo = Repo(db, KEY); repo.add_shift("ص")
+    repo.add_employee(code="1", name_ar="أحمد"); b = repo.add_employee(code="1015", name_ar="سارة")
+    pg = attsearch.AttendanceSearchPage(repo, FakeLic()); pg.refresh()
+    assert pg.scope == "all" and pg.data["count"] == 2
+    pg.search.setText("1015"); pg._timer.stop(); pg.reload()
+    assert pg.scope == "one" and pg.ids() == [b] and pg.data["count"] == 1 and pg.list.count() == 1
+    pg.set_scope("group"); assert pg.ids() == [] and pg.data["rows"] == []
+    pg.mark_shown(True); assert pg.data["count"] == 1
+    pg.set_scope("all"); pg.set_kind("detail"); assert pg.t.rowCount() >= 2 and pg.t.columnCount() == 11

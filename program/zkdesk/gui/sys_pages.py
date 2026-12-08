@@ -3,7 +3,7 @@ import json, os
 from datetime import datetime
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
@@ -336,66 +336,75 @@ class MobilePage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "ربط الجوال", "تطبيق AUREX HR PRO Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
         self.win = win
-        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
+        self.v.setSpacing(6)
+        # الإعدادات المشتركة بسطر واحد، والخيارات المتقدمة (من خارج الشبكة) مخفية حتى تُطلب
         self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
-        self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
         self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
-        self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري — للاتصال من خارج الشركة)")
-        eb = icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "#0ea5e9", "#2563EB", perm="automation")
-        er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(eb)
-        hint = QLabel("للاتصال من خارج الشركة: 1) اضغط «اكتشاف IP الخارجي».  2) في الراوتر افتح المنفذ (Port Forwarding) من هذا المنفذ إلى عنوان هذا الكمبيوتر أعلاه.  3) فعّل الخيار السابق واحفظ، ثم أنشئ كود ربط — سيحمل العنوانين، والتطبيق يجرّب المحلي أولاً ثم الخارجي. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
-        g.addRow(self.on); g.addRow("المنفذ", self.port); g.addRow(self.pub); g.addRow("عنوان هذا الكمبيوتر", self.addr); g.addRow("العنوان الخارجي", er); g.addRow(hint)
-        r = QHBoxLayout()
-        r.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
-        r.addWidget(icon_btn("إنشاء كود ربط", self.make_code, "key", "#DBEAFE", "#2563EB", perm="automation"))
-        r.addStretch(); g.addRow(r); self.v.addWidget(f)
-        self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); self.v.addWidget(self.codebox)
-        self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); self.v.addWidget(self.paylbl)
-        self.pend = QListWidget(); self.pend.setMaximumHeight(90); self.v.addWidget(QLabel("طلبات ربط بانتظار موافقتك:")); self.v.addWidget(self.pend)
+        bar = QHBoxLayout(); bar.addWidget(self.on); bar.addWidget(QLabel("المنفذ")); bar.addWidget(self.port); bar.addWidget(QLabel("العنوان")); bar.addWidget(self.addr); bar.addStretch()
+        bar.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "", "", perm="automation", primary=True))
+        adv_btn = QPushButton(T("خيارات متقدمة")); adv_btn.setObjectName("seg"); adv_btn.setCheckable(True); bar.addWidget(adv_btn); self.v.addLayout(bar)
+        adv = QFrame(); adv.setObjectName("card"); g = rtl_form(QFormLayout(adv))
+        self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
+        self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري)")
+        er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "", "", perm="automation"))
+        hint = QLabel("للاتصال من خارج الشركة: اكتشف IP الخارجي، افتح المنفذ في الراوتر (Port Forwarding)، فعّل الخيار واحفظ، ثم أنشئ كود ربط. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
+        g.addRow(self.pub); g.addRow("العنوان الخارجي", er); g.addRow(hint); adv.hide(); adv_btn.toggled.connect(adv.setVisible); self.v.addWidget(adv)
+
+        tiles = QHBoxLayout(); self.side_btns = []
+        for i_, (text, ic) in enumerate((("ربط جوال المدير", "shield"), ("ربط جوال الموظفين", "emp"))):
+            t = QPushButton(T(text)); t.setObjectName("bigtile"); t.setCheckable(True); t.setAutoExclusive(True); t.setIcon(theme.lux(ic, 44)); t.setIconSize(QSize(44, 44))
+            t.setCursor(Qt.PointingHandCursor); t.clicked.connect(lambda _=False, k=i_: self.show_side(k)); tiles.addWidget(t); self.side_btns.append(t)
+        self.v.addLayout(tiles)
+        self.sides = QStackedWidget(); self.v.addWidget(self.sides, 1)
+
+        def listbox(layout, title):
+            layout.addWidget(QLabel("<b>%s</b>" % title)); w = QListWidget(); w.setMinimumHeight(56); layout.addWidget(w, 1); return w
+
+        # ---- المدير
+        man = QFrame(); man.setObjectName("card"); mh = QHBoxLayout(man); right = QVBoxLayout(); left = QVBoxLayout(); mh.addLayout(right, 1); mh.addLayout(left, 1)
+        right.addWidget(icon_btn("إنشاء كود ربط للمدير", self.make_code, "key", "", "", perm="automation", primary=True))
+        self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); right.addWidget(self.codebox)
+        self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.paylbl)
+        note = QLabel("تطبيق المدير (APK) لن يرتبط قبل إضافة مفتاح توقيع جديد للتطبيق."); note.setObjectName("hint"); note.setWordWrap(True); right.addWidget(note); right.addStretch()
+        self.pend = listbox(left, "طلبات ربط بانتظار موافقتك")
         r2 = QHBoxLayout()
-        r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "#22c55e", "#16a34a", perm="automation"))
-        r2.addWidget(icon_btn("رفض", lambda: self.decide(False), "ban", "#ef4444", "#dc2626", perm="automation"))
-        r2.addStretch(); self.v.addLayout(r2)
-        self.devs = QListWidget(); self.v.addWidget(QLabel("الأجهزة المرتبطة:")); self.v.addWidget(self.devs)
+        r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "", "", perm="automation"))
+        r2.addWidget(icon_btn("رفض", lambda: self.decide(False), "ban", "", "", perm="automation")); r2.addStretch(); left.addLayout(r2)
+        self.devs = listbox(left, "أجهزة المدير المرتبطة")
         r3 = QHBoxLayout()
-        r3.addWidget(icon_btn("إلغاء ربط الجهاز المحدد", self.revoke, "trash", "#ef4444", "#dc2626", perm="automation"))
-        r3.addWidget(icon_btn("نشر تحديث التطبيق (APK)", self.publish_apk, "upload", "#10b981", "#0ea5e9", perm="automation"))
-        r3.addStretch(); self.v.addLayout(r3)
-        self.apkv = QLabel(""); self.apkv.setObjectName("hint"); self.v.addWidget(self.apkv)
+        r3.addWidget(icon_btn("إلغاء الربط", self.revoke, "trash", "", "", perm="automation"))
+        r3.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_apk, "upload", "", "", perm="automation")); r3.addStretch(); left.addLayout(r3)
+        self.apkv = QLabel(""); self.apkv.setObjectName("hint"); left.addWidget(self.apkv)
+        self.sides.addWidget(man)
 
-        # تسجيل الحضور من جوال الموظف نفسه — بطريقتين: صفحة ويب (بلا تطبيق) أو تطبيق AUREX HR PRO Checkin
-        # (APK مستقل بأيقونة خاصة، تفعيله بمسح QR من هون مباشرة). كلاهما يشترك بنفس جدول الأجهزة
-        # emp_devices وبنفس بصمة الحضور (source="mobile").
-        ckf = QFrame(); ckf.setObjectName("card"); ckv = QVBoxLayout(ckf)
-        ckv.addWidget(QLabel(T("تسجيل حضور الموظفين عبر الجوال")))
-        ckv.addWidget(QLabel(T("1) صفحة ويب (بلا تطبيق):")))
-        self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.checkin_url)
-        ck_hint = QLabel("اطلب من كل موظف فتح هذا الرابط من متصفح جواله مرة واحدة، ثم إدخال رقمه الوظيفي ورمزه الشخصي (عيّنه له من بطاقة الموظف ← تبويب «جوال الحضور»)، ثم فتح القفل ببصمة/وجه جواله. أول زيارة قد يُظهر المتصفح تحذير «الاتصال غير خاص» لأن شهادة الخادم ذاتية التوقيع — هذا متوقّع، والموظف يضغط «متابعة» أو «زيارة الموقع على أي حال».")
-        ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); ckv.addWidget(ck_hint)
+        # ---- الموظفون: صفحة ويب (QR مشترك) أو تطبيق الحضور (QR لكل موظف) — نفس جدول emp_devices
+        ckf = QFrame(); ckf.setObjectName("card"); eh = QHBoxLayout(ckf); right = QVBoxLayout(); left = QVBoxLayout(); eh.addLayout(right, 1); eh.addLayout(left, 1)
+        right.addWidget(QLabel(T("<b>صفحة الويب (بلا تطبيق)</b> — على نفس شبكة الواي فاي")))
+        self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.checkin_url)
         qb = QHBoxLayout()
-        qb.addWidget(icon_btn("إظهار QR صفحة الحضور", self.show_checkin_qr, "phone", "", "", perm="automation"))
-        qb.addWidget(icon_btn("لافتة QR للطباعة (PDF)", self.save_checkin_poster, "print", "", "", perm="automation"))
-        qb.addStretch(); ckv.addLayout(qb)
-        self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); ckv.addWidget(self.checkin_qr)
-
-        ckv.addWidget(QLabel(T("2) تطبيق AUREX HR PRO Checkin (APK مستقل):")))
+        qb.addWidget(icon_btn("إظهار QR", self.show_checkin_qr, "phone", "", "", perm="automation", primary=True))
+        qb.addWidget(icon_btn("لافتة للطباعة", self.save_checkin_poster, "print", "", "", perm="automation")); qb.addStretch(); right.addLayout(qb)
+        self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); right.addWidget(self.checkin_qr)
+        ck_hint = QLabel("أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.")
+        ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); right.addWidget(ck_hint); right.addStretch()
+        left.addWidget(QLabel(T("<b>تطبيق الحضور (APK)</b> — يحتاج مفتاح توقيع جديد قبل أن يرتبط")))
         qr_row = QHBoxLayout()
         self.emp_pick = QComboBox(); qr_row.addWidget(self.emp_pick, 1)
-        qr_row.addWidget(icon_btn("توليد QR تفعيل", self.make_emp_qr, "phone", "#2563EB", "#2563EB", perm="automation"))
-        ckv.addLayout(qr_row)
-        self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); ckv.addWidget(self.emp_qr_img)
-        self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); self.emp_qr_txt.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.emp_qr_txt)
-        ckv.addWidget(QLabel("ثبّت تطبيق AUREX HR PRO Checkin بجوال الموظف، افتحه، واختر «مسح رمز QR» ليمسح الرمز الظاهر فوق (صالح 10 دقائق ولمرة واحدة) — فيُربط الجوال بسجل هذا الموظف تلقائياً بلا حاجة لإدخال أي رمز. بعدها يفتح الموظف التطبيق ويضغط تسجيل دخول/خروج، ويفتح القفل ببصمة/وجه جهازه."))
-        apkr = QHBoxLayout()
-        apkr.addWidget(icon_btn("نشر تحديث تطبيق الحضور (APK)", self.publish_checkin_apk, "upload", "#10b981", "#0ea5e9", perm="automation"))
-        apkr.addStretch(); ckv.addLayout(apkr)
-        self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); ckv.addWidget(self.checkin_apkv)
-
-        self.emp_devs = QListWidget(); self.emp_devs.setMaximumHeight(90); ckv.addWidget(QLabel("جوالات الحضور المرتبطة (الصفحة أو التطبيق معاً):")); ckv.addWidget(self.emp_devs)
-        ckv.addWidget(icon_btn("إلغاء ربط جوال الحضور المحدد", self.revoke_emp_device, "trash", "#ef4444", "#dc2626", perm="automation"))
-        self.v.addWidget(ckf)
+        qr_row.addWidget(icon_btn("توليد QR", self.make_emp_qr, "phone", "", "", perm="automation")); left.addLayout(qr_row)
+        self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); left.addWidget(self.emp_qr_img)
+        self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); left.addWidget(self.emp_qr_txt)
+        self.emp_devs = listbox(left, "جوالات الموظفين المرتبطة")
+        r4 = QHBoxLayout()
+        r4.addWidget(icon_btn("إلغاء الربط", self.revoke_emp_device, "trash", "", "", perm="automation"))
+        r4.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_checkin_apk, "upload", "", "", perm="automation")); r4.addStretch(); left.addLayout(r4)
+        self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); left.addWidget(self.checkin_apkv)
+        self.sides.addWidget(ckf)
+        self.show_side(1)
 
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
+
+    def show_side(self, k):
+        self.side_btns[k].setChecked(True); self.sides.setCurrentIndex(k)
 
     def srv(self):
         return getattr(self.win, "mobile", None)
@@ -892,6 +901,24 @@ class DoorGatesPage(Page):
         self.diagram.set_gates(gates)
 
 
+class ConnectionList(QWidget):
+    """أجزاء البرنامج كأزرار بأيقونات في عمودين؛ الضغط يعرض شرح الجزء أسفلها."""
+    def __init__(self, tree, parent=None):
+        super().__init__(parent)
+        name, desc, icon, self.children = tree
+        nodes = [(name, desc, icon)]
+        for n, d, ic, kids in self.children:
+            nodes.append((n, d, ic)); nodes += [(a, b, c) for a, b, c, _ in kids]
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); grid = QGridLayout(); grid.setSpacing(4); v.addLayout(grid)
+        self.about = QLabel(T(desc)); self.about.setObjectName("empnet"); self.about.setWordWrap(True); self.about.setStyleSheet("font-size:12px")
+        for k, (n, d, ic) in enumerate(nodes):
+            short = n.split(" (")[0]
+            b = QPushButton(short); b.setObjectName("seg"); b.setIcon(theme.lux(ic[0], 22)); b.setIconSize(QSize(22, 22)); b.setToolTip("%s\n%s" % (n, d)); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, t="%s: %s" % (short, d): self.about.setText(t))
+            grid.addWidget(b, k // 2, k % 2)
+        v.addWidget(self.about); v.addStretch()
+
+
 class ConnectionStatusPage(Page):
     """شجرة التربيط: قسمان. فوق فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج الآن (القاعدة، الترخيص،
     أجهزة البصمة، ربط الجوال، تيليجرام) بنقطة خضراء/حمراء. تحته شجرة ثابتة مفصّلة توضّح كيف كل وحدة بالكود
@@ -899,19 +926,18 @@ class ConnectionStatusPage(Page):
     def __init__(self, repo, lc, win, version):
         super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، وكيف يعمل من الداخل بالتفصيل")
         self.win, self.version = win, version
-        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f); fv.setContentsMargins(4, 4, 4, 4)
-        self.circle = CircularConnectionDiagram()
-        fv.addWidget(self.circle); self.v.addWidget(f)
+        halves = QHBoxLayout(); halves.setSpacing(10)
+        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f); fv.setContentsMargins(6, 6, 6, 6)
+        fv.addWidget(QLabel("<b>%s</b>" % T("الوضع الحالي")))
+        self.circle = CircularConnectionDiagram(); self.circle.setMinimumHeight(300); fv.addWidget(self.circle, 1)
         row = QHBoxLayout()
-        b = QPushButton(T("🔄 فحص الاتصال الآن")); b.clicked.connect(self.check_now); row.addWidget(b)
-        b2 = QPushButton(T("🛠 إصلاح ملفات النظام")); b2.clicked.connect(self.repair); row.addWidget(b2)
-        row.addStretch(); self.v.addLayout(row)
-
-        f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2)
-        fv2.addWidget(QLabel("<b>%s</b>" % T("كيف يعمل البرنامج من الداخل — نظام أيقونات متصلة ببعضها (مرّر الفأرة فوق أي أيقونة للتفاصيل)")))
-        self.diagram = ConnectionDiagram(CONNECTION_TREE)
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.diagram)
-        fv2.addWidget(sc, 1); self.v.addWidget(f2, 1)
+        row.addWidget(icon_btn("فحص الاتصال الآن", self.check_now, "refresh", "", "", primary=True))
+        row.addWidget(icon_btn("إصلاح ملفات النظام", self.repair, "settings", "", ""))
+        row.addStretch(); fv.addLayout(row); halves.addWidget(f, 1)
+        f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2); fv2.setContentsMargins(6, 6, 6, 6)
+        fv2.addWidget(QLabel("<b>%s</b>" % T("التفصيل — اضغط أي جزء لتعرف عمله")))
+        self.diagram = ConnectionList(CONNECTION_TREE); fv2.addWidget(self.diagram, 1)
+        halves.addWidget(f2, 1); self.v.addLayout(halves, 1)
         self._render()
 
     def repair(self):

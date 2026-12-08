@@ -438,7 +438,6 @@ class FollowUpPage(Page):
         self.t2 = make_table(self.EXP_H); self.v.addWidget(self.t2, 1)
         r2 = QHBoxLayout(); r2.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — وثائق قريبة الانتهاء", self.EXP_H, self._exp_rows, "follow_exp"), "download", "#10b981", "#0ea5e9", perm="export")); r2.addStretch(); self.v.addLayout(r2)
         self._late_rows, self._exp_rows = [], []
-        self.refresh()
 
     def refresh(self):
         self.repo.set_setting("follow_absent_th", self.absth.value()); self.repo.set_setting("follow_late_th", self.lateth.value())
