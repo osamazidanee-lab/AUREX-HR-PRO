@@ -108,7 +108,7 @@ else:
     def go(key, name):
         w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
     go("home", "01_home")
-    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide", "auto"), 2):
+    for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide", "auto", "attsearch", "schedule", "files", "letters", "warnings", "custody", "reviews", "eos", "charts", "followup"), 2):
         if k == "reports": w.page("reports").m.setCurrentIndex(1)
         if k == "payroll": w.page("payroll").m.setCurrentIndex(1)
         go(k, "%02d_%s" % (i, k))
