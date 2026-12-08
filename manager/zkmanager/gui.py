@@ -348,7 +348,7 @@ class Customers(QWidget):
         top = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText("بحث بالاسم / الجهاز / الهاتف ..."); self.q.textChanged.connect(self.refresh); top.addWidget(self.q)
         self.arch = QCheckBox("إظهار المؤرشف"); self.arch.toggled.connect(self.refresh); top.addWidget(self.arch); v.addLayout(top)
         self.t = QTableWidget(0, 6); self.t.setHorizontalHeaderLabels(["العميل", "رقم الجهاز", "البريد", "الانتهاء", "الحالة", "آخر تعديل"])
-        self.t.setEditTriggers(QAbstractItemView.NoEditTriggers); self.t.setSelectionBehavior(QAbstractItemView.SelectRows); self.t.horizontalHeader().setStretchLastSection(True); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.t.setEditTriggers(QAbstractItemView.NoEditTriggers); self.t.setSelectionBehavior(QAbstractItemView.SelectRows); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.t.doubleClicked.connect(self.codes); v.addWidget(self.t)
         row = QHBoxLayout()
         for text, fn in (("عرض الأكواد", self.codes), ("تجديد / تعديل", self.renew), ("تعديل البيانات", self.info), ("أرشفة / إلغاء الأرشفة", self.archive), ("حذف السجل", self.delete), ("تصدير CSV", self.export)):
