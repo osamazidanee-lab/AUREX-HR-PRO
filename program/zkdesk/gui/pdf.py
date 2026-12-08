@@ -5,7 +5,9 @@ from datetime import datetime
 from PySide6.QtCore import QMarginsF, QUrl
 from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
-NAVY, BLUE, SOFT, LINE, GREY = "#1E3A8A", "#2563EB", "#EEF4FF", "#C7D7FE", "#64748B"
+# ألوان خفيفة: خلفيات فاتحة ونص داكن (مريحة للعين وموفّرة للحبر)
+NAVY, BLUE, SOFT, LINE, GREY = "#1E40AF", "#BFD7FF", "#F5F9FF", "#DCE7F7", "#64748B"
+HEAD, ZEBRA, TOTAL, BAND = "#E6F0FF", "#FAFCFF", "#EEF5FF", "#F0F6FF"
 _NUM = re.compile(r"\+?\d+(?:[-/:]\d+)+(?: \d{2}:\d{2})?")
 
 
@@ -42,8 +44,8 @@ def header(c, fallback_name=""):
 
 
 def band(title, sub=""):
-    return ("<br><table width='100%%' cellspacing='0' cellpadding='9'><tr><td bgcolor='%s' align='center'><span style='font-size:15pt;font-weight:700;color:#ffffff'>%s</span>%s</td></tr></table><br>"
-            % (NAVY, esc(title), "<br><span style='font-size:9pt;color:#DBEAFE'>%s</span>" % esc(sub) if sub else ""))
+    return ("<br><table width='100%%' cellspacing='0' cellpadding='9'><tr><td bgcolor='%s' align='center'><span style='font-size:15pt;font-weight:700;color:%s'>%s</span>%s</td></tr></table><br>"
+            % (BAND, NAVY, esc(title), "<br><span style='font-size:9pt;color:%s'>%s</span>" % (GREY, esc(sub)) if sub else ""))
 
 
 def info(pairs, per_row=2):
@@ -60,17 +62,17 @@ def info(pairs, per_row=2):
 
 def table(headers, rows, total_last=False, pad=6):
     out = "<table width='100%%' border='1' cellspacing='0' cellpadding='%d' style='border-color:%s;border-style:solid'><thead><tr>" % (pad, LINE)
-    out += "".join("<th bgcolor='%s' style='color:#ffffff'>%s</th>" % (BLUE, esc(h)) for h in reversed(headers)) + "</tr></thead>"
+    out += "".join("<th bgcolor='%s' style='color:%s'>%s</th>" % (HEAD, NAVY, esc(h)) for h in reversed(headers)) + "</tr></thead>"
     for i, r in enumerate(rows):
         total = total_last and i == len(rows) - 1
-        bg = "#DBEAFE" if total else (SOFT if i % 2 else "#FFFFFF")
+        bg = TOTAL if total else (ZEBRA if i % 2 else "#FFFFFF")
         out += "<tr>" + "".join("<td bgcolor='%s' align='center'>%s</td>" % (bg, "<b>%s</b>" % esc(c) if total else esc(c)) for c in reversed(list(r))) + "</tr>"
     return out + "</table>"
 
 
 def highlight(label, value):
-    return ("<br><table width='100%%' cellspacing='0' cellpadding='11'><tr><td bgcolor='#059669' align='center'><span style='color:#ffffff;font-size:12pt'>%s</span>"
-            "<br><span style='color:#ffffff;font-size:21pt;font-weight:700'>%s</span></td></tr></table>") % (esc(label), esc(value))
+    return ("<br><table width='100%%' cellspacing='0' cellpadding='9'><tr><td bgcolor='#ECFDF5' align='center'><span style='color:#047857;font-size:11pt'>%s</span>"
+            "<br><span style='color:#065F46;font-size:20pt;font-weight:700'>%s</span></td></tr></table>") % (esc(label), esc(value))
 
 
 def signatures(names):
@@ -94,3 +96,10 @@ def write(path, html, landscape=False):
     w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); w.setPageMargins(QMarginsF(10, 10, 10, 10), QPageLayout.Millimeter)
     w.setPageOrientation(QPageLayout.Landscape if landscape else QPageLayout.Portrait)
     document(html).print_(w)
+
+
+def letter(html):
+    """خطاب hrx.letter_html برأس الشركة وشريط العنوان نفسيهما."""
+    c = company()
+    html = ltr(html).replace("<h2 align='center'>%s</h2>" % _html.escape(c["name"]), header(c), 1)
+    return re.sub(r"<h1 align='center'>(.*?)</h1>", lambda m: band(_html.unescape(m.group(1))), html, count=1)

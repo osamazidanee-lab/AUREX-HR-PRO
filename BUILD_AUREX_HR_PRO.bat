@@ -11,9 +11,9 @@ if not defined PY (
 )
 %PY% -m venv "%TEMP%\aurex_build" || goto fail
 set "VPY=%TEMP%\aurex_build\Scripts\python.exe"
-"%VPY%" -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode || goto fail
+"%VPY%" -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow || goto fail
 "%VPY%" tools\prepare_pub.py || goto fail
-"%VPY%" -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO --icon assets\oz_logo.ico --add-data "zkdesk\assets\help;zkdesk\assets\help" --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode run_desktop.py || goto fail
+"%VPY%" -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO --icon assets\oz_logo.ico --add-data "zkdesk\assets\help;zkdesk\assets\help" --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import PIL --hidden-import qrcode run_desktop.py || goto fail
 set "ISCC="
 for %%P in ("%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" "%ProgramFiles%\Inno Setup 6\ISCC.exe" "%LocalAppData%\Programs\Inno Setup 6\ISCC.exe") do if exist %%P set "ISCC=%%~P"
 if not defined ISCC (

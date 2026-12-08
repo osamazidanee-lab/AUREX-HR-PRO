@@ -82,7 +82,7 @@ def test_export(tmp_path):
         import openpyxl
     except ImportError:
         return
-    export.to_xlsx(str(tmp_path / "a.xlsx"), ["a", "b"], [(1, 2)]); assert openpyxl.load_workbook(str(tmp_path / "a.xlsx")).active["A2"].value == 1
+    export.to_xlsx(str(tmp_path / "a.xlsx"), ["a", "b"], [(1, 2)]); assert openpyxl.load_workbook(str(tmp_path / "a.xlsx")).active["A4"].value == 1      # سطرا عنوان ثم الرأس
 
 
 def test_rotation_pattern_3_evening_3_morning():

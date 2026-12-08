@@ -24,3 +24,14 @@ def test_xlsx_from_skips_blank_rows(tmp_path):
     _, r2 = export.from_xlsx(path)
     assert len(r2) == 2       # الصف الفارغ أُهمل
     assert r2[0][0] == "1" and r2[1][0] == "2"
+
+
+def test_xlsx_design_keeps_values_safe(tmp_path):
+    from openpyxl import load_workbook
+    path = str(tmp_path / "d.xlsx")
+    export.to_xlsx(path, ["الرمز", "الاسم", "الصافي"], [["007", "=1+1", "2600.50"], ["", "الإجمالي", "2600.50"]], "كشف 12/2026", {"name": "شركة", "logo": ""})
+    ws = load_workbook(path).active
+    assert ws["A1"].value == "شركة" and ws["A3"].value == "الرمز" and ws.freeze_panes == "A4"
+    assert ws["A4"].value == "007" and ws["B4"].data_type == "s" and ws["C4"].value == 2600.5
+    headers, rows = export.from_xlsx(path)
+    assert headers == ["الرمز", "الاسم", "الصافي"] and rows[0][0] == "007"
