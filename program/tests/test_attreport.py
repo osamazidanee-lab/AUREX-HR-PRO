@@ -35,3 +35,9 @@ def test_build_scopes_and_kinds():
     assert len(attreport.build(r, "log", [a], d, d)["rows"]) == 2 and len(attreport.build(r, "log", None, d, d)["rows"]) == 3
     empty = attreport.build(r, "summary", [], d, d)                      # لا أحد محدد = لا بيانات (ليس الكل)
     assert empty["rows"] == [] and empty["count"] == 0
+
+
+def test_recent_punches_returns_newest_only():
+    r, a, b, c = mk()
+    got = r.recent_punches(2)
+    assert [p["ts"] for p in got] == ["2026-11-29 16:00:00", "2026-11-29 09:00:00"]
