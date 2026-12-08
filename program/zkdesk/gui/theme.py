@@ -1,4 +1,5 @@
 """مظهر زجاجي (Glassmorphism) + أيقونات مرسومة بالكود (بلا ملفات خارجية)."""
+import os, tempfile
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 
@@ -546,5 +547,44 @@ def lux(name, size=44):
     return QIcon(pm)
 
 
+PAGE_QSS = """
+QFrame#pagehead { background: #0F2A43; border: 1px solid #C9A557; border-radius: 14px; }
+QFrame#pagehead QLabel#pagetitle { color: #F6E3AE; font-size: 20px; font-weight: 800; }
+QFrame#pagehead QLabel#pagehint { color: #CDD9E5; font-size: 11px; }
+QWidget#page QPushButton { background: #0F2A43; color: #F6E3AE; border: 1px solid #C9A557; border-radius: 10px; padding: 8px 16px; font-weight: 700; }
+QWidget#page QPushButton:hover { background: #1B3D5C; color: #ffffff; }
+QWidget#page QPushButton#primary { background: #D9B866; color: #0F2A43; border-color: #A9822F; }
+QWidget#page QPushButton#primary:hover { background: #F6E3AE; }
+QWidget#page QPushButton[role="file"] { background: #0E7C74; color: #ffffff; border-color: #0E7C74; }
+QWidget#page QPushButton[role="file"]:hover { background: #12968C; }
+QWidget#page QPushButton[role="danger"] { background: #B42318; color: #ffffff; border-color: #B42318; }
+QWidget#page QPushButton[role="danger"]:hover { background: #D92D20; }
+QWidget#page QPushButton:disabled { background: #9AA7B4; color: #EEF1F4; border-color: #9AA7B4; }
+QWidget#page QPushButton#iconbtn { padding: 2px; }
+QWidget#page QHeaderView::section { background: #0F2A43; color: #F6E3AE; border: none; padding: 9px; font-weight: 800; }
+QWidget#page QTabBar::tab { padding: 8px 20px; font-weight: 700; }
+QWidget#page QTabBar::tab:selected { background: #0F2A43; color: #F6E3AE; border-color: #C9A557; }
+QCheckBox::indicator, QListWidget::indicator, QTableWidget::indicator { width: 20px; height: 20px; border: 2px solid #0F2A43; border-radius: 5px; background: #ffffff; }
+QCheckBox::indicator:checked, QListWidget::indicator:checked, QTableWidget::indicator:checked { background: #0E7C74; border-color: #C9A557; image: url(@TICK@); }
+QCheckBox::indicator:disabled { background: #C5CED6; border-color: #8A97A3; }
+"""
+
+
+def _tick_png():
+    """علامة صح بيضاء تُرسم وقت التشغيل وتُحفظ بملف مؤقت ليقرأها QSS."""
+    path = os.path.join(tempfile.mkdtemp(prefix="aurex_ui_"), "tick.png")
+    pm = QPixmap(40, 40); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor("#ffffff"), 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawLine(QPointF(8, 21), QPointF(17, 30)); p.drawLine(QPointF(17, 30), QPointF(32, 11)); p.end()
+    pm.save(path, "PNG")
+    return path.replace("\\", "/")
+
+
+_TICK = []
+
+
 def apply(app, dark=False):
-    app.setStyleSheet(QSS_DARK if dark else QSS)
+    if not _TICK:
+        _TICK.append(_tick_png())
+    app.setStyleSheet((QSS_DARK if dark else QSS) + PAGE_QSS.replace("@TICK@", '"%s"' % _TICK[0]))
