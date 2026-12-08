@@ -43,7 +43,8 @@ def to_xlsx(path, headers, rows, title="تقرير", company=None):
     fill = lambda color: PatternFill("solid", fgColor=color)
     side = Side(style="thin", color="DCE7F7"); box = Border(left=side, right=side, top=side, bottom=side)
     mid = Alignment(horizontal="center", vertical="center", wrap_text=True)
-    sub = "  —  ".join(x for x in (title, date.today().isoformat()) if x)
+    # علامة اتجاه حول التواريخ كي لا تنقلب داخل العنوان العربي
+    sub = re.sub(r"\d+(?:[-/]\d+)+", "\u200e\\g<0>\u200e", "  —  ".join(x for x in (title, date.today().isoformat()) if x))
     for row, text, size, color, bg, height in ((1, c.get("name") or "AUREX HR PRO", 18, "1E40AF", "FFFFFF", 46), (2, sub, 12, "1E40AF", "F0F6FF", 24)):
         ws.cell(row, 1, text); ws.merge_cells("A%d:%s%d" % (row, last, row)); ws.row_dimensions[row].height = height
         cell = ws.cell(row, 1); cell.font = Font(bold=True, size=size, color=color); cell.alignment = mid; cell.data_type = "s"
