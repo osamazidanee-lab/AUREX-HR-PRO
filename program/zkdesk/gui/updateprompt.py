@@ -16,7 +16,7 @@ class UpdatePrompt(QDialog):
         v = QVBoxLayout(self); v.setContentsMargins(24, 20, 24, 18); v.setSpacing(10)
         icon = QLabel(); icon.setPixmap(theme.lux("download", 64).pixmap(64, 64)); icon.setAlignment(Qt.AlignCenter); v.addWidget(icon)
         title = QLabel(T("يوجد تحديث جديد للبرنامج")); title.setAlignment(Qt.AlignCenter); title.setStyleSheet("font-size:19px;font-weight:900"); v.addWidget(title)
-        ver = QLabel("%s <b>%s</b> &nbsp;•&nbsp; %s <b style='color:#2563EB'>%s</b>" % (T("نسختك"), version, T("الجديدة"), info.get("version", "")))
+        ver = QLabel("%s <b>%s</b> &nbsp;•&nbsp; %s <b style='color:%s'>%s</b>" % (T("نسختك"), version, T("الجديدة"), theme.ink("#2563EB"), info.get("version", "")))
         ver.setAlignment(Qt.AlignCenter); v.addWidget(ver)
         notes = (info.get("notes") or "").strip()
         if notes:

@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "6.3.2"
+VERSION = "10.0.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -560,6 +560,7 @@ class MainWindow(QMainWindow):
         theme.apply(QApplication.instance(), self.dark_on)
         self.repo.set_setting("dark_mode", "1" if self.dark_on else "0")
         self.theme_btn.setText("☀️" if self.dark_on else "🌙")
+        self.open(self.cur)                  # إعادة تعبئة الصفحة الحالية لتأخذ ألوان الجداول الجديدة
 
     def _toggle_drawer(self):
         """زر ☰: يظهر/يخفي شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم. الشريط العلوي ظاهر

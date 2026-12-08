@@ -787,7 +787,7 @@ class ConnectionDiagram(QWidget):
             ic, c1, c2 = icon
             pm = theme.badge(ic, c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 7), pm)
-        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
+        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F2A43")))
         txt = QRectF(rect.x() + 4, rect.top() + 7 + sz + 4, rect.width() - 8, rect.height() - (7 + sz + 8))
         p.drawText(txt, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, name)
 
@@ -840,11 +840,11 @@ class DoorGatesDiagram(QWidget):
             sz = 36; c1, c2 = ("#22c55e", "#15803d") if is_open else ("#2563EB", "#55636F")
             pm = theme.badge("lock", c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 10), pm)
-            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
+            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F2A43")))
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 2, rect.width() - 12, 20), Qt.AlignHCenter | Qt.AlignTop, name)
             f2 = QFont(p.font()); f2.setPointSizeF(8); f2.setBold(True); p.setFont(f2); p.setPen(ring)
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 22, rect.width() - 12, 16), Qt.AlignHCenter | Qt.AlignTop, T("🔓 مفتوح الآن") if is_open else T("🔒 مغلق"))
-            f3 = QFont(p.font()); f3.setPointSizeF(7.4); f3.setBold(False); p.setFont(f3); p.setPen(QColor("#55636F"))
+            f3 = QFont(p.font()); f3.setPointSizeF(7.4); f3.setBold(False); p.setFont(f3); p.setPen(QColor(theme.ink("#55636F")))
             sub = (T("آخر دخول: %s — %s") % (ts, who)) if ts else T("لا يوجد سجل بعد")
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 40, rect.width() - 12, 30), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, sub)
         total_h = y + self.NODE_H + 14
