@@ -173,7 +173,7 @@ else:
     pdf_png("71_slip_week", more.week_html(hrx.week_pay(repo, repo.employees()[0], hrx.week_start(today - timedelta(days=7)))))
     w.dash.refresh(); pdf_png("72_daily", more.daily_html(w.dash.rows))
     pdf_png("73_report", pages._table_html("كشف رواتب تجريبي", ["الرقم", "الموظف", "أيام الحضور", "الصافي"], [[x["emp"]["code"], x["emp"]["name"], x["s"]["present"], "%.2f" % x["pay"]["net"]] for x in month]))
-    pdf_png("74_letter", hrx.letter_html("salary", repo.employees()[1], "شركة النور للتجارة").replace("<h2 align='center'>شركة النور للتجارة</h2>", pdf.header(pdf.company())))
+    pdf_png("74_letter", pdf.ltr(hrx.letter_html("salary", repo.employees()[1], "شركة النور للتجارة")).replace("<h2 align='center'>شركة النور للتجارة</h2>", pdf.header(pdf.company())))
     url = "https://192.168.1.10:8787/checkin"; qr = os.path.join(out, "qr.png"); more.qr_image(url, 600).save(qr, "PNG")
     pdf_png("75_qr_poster", more.qr_poster_html(url, qr))
     # صفحة الحضور على الجوال
