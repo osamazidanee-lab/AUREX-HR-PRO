@@ -27,26 +27,26 @@ import android.widget.TextView
 object C {
     @Volatile var night = false
     private fun pick(l: Long, d: Long): Int = (if (night) d else l).toInt()
-    val BG0: Int get() = pick(0xFFF6F2E9, 0xFF0A1422)
-    val INK: Int get() = pick(0xFF0B1A2B, 0xFFF7F3EA)
-    val MUTED: Int get() = pick(0xFF5B6676, 0xFFA9B4C4)
-    val NAVY: Int get() = pick(0xFF0B1A2B, 0xFF0E2236)
-    val NAVY2: Int get() = pick(0xFF1B3A5C, 0xFF24496F)
-    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF12263A)
-    val EDGE: Int get() = pick(0xFFE9E1CD, 0xFF22384F)
+    val BG0: Int get() = pick(0xFFF0F7FF, 0xFF0B1426)
+    val INK: Int get() = pick(0xFF0F1B3D, 0xFFEAF2FF)
+    val MUTED: Int get() = pick(0xFF55648A, 0xFFA3B4D9)
+    val NAVY: Int get() = pick(0xFF4F46E5, 0xFF3730A3)
+    val NAVY2: Int get() = pick(0xFF0EA5E9, 0xFF0369A1)
+    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF14213F)
+    val EDGE: Int get() = pick(0xFFDCE8FA, 0xFF22345C)
     val GREEN: Int get() = pick(0xFF047857, 0xFF6EE7B7)
     val GREEN_BG: Int get() = pick(0xFFD1FAE5, 0xFF0F3D30)
     val RED: Int get() = pick(0xFFBE123C, 0xFFFDA4AF)
     val RED_BG: Int get() = pick(0xFFFFE4E9, 0xFF45121F)
-    val LIME: Int get() = pick(0xFF8A6A1F, 0xFFE8D29A)
+    val LIME: Int get() = pick(0xFF4F46E5, 0xFF93A4FF)
     val LAVENDER: Int get() = pick(0xFF1D4ED8, 0xFF93C5FD)
     val DARKTXT: Int get() = pick(0xFFFFFFFF, 0xFF17102E)
     val AMBER: Int get() = pick(0xFF92400E, 0xFFFCD34D)
     val AMBER_BG: Int get() = pick(0xFFFEF3C7, 0xFF3F2D07)
     val LAV_BG: Int get() = pick(0xFFDBEAFE, 0xFF1B2A4D)
-    val PILL: Int get() = pick(0xFFF4E7C4, 0xFF3A3118)
+    val PILL: Int get() = pick(0xFFE0EAFF, 0xFF26356B)
     const val WHITE = Color.WHITE
-    const val ON_NAVY = 0xFFF1DFAE.toInt()
+    const val ON_NAVY = 0xFFE0E7FF.toInt()
     const val MINT = 0xFF6EE7B7.toInt()
 }
 
@@ -139,7 +139,7 @@ fun Context.card(): LinearLayout = LinearLayout(this).apply {
 fun Context.button(t: String, kind: Int = 0, onClick: () -> Unit): Button = Button(this).apply {
     text = t; isAllCaps = false; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; stateListAnimator = null
     when (kind) {
-        0 -> { setTextColor(0xFF0B1A2B.toInt()); background = grad(0xFFE8D29A.toInt(), 0xFFB58A2E.toInt(), 28) }                                   // أساسي ليموني
+        0 -> { setTextColor(C.WHITE); background = grad(C.NAVY, C.NAVY2, 28) }                                   // أساسي ليموني
         1 -> { setTextColor(C.INK); background = glass(26) }                                                                              // ثانوي زجاجي
         2 -> { setTextColor(C.RED); background = solid(C.RED_BG, 26) }                                                                   // خطر
         3 -> { setTextColor(C.GREEN); background = solid(C.GREEN_BG, 26) }                                                               // موافقة
@@ -159,8 +159,8 @@ fun Context.input(hint: String, password: Boolean = false): EditText = EditText(
 fun Context.chip(t: String, fg: Int, bgc: Int): TextView = text(t, 12f, fg, true).apply { background = solid(bgc, 20); setPadding(dp(11), dp(4), dp(11), dp(4)) }
 
 /** شريحة تصفية قابلة للنقر (مختارة = تعبئة ليمونية بنص داكن). */
-fun Context.filterChip(t: String, on: Boolean, click: () -> Unit): TextView = text(t, 13f, if (on) 0xFF0B1A2B.toInt() else C.INK, true).apply {
-    background = if (on) solid(0xFFD4AF55.toInt(), 20) else glass(20); setPadding(dp(14), dp(7), dp(14), dp(7)); setOnClickListener { click() }
+fun Context.filterChip(t: String, on: Boolean, click: () -> Unit): TextView = text(t, 13f, if (on) C.WHITE else C.INK, true).apply {
+    background = if (on) solid(C.LIME, 20) else glass(20); setPadding(dp(14), dp(7), dp(14), dp(7)); setOnClickListener { click() }
     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
 }
 
