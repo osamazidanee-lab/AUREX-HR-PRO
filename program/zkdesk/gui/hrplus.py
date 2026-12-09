@@ -397,7 +397,14 @@ class EmployeePickerDialog(QDialog):
         super().__init__(parent); self.setWindowTitle(T("اختيار الموظفين")); self.resize(420, 540)
         from PySide6.QtWidgets import QListWidget, QListWidgetItem, QLineEdit
         v = QVBoxLayout(self)
+        self.repo = repo
         self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); v.addWidget(self.q)
+        grow = QHBoxLayout(); self.grp = QComboBox(); self.grp.addItem(T("— مجموعاتي المحفوظة —"), None)
+        for nm in self._groups():
+            self.grp.addItem(nm, nm)
+        self.grp.activated.connect(self._load_group); grow.addWidget(self.grp, 1)
+        sv = QPushButton(T("حفظ كمجموعة")); sv.clicked.connect(self._save_group); grow.addWidget(sv)
+        dl = QPushButton(T("حذف المجموعة")); dl.clicked.connect(self._del_group); grow.addWidget(dl); v.addLayout(grow)
         row = QHBoxLayout()
         for text, fn in (("تحديد الكل", lambda: self._all(True)), ("إلغاء التحديد", lambda: self._all(False)), ("عكس التحديد", self._inv)):
             b = QPushButton(T(text)); b.clicked.connect(fn); row.addWidget(b)
@@ -409,6 +416,43 @@ class EmployeePickerDialog(QDialog):
         self.cnt = QLabel(""); v.addWidget(self.cnt)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
         self.q.textChanged.connect(self._filter); self.lst.itemChanged.connect(self._count); self._count()
+
+    def _groups(self):
+        import json
+        try:
+            return json.loads(self.repo.setting("emp_groups", "{}") or "{}")
+        except Exception:
+            return {}
+
+    def _store(self, g):
+        import json
+        self.repo.set_setting("emp_groups", json.dumps(g, ensure_ascii=False))
+
+    def _load_group(self, i):
+        nm = self.grp.itemData(i)
+        if nm is None:
+            return
+        ids = set(self._groups().get(nm, []))
+        for k in range(self.lst.count()):
+            it = self.lst.item(k); it.setCheckState(Qt.Checked if it.data(Qt.UserRole) in ids else Qt.Unchecked)
+
+    def _save_group(self):
+        from PySide6.QtWidgets import QInputDialog
+        nm, ok = QInputDialog.getText(self, T("حفظ كمجموعة"), T("اسم المجموعة"))
+        nm = nm.strip()
+        if not (ok and nm and self.ids()):
+            return
+        g = self._groups(); g[nm] = self.ids(); self._store(g)
+        if self.grp.findData(nm) < 0:
+            self.grp.addItem(nm, nm)
+        self.grp.setCurrentIndex(self.grp.findData(nm))
+
+    def _del_group(self):
+        nm = self.grp.currentData()
+        if nm is None:
+            return
+        g = self._groups(); g.pop(nm, None); self._store(g)
+        self.grp.removeItem(self.grp.currentIndex()); self.grp.setCurrentIndex(0)
 
     def _vis(self):
         return [self.lst.item(i) for i in range(self.lst.count()) if not self.lst.item(i).isHidden()]
@@ -436,3 +480,18 @@ class EmployeePickerDialog(QDialog):
 def pick_employees(parent, repo, chosen=()):
     d = EmployeePickerDialog(parent, repo, chosen)
     return d.ids() if d.exec() == QDialog.Accepted else None
+
+
+def add_multi_button(dialog, emp_combo, layout, button_before=None):
+    """يضيف زر «تطبيق على عدة موظفين / الكل» لأي نافذة فيها قائمة موظف؛ النتيجة بـ dialog.multi."""
+    dialog.multi = []
+    b = QPushButton(T("👥 تطبيق على عدة موظفين / الكل"))
+
+    def pick():
+        ids = pick_employees(dialog, dialog.repo, dialog.multi or [emp_combo.currentData()])
+        if ids is None:
+            return
+        dialog.multi = ids; emp_combo.setEnabled(not ids)
+        b.setText(T("👥 تطبيق على %d موظف (اضغط للتغيير)") % len(ids) if ids else T("👥 تطبيق على عدة موظفين / الكل"))
+    b.clicked.connect(pick); layout.addWidget(b)
+    return b

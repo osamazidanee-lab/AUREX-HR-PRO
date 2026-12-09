@@ -50,6 +50,8 @@ class LeaveDialog(QDialog):
         for w in (self.emp, self.kind):
             w.currentIndexChanged.connect(self.upd)
         self.upd()
+        from . import hrplus
+        hrplus.add_multi_button(self, self.emp, bv)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
 
     def upd(self):
@@ -61,11 +63,17 @@ class LeaveDialog(QDialog):
     def save(self):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
-        try:
-            self.repo.add_leave(self.emp.currentData(), self.kind.currentData(), self.a.date().toString("yyyy-MM-dd"), self.b.date().toString("yyyy-MM-dd"), self.note.text().strip(),
-                                "approved" if self.ok.isChecked() else "pending")
-        except ValueError as e:
-            return say(self, str(e), True)
+        bad = []
+        for eid in (self.multi or [self.emp.currentData()]):
+            try:
+                self.repo.add_leave(eid, self.kind.currentData(), self.a.date().toString("yyyy-MM-dd"), self.b.date().toString("yyyy-MM-dd"), self.note.text().strip(),
+                                    "approved" if self.ok.isChecked() else "pending")
+            except ValueError as e:
+                bad.append(str(e))
+        if bad and not self.multi:
+            return say(self, bad[0], True)
+        if bad:
+            say(self, T("تعذّر %d من %d: %s") % (len(bad), len(self.multi), bad[0]), True)
         self.accept()
 
 
