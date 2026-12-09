@@ -18,7 +18,7 @@ from . import errands, summary
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
-CERT_APP_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
+CERT_APP_SHA256 = "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
 # مؤقت: مفتاح نسخ التجربة من التطبيقين (فرع preview-apk). يُحذف عند إصدار النسخ الموقّعة بالمفتاح الرسمي.
 CERT_TEST_SHA256 = "51a565010e64e42b66cec01d5167ecd4bb43f124ef118b6ff3a0e1b4a98d5fc5"
 # مفاتيح توقيع بناء GitHub للتطبيقين الجديدين (المدير، الموظفين)
