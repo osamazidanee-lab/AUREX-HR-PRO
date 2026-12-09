@@ -178,7 +178,7 @@ class AttendanceSearchPage(Page):
         if kind == "log" and res.get("legend"):
             self.legend.setText(" &nbsp; ".join("<span style='color:%s'>■</span> %s" % (c, n) for n, c in res["legend"]))
         elif kind == "detail":
-            self.legend.setText(T("أخضر: بصمة يدوية كاملة") + " &nbsp; " + "<span style='color:#16a34a'>■</span> &nbsp;" + T("أصفر: خروج يدوي") + " <span style='color:#ca8a04'>■</span> &nbsp;" + T("أحمر: بصمة يدوية وحيدة") + " <span style='color:#dc2626'>■</span>")
+            self.legend.setText(" &nbsp; ".join("<span style='color:%s'>■</span> %s" % (c, T(n)) for c, n in (("#16a34a", "أخضر: بصمة يدوية كاملة"), ("#ca8a04", "أصفر: خروج يدوي"), ("#dc2626", "أحمر: بصمة يدوية وحيدة"))))
         else:
             self.legend.setText("")
         note = "%d موظف — %d سطر" % (res["count"], len(res["rows"]))
