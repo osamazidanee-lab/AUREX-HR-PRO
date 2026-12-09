@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, Q
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
-from .. import attendance as A, errands, export, hrx, zkdevice
+from .. import attendance as A, errands, export, hrx, repo as repo_mod, zkdevice
 from ..i18n import T
 from . import theme
 
@@ -529,7 +529,8 @@ class DashboardPage(Page):
         # لم يبصموا بعد/إجازة اليوم/غادروا الدوام — بدل "الأجهزة" اللي صار إلها لوحة مستقلة (_devices_status_panel).
         stats = (("الموظفون النشطون", "#2563EB", "active", "#2563EB", "#2563EB"), ("حضروا اليوم", "#16a34a", "present", "#10b981", "#16a34a"),
                  ("متأخرون اليوم", "#ca8a04", "late", "#f59e0b", "#ca8a04"), ("لم يبصموا بعد", "#dc2626", "pending", "#55636F", "#1B3D5C"),
-                 ("في إجازة اليوم", "#0891b2", "leaveday", "#14b8a6", "#0d9488"), ("غادروا الدوام", "#7c3aed", "checkout", "#2563EB", "#2563EB"))
+                 ("في إجازة اليوم", "#0891b2", "leaveday", "#14b8a6", "#0d9488"), ("غادروا الدوام", "#7c3aed", "checkout", "#2563EB", "#2563EB"),
+                 ("سجّلوا عبر الجوال", "#0ea5e9", "phone", "#0ea5e9", "#0284c7"))
         self.c = [chip(t, a, ic) if compact else card(0, t, a) for t, a, ic, c1, c2 in stats]
         if compact:
             self.v.setContentsMargins(0, 0, 0, 0)
@@ -539,7 +540,7 @@ class DashboardPage(Page):
         # بطاقات "حضروا اليوم/متأخرون/لم يبصموا بعد/في إجازة اليوم" قابلة للضغط: تفتح قائمة بالموظفين
         # المعنيين بالاسم والوقت (طلب المستخدم). "الموظفون النشطون" و"الأجهزة" تبقيان بلا ضغط (أرقام إجمالية
         # بلا تفصيل زمني له معنى هون).
-        self.drill_kind = {1: "present", 2: "late", 3: "absent", 4: "onleave", 5: "left"}
+        self.drill_kind = {1: "present", 2: "late", 3: "absent", 4: "onleave", 5: "left", 6: "mobile"}
         for i, kind in self.drill_kind.items():
             c = self.c[i]; c.setCursor(Qt.PointingHandCursor); c.setToolTip("اضغط لعرض التفاصيل")
             c.mousePressEvent = (lambda ev, k=kind: self._drill(k))
@@ -553,9 +554,11 @@ class DashboardPage(Page):
     def refresh(self):
         r = self.repo; emps = r.employees(); today = date.today()
         shifts = {s["id"]: s for s in r.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None); pats = {p["id"]: p for p in r.patterns()}
-        first = {}; last = {}
+        first = {}; last = {}; mob = {}
         for p in r.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00"):
             first.setdefault(p["code"], p["ts"]); last[p["code"]] = p["ts"]
+            if str(p.get("source") or "").startswith("mobile"):
+                mob.setdefault(p["code"], []).append(str(p["ts"])[11:16])
         lm = r.leave_map(); late = absent = onleave = 0
         # صفوف التفصيل لبطاقات "حضروا/متأخرون/لم يبصموا/إجازة" (تُفتح بالضغط على البطاقة).
         self.rows = {"present": [], "late": [], "absent": [], "onleave": []}
@@ -578,19 +581,21 @@ class DashboardPage(Page):
         self.rows["left"] = [(e["name"], "دخل %s — خرج %s" % (first[e["code"]][11:16], last[e["code"]][11:16])) for e in emps if e["code"] in first and last[e["code"]] != first[e["code"]]]
         # "غادروا الدوام": كل موظف حاضر عنده أكثر من بصمة اليوم (بصمة دخول وأخرى خروج بوقت مختلف).
         left_today = len(self.rows["left"])
-        for c, v in zip(self.c, (len(emps), present, late, absent, onleave, left_today)):
+        # من سجّل بصمته من جوال الموظف اليوم (أيقونة 📱): الاسم وأوقات ضغطاته
+        self.rows["mobile"] = [("📱 " + e["name"], "  ".join(mob[e["code"]])) for e in emps if e["code"] in mob]
+        for c, v in zip(self.c, (len(emps), present, late, absent, onleave, left_today, len(self.rows["mobile"]))):
             c.big.setText(str(v))
         if self.compact:
             return
         devs = r.devices()
         names = {e["code"]: e["name"] for e in emps}; dn = {d["id"]: d["name"] for d in devs}
-        fill(self.t, [(names.get(p["code"], p["code"]), p["ts"], dn.get(p["device_id"], "يدوي")) for p in r.recent_punches(12)])
+        fill(self.t, [(names.get(p["code"], p["code"]), p["ts"], repo_mod.mobile_label(p.get("source")) or dn.get(p["device_id"], "يدوي")) for p in r.recent_punches(12)])
         fill(self.d, [(d["name"], "%s:%s" % (d["ip"], d["port"]), d["last_sync"] or "لم يُسحب بعد") for d in devs])
 
     def _drill(self, kind):
         """نافذة التفصيل عند الضغط على إحدى بطاقات (حضروا/متأخرون/لم يبصموا/إجازة اليوم): اسم الموظف ووقته."""
-        titles = {"present": "حضروا اليوم", "late": "متأخرون اليوم", "absent": "لم يبصموا بعد اليوم", "onleave": "في إجازة اليوم", "left": "غادروا الدوام"}
-        col2 = {"present": "وقت الحضور", "late": "وقت الحضور", "absent": "الحالة", "onleave": "نوع الإجازة", "left": "الدخول والخروج"}
+        titles = {"present": "حضروا اليوم", "late": "متأخرون اليوم", "absent": "لم يبصموا بعد اليوم", "onleave": "في إجازة اليوم", "left": "غادروا الدوام", "mobile": "سجّلوا عبر الجوال اليوم"}
+        col2 = {"present": "وقت الحضور", "late": "وقت الحضور", "absent": "الحالة", "onleave": "نوع الإجازة", "left": "الدخول والخروج", "mobile": "أوقات التسجيل"}
         rows = getattr(self, "rows", {}).get(kind, [])
         d = QDialog(self); d.setWindowTitle(titles[kind]); fit_window(d, 420, 480, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(d); v.addWidget(dialog_header(titles[kind], "customers", "#2563EB", "#DBEAFE", "%d" % len(rows)))

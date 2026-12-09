@@ -18,6 +18,14 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature")
 
 
+def mobile_label(source):
+    """تسمية مصدر البصمة إذا كانت من جوال الموظف (للأيقونة بالبرنامج)، وإلا نص فارغ."""
+    src = str(source or "")
+    if src == "mobile-offline":
+        return "📱 جوال (دون اتصال)"
+    return "📱 جوال" if src.startswith("mobile") else ""
+
+
 class Repo:
     def __init__(self, db, master_key):
         self.db, self.f = db, crypto.Fields(master_key)
@@ -229,7 +237,7 @@ class Repo:
     def recent_punches(self, n=12):
         # الحدّ داخل الاستعلام نفسه: تحميل جدول البصمات كاملاً كان يبطّئ لوحة التحكم مع تراكم السنين
         top, limit = ("TOP %d " % int(n), "") if self.db.kind == "mssql" else ("", " LIMIT %d" % int(n))
-        return self.db.q("SELECT %scode,ts,device_id FROM punches ORDER BY ts DESC%s" % (top, limit))
+        return self.db.q("SELECT %scode,ts,device_id,source FROM punches ORDER BY ts DESC%s" % (top, limit))
 
     def punch_log(self, start, end_excl, emp_id=None, limit=500):
         """سجل بصمات مفصّل بأي مدى زمني (مش بالضرورة شهر كامل): كل بصمة مع اسم الموظف وقسمه واسم الجهاز،
@@ -238,7 +246,7 @@ class Repo:
         المستخدم: تتبّع الخروج بإذن والرجوع عن طريق البصمة نفسها بلا أي إدخال يدوي إضافي). يرجع الأحدث
         أولاً، بحد أقصى limit. emp_id قد تكون رقماً مفرداً أو قائمة/مجموعة معرّفات (لتقرير عدة موظفين
         محدَّدين معاً — طلب المستخدم: اختيار موظفين محدَّدين بدل موظف واحد أو الكل)."""
-        sql = ("SELECT p.id,p.ts,p.code,p.device_id,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
+        sql = ("SELECT p.id,p.ts,p.code,p.device_id,p.source,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
                "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
                "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
         params = [start, end_excl]
@@ -263,7 +271,7 @@ class Repo:
                     kind = "midout" if (i % 2) == 1 else "midin"  # فردي = خروج بإذن، زوجي = عودة من الإذن
                 out.append({"id": r["id"], "ts": r["ts"], "code": r["code"], "emp_id": r["emp_id"],
                             "name": r["name_ar"] or r["name_en"] or r["code"], "dept": r["dept_name"] or "",
-                            "device": r["device_name"] or "", "device_id": r["device_id"], "kind": kind})
+                            "device": mobile_label(r.get("source")) or r["device_name"] or "", "device_id": r["device_id"], "source": r.get("source") or "", "kind": kind})
         out.sort(key=lambda x: x["ts"], reverse=True)
         return out[:limit]
 

@@ -415,10 +415,37 @@ def checkin_status(repo, code):
     return {"count": len(rows), "first": rows[0][11:16] if rows else "", "last": rows[-1][11:16] if rows else ""}
 
 
-def do_checkin(repo, eid):
+OFFLINE_MAX_AGE, OFFLINE_SKEW = timedelta(hours=48), timedelta(minutes=2)
+
+
+def event_time(t, now=None):
+    """وقت ضغط الموظف دون اتصال (من ساعة الجوال): يُرفض المستقبل وما هو أقدم من يومين."""
+    now = now or datetime.now()
+    try:
+        d = datetime.strptime(str(t)[:19], A.FMT)
+    except (ValueError, TypeError):
+        raise ApiError(400, "وقت التسجيل غير صالح")
+    if d > now + OFFLINE_SKEW:
+        raise ApiError(400, "وقت التسجيل في المستقبل — اضبط ساعة الجوال")
+    if d < now - OFFLINE_MAX_AGE:
+        raise ApiError(400, "التسجيل أقدم من يومين — راجع المدير")
+    return d
+
+
+def do_checkin(repo, eid, data=None):
+    """بصمة من جوال الموظف. مع المفتاح t = تسجيل محفوظ دون اتصال (وقت الضغط من الجوال، مصدره mobile-offline
+    ويظهر للمدير بعلامة مراجعة). التكرار آمن: نفس (الموظف، الوقت) لا يُسجَّل مرتين."""
     e = repo.employee(eid)
     if not e or not e["active"]:
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    t = (data or {}).get("t")
+    if t:
+        d = event_time(t)
+        ts = d.strftime(A.FMT)
+        repo.add_punches(0, [(e["code"], ts, 0, 0)], "mobile-offline")
+        errands.close_on_punch(repo, eid, d)
+        repo.audit("mobile", "تسجيل بصمة دون اتصال من جوال الموظف: %s — وقت الضغط %s — وصل %s" % (e["name"], ts, datetime.now().strftime("%Y-%m-%d %H:%M")))
+        return {"ok": True, "name": e["name"], "time": ts[11:16], "offline": True, **emp_day(repo, e)}
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     repo.add_punches(0, [(e["code"], now, 0, 0)], "mobile")
     errands.close_on_punch(repo, eid)
@@ -436,9 +463,30 @@ def day_state(repo, code):
     return "out" if gap.total_seconds() >= 60 else "in"
 
 
+def day_events(repo, e):
+    """الخط الزمني لليوم لشاشة السجل: دخول، خروج بإذن، عودة، خروج. off=True للتسجيل الذي وصل دون اتصال."""
+    today = date.today()
+    rows = [p for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
+    rows.sort(key=lambda p: str(p["ts"]))
+    ev = []
+    if rows:
+        ev.append({"k": "in", "t": str(rows[0]["ts"])[11:16], "label": "تسجيل دخول", "off": rows[0].get("source") == "mobile-offline"})
+        last = rows[-1]
+        if (datetime.strptime(str(last["ts"])[:19], A.FMT) - datetime.strptime(str(rows[0]["ts"])[:19], A.FMT)).total_seconds() >= 60:
+            ev.append({"k": "out", "t": str(last["ts"])[11:16], "label": "تسجيل خروج", "off": last.get("source") == "mobile-offline"})
+    er = errands.latest(repo, e["id"])
+    if er:
+        if er["out_ts"]:
+            ev.append({"k": "errand_out", "t": er["out_ts"][11:16], "label": "خروج بإذن — %s" % er["place"], "off": False})
+        if er["back_ts"]:
+            ev.append({"k": "errand_back", "t": er["back_ts"][11:16], "label": "عودة من الإذن", "off": False})
+    ev.sort(key=lambda x: x["t"])
+    return ev
+
+
 def emp_day(repo, e):
     """كل ما تحتاجه شاشة تطبيق الموظف."""
-    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"]))}
+    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e)}
 
 
 def do_errand(repo, eid, action, data):
@@ -452,7 +500,7 @@ def do_errand(repo, eid, action, data):
                 raise ValueError("سجّل حضورك أولاً")
             errands.request(repo, eid, data.get("kind", ""), data.get("place", ""), data.get("expected", ""), data.get("note", ""))
         else:
-            errands.move(repo, eid, action)
+            errands.move(repo, eid, action, event_time(data["t"]) if data.get("t") and action in ("start", "back") else None)
     except ValueError as ex:
         raise ApiError(400, str(ex))
     repo.audit("mobile", "مشوار (%s) من جوال الموظف: %s" % (action, e["name"]))
@@ -694,7 +742,7 @@ def handle(st, method, raw_path, body, headers, ip):
             st.fail(ip); raise
     if method == "POST" and path == API + "/checkin":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
-        return J(do_checkin(st.repo, info["emp_id"]))
+        return J(do_checkin(st.repo, info["emp_id"], data))
     if method == "POST" and path == API + "/checkin/leave":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_leave_request(st.repo, info["emp_id"], data))
