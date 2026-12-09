@@ -34,12 +34,12 @@ jobs:
         working-directory: src/android
         run: |
           grep -v 'include(":app")' settings.gradle.kts > s.tmp && mv s.tmp settings.gradle.kts
-          gradle --no-daemon -q :checkin:assembleRelease -PcheckinVersion=1.8.0 -PcheckinCode=12
+          gradle --no-daemon -q :checkin:assembleRelease -PcheckinVersion=1.8.1 -PcheckinCode=13
       - name: Lint report (informational)
         continue-on-error: true
         working-directory: src/android
         run: |
-          gradle --no-daemon -q :checkin:lintRelease -PcheckinVersion=1.8.0 -PcheckinCode=12 || true
+          gradle --no-daemon -q :checkin:lintRelease -PcheckinVersion=1.8.1 -PcheckinCode=13 || true
           cat checkin/build/lint.txt 2>/dev/null | grep -A3 'Error:' | head -80; grep 'Warning:' checkin/build/lint.txt | sed -E 's/.*src\/main\///' | cut -c1-230 | head -60; echo LINT-DONE; tail -3 checkin/build/lint.txt 2>/dev/null
       - name: Verify signature
         run: |
@@ -51,8 +51,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p /tmp/out && cp src/android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_Employee_1.8.0.apk
+          mkdir -p /tmp/out && cp src/android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_Employee_1.8.1.apk
           cd /tmp/out && git init -q && git checkout -q -b builds-checkin
           git config user.name github-actions && git config user.email actions@users.noreply.github.com
-          git add -A && git commit -q -m "employee apk 1.8.0"
+          git add -A && git commit -q -m "employee apk 1.8.1"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds-checkin
