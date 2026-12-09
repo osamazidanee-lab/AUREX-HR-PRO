@@ -142,6 +142,36 @@ def decide_swap(repo, sid, approve, by=""):
     repo.audit(by or "system", "%s تبديل وردية: %s مع %s يوم %s" % ("اعتماد" if approve else "رفض", x["name"], x["with"], x["day"]))
 
 
+# ------------------------------------------------------------ طلب للإدارة
+ASK_KINDS = {"general": "طلب عام", "doc": "طلب مستند", "shift": "تعديل دوام", "complaint": "شكوى / ملاحظة", "other": "أخرى"}
+
+
+def add_ask(repo, emp, kind, subject, body):
+    kind = kind if kind in ASK_KINDS else "general"
+    subject = str(subject or "").strip()
+    if not subject:
+        raise ValueError("اكتب موضوع الطلب")
+    items = _load(repo, "ask_list")
+    if sum(1 for x in items if x["emp_id"] == emp["id"] and x["status"] == "pending") >= 5:
+        raise ValueError("لديك 5 طلبات معلّقة للإدارة")
+    items.append({"id": _next_id(items), "emp_id": emp["id"], "name": emp["name"], "kind": kind, "subject": subject[:80], "body": str(body or "")[:500],
+                  "status": "pending", "created": now_s(), "by": "", "reply": ""})
+    _save(repo, "ask_list", items)
+
+
+def asks(repo, status=None, emp_id=None):
+    return [x for x in _load(repo, "ask_list") if (status is None or x["status"] == status) and (emp_id is None or x["emp_id"] == emp_id)]
+
+
+def decide_ask(repo, aid, approve, by="", reply=""):
+    items = _load(repo, "ask_list"); x = next((i for i in items if i["id"] == aid and i["status"] == "pending"), None)
+    if not x:
+        raise ValueError("الطلب غير موجود أو بُتّ فيه")
+    x["status"] = "approved" if approve else "rejected"; x["by"] = by; x["reply"] = str(reply or "")[:200]
+    _save(repo, "ask_list", items)
+    repo.audit(by or "system", "%s طلب للإدارة: %s — %s" % ("قبول" if approve else "رفض", x["name"], x["subject"]))
+
+
 # ------------------------------------------------------------ حدود الموقع
 def distance_m(lat1, lon1, lat2, lon2):
     r = 6371000.0

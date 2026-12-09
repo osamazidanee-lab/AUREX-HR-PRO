@@ -592,8 +592,11 @@ def do_phone_request(repo, eid, what, data):
         elif what == "swap":
             phonebox.add_swap(repo, e, data.get("with"), data.get("day"), data.get("note"))
             repo.audit("mobile", "طلب تبديل وردية من جوال الموظف: %s" % e["name"])
+        elif what == "ask":
+            phonebox.add_ask(repo, e, data.get("kind"), data.get("subject"), data.get("body"))
+            repo.audit("mobile", "طلب للإدارة من جوال الموظف: %s" % e["name"])
         elif what == "fixes":
-            return {"fixes": phonebox.fixes(repo, emp_id=eid)[-8:], "swaps": phonebox.swaps(repo, emp_id=eid)[-8:]}
+            return {"fixes": phonebox.fixes(repo, emp_id=eid)[-8:], "swaps": phonebox.swaps(repo, emp_id=eid)[-8:], "asks": phonebox.asks(repo, emp_id=eid)[-8:]}
     except (ValueError, TypeError) as ex:
         raise ApiError(400, str(ex))
     return {"ok": True}
@@ -665,6 +668,9 @@ def emp_inbox(repo, eid, internal=True):
     for x in phonebox.swaps(repo, emp_id=eid):
         if x["status"] != "pending" and x["created"][:10] >= cut:
             out.append({"i": "🔁" if x["status"] == "approved" else "❌", "t": "%s طلب تبديل الوردية مع %s" % ("اعتُمد" if x["status"] == "approved" else "رُفض", x["with"]), "d": x["created"][:10]})
+    for x in phonebox.asks(repo, emp_id=eid):
+        if x["status"] != "pending" and x["created"][:10] >= cut:
+            out.append({"i": "✅" if x["status"] == "approved" else "❌", "t": "%s طلبك للإدارة: %s%s" % ("قُبل" if x["status"] == "approved" else "رُفض", x["subject"], (" — " + x["reply"]) if x.get("reply") else ""), "d": x["created"][:10]})
     note = repo.setting("mobile_notice", "").strip()
     if note:
         out.insert(0, {"i": "📣", "t": note[:300], "d": repo.setting("mobile_notice_day", "")})
@@ -878,7 +884,7 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin/leave":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_leave_request(st.repo, info["emp_id"], data))
-    if method == "POST" and path in (API + "/checkin/ack", API + "/checkin/fix", API + "/checkin/swap", API + "/checkin/fixes"):
+    if method == "POST" and path in (API + "/checkin/ack", API + "/checkin/fix", API + "/checkin/swap", API + "/checkin/ask", API + "/checkin/fixes"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_phone_request(st.repo, info["emp_id"], path.rsplit("/", 1)[1], data))
     if method == "POST" and path == API + "/checkin/inbox":

@@ -50,6 +50,9 @@ class BroadcastPage(Page):
         v2.addWidget(QLabel("<b>%s</b>" % T("طلبات تبديل الوردية")))
         self.ts = make_table(["الموظف", "مع", "اليوم", "ملاحظة"]); glassui.table_style(self.ts); v2.addWidget(self.ts, 1)
         r3 = QHBoxLayout(); r3.addWidget(icon_btn("اعتماد", lambda: self.decide_swap(True), "check", "", "", perm="automation")); r3.addWidget(icon_btn("رفض", lambda: self.decide_swap(False), "ban", "", "", perm="automation")); r3.addStretch(); v2.addLayout(r3)
+        v2.addWidget(QLabel("<b>%s</b>" % T("الطلبات الموجّهة للإدارة")))
+        self.ta = make_table(["الموظف", "النوع", "الموضوع", "التفاصيل"]); glassui.table_style(self.ta); v2.addWidget(self.ta, 1)
+        r4 = QHBoxLayout(); r4.addWidget(icon_btn("قبول", lambda: self.decide_ask(True), "check", "", "", perm="automation")); r4.addWidget(icon_btn("رفض", lambda: self.decide_ask(False), "ban", "", "", perm="automation")); r4.addStretch(); v2.addLayout(r4)
         note = QLabel(T("اعتماد التبديل يُسجَّل ويصل الموظف إشعاره، وتعديل جدول الدوام نفسه يبقى يدوياً من صفحة الجداول.")); note.setObjectName("hint"); note.setWordWrap(True); v2.addWidget(note)
         tabs.addTab(w2, T("🔁 طلبات الموظفين"))
         # ---------------- حدود الموقع
@@ -105,8 +108,10 @@ class BroadcastPage(Page):
         self.pf = phonebox.fixes(self.repo, "pending"); self.ps = phonebox.swaps(self.repo, "pending")
         fill(self.tf, [(x["name"], x["day"], x["t"], "دخول" if x["kind"] == "in" else "خروج", x["reason"]) for x in self.pf])
         fill(self.ts, [(x["name"], x["with"], x["day"], x["note"]) for x in self.ps])
+        self.pa = phonebox.asks(self.repo, "pending")
+        fill(self.ta, [(x["name"], phonebox.ASK_KINDS.get(x["kind"], ""), x["subject"], x["body"][:80]) for x in self.pa])
         rep = phonebox.broadcast_report(self.repo, emps); tot = sum(b["total"] for b in rep); rd = sum(b["read"] for b in rep)
-        self.s_sent.set(len(rep)); self.s_read.set("%d%%" % (round(100 * rd / tot) if tot else 0)); self.s_req.set(len(self.pf) + len(self.ps))
+        self.s_sent.set(len(rep)); self.s_read.set("%d%%" % (round(100 * rd / tot) if tot else 0)); self.s_req.set(len(self.pf) + len(self.ps) + len(self.pa))
 
     def _sel(self, table, items):
         r = table.currentRow()
@@ -127,5 +132,18 @@ class BroadcastPage(Page):
             say(self, "اختر طلباً", True); return
         try:
             phonebox.decide_swap(self.repo, x["id"], ok, getattr(self, "username", "")); self.refresh()
+        except ValueError as e:
+            say(self, str(e), True)
+
+    def decide_ask(self, ok):
+        x = self._sel(self.ta, self.pa)
+        if not x:
+            say(self, "اختر طلباً", True); return
+        from PySide6.QtWidgets import QInputDialog
+        reply, accepted = QInputDialog.getText(self, T("رد على الموظف"), T("اكتب ردّاً قصيراً (اختياري):"))
+        if not accepted:
+            return
+        try:
+            phonebox.decide_ask(self.repo, x["id"], ok, getattr(self, "username", ""), reply); self.refresh()
         except ValueError as e:
             say(self, str(e), True)
