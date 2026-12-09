@@ -167,6 +167,65 @@ EMP_NEW7 = [("rest_days", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEF
             ("insurance_no", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
             ("work_nature", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+EMP_NEW8 = [
+    ('nickname', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('mother_name', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('phone2', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('whatsapp', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('notify_wa', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('notify_mail', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('daily_hours', 'FLOAT NOT NULL DEFAULT 8', 'REAL NOT NULL DEFAULT 8'),
+    ('break_min', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
+    ('late_grace', 'INT NOT NULL DEFAULT 10', 'INTEGER NOT NULL DEFAULT 10'),
+    ('early_grace', 'INT NOT NULL DEFAULT 5', 'INTEGER NOT NULL DEFAULT 5'),
+    ('absent_limit', 'INT NOT NULL DEFAULT 3', 'INTEGER NOT NULL DEFAULT 3'),
+    ('late_deduct', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('count_break', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
+    ('need_in', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('need_out', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('mobile_ok', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('need_gps', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
+    ('leave_annual', 'FLOAT NOT NULL DEFAULT 21', 'REAL NOT NULL DEFAULT 21'),
+    ('leave_sick', 'FLOAT NOT NULL DEFAULT 14', 'REAL NOT NULL DEFAULT 14'),
+    ('leave_emerg', 'FLOAT NOT NULL DEFAULT 3', 'REAL NOT NULL DEFAULT 3'),
+    ('leave_carry', 'FLOAT NOT NULL DEFAULT 0', 'REAL NOT NULL DEFAULT 0'),
+    ('carry_over', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('alt_shifts', "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('grade', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('manager_name', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('cost_center', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('confirm_date', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('next_review', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('permit_no', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('permit_exp', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('license_info', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('skills', "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('languages', "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('career_log', "NVARCHAR(1500) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('custody_note', "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('pay_cycle', "NVARCHAR(20) NOT NULL DEFAULT 'monthly'", "TEXT NOT NULL DEFAULT 'monthly'"),
+    ('pay_day', 'INT NOT NULL DEFAULT 28', 'INTEGER NOT NULL DEFAULT 28'),
+    ('pay_method', "NVARCHAR(20) NOT NULL DEFAULT 'bank'", "TEXT NOT NULL DEFAULT 'bank'"),
+    ('salary_from', "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('month_days', 'INT NOT NULL DEFAULT 26', 'INTEGER NOT NULL DEFAULT 26'),
+    ('allow_json', "NVARCHAR(600) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('deduct_json', "NVARCHAR(400) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('ot_weekday', 'FLOAT NOT NULL DEFAULT 1.5', 'REAL NOT NULL DEFAULT 1.5'),
+    ('ot_holiday', 'FLOAT NOT NULL DEFAULT 2', 'REAL NOT NULL DEFAULT 2'),
+    ('ot_cap', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
+    ('ot_min', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
+    ('commission_pct', 'FLOAT NOT NULL DEFAULT 0', 'REAL NOT NULL DEFAULT 0'),
+    ('attend_bonus', 'FLOAT NOT NULL DEFAULT 0', 'REAL NOT NULL DEFAULT 0'),
+    ('annual_bonus', "NVARCHAR(40) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('bank_accounts', "NVARCHAR(3000) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('wallet_provider', "NVARCHAR(40) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('wallet_no', "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('bank_split', "NVARCHAR(20) NOT NULL DEFAULT 'pct'", "TEXT NOT NULL DEFAULT 'pct'"),
+    ('fp_color', "NVARCHAR(9) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('fp_auto', 'INT NOT NULL DEFAULT 1', 'INTEGER NOT NULL DEFAULT 1'),
+    ('device_priv', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
+    ('fp_fingers', "NVARCHAR(30) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 EMP_NEW6 = [("birth_date", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
@@ -202,6 +261,7 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW5)
     _upgrade(db, "employees", EMP_NEW6)
     _upgrade(db, "employees", EMP_NEW7)
+    _upgrade(db, "employees", EMP_NEW8)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):

@@ -214,6 +214,16 @@ else:
     snap(pages.EmployeeDialog(repo, None), "P03_new_employee", (900, 620))
     ed2 = pages.EmployeeDialog(repo, repo.employees()[2]); ed2.show(); app.processEvents()
     nav = ed2.findChild(QListWidget, "empnav"); nav.setCurrentRow(1); snap(ed2, "P04_employee_work_tab", (900, 620))
+    # 10.3: كل تبويبات نافذة الموظف الموسّعة + صفحة الموظفين المضغوطة بألوان البصمة
+    ed3 = pages.EmployeeDialog(repo, repo.employees()[0]); ed3.show(); app.processEvents()
+    nav3 = ed3.findChild(QListWidget, "empnav")
+    for i in range(nav3.count()):
+        nav3.setCurrentRow(i); app.processEvents(); snap(ed3, "R%02d_emp_tab" % (i + 1), (1000, 780))
+    import time as _t
+    w.open("employees")
+    for _ in range(60):
+        app.processEvents(); _t.sleep(0.05)
+    snap(w, "R20_employees_compact", (1366, 760))
     mo = today.replace(day=1)
     snap(hrplus.EmployeeReportDialog(w, repo, repo.employees()[0], mo, today), "P05_employee_report", (1100, 720))
     rp_ = w.page("reports"); w.open("reports"); rp_.e.setCurrentIndex(1); snap(w, "P06_reports_colors", (1366, 720))

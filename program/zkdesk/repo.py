@@ -2,7 +2,7 @@
 import re
 from . import crypto
 
-SENSITIVE_TEXT = ("phone", "national_id", "email", "bank_account", "bank_iban")
+SENSITIVE_TEXT = ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no")
 SENSITIVE_NUM = ("hourly_rate", "base_salary", "allowances", "ot_rate")
 EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "hire_date", "salary_type", "phone", "national_id", "email",
             "hourly_rate", "base_salary", "allowances", "auth_methods", "card_no", "device_uid", "notes", "active", "ot_rate", "pattern_id", "pattern_start",
@@ -15,7 +15,9 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # بيانات البنك (مشفّرة) + صورة شخصية وصورة هوية (Base64 — انظر schema.EMP_NEW5)
             "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64", "birth_date",
             # دوام وبيانات عمل (schema.EMP_NEW7)
-            "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature")
+            "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature",
+            # توسعة 10.3 (schema.EMP_NEW8): أساسية/دوام/وظيفية/راتب/بنوك متعددة/بصمة
+            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv")
 
 
 def mobile_label(source):
@@ -134,6 +136,71 @@ class Repo:
     def employee(self, eid):
         r = self.db.one("SELECT * FROM employees WHERE id=?", (eid,))
         return self._dec(r) if r else None
+
+
+    # ---------------- بصمة الموظف حسب الجهاز (10.3): تلوين الموظفين حسب جهاز البصمة وتفاصيل أجهزته
+    def device_palette(self):
+        """لون ثابت لكل جهاز بصمة (حسب ترتيب رقمه)."""
+        pal = ("#2563EB", "#10B981", "#F59E0B", "#EF4444", "#7C3AED", "#EC4899", "#0EA5E9", "#64748B")
+        return {d["id"]: pal[i % len(pal)] for i, d in enumerate(self.db.q("SELECT id,name FROM devices ORDER BY id"))}
+
+    def primary_devices(self, days=90):
+        """{رقم الموظف(code): معرّف الجهاز الأكثر استعمالاً} خلال آخر days يوم — استعلام تجميعي واحد."""
+        from datetime import date, timedelta
+        since = (date.today() - timedelta(days=days)).strftime("%Y-%m-%d")
+        best = {}
+        for r in self.db.q("SELECT code, device_id, COUNT(*) AS c FROM punches WHERE ts>=? AND device_id IS NOT NULL GROUP BY code, device_id", (since,)):
+            cur = best.get(r["code"])
+            if not cur or r["c"] > cur[1]:
+                best[r["code"]] = (r["device_id"], r["c"])
+        return {k: v[0] for k, v in best.items()}
+
+    def employee_devices(self, code):
+        """الأجهزة التي سجّل عليها الموظف بصمات: الاسم، عدد البصمات، آخر بصمة."""
+        return self.db.q("SELECT p.device_id, d.name AS device_name, COUNT(*) AS c, MAX(p.ts) AS last_ts FROM punches p "
+                         "LEFT JOIN devices d ON d.id=p.device_id WHERE p.code=? GROUP BY p.device_id, d.name ORDER BY c DESC", (str(code),))
+
+    def employee_last_punches(self, code, n=6):
+        top, limit = ("TOP %d " % int(n), "") if self.db.kind == "mssql" else ("", " LIMIT %d" % int(n))
+        return self.db.q("SELECT %sp.ts, p.source, p.status AS method, d.name AS device_name, p.device_id FROM punches p LEFT JOIN devices d ON d.id=p.device_id "
+                         "WHERE p.code=? ORDER BY p.ts DESC%s" % (top, limit), (str(code),))
+
+    def fp_color_of(self, e, primary, palette):
+        """لون الموظف: اللون اليدوي إن وُجد وfp_auto=0، وإلا لون جهازه الرئيسي، وإلا رمادي."""
+        if not e.get("fp_auto", 1) and e.get("fp_color"):
+            return e["fp_color"]
+        did = primary.get(e.get("code"))
+        return palette.get(did, "#94A3B8") if did is not None else "#94A3B8"
+
+
+    METHOD_CAT = {0: "password", 1: "finger", 2: "card", 15: "face", 25: "palm"}
+    METHOD_AR = {"finger": "بصمة إصبع", "palm": "بصمة كف", "card": "بطاقة", "face": "وجه", "password": "كلمة سر", "manual": "يدوي", "other": "أخرى"}
+
+    def method_label(self, method, source=""):
+        """اسم طريقة التحقق لبصمة واحدة (إصبع/كف/بطاقة/وجه/كلمة سر) — اليدوي والجوال بأسمائهما."""
+        src = str(source or "")
+        if src.startswith("mobile"):
+            return "جوال"
+        if src in ("manual", "web", "edit"):
+            return self.METHOD_AR["manual"]
+        return self.METHOD_AR.get(self.METHOD_CAT.get(int(method or 0), "other"), "أخرى")
+
+    def primary_methods(self, days=90):
+        """{رقم الموظف: طريقة التحقق الأكثر استعمالاً (إصبع/بطاقة/وجه/كلمة سر/كف)} خلال آخر days يوم."""
+        from datetime import date, timedelta
+        since = (date.today() - timedelta(days=days)).strftime("%Y-%m-%d")
+        cnt = {}
+        for r in self.db.q("SELECT code, status AS method, source, COUNT(*) AS c FROM punches WHERE ts>=? GROUP BY code, status, source", (since,)):
+            lab = self.method_label(r["method"], r["source"])
+            cnt.setdefault(r["code"], {}); cnt[r["code"]][lab] = cnt[r["code"]].get(lab, 0) + r["c"]
+        return {k: max(v.items(), key=lambda kv: kv[1])[0] for k, v in cnt.items()}
+
+    def employee_method_stats(self, code):
+        """عدد البصمات لكل طريقة تحقق للموظف (كل الفترة): {اسم الطريقة: العدد} مرتبة تنازلياً."""
+        out = {}
+        for r in self.db.q("SELECT status AS method, source, COUNT(*) AS c FROM punches WHERE code=? GROUP BY status, source", (str(code),)):
+            lab = self.method_label(r["method"], r["source"]); out[lab] = out.get(lab, 0) + r["c"]
+        return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
     def delete_employee(self, eid):
         for t in ("hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands"):

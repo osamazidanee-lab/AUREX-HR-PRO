@@ -616,6 +616,14 @@ class DashboardPage(Page):
 
 
 # ------------------------------------------------------------------ الموظفون
+def empplus_validate(dlg):
+    from . import empplus; return empplus.validate(dlg)
+
+
+def empplus_collect(dlg):
+    from . import empplus; return empplus.collect(dlg)
+
+
 class EmployeeDialog(QDialog):
     METHODS = (("finger", "بصمة إصبع"), ("palm", "بصمة كف"), ("password", "كلمة مرور"), ("card", "بطاقة"), ("face", "وجه"))
 
@@ -628,8 +636,9 @@ class EmployeeDialog(QDialog):
     def __init__(self, repo, emp=None, can_salary=True):
         super().__init__()
         self.repo, self.emp, self.can_salary = repo, emp, can_salary
-        self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
+        self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 980, 720, margin=24, min_w=0, min_h=0)
         e = emp or {}
+        from . import empplus; self.rx = empplus.Reg(e)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
         v.addWidget(dialog_header(T("بيانات الموظف") if emp else T("موظف جديد"), "emp", "#2563EB", "#DBEAFE",
                                    T("الملفات والرواتب")))
@@ -796,6 +805,11 @@ class EmployeeDialog(QDialog):
         f.addRow(QLabel("البصمات نفسها (إصبع/كف/وجه) تُسجَّل على الجهاز مباشرة، والبرنامج يرسل الرقم والاسم والبطاقة."))
         tabs.addTab(t4, "البصمة")
 
+        # توسعة 10.3: أقسام موسّعة بأيقونات لكل تبويب (أساسية/دوام/وظيفية/راتب/بنوك/بصمة) — انظر empplus.py
+        empplus.put(t1, empplus.basic(self, e)); empplus.put(t_w, empplus.work(self, e)); empplus.put(t2d, empplus.job(self, e))
+        empplus.put(t3, empplus.salary(self, e)); empplus.put(t3b, empplus.bank(self, e)); empplus.put(t4, empplus.fingerprint(self, e))
+        empplus.refresh_summary(self); empplus.refresh_salary(self)
+
         # تسجيل الدخول عبر الجوال: رمز شخصي (PIN) يستعمله الموظف لربط جواله بصفحة /checkin — يُحفظ فوراً
         # (لا ينتظر زر الحفظ العام) لأنه إجراء مستقل بحساسية أمنية (قاعدة الأمان: فصل التفويض عن حفظ البيانات).
         if emp is not None:
@@ -829,8 +843,10 @@ class EmployeeDialog(QDialog):
         box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
         nav = QListWidget(); nav.setFixedWidth(190); nav.setIconSize(QSize(26, 26)); nav.setSpacing(2); nav.setObjectName("empnav")
         stack = QStackedWidget()
+        from PySide6.QtWidgets import QScrollArea
         for w, label in pages_:
-            it = QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 26), T(label)); nav.addItem(it); stack.addWidget(w)
+            it = QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 26), T(label)); nav.addItem(it)
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QScrollArea.NoFrame); sc.setWidget(w); stack.addWidget(sc)
         nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
         side = QVBoxLayout(); side.addWidget(nav, 1)
         self.fill_lbl = QLabel(); self.fill_lbl.setAlignment(Qt.AlignCenter); side.addWidget(self.fill_lbl)
@@ -842,6 +858,7 @@ class EmployeeDialog(QDialog):
     def _fill_calc(self):
         keys = (self.code.text(), self.name_ar.text(), self.job.text(), self.hire.text(), self.phone.text(), self.nid.text(), self.birth_date.text(), self.addr.text(),
                 self.em_phone.text(), self.dept.currentData(), self.edu.text(), self.bank_name.text() if hasattr(self, "bank_name") else "1")
+        from . import empplus; empplus.refresh_summary(self)
         v = int(100 * sum(1 for k in keys if k) / len(keys)); self.fill_bar.setValue(v); self.fill_lbl.setText("%s: %d٪" % (T("اكتمال الملف"), v))
 
     def save(self):
@@ -859,6 +876,9 @@ class EmployeeDialog(QDialog):
                     datetime.strptime(t, "%Y-%m-%d")
                 except ValueError:
                     return say(self, "تاريخ انتهاء %s يجب أن يكون بصيغة YYYY-MM-DD" % lbl, True)
+        err = empplus_validate(self)
+        if err:
+            return say(self, err, True)
         d = dict(name_ar=self.name_ar.text().strip(), name_en=self.name_en.text().strip(), job_title=self.job.text().strip(), phone=self.phone.text().strip(),
                  national_id=self.nid.text().strip(), email=self.email.text().strip(), notes=self.notes.toPlainText(), hire_date=hd,
                  dept_id=self.dept.currentData(), shift_id=self.shift.currentData(), salary_type=self.stype.currentData(), hourly_rate=self.rate.value(),
@@ -876,6 +896,7 @@ class EmployeeDialog(QDialog):
                  rest_days=",".join(str(i) for i, c in enumerate(self.rest) if c.isChecked()), gender=self.gender.currentData(), blood_type=self.blood.currentData(),
                  work_location=self.work_loc.text().strip(), probation_end=self.probation_end.text().strip(), insurance_no=self.ins_no.text().strip(),
                  work_nature=self.work_nature.currentData())
+        d.update(empplus_collect(self))
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
             for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type", "bank_name", "bank_account", "bank_iban", "bank_address"):
                 d.pop(k, None)
@@ -1095,14 +1116,35 @@ def avatar_icon(name, color=None):
     return _AVATARS[key]
 
 
+def mini_stat(cap, color):
+    """شريحة إحصائية صغيرة (رقم + عنوان) بسطر واحد — لشريط رأس صفحة الموظفين المضغوط."""
+    c = QColor(color); f = QFrame(); f.setObjectName("ministat")
+    f.setStyleSheet("QFrame#ministat{background:rgba(%d,%d,%d,26);border:1px solid rgba(%d,%d,%d,110);border-radius:11px}" % (c.red(), c.green(), c.blue(), c.red(), c.green(), c.blue()))
+    h = QHBoxLayout(f); h.setContentsMargins(10, 2, 10, 2); h.setSpacing(6)
+    b = QLabel("0"); b.setStyleSheet("color:%s;font-size:17px;font-weight:800;border:none;background:transparent" % color); h.addWidget(b)
+    t = QLabel(T(cap)); t.setStyleSheet("color:#475569;font-size:11px;font-weight:700;border:none;background:transparent"); h.addWidget(t)
+    f.big = b
+    return f
+
+
+def mini_btn(text, fn, ic, perm=None, primary=False):
+    """زر مضغوط بأيقونة ملوّنة صغيرة (22px) — للأشرطة المزدحمة."""
+    b = QPushButton(T(text)); b.setIcon(theme.lux(ic, 22)); b.setIconSize(QSize(20, 20)); b.setCursor(Qt.PointingHandCursor); b.setFixedHeight(34)
+    b.setProperty("perm", perm); b.clicked.connect(lambda *_: fn())
+    if primary:
+        b.setStyleSheet("QPushButton{background:#2563EB;color:#fff;border:none;border-radius:11px;padding:0 12px;font-weight:800}QPushButton:hover{background:#1D4ED8}")
+    else:
+        b.setStyleSheet("QPushButton{background:#fff;color:#334155;border:1px solid #D5DEF5;border-radius:11px;padding:0 10px;font-weight:700}QPushButton:hover{background:#EEF4FF;border-color:#93C5FD}")
+    return b
+
+
 class EmployeesPage(Page):
     # رقم البصمة (device_uid) صار عمود ظاهر هون — طلب المستخدم المباشر: "بدي رقم الموظف واسمه ورقم
     # البصمة... يكون موجود بأي مكان" — كان مخزَّناً فقط (يُعدَّل من نافذة تعديل الموظف) بلا أي مكان يعرضه.
-    HEAD = ["الرقم", "الاسم", "الاسم EN", "رقم البصمة", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
+    HEAD = ["الرقم", "الاسم", "الاسم EN", "رقم البصمة", "التحقق", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وتعطيل الموظفين — الهاتف والهوية والأجور مشفّرة")
-        top = QHBoxLayout()
         self.q = QLineEdit(); self.q.setPlaceholderText("🔎  بحث بالاسم / الرقم / الهاتف ...")
         # فهرس الموظفين كان يُعيد تحميل كل الموظفين من القاعدة (مع فك تشفير كل حقل حسّاس لكل موظف) من
         # القاعدة عند كل حرف يُكتب بالبحث أو كل تغيير بفلتر القسم/إظهار المعطَّلين — مع مئات الموظفين هذا
@@ -1115,27 +1157,33 @@ class EmployeesPage(Page):
         self.q.textChanged.connect(lambda: self._search_timer.start())
         self.dept = QComboBox(); self.dept.currentIndexChanged.connect(self._apply_filter)
         self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self._apply_filter)
-        top.addWidget(self.q, 1); top.addWidget(self.dept); top.addWidget(self.inactive)
-        stats = QHBoxLayout(); self.stat = [card(0, t, "#2563EB") for t in ("إجمالي الموظفين", "النشطون", "المعطَّلون", "الأقسام")]
+        # شريط مضغوط (10.3): الإحصائيات بنفس سطر العنوان بدل صف بطاقات كبير — لتوسيع مساحة الجدول
+        hl = self._head.layout(); hl.setContentsMargins(12, 6, 12, 6)
+        self.stat = [mini_stat(t, c) for t, c in (("إجمالي الموظفين", "#2563EB"), ("النشطون", "#16A34A"), ("المعطَّلون", "#DC2626"), ("الأقسام", "#7C3AED"))]
         for c in self.stat:
-            c.big.setStyleSheet("font-size:19px"); c.layout().setContentsMargins(6, 3, 6, 3); c.layout().setSpacing(0); stats.addWidget(c)
-        self.v.addLayout(stats)
+            hl.addWidget(c)
         self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card)
         # نظام أيقونات موحّد بدل الإيموجي النصي (طلب المستخدم المباشر) — كل زر شارة زجاجية بلون مميز
         # بدل نص فقط، مطابق لمخطط GenericList.dc.html المعتمد. "إضافة" زر أساسي (primary) بتدرّج الهوية.
-        row = QHBoxLayout()
-        for text, fn, ic, c1, c2, pm, primary in (
-                ("بطاقة الموظف", self.on_card, "print", "#0ea5e9", "#2563EB", None, False),
-                ("إضافة", self.on_add, "new", "#2563EB", "#2563EB", "employees.edit", True),
-                ("تعديل", self.on_edit, "edit", "#f59e0b", "#ca8a04", "employees.edit", False),
-                ("تعطيل / تفعيل", self.on_toggle, "power", "#55636F", "#1B3D5C", "employees.edit", False),
-                ("حذف", self.on_del, "trash", "#ef4444", "#dc2626", "employees.edit", False),
-                ("تصدير", self.on_export, "download", "#10b981", "#0ea5e9", "export", False),
-                ("تصدير كامل Excel", self.on_export_full, "download", "#10b981", "#22c55e", "export", False),
-                ("استيراد Excel", self.on_import_xlsx, "upload", "#2563EB", "#f97316", "employees.edit", False)):
-            row.addWidget(action_tile(text, fn, ic, perm=pm, primary=primary))
-        self.count = QLabel(""); row.addStretch(); row.addWidget(self.count); self.v.addLayout(row); self.v.addLayout(top); self.v.addWidget(self.t, 1)
-        self.t.verticalHeader().setDefaultSectionSize(40); self.t.setIconSize(QSize(30, 30)); self.t.setMinimumHeight(380)
+        # كل الأزرار + البحث بسطر واحد بأيقونات صغيرة (10.3)
+        row = QHBoxLayout(); row.setSpacing(6)
+        for text, fn, ic, pm, primary in (
+                ("إضافة", self.on_add, "new", "employees.edit", True),
+                ("تعديل", self.on_edit, "edit", "employees.edit", False),
+                ("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit", False),
+                ("حذف", self.on_del, "trash", "employees.edit", False),
+                ("بطاقة", self.on_card, "print", None, False),
+                ("تصدير", self.on_export, "download", "export", False),
+                ("Excel كامل", self.on_export_full, "download", "export", False),
+                ("استيراد", self.on_import_xlsx, "upload", "employees.edit", False)):
+            row.addWidget(mini_btn(text, fn, ic, pm, primary))
+        row.addStretch(); row.addWidget(self.dept); row.addWidget(self.inactive); self.q.setMinimumWidth(220); row.addWidget(self.q)
+        self.v.addLayout(row)
+        # شريط أجهزة البصمة بألوانها: ضغطة على جهاز = عرض موظفيه فقط
+        self.legend = QHBoxLayout(); self.legend.setSpacing(6); self.count = QLabel("")
+        self.v.addLayout(self.legend); self.v.addWidget(self.t, 1)
+        self.t.verticalHeader().setDefaultSectionSize(36); self.t.setIconSize(QSize(26, 26)); self.t.setMinimumHeight(380)
+        self._pal, self._pdev, self._pmeth, self._devs, self._devf = {}, {}, {}, [], None
         self.rows, self._all, self._dn, self._dc, self._sn = [], [], {}, {}, {}; self.refresh()
 
     def _fill_depts(self):
@@ -1153,7 +1201,9 @@ class EmployeesPage(Page):
         self.count.setText("⏳ جارٍ تحميل قائمة الموظفين... انتظر قليلاً")
 
         def work():
-            return self.repo.employees(active_only=False), self.repo.departments(), self.repo.shifts()
+            return (self.repo.employees(active_only=False), self.repo.departments(), self.repo.shifts(),
+                    self.repo.device_palette(), self.repo.primary_devices(), self.repo.primary_methods(),
+                    [(d["id"], d["name"]) for d in self.repo.db.q("SELECT id,name FROM devices ORDER BY id")])
 
         def done(res, err):
             self._loading = False
@@ -1161,9 +1211,9 @@ class EmployeesPage(Page):
                 w.setEnabled(True)
             if err:
                 self.count.setText("تعذّر تحميل الموظفين: %s" % err); return
-            self._all, depts, shifts = res
+            self._all, depts, shifts, self._pal, self._pdev, self._pmeth, self._devs = res
             self._dn = {d["id"]: d["name_ar"] for d in depts}; self._dc = {d["id"]: d["color"] for d in depts}; self._sn = {s["id"]: s["name"] for s in shifts}
-            self._fill_depts(); self._apply_filter()
+            self._fill_depts(); self._build_legend(); self._apply_filter()
             if getattr(self, "_pending_refresh", False):
                 self._pending_refresh = False; self.refresh()
         run_bg(self, work, done)
@@ -1174,18 +1224,54 @@ class EmployeesPage(Page):
         q = self.q.text().strip().lower(); did = self.dept.currentData(); show_inactive = self.inactive.isChecked()
         self.rows = [e for e in self._all
                      if (show_inactive or e["active"]) and (not did or e["dept_id"] == did)
-                     and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())]
-        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", self._dn.get(e["dept_id"], ""), e["job_title"], self._sn.get(e["shift_id"], ""), e["phone"],
+                     and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())
+                     and (self._devf is None or self._dev_of(e) == self._devf)]
+        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", self._pmeth.get(e["code"], "—"), self._dn.get(e["dept_id"], ""), e["job_title"], self._sn.get(e["shift_id"], ""), e["phone"],
                  ("—" if not self.can("employees.salary") else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))), "نشط" if e["active"] else "معطّل") for e in self.rows]
         # تلوين كل صف بلون قسم الموظف (طلب المستخدم: "نظام الأقسام ملونين") — غير النشط يبقى رمادياً بصرف
         # النظر عن لون قسمه حتى يبقى التعطيل واضحاً بصرياً.
         fill(self.t, data, ["#2563EB" if not e["active"] else self._dc.get(e["dept_id"]) for e in self.rows])
         for i, e in enumerate(self.rows):
-            self.t.item(i, 1).setIcon(avatar_icon(e["name"], self._dc.get(e["dept_id"]) if e["active"] else "#9AA7B4"))
+            fc = self.repo.fp_color_of(e, self._pdev, self._pal)
+            self.t.item(i, 1).setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
+            for j in (3, 4):                                   # خليتا البصمة والتحقق بلون جهاز البصمة
+                it = self.t.item(i, j); col = QColor(fc); it.setForeground(col); f = it.font(); f.setBold(True); it.setFont(f)
+                col.setAlpha(34); it.setBackground(col)
         on = sum(1 for e in self._all if e["active"])
         for c, v in zip(self.stat, (len(self._all), on, len(self._all) - on, len(self._dn))):
             c.big.setText(str(v))
         self.count.setText("%d موظف" % len(self.rows))
+
+    def _dev_of(self, e):
+        """معرّف جهاز الموظف الرئيسي، أو -1 إن لم يسجّل على أي جهاز."""
+        d = self._pdev.get(e["code"]); return -1 if d is None else d
+
+    def _build_legend(self):
+        """شريط الأجهزة الملوّنة: اسم الجهاز + عدد موظفيه؛ ضغطة تصفّي، وضغطة ثانية تلغي التصفية."""
+        while self.legend.count():
+            w = self.legend.takeAt(0).widget()
+            if w:
+                w.deleteLater()
+        lab = QLabel(T("حسب البصمة:")); lab.setStyleSheet("font-weight:700;color:#64748B"); self.legend.addWidget(lab)
+        counts = {}
+        for e in self._all:
+            counts[self._dev_of(e)] = counts.get(self._dev_of(e), 0) + 1
+        self._leg_btns = {}
+        for did, name in self._devs + [(-1, "بلا بصمة")]:
+            if did != -1 and did not in counts and len(self._devs) > 6:
+                continue
+            c = self._pal.get(did, "#94A3B8")
+            b = QPushButton("%s  %d" % (T(name), counts.get(did, 0))); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setChecked(self._devf == did)
+            b.setStyleSheet("QPushButton{background:rgba(%d,%d,%d,30);color:%s;border:1px solid %s;border-radius:12px;padding:3px 12px;font-weight:700}"
+                            "QPushButton:checked{background:%s;color:#fff}" % (QColor(c).red(), QColor(c).green(), QColor(c).blue(), c, c, c))
+            b.clicked.connect(lambda _=False, d=did: self._set_devf(d)); self._leg_btns[did] = b; self.legend.addWidget(b)
+        self.legend.addStretch(); self.legend.addWidget(self.count)
+
+    def _set_devf(self, d):
+        self._devf = None if self._devf == d else d
+        for k, b in self._leg_btns.items():
+            b.setChecked(self._devf == k)
+        self._apply_filter()
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
