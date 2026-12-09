@@ -1,0 +1,52 @@
+name: Build employee APK
+on:
+  push:
+    branches: [build-emp]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch private source (kept on the runner only)
+        uses: actions/checkout@v4
+        with:
+          repository: osamazidanee-lab/AUREX-HR-Mobile
+          token: ${{ secrets.MOBILE_READ_TOKEN }}
+          path: src
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Signing key from repository secrets
+        env:
+          KS: ${{ secrets.OZ_KEYSTORE_B64 }}
+          PW: ${{ secrets.OZ_STORE_PASS }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"
+          PW=$(printf '%s' "$PW" | tr -d '\r\n ')
+          echo "::add-mask::$PW"
+          keytool -list -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 -storepass "$PW" -alias ozhr >/dev/null
+          echo "OZ_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "OZ_STORE_PASS=$PW" >> "$GITHUB_ENV"
+      - name: Build employee app only
+        working-directory: src/android
+        run: |
+          grep -v 'include(":app")' settings.gradle.kts > s.tmp && mv s.tmp settings.gradle.kts
+          gradle --no-daemon -q :checkin:assembleRelease -PcheckinVersion=1.1.1 -PcheckinCode=3
+      - name: Verify signature
+        run: |
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          A=src/android/checkin/build/outputs/apk/release/checkin-release.apk
+          "$AS" verify --print-certs "$A" | tee /tmp/c.txt
+          grep -q "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb" /tmp/c.txt
+      - name: Publish APK only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/out && cp src/android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_Employee_1.1.1.apk
+          cd /tmp/out && git init -q && git checkout -q -b builds-checkin
+          git config user.name github-actions && git config user.email actions@users.noreply.github.com
+          git add -A && git commit -q -m "employee apk 1.1.1"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds-checkin
