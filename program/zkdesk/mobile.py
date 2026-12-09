@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from . import attendance as A
-from . import errands, summary
+from . import errands, phonebox, summary
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
@@ -455,6 +455,11 @@ def do_checkin(repo, eid, data=None):
     e = repo.employee(eid)
     if not e or not e["active"]:
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    ok, why = phonebox.geo_check(repo, (data or {}).get("g"))
+    if not ok:
+        raise ApiError(403, "لا يمكن التسجيل: " + why)
+    if why:
+        repo.audit("mobile", "تنبيه موقع: %s — %s" % (e["name"], why))
     t = (data or {}).get("t")
     if t:
         d = event_time(t)
@@ -504,9 +509,23 @@ def day_events(repo, e):
     return ev
 
 
+def emp_shift(repo, e):
+    """بداية ونهاية وردية اليوم (لعدّاد الساعات والتذكيرات بالتطبيق)."""
+    try:
+        shifts = {x["id"]: x for x in repo.shifts()}
+        dflt = next((x for x in shifts.values() if x["active"]), None)
+        pats = {x["id"]: x for x in repo.patterns()}
+        sh = A.resolver(e, shifts, pats, dflt)(date.today())
+        if sh:
+            return {"shift_start": str(sh.get("start_t", ""))[:5], "shift_end": str(sh.get("end_t", ""))[:5]}
+    except Exception:
+        pass
+    return {"shift_start": "", "shift_end": ""}
+
+
 def emp_day(repo, e):
     """كل ما تحتاجه شاشة تطبيق الموظف."""
-    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e)}
+    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e), **emp_shift(repo, e)}
 
 
 def do_errand(repo, eid, action, data):
@@ -560,6 +579,26 @@ def do_loan_request(repo, eid, data):
     return {"ok": True}
 
 
+def do_phone_request(repo, eid, what, data):
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    try:
+        if what == "ack":
+            phonebox.ack(repo, eid, data.get("id"))
+        elif what == "fix":
+            phonebox.add_fix(repo, e, data.get("day"), data.get("t"), data.get("kind"), data.get("reason"))
+            repo.audit("mobile", "طلب تصحيح بصمة من جوال الموظف: %s" % e["name"])
+        elif what == "swap":
+            phonebox.add_swap(repo, e, data.get("with"), data.get("day"), data.get("note"))
+            repo.audit("mobile", "طلب تبديل وردية من جوال الموظف: %s" % e["name"])
+        elif what == "fixes":
+            return {"fixes": phonebox.fixes(repo, emp_id=eid)[-8:], "swaps": phonebox.swaps(repo, emp_id=eid)[-8:]}
+    except (ValueError, TypeError) as ex:
+        raise ApiError(400, str(ex))
+    return {"ok": True}
+
+
 def emp_month(repo, eid, month=None):
     """ملخص حضور الموظف لشهر + حالة كل يوم لتقويم التطبيق."""
     month = month or date.today().strftime("%Y-%m")
@@ -603,7 +642,7 @@ def emp_payslip(repo, eid, month=None):
             "net": c["net"], "requests": reqs}
 
 
-def emp_inbox(repo, eid):
+def emp_inbox(repo, eid, internal=True):
     """إشعارات الموظف: قرارات المدير على طلباته، تعميم الشركة، وتذكير بنسيان الخروج أمس."""
     out = []
     cut = (date.today() - timedelta(days=14)).isoformat()
@@ -620,11 +659,17 @@ def emp_inbox(repo, eid):
     ts = _day_punches(repo, e["code"], y) if e else []
     if len(ts) == 1:
         out.append({"i": "⏰", "t": "لم تسجّل خروجك أمس — راجع المدير", "d": y.isoformat()})
+    for x in phonebox.fixes(repo, emp_id=eid):
+        if x["status"] != "pending" and x["created"][:10] >= cut:
+            out.append({"i": "✅" if x["status"] == "approved" else "❌", "t": "%s طلب تصحيح بصمتك (%s %s)" % ("اعتُمد" if x["status"] == "approved" else "رُفض", x["day"], x["t"]), "d": x["created"][:10]})
+    for x in phonebox.swaps(repo, emp_id=eid):
+        if x["status"] != "pending" and x["created"][:10] >= cut:
+            out.append({"i": "🔁" if x["status"] == "approved" else "❌", "t": "%s طلب تبديل الوردية مع %s" % ("اعتُمد" if x["status"] == "approved" else "رُفض", x["with"]), "d": x["created"][:10]})
     note = repo.setting("mobile_notice", "").strip()
     if note:
         out.insert(0, {"i": "📣", "t": note[:300], "d": repo.setting("mobile_notice_day", "")})
     out.sort(key=lambda z: z["d"], reverse=True)
-    return {"items": out[:20]}
+    return {"items": out[:20], "broadcasts": phonebox.broadcasts_for(repo, e, internal)}
 
 
 CHECKIN_PAGE = """<!doctype html>
@@ -833,9 +878,15 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin/leave":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_leave_request(st.repo, info["emp_id"], data))
-    if method == "POST" and path in (API + "/checkin/month", API + "/checkin/leaves", API + "/checkin/payslip", API + "/checkin/inbox"):
+    if method == "POST" and path in (API + "/checkin/ack", API + "/checkin/fix", API + "/checkin/swap", API + "/checkin/fixes"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
-        fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip, "inbox": emp_inbox}[path.rsplit("/", 1)[1]]
+        return J(do_phone_request(st.repo, info["emp_id"], path.rsplit("/", 1)[1], data))
+    if method == "POST" and path == API + "/checkin/inbox":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        return J(emp_inbox(st.repo, info["emp_id"], is_private(ip)))
+    if method == "POST" and path in (API + "/checkin/month", API + "/checkin/leaves", API + "/checkin/payslip"):
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip}[path.rsplit("/", 1)[1]]
         return J(fn(st.repo, info["emp_id"], *([data.get("month")] if path.rsplit("/", 1)[1] in ("month", "payslip") else [])))
     if method == "POST" and path == API + "/checkin/loan":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)

@@ -1,0 +1,171 @@
+"""تعاميم الموظفين وطلبات التصحيح والتبديل وحدود الموقع — تُخزَّن كقوائم JSON بجدول الإعدادات (لا تغيير بمخطط القاعدة)."""
+import json, math
+from datetime import datetime, timedelta
+
+CAP = 200
+
+
+def _load(repo, key):
+    try:
+        v = json.loads(repo.setting(key, "[]") or "[]")
+        return v if isinstance(v, list) else []
+    except ValueError:
+        return []
+
+
+def _save(repo, key, items):
+    repo.set_setting(key, json.dumps(items[-CAP:], ensure_ascii=False))
+
+
+def _next_id(items):
+    return max([int(x.get("id", 0)) for x in items] + [0]) + 1
+
+
+def now_s():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+# ------------------------------------------------------------ التعاميم
+def send_broadcast(repo, text, via="both", scope="all", target="", sound=True, by=""):
+    """via: lan = لمن يتصل من داخل الشبكة، ext = من الإنترنت، both = الكل. scope: all | dept | emp (target = معرّف القسم أو الموظف)."""
+    text = str(text or "").strip()
+    if not text:
+        raise ValueError("اكتب نص التعميم")
+    if via not in ("lan", "ext", "both") or scope not in ("all", "dept", "emp"):
+        raise ValueError("خيار غير صالح")
+    items = _load(repo, "bc_list")
+    b = {"id": _next_id(items), "text": text[:500], "via": via, "scope": scope, "target": str(target or ""), "sound": bool(sound), "created": now_s(), "by": by}
+    items.append(b); _save(repo, "bc_list", items)
+    repo.audit(by or "system", "تعميم للموظفين (%s): %s" % ({"lan": "داخل الشبكة", "ext": "خارج الشبكة", "both": "الكل"}[via], text[:60]))
+    return b
+
+
+def broadcasts_for(repo, emp, internal):
+    """تعاميم هذا الموظف الظاهرة له حسب مسار اتصاله (internal: من الشبكة المحلية)، مع حالة قراءته."""
+    reads = _reads(repo)
+    out = []
+    for b in reversed(_load(repo, "bc_list")):
+        if b["via"] == "lan" and not internal or b["via"] == "ext" and internal:
+            continue
+        if b["scope"] == "dept" and str(emp.get("dept_id") or "") != b["target"]:
+            continue
+        if b["scope"] == "emp" and str(emp["id"]) != b["target"]:
+            continue
+        out.append({"id": b["id"], "t": b["text"], "d": b["created"][:10], "sound": b["sound"], "read": emp["id"] in reads.get(str(b["id"]), [])})
+    return out[:30]
+
+
+def _reads(repo):
+    try:
+        v = json.loads(repo.setting("bc_reads", "{}") or "{}")
+        return v if isinstance(v, dict) else {}
+    except ValueError:
+        return {}
+
+
+def ack(repo, emp_id, bid):
+    r = _reads(repo); k = str(int(bid))
+    if emp_id not in r.setdefault(k, []):
+        r[k].append(emp_id)
+    keep = sorted(r, key=int)[-CAP:]
+    repo.set_setting("bc_reads", json.dumps({x: r[x] for x in keep}))
+
+
+def broadcast_report(repo, emps):
+    """للمدير: لكل تعميم كم موظفاً قرأه. emps = قائمة الموظفين النشطين."""
+    reads = _reads(repo); out = []
+    for b in reversed(_load(repo, "bc_list")[-30:]):
+        who = [e for e in emps if (b["scope"] == "all" or (b["scope"] == "dept" and str(e.get("dept_id") or "") == b["target"]) or (b["scope"] == "emp" and str(e["id"]) == b["target"]))]
+        done = [e for e in who if e["id"] in reads.get(str(b["id"]), [])]
+        out.append({**b, "total": len(who), "read": len(done), "unread": [e["name"] for e in who if e not in done]})
+    return out
+
+
+# ------------------------------------------------------------ طلبات تصحيح بصمة
+def add_fix(repo, emp, day, t, kind, reason):
+    try:
+        d = datetime.strptime(str(day), "%Y-%m-%d"); datetime.strptime(str(t), "%H:%M")
+    except (ValueError, TypeError):
+        raise ValueError("تحقق من اليوم والوقت")
+    if d.date() > datetime.now().date() or d.date() < (datetime.now() - timedelta(days=14)).date():
+        raise ValueError("التصحيح لآخر 14 يوماً فقط")
+    if kind not in ("in", "out"):
+        raise ValueError("نوع غير صالح")
+    items = _load(repo, "fix_list")
+    if sum(1 for x in items if x["emp_id"] == emp["id"] and x["status"] == "pending") >= 3:
+        raise ValueError("لديك 3 طلبات تصحيح معلّقة")
+    items.append({"id": _next_id(items), "emp_id": emp["id"], "name": emp["name"], "day": day, "t": t, "kind": kind, "reason": str(reason or "")[:200], "status": "pending", "created": now_s(), "by": ""})
+    _save(repo, "fix_list", items)
+
+
+def fixes(repo, status=None, emp_id=None):
+    return [x for x in _load(repo, "fix_list") if (status is None or x["status"] == status) and (emp_id is None or x["emp_id"] == emp_id)]
+
+
+def decide_fix(repo, fid, approve, by=""):
+    items = _load(repo, "fix_list"); x = next((i for i in items if i["id"] == fid and i["status"] == "pending"), None)
+    if not x:
+        raise ValueError("الطلب غير موجود أو بُتّ فيه")
+    if approve:
+        e = repo.employee(x["emp_id"])
+        repo.add_punches(0, [(e["code"], "%s %s:00" % (x["day"], x["t"]), 0, 0)], "mobile-fix")
+    x["status"] = "approved" if approve else "rejected"; x["by"] = by
+    _save(repo, "fix_list", items)
+    repo.audit(by or "system", "%s طلب تصحيح بصمة: %s %s %s" % ("اعتماد" if approve else "رفض", x["name"], x["day"], x["t"]))
+
+
+# ------------------------------------------------------------ تبديل وردية
+def add_swap(repo, emp, with_name, day, note):
+    try:
+        datetime.strptime(str(day), "%Y-%m-%d")
+    except (ValueError, TypeError):
+        raise ValueError("تحقق من التاريخ")
+    if not str(with_name or "").strip():
+        raise ValueError("اكتب اسم الزميل")
+    items = _load(repo, "swap_list")
+    if sum(1 for x in items if x["emp_id"] == emp["id"] and x["status"] == "pending") >= 3:
+        raise ValueError("لديك 3 طلبات تبديل معلّقة")
+    items.append({"id": _next_id(items), "emp_id": emp["id"], "name": emp["name"], "with": str(with_name)[:60], "day": day, "note": str(note or "")[:200], "status": "pending", "created": now_s(), "by": ""})
+    _save(repo, "swap_list", items)
+
+
+def swaps(repo, status=None, emp_id=None):
+    return [x for x in _load(repo, "swap_list") if (status is None or x["status"] == status) and (emp_id is None or x["emp_id"] == emp_id)]
+
+
+def decide_swap(repo, sid, approve, by=""):
+    items = _load(repo, "swap_list"); x = next((i for i in items if i["id"] == sid and i["status"] == "pending"), None)
+    if not x:
+        raise ValueError("الطلب غير موجود أو بُتّ فيه")
+    x["status"] = "approved" if approve else "rejected"; x["by"] = by
+    _save(repo, "swap_list", items)
+    repo.audit(by or "system", "%s تبديل وردية: %s مع %s يوم %s" % ("اعتماد" if approve else "رفض", x["name"], x["with"], x["day"]))
+
+
+# ------------------------------------------------------------ حدود الموقع
+def distance_m(lat1, lon1, lat2, lon2):
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(lon2 - lon1) / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def geo_check(repo, g):
+    """يرجع (مسموح، رسالة). الوضع: off | warn (يسجّل تحذيراً فقط) | block (يمنع). g = [lat, lon] أو None."""
+    mode = repo.setting("geo_mode", "off")
+    if mode == "off":
+        return True, ""
+    try:
+        clat, clon, rad = float(repo.setting("geo_lat", "")), float(repo.setting("geo_lon", "")), float(repo.setting("geo_radius", "150") or 150)
+    except ValueError:
+        return True, ""
+    try:
+        lat, lon = float(g[0]), float(g[1])
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise ValueError
+    except (TypeError, ValueError, IndexError):
+        return (mode != "block"), "لم يصل موقع الجوال"
+    d = distance_m(clat, clon, lat, lon)
+    if d <= rad:
+        return True, ""
+    return (mode != "block"), "خارج نطاق الشركة (%d م)" % d
