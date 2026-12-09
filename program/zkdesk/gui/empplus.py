@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QFra
 from . import theme
 from .empui import FormGrid, Seg, Toggle, section
 
-ALLOW_ROWS = (("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل خطر / مخاطرة"), ("other", "بدلات أخرى"))
+ALLOW_ROWS = (("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل مخاطرة"), ("other", "بدلات أخرى"))
 ALLOW_TINT = {"home": "#2563EB", "car": "#7C3AED", "food": "#64748B", "phone": "#0891B2", "risk": "#D97706", "other": "#475569"}
 DEDUCT_ROWS = (("health", "تأمين صحي"), ("social", "تأمين اجتماعي"), ("tax", "ضريبة دخل"))
 DEDUCT_TINT = {"health": "#16A34A", "social": "#0891B2", "tax": "#64748B"}
