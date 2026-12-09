@@ -1,6 +1,6 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
 import json, os
-from datetime import datetime
+from datetime import date, datetime
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -348,7 +348,13 @@ class MobilePage(Page):
         self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري)")
         er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "", "", perm="automation"))
         hint = QLabel("للاتصال من خارج الشركة: اكتشف IP الخارجي، افتح المنفذ في الراوتر (Port Forwarding)، فعّل الخيار واحفظ، ثم أنشئ كود ربط. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
-        g.addRow(self.pub); g.addRow("العنوان الخارجي", er); g.addRow(hint); adv.hide(); adv_btn.toggled.connect(adv.setVisible); self.v.addWidget(adv)
+        g.addRow(self.pub); g.addRow("العنوان الخارجي", er); g.addRow(hint)
+        # تعميم للموظفين يظهر بتطبيقهم (الإشعارات)، وخيار عرض الراتب على الجوال
+        self.notice = QLineEdit(self.repo.setting("mobile_notice", "")); self.notice.setMaxLength(300); self.notice.setPlaceholderText("تعميم قصير يصل لكل الموظفين على جوالاتهم (اتركه فارغاً لإخفائه)")
+        self.notice.editingFinished.connect(lambda: (self.repo.set_setting("mobile_notice", self.notice.text().strip()), self.repo.set_setting("mobile_notice_day", date.today().isoformat())))
+        self.slip = QCheckBox("السماح للموظف برؤية كشف راتبه على جواله"); self.slip.setChecked(self.repo.setting("mobile_payslip", "1") == "1")
+        self.slip.toggled.connect(lambda v: self.repo.set_setting("mobile_payslip", "1" if v else "0"))
+        g.addRow("تعميم للموظفين", self.notice); g.addRow(self.slip); adv.hide(); adv_btn.toggled.connect(adv.setVisible); self.v.addWidget(adv)
 
         tiles = QHBoxLayout(); self.side_btns = []
         for i_, (text, ic) in enumerate((("ربط جوال المدير", "shield"), ("ربط جوال الموظفين", "emp"))):

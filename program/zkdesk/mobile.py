@@ -560,6 +560,73 @@ def do_loan_request(repo, eid, data):
     return {"ok": True}
 
 
+def emp_month(repo, eid, month=None):
+    """ملخص حضور الموظف لشهر + حالة كل يوم لتقويم التطبيق."""
+    month = month or date.today().strftime("%Y-%m")
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except (ValueError, TypeError):
+        raise ApiError(400, "شهر غير صالح")
+    res = A.month_all(repo, month, eid)
+    if not res:
+        raise ApiError(404, "لا توجد بيانات")
+    r = res[0]; s = r["s"]
+    kinds = {"present": "g", "late": "y", "absent": "r", "leave": "l", "unpaid": "l", "off": "o", "offwork": "g", "holiday": "o", "incomplete": "y"}
+    days = [{"d": int(str(row["date"])[8:10]) or i + 1, "k": kinds.get(row["kind"], "")} for i, row in enumerate(r["rows"])]
+    return {"month": month, "present": s["present"], "absent": s["absent"], "late_days": s["late_days"], "leave_days": s["leave_days"],
+            "work_days": s["work_days"], "hours": s["hours"], "ot": s["ot"], "days": days}
+
+
+def emp_leaves(repo, eid):
+    ent, used, left = repo.annual_balance(eid, date.today().year)
+    items = [{"id": x["id"], "kind": repo.LEAVE_KINDS.get(x["kind"], (x["kind"], True))[0], "start": x["start_d"], "end": x["end_d"], "days": x["days"], "status": x["status"]}
+             for x in repo.leaves(eid)[:15]]
+    return {"entitled": ent, "used": used, "left": left, "items": items}
+
+
+def emp_payslip(repo, eid, month=None):
+    from . import hrx, summary
+    if repo.setting("mobile_payslip", "1") != "1":
+        raise ApiError(403, "عرض الراتب على الجوال غير مفعّل من الإدارة")
+    month = month or date.today().strftime("%Y-%m")
+    try:
+        datetime.strptime(month, "%Y-%m")
+    except (ValueError, TypeError):
+        raise ApiError(400, "شهر غير صالح")
+    c = summary.employee_card(repo, eid, month)
+    if not c:
+        raise ApiError(404, "لا توجد بيانات")
+    reqs = [{"amount": r["amount"], "months": r["months"], "status": r["status"], "created": r["created"][:10]}
+            for st in ("pending", "approved", "rejected") for r in hrx.loan_requests(repo, st) if r["emp_id"] == eid][:8]
+    return {"month": month, "name": c["name"], "contract": c["contract"], "base_due": c["base_due"], "allow": c["allow"], "ot_pay": c["ot_pay"], "bonus": c["bonus"],
+            "deduct": c["deduct_other"], "installment": c["loan_installment"], "remaining": c["loan_remaining"],
+            "net": c["net"], "requests": reqs}
+
+
+def emp_inbox(repo, eid):
+    """إشعارات الموظف: قرارات المدير على طلباته، تعميم الشركة، وتذكير بنسيان الخروج أمس."""
+    out = []
+    cut = (date.today() - timedelta(days=14)).isoformat()
+    for x in repo.leaves(eid):
+        if x["status"] != "pending" and str(x.get("created", ""))[:10] >= cut:
+            out.append({"i": "✅" if x["status"] == "approved" else "❌", "t": "%s طلب إجازتك (%s → %s)" % ("وافق المدير على" if x["status"] == "approved" else "رفض المدير", x["start_d"], x["end_d"]), "d": str(x.get("created", ""))[:10]})
+    from . import hrx
+    for st, ok in (("approved", True), ("rejected", False)):
+        for r in hrx.loan_requests(repo, st):
+            if r["emp_id"] == eid and str(r.get("created", ""))[:10] >= cut:
+                out.append({"i": "💰" if ok else "❌", "t": "%s طلب سلفتك (%s)" % ("وافق المدير على" if ok else "رفض المدير", r["amount"]), "d": str(r["created"])[:10]})
+    e = repo.employee(eid)
+    y = date.today() - timedelta(days=1)
+    ts = _day_punches(repo, e["code"], y) if e else []
+    if len(ts) == 1:
+        out.append({"i": "⏰", "t": "لم تسجّل خروجك أمس — راجع المدير", "d": y.isoformat()})
+    note = repo.setting("mobile_notice", "").strip()
+    if note:
+        out.insert(0, {"i": "📣", "t": note[:300], "d": repo.setting("mobile_notice_day", "")})
+    out.sort(key=lambda z: z["d"], reverse=True)
+    return {"items": out[:20]}
+
+
 CHECKIN_PAGE = """<!doctype html>
 <html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
@@ -766,6 +833,10 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin/leave":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_leave_request(st.repo, info["emp_id"], data))
+    if method == "POST" and path in (API + "/checkin/month", API + "/checkin/leaves", API + "/checkin/payslip", API + "/checkin/inbox"):
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip, "inbox": emp_inbox}[path.rsplit("/", 1)[1]]
+        return J(fn(st.repo, info["emp_id"], *([data.get("month")] if path.rsplit("/", 1)[1] in ("month", "payslip") else [])))
     if method == "POST" and path == API + "/checkin/loan":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_loan_request(st.repo, info["emp_id"], data))
