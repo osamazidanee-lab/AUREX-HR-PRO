@@ -50,3 +50,15 @@ def test_punch_log_marks_mobile():
     day = datetime.now().strftime("%Y-%m-%d")
     log = repo.punch_log(day + " 00:00:00", day + " 23:59:59")
     assert log and log[0]["device"].startswith("📱") and log[0]["source"] == "mobile"
+
+
+def test_one_in_and_one_out_per_day():
+    repo = mk(); eid = emp(repo)
+    mobile.do_checkin(repo, eid, {"t": stamp(120)})
+    with pytest.raises(mobile.ApiError):                          # الخروج خلال أقل من دقيقة
+        mobile.do_checkin(repo, eid, {"t": stamp(119.5)})
+    mobile.do_checkin(repo, eid, {"t": stamp(10)})
+    mobile.do_checkin(repo, eid, {"t": stamp(10)})                # إعادة إرسال نفس التسجيل: مقبولة بلا تكرار
+    with pytest.raises(mobile.ApiError) as x:
+        mobile.do_checkin(repo, eid, {})
+    assert x.value.status == 409

@@ -432,6 +432,23 @@ def event_time(t, now=None):
     return d
 
 
+def _day_punches(repo, code, day):
+    return sorted(str(p["ts"])[:19] for p in repo.punches(day.isoformat() + " 00:00:00", (day + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+
+
+def _punch_exists(repo, code, ts):
+    return ts in _day_punches(repo, code, datetime.strptime(ts, A.FMT).date())
+
+
+def _once_a_day(repo, code, day, when):
+    """دخول واحد وخروج واحد باليوم: لا تكرار. الثالثة، أو الثانية خلال دقيقة من الأولى، تُرفض."""
+    ts = _day_punches(repo, code, day)
+    if len(ts) >= 2:
+        raise ApiError(409, "سجّلت دخولك وخروجك اليوم — لا يُسمح بتكرار التسجيل")
+    if ts and abs((when - datetime.strptime(ts[0], A.FMT)).total_seconds()) < 60:
+        raise ApiError(409, "تم تسجيل الدخول للتو — انتظر دقيقة قبل تسجيل الخروج")
+
+
 def do_checkin(repo, eid, data=None):
     """بصمة من جوال الموظف. مع المفتاح t = تسجيل محفوظ دون اتصال (وقت الضغط من الجوال، مصدره mobile-offline
     ويظهر للمدير بعلامة مراجعة). التكرار آمن: نفس (الموظف، الوقت) لا يُسجَّل مرتين."""
@@ -442,10 +459,13 @@ def do_checkin(repo, eid, data=None):
     if t:
         d = event_time(t)
         ts = d.strftime(A.FMT)
+        if not _punch_exists(repo, e["code"], ts):
+            _once_a_day(repo, e["code"], d.date(), d)
         repo.add_punches(0, [(e["code"], ts, 0, 0)], "mobile-offline")
         errands.close_on_punch(repo, eid, d)
         repo.audit("mobile", "تسجيل بصمة دون اتصال من جوال الموظف: %s — وقت الضغط %s — وصل %s" % (e["name"], ts, datetime.now().strftime("%Y-%m-%d %H:%M")))
         return {"ok": True, "name": e["name"], "time": ts[11:16], "offline": True, **emp_day(repo, e)}
+    _once_a_day(repo, e["code"], date.today(), datetime.now())
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     repo.add_punches(0, [(e["code"], now, 0, 0)], "mobile")
     errands.close_on_punch(repo, eid)
