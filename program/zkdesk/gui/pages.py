@@ -1244,6 +1244,7 @@ class EmployeesPage(Page):
             for j in (3, 4):                                   # خليتا البصمة والتحقق بلون جهاز البصمة
                 it = self.t.item(i, j); col = QColor(fc); it.setForeground(col); f = it.font(); f.setBold(True); it.setFont(f)
                 col.setAlpha(16); it.setBackground(col)
+        hh = self.t.horizontalHeader(); hh.setSectionResizeMode(1, QHeaderView.Interactive); self.t.setColumnWidth(1, 200)      # عمود الاسم عريض لئلا يُقتطع
         on = sum(1 for e in self._all if e["active"])
         for c, v in zip(self.stat, (len(self._all), on, len(self._all) - on, len(self._dn))):
             c.big.setText(str(v))
