@@ -1127,10 +1127,12 @@ def mini_stat(cap, color):
     return f
 
 
-def mini_btn(text, fn, ic, perm=None, primary=False):
+def mini_btn(text, fn, ic, perm=None, primary=False, icon_only=False):
     """زر مضغوط بأيقونة ملوّنة صغيرة (22px) — للأشرطة المزدحمة."""
     b = QPushButton(T(text)); b.setIcon(theme.lux(ic, 22)); b.setIconSize(QSize(20, 20)); b.setCursor(Qt.PointingHandCursor); b.setFixedHeight(34)
     b.setProperty("perm", perm); b.clicked.connect(lambda *_: fn())
+    if icon_only:                                   # أيقونة فقط (الاسم بالتلميح) لتوفير العرض
+        b.setText(""); b.setToolTip(T(text)); b.setFixedWidth(40)
     if primary:
         b.setStyleSheet("QPushButton{background:#2563EB;color:#fff;border:none;border-radius:11px;padding:0 12px;font-weight:800}QPushButton:hover{background:#1D4ED8}")
     else:
@@ -1167,17 +1169,17 @@ class EmployeesPage(Page):
         # بدل نص فقط، مطابق لمخطط GenericList.dc.html المعتمد. "إضافة" زر أساسي (primary) بتدرّج الهوية.
         # كل الأزرار + البحث بسطر واحد بأيقونات صغيرة (10.3)
         row = QHBoxLayout(); row.setSpacing(6)
-        for text, fn, ic, pm, primary in (
-                ("إضافة", self.on_add, "new", "employees.edit", True),
-                ("تعديل", self.on_edit, "edit", "employees.edit", False),
-                ("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit", False),
-                ("حذف", self.on_del, "trash", "employees.edit", False),
-                ("بطاقة", self.on_card, "print", None, False),
-                ("تصدير", self.on_export, "download", "export", False),
-                ("Excel كامل", self.on_export_full, "download", "export", False),
-                ("استيراد", self.on_import_xlsx, "upload", "employees.edit", False)):
-            row.addWidget(mini_btn(text, fn, ic, pm, primary))
-        row.addStretch(); row.addWidget(self.dept); row.addWidget(self.inactive); self.q.setMinimumWidth(220); row.addWidget(self.q)
+        for text, fn, ic, pm, primary, only in (
+                ("إضافة", self.on_add, "new", "employees.edit", True, False),
+                ("تعديل", self.on_edit, "edit", "employees.edit", False, False),
+                ("حذف", self.on_del, "trash", "employees.edit", False, False),
+                ("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit", False, True),
+                ("بطاقة الموظف", self.on_card, "print", None, False, True),
+                ("تصدير", self.on_export, "download", "export", False, True),
+                ("تصدير كامل Excel", self.on_export_full, "download", "export", False, True),
+                ("استيراد Excel", self.on_import_xlsx, "upload", "employees.edit", False, True)):
+            row.addWidget(mini_btn(text, fn, ic, pm, primary, only))
+        row.addStretch(); row.addWidget(self.dept); row.addWidget(self.inactive); self.q.setMinimumWidth(150); row.addWidget(self.q, 1)
         self.v.addLayout(row)
         # شريط أجهزة البصمة بألوانها: ضغطة على جهاز = عرض موظفيه فقط
         self.legend = QHBoxLayout(); self.legend.setSpacing(6); self.count = QLabel("")
@@ -1261,7 +1263,7 @@ class EmployeesPage(Page):
             if did != -1 and did not in counts and len(self._devs) > 6:
                 continue
             c = self._pal.get(did, "#94A3B8")
-            b = QPushButton("%s  %d" % (T(name), counts.get(did, 0))); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setChecked(self._devf == did)
+            b = QPushButton("%s  %d" % (T(name if len(name) <= 16 else name[:15] + "…"), counts.get(did, 0))); b.setToolTip(T(name)); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setChecked(self._devf == did)
             b.setStyleSheet("QPushButton{background:rgba(%d,%d,%d,30);color:%s;border:1px solid %s;border-radius:12px;padding:3px 12px;font-weight:700}"
                             "QPushButton:checked{background:%s;color:#fff}" % (QColor(c).red(), QColor(c).green(), QColor(c).blue(), c, c, c))
             b.clicked.connect(lambda _=False, d=did: self._set_devf(d)); self._leg_btns[did] = b; self.legend.addWidget(b)

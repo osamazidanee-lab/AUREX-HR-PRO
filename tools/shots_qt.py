@@ -220,7 +220,7 @@ else:
     for i in range(nav3.count()):
         nav3.setCurrentRow(i); app.processEvents(); snap(ed3, "R%02d_emp_tab" % (i + 1), (1000, 780))
     import time as _t
-    w.open("employees")
+    w.resize(1366, 760); w.open("employees")
     for _ in range(60):
         app.processEvents(); _t.sleep(0.05)
     snap(w, "R20_employees_compact", (1366, 760))

@@ -209,8 +209,9 @@ def salary(dlg, e):
     s2 = section("البدلات الثابتة (فعّل ما تحتاجه فقط)", "wallet")
     for k, label in ALLOW_ROWS:
         cb, sp = dlg._allow_rows[k]; s2.form.addRow(cb, sp)
-    dlg.allow.setReadOnly(True); dlg.allow.setButtonSymbols(QAbstractSpinBox.NoButtons)
-    s2.form.addRow(_T("إجمالي البدلات (يدخل بكشف الراتب)"), dlg.allow)
+    dlg.allow.setReadOnly(True); dlg.allow.setButtonSymbols(QAbstractSpinBox.NoButtons)     # يُحسب تلقائياً من الصفوف أعلاه
+    dlg.lbl_allow = QLabel(); dlg.lbl_allow.setStyleSheet("font-weight:800")
+    s2.form.addRow(_T("إجمالي البدلات (يدخل بكشف الراتب)"), dlg.lbl_allow)
     de = _json(e.get("deduct_json"))
     dlg._deduct_rows = _toggle_row(dlg, DEDUCT_ROWS, de, "%", 100)
     s3 = section("الاستقطاعات (تُحسب بالملخص التقديري)", "shield")
@@ -240,7 +241,7 @@ def salary(dlg, e):
 
 def refresh_salary(dlg):
     al = sum(sp.value() for cb, sp in dlg._allow_rows.values() if cb.isChecked())
-    dlg.allow.setValue(al)
+    dlg.allow.setValue(al); dlg.lbl_allow.setText("%.2f" % al)
     if dlg.stype.currentData() == "hourly":
         hrs = dlg.rx.w["daily_hours"].value() if "daily_hours" in dlg.rx.w else 8
         days = dlg.rx.w["month_days"].value() if "month_days" in dlg.rx.w else 26
