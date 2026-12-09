@@ -770,6 +770,7 @@ class EmployeeDialog(QDialog):
         """شريط جانبي بأيقونات بدل التبويبات الأفقية + مؤشر اكتمال الملف (تصميم الإصدار 10.1)."""
         from PySide6.QtWidgets import QListWidget, QListWidgetItem, QProgressBar, QStackedWidget
         pages_ = [(tabs.widget(i), tabs.tabText(i)) for i in range(tabs.count())]
+        pages_.sort(key=lambda p: 1 if p[1] == "الدوام والعمل" else 0 if p[1] == "الأساسية" else 2)
         tabs.clear(); bv.removeWidget(tabs); tabs.hide()
         box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
         nav = QListWidget(); nav.setFixedWidth(190); nav.setIconSize(QSize(26, 26)); nav.setSpacing(2); nav.setObjectName("empnav")
@@ -778,7 +779,8 @@ class EmployeeDialog(QDialog):
             it = QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 26), T(label)); nav.addItem(it); stack.addWidget(w)
         nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
         side = QVBoxLayout(); side.addWidget(nav, 1)
-        self.fill_bar = QProgressBar(); self.fill_bar.setRange(0, 100); self.fill_bar.setFormat(T("اكتمال الملف %p%")); side.addWidget(self.fill_bar)
+        self.fill_lbl = QLabel(); self.fill_lbl.setAlignment(Qt.AlignCenter); side.addWidget(self.fill_lbl)
+        self.fill_bar = QProgressBar(); self.fill_bar.setRange(0, 100); self.fill_bar.setTextVisible(False); self.fill_bar.setFixedHeight(10); side.addWidget(self.fill_bar)
         h.addWidget(stack, 1); h.addLayout(side)
         bv.insertWidget(0, box, 1)
         t = QTimer(self); t.setInterval(700); t.timeout.connect(self._fill_calc); t.start(); self._fill_calc()
@@ -786,7 +788,7 @@ class EmployeeDialog(QDialog):
     def _fill_calc(self):
         keys = (self.code.text(), self.name_ar.text(), self.job.text(), self.hire.text(), self.phone.text(), self.nid.text(), self.birth_date.text(), self.addr.text(),
                 self.em_phone.text(), self.dept.currentData(), self.edu.text(), self.bank_name.text() if hasattr(self, "bank_name") else "1")
-        self.fill_bar.setValue(int(100 * sum(1 for k in keys if k) / len(keys)))
+        v = int(100 * sum(1 for k in keys if k) / len(keys)); self.fill_bar.setValue(v); self.fill_lbl.setText("%s: %d٪" % (T("اكتمال الملف"), v))
 
     def save(self):
         hd = self.hire.text().strip()
@@ -1348,7 +1350,7 @@ class ShiftDialog(QDialog):
         self.name = QLineEdit(s.get("name", ""))
         self.start, self.end = QTimeEdit(QTime.fromString(s.get("start_t", "08:00"), "HH:mm")), QTimeEdit(QTime.fromString(s.get("end_t", "16:00"), "HH:mm"))
         for t in (self.start, self.end):
-            t.setDisplayFormat("hh:mm AP"); t.setMinimumWidth(130)        # ساعة مكتوبة صباحاً/مساءً يختارها المستخدم بالأسهم أو بالكتابة
+            t.setDisplayFormat("hh:mm AP"); t.setMinimumWidth(130); t.setLayoutDirection(Qt.LeftToRight)        # ساعة مكتوبة صباحاً/مساءً يختارها المستخدم بالأسهم أو بالكتابة
         self.info = QLabel(); self.info.setObjectName("hint")
         pre = QWidget(); ph = QHBoxLayout(pre); ph.setContentsMargins(0, 0, 0, 0)
         from . import hrplus
