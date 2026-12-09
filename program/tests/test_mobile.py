@@ -259,3 +259,15 @@ def test_only_known_app_signing_keys_are_accepted():
     assert mobile.app_cert_ok(mobile.CERT_APP_SHA256)
     assert not mobile.app_cert_ok("ab" * 32)
     assert not mobile.app_cert_ok("")
+
+
+def test_qr_lan_and_external_modes_are_separate():
+    repo = mk(); srv = mobile.Server(repo, 8787); srv.fingerprint = "f" * 64
+    with pytest.raises(ValueError):
+        srv.qr_payload("12345678", "ext")                      # لا عنوان خارجي بعد
+    lan = json.loads(srv.qr_payload("12345678", "lan")); assert lan["h"] == mobile.lan_ip() and "x" not in lan
+    repo.set_setting("mobile_external", "203.0.113.7")
+    ext = json.loads(srv.qr_payload("12345678", "ext")); assert ext["h"] == "203.0.113.7" and "x" not in ext and ext["c"] == "12345678"
+    lan = json.loads(srv.qr_payload("12345678", "lan")); assert lan["h"] == mobile.lan_ip() and "x" not in lan
+    e = json.loads(srv.qr_payload_emp("tok", "ext")); assert e["h"] == "203.0.113.7" and e["ec"] == "tok" and "x" not in e
+    both = json.loads(srv.qr_payload("12345678")); assert both["h"] == mobile.lan_ip() and both["x"] == "203.0.113.7"

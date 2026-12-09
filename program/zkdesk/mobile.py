@@ -833,17 +833,25 @@ class Server:
         if self.httpd:
             self.httpd.shutdown(); self.httpd.server_close(); self.httpd = None
 
-    def qr_payload(self, code):
-        d = {"v": 1, "h": lan_ip(), "p": self.port, "c": code, "f": self.fingerprint}
+    def _hosts(self, mode):
+        """mode: lan = العنوان الداخلي فقط، ext = العنوان الخارجي فقط، auto = الداخلي ثم الخارجي احتياطياً."""
         x = self.repo.setting("mobile_external", "")
+        if mode == "lan":
+            return {"h": lan_ip()}
+        if mode == "ext":
+            if not x:
+                raise ValueError("اكتب العنوان الخارجي أولاً (خيارات متقدمة).")
+            return {"h": x}
+        d = {"h": lan_ip()}
         if x:
             d["x"] = x                       # عنوان خارجي احتياطي: يجرّبه التطبيق إن لم يجد الكمبيوتر على الشبكة المحلية
+        return d
+
+    def qr_payload(self, code, mode="auto"):
+        d = {"v": 1, **self._hosts(mode), "p": self.port, "c": code, "f": self.fingerprint}
         return json.dumps(d, separators=(",", ":"))
 
-    def qr_payload_emp(self, token):
+    def qr_payload_emp(self, token, mode="auto"):
         """نفس شكل qr_payload() لكن لتطبيق حضور الموظف (مفتاح ec بدل c — رمز تفعيل وليس كود اقتران)."""
-        d = {"v": 1, "h": lan_ip(), "p": self.port, "ec": token, "f": self.fingerprint}
-        x = self.repo.setting("mobile_external", "")
-        if x:
-            d["x"] = x
+        d = {"v": 1, **self._hosts(mode), "p": self.port, "ec": token, "f": self.fingerprint}
         return json.dumps(d, separators=(",", ":"))

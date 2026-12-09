@@ -362,10 +362,12 @@ class MobilePage(Page):
 
         # ---- المدير
         man = QFrame(); man.setObjectName("card"); mh = QHBoxLayout(man); right = QVBoxLayout(); left = QVBoxLayout(); mh.addLayout(right, 1); mh.addLayout(left, 1)
-        right.addWidget(icon_btn("إنشاء كود ربط للمدير", self.make_code, "key", "", "", perm="automation", primary=True))
+        mb = QHBoxLayout()
+        mb.addWidget(icon_btn("ربط داخلي (نفس الشبكة)", lambda: self.make_code("lan"), "key", "", "", perm="automation", primary=True))
+        mb.addWidget(icon_btn("ربط خارجي (الإنترنت)", lambda: self.make_code("ext"), "key", "", "", perm="automation")); right.addLayout(mb)
         self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); right.addWidget(self.codebox)
         self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.paylbl)
-        note = QLabel("تطبيق المدير (APK) لن يرتبط قبل إضافة مفتاح توقيع جديد للتطبيق."); note.setObjectName("hint"); note.setWordWrap(True); right.addWidget(note)
+        note = QLabel("داخلي: الجوال على نفس شبكة الواي فاي. خارجي: من الإنترنت (يحتاج العنوان الخارجي وفتح المنفذ)."); note.setObjectName("hint"); note.setWordWrap(True); right.addWidget(note)
         self.pend = listbox(right, "طلبات ربط بانتظار موافقتك")
         r2 = QHBoxLayout()
         r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "", "", perm="automation"))
@@ -387,10 +389,11 @@ class MobilePage(Page):
         self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); right.addWidget(self.checkin_qr)
         ck_hint = QLabel("أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.")
         ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); right.addWidget(ck_hint); right.addStretch()
-        left.addWidget(QLabel(T("<b>تطبيق الحضور (APK)</b> — يحتاج مفتاح توقيع جديد قبل أن يرتبط")))
+        left.addWidget(QLabel(T("<b>تطبيق الحضور (APK)</b>")))
         qr_row = QHBoxLayout()
         self.emp_pick = QComboBox(); qr_row.addWidget(self.emp_pick, 1)
-        qr_row.addWidget(icon_btn("توليد QR", self.make_emp_qr, "phone", "", "", perm="automation")); left.addLayout(qr_row)
+        qr_row.addWidget(icon_btn("QR داخلي", lambda: self.make_emp_qr("lan"), "phone", "", "", perm="automation"))
+        qr_row.addWidget(icon_btn("QR خارجي", lambda: self.make_emp_qr("ext"), "phone", "", "", perm="automation")); left.addLayout(qr_row)
         self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); left.addWidget(self.emp_qr_img)
         self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); left.addWidget(self.emp_qr_txt)
         self.emp_devs = listbox(left, "جوالات الموظفين المرتبطة")
@@ -467,14 +470,21 @@ class MobilePage(Page):
         self.log("تعديل إعدادات ربط الجوال")
         say(self, err or "تم الحفظ.", bool(err), "ربط الجوال"); self.refresh(); return not err
 
-    def make_code(self):
+    def make_code(self, mode="lan"):
         if not self.need("automation"):
             return
         if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
             say(self, "فعّل الربط واحفظ أولاً.", True, "ربط الجوال"); return
         from .. import mobile
-        s = self.srv(); code = s.state.new_code(); payload = s.qr_payload(code)
-        html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح 5 دقائق ولمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], mobile.lan_ip(), s.port)
+        if mode == "ext" and self.repo.setting("mobile_public", "0") != "1":
+            say(self, "الربط الخارجي مغلق: افتح «خيارات متقدمة»، اكتب العنوان الخارجي، فعّل السماح بالاتصال من خارج الشبكة واحفظ.", True, "ربط الجوال"); return
+        s = self.srv()
+        try:
+            payload = s.qr_payload("00000000", mode)
+        except ValueError as ex:
+            say(self, str(ex), True, "ربط الجوال"); return
+        code = s.state.new_code(); payload = s.qr_payload(code, mode)
+        html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح 5 دقائق ولمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], json.loads(payload)["h"], s.port)
         pm = None
         try:
             # نرسم مربعات الكيو آر يدوياً بـ QPainter بدل الاعتماد على Pillow (qrcode[pil]) - يحذف اعتماديّة
@@ -564,7 +574,7 @@ class MobilePage(Page):
             return say(self, "تعذّر إنشاء اللافتة: %s" % ex, True)
         say(self, "تم الحفظ:\n" + path)
 
-    def make_emp_qr(self):
+    def make_emp_qr(self, mode="lan"):
         if not self.need("automation"):
             return
         if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
@@ -573,7 +583,14 @@ class MobilePage(Page):
         if eid is None:
             say(self, "اختر موظفاً أولاً.", True, "ربط الجوال"); return
         name = self.emp_pick.currentText()
-        s = self.srv(); token = s.state.emp_qr_token(eid); payload = s.qr_payload_emp(token)
+        if mode == "ext" and self.repo.setting("mobile_public", "0") != "1":
+            say(self, "الربط الخارجي مغلق: افتح «خيارات متقدمة»، اكتب العنوان الخارجي، فعّل السماح بالاتصال من خارج الشبكة واحفظ.", True, "ربط الجوال"); return
+        s = self.srv()
+        try:
+            s.qr_payload_emp("x", mode)
+        except ValueError as ex:
+            say(self, str(ex), True, "ربط الجوال"); return
+        token = s.state.emp_qr_token(eid); payload = s.qr_payload_emp(token, mode)
         pm = None
         try:
             import qrcode
@@ -593,7 +610,7 @@ class MobilePage(Page):
             self.emp_qr_img.setPixmap(pm.scaled(170, 170, Qt.KeepAspectRatio)); self.emp_qr_img.setToolTip(payload)
         else:
             self.emp_qr_img.setText(payload)
-        self.emp_qr_txt.setText("رمز تفعيل لموظف: %s — صالح 10 دقائق ولمرة واحدة." % name)
+        self.emp_qr_txt.setText(("رمز تفعيل %s لموظف: %s — صالح 10 دقائق ولمرة واحدة." % ("خارجي" if mode == "ext" else "داخلي", name)))
         self.log("إنشاء QR تفعيل تطبيق حضور لموظف: %s" % name)
 
     def publish_checkin_apk(self):
