@@ -182,7 +182,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     # شاشة لابتوب: الحد الأدنى للنافذة يجب أن يتّسع لها
     need = w.minimumSizeHint()
     from PySide6.QtWidgets import QWidget
-    assert need.height() <= 700 and need.width() <= 1366, (need.width(), need.height(), [(c.minimumSizeHint().width(), c.objectName(), getattr(c, 'text', lambda: '')()[:16]) for c in w.navrow.findChildren(QWidget) if c.isVisibleTo(w) and c.minimumSizeHint().width() > 130], w.navrow.layout().minimumSize().width())
+    assert need.height() <= 700 and need.width() <= 1366, (need.width(), w.navrow.layout().minimumSize().width(), [(t.minimumSizeHint().width(), h.isVisibleTo(w), h.layout().minimumSize().width()) for t, h in w.nav_tabs], w.navrow.layout().itemAt(0).minimumSize().width())
 
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None
