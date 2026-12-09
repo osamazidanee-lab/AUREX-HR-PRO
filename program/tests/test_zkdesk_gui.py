@@ -98,6 +98,15 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_adjustment(1, date.today().strftime("%Y-%m"), "overtime", 60, 2, "x"); ap = w.page("adjust"); ap.refresh(); assert ap.t.rowCount() == 1
     pp = w.page("payroll"); pp.refresh(); assert pp.t.rowCount() == 2 and pp.t.columnCount() == 17
     out = str(tmp_path / "r.pdf"); pages.save_pdf(out, "تقرير", pp.HEAD, pp.data); import os; assert os.path.getsize(out) > 500
+    # الإصدار 10.1: تقرير الموظف، بحث الرواتب، العقود، الشريط الجانبي
+    from zkdesk.gui import hrplus
+    emp0 = repo.employees()[0]
+    dlg = hrplus.EmployeeReportDialog(None, repo, emp0, date.today().replace(day=1), date.today(), None, None); assert dlg.t.columnCount() >= 10
+    pp.q.setText("zzz"); assert all(pp.t.isRowHidden(i) for i in range(pp.t.rowCount())); pp.q.setText("")
+    repo.save_contract(None, emp_id=emp0["id"], no="C-1", kind="محدد المدة", start_d="2026-01-01", salary=1000, body="x")
+    cp = w.page("contracts"); cp.refresh(); assert cp.t.rowCount() == 1
+    ed = pages.EmployeeDialog(repo, None); assert 0 <= ed.fill_bar.value() <= 100 and len(ed.rest) == 7
+    img = hrplus.render_image("<html><body>x</body></html>"); assert img.width() > 100
     sl = str(tmp_path / "slip.pdf"); pages.save_slip(sl, date.today().strftime("%Y-%m"), pp.res[0], "شركة"); assert os.path.getsize(sl) > 500
     # بيانات الشركة (اسم/شعار) المحفوظة بصفحة "بيانات الشركة" لازم تنعكس فعلياً برأس أي تقرير/قسيمة PDF
     # (كانت تُحفظ بصفحتها بلا أي استعمال حقيقي بالتصدير رغم أن الصفحة نفسها تَعِد بذلك).

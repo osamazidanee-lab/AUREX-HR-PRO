@@ -14,7 +14,7 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import attsearch, extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme, updateprompt
+from . import attsearch, extra_pages as xp, hr_pages as hr, hrplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
@@ -308,6 +308,7 @@ SECTIONS = {
     "warnings": ("الإنذارات", "ban", "#2563EB", "#DBEAFE", "employees.edit", "الإنذارات والمخالفات"),
     "custody": ("العُهد", "key", "#2563EB", "#DBEAFE", "employees.edit", "تسليم وإرجاع"),
     "reviews": ("تقييم الأداء", "check", "#2563EB", "#DBEAFE", "employees.edit", "تقييم دوري"),
+    "contracts": ("عقد العمل", "emp", "#2563EB", "#DBEAFE", "employees.edit", "عقود جاهزة بالشركة والموظف"),
     "charts": ("الرسوم البيانية", "chart", "#2563EB", "#DBEAFE", "reports", "الحضور والتأخير"),
     "files": ("ملفات الموظفين", "db", "#2563EB", "#DBEAFE", "employees.edit", "المرفقات"),
     "letters": ("الخطابات", "print", "#2563EB", "#DBEAFE", "employees.salary", "تعريف راتب وخبرة"),
@@ -330,7 +331,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews")),
+GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "doors", "mobile", "auto", "status")),
@@ -469,7 +470,7 @@ class MainWindow(QMainWindow):
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
-                   "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"),
+                   "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
@@ -932,6 +933,11 @@ def main():
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     win.showMaximized()
+    try:
+        from .. import holidays_ps
+        holidays_ps.auto_start(repo, win)
+    except Exception:
+        pass
     if win.can("backup"):                             # نفس صلاحية صفحة «التحديث»
         updateprompt.check_on_start(win, repo, VERSION)
     return app.exec()

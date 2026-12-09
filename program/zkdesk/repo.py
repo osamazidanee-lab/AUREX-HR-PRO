@@ -13,7 +13,9 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # تواريخ انتهاء (انظر schema.EMP_NEW3) — لتنبيهات صفحة "متابعة الموظفين"
             "iqama_exp", "passport_exp", "contract_end",
             # بيانات البنك (مشفّرة) + صورة شخصية وصورة هوية (Base64 — انظر schema.EMP_NEW5)
-            "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64", "birth_date")
+            "bank_name", "bank_account", "bank_iban", "bank_address", "photo_b64", "id_photo_b64", "birth_date",
+            # دوام وبيانات عمل (schema.EMP_NEW7)
+            "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature")
 
 
 class Repo:
@@ -199,8 +201,30 @@ class Repo:
             seen.add((c, t)); new.append((device_id, c, t, s, p, source))
         return self.db.many("INSERT INTO punches(device_id,code,ts,status,punch,source) VALUES(?,?,?,?,?,?)", new)
 
+    # ---------------- عقود العمل
+    def contracts(self, emp_id=None):
+        sql = "SELECT c.*,e.code AS ecode,e.name_ar,e.name_en FROM contracts c LEFT JOIN employees e ON e.id=c.emp_id"
+        rows = self.db.q(sql + (" WHERE c.emp_id=?" if emp_id else "") + " ORDER BY c.id DESC", (emp_id,) if emp_id else ())
+        for r in rows:
+            r["name"] = r.get("name_ar") or r.get("name_en") or r.get("ecode") or ""
+            r["salary"] = self.f.dec_num("salary", r.get("salary", ""))
+        return rows
+
+    def save_contract(self, cid, **kw):
+        from datetime import datetime
+        data = {k: kw[k] for k in ("emp_id", "no", "kind", "start_d", "end_d", "body", "status") if k in kw}
+        if "salary" in kw:
+            data["salary"] = self.f.enc("salary", kw["salary"])
+        if cid:
+            self.db.x("UPDATE contracts SET %s WHERE id=?" % ",".join("%s=?" % k for k in data), tuple(data.values()) + (cid,)); return cid
+        data["created"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        return self.db.insert("contracts", data)
+
+    def delete_contract(self, cid):
+        self.db.x("DELETE FROM contracts WHERE id=?", (cid,))
+
     def punches(self, start, end_excl):
-        return self.db.q("SELECT code,ts,device_id FROM punches WHERE ts>=? AND ts<? ORDER BY ts", (start, end_excl))
+        return self.db.q("SELECT code,ts,device_id,source FROM punches WHERE ts>=? AND ts<? ORDER BY ts", (start, end_excl))
 
     def recent_punches(self, n=12):
         # الحدّ داخل الاستعلام نفسه: تحميل جدول البصمات كاملاً كان يبطّئ لوحة التحكم مع تراكم السنين
@@ -239,7 +263,7 @@ class Repo:
                     kind = "midout" if (i % 2) == 1 else "midin"  # فردي = خروج بإذن، زوجي = عودة من الإذن
                 out.append({"id": r["id"], "ts": r["ts"], "code": r["code"], "emp_id": r["emp_id"],
                             "name": r["name_ar"] or r["name_en"] or r["code"], "dept": r["dept_name"] or "",
-                            "device": r["device_name"] or "", "kind": kind})
+                            "device": r["device_name"] or "", "device_id": r["device_id"], "kind": kind})
         out.sort(key=lambda x: x["ts"], reverse=True)
         return out[:limit]
 

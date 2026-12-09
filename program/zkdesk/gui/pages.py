@@ -11,7 +11,8 @@ from ..i18n import T
 from . import theme
 
 SYNC = False            # الاختبارات تضبطه True لتنفيذ العمليات الطويلة بدون خيوط
-STATUS_COL = {"leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "late": "#ca8a04", "absent": "#dc2626", "off": "#55636F", "incomplete": "#d97706", "offwork": "#2563EB", "pending": "#55636F"}
+IMAGE_MODE = [None]          # يضبطه زر «صورة» ثم يستهلكه export_pdf (انظر hrplus.add_image_buttons)
+STATUS_COL = {"man_full": "#16a34a", "man_exit": "#ca8a04", "man_only": "#dc2626", "leave": "#0d9488", "unpaid": "#d97706", "present": "#16a34a", "late": "#ca8a04", "absent": "#dc2626", "off": "#55636F", "incomplete": "#d97706", "offwork": "#2563EB", "pending": "#55636F"}
 
 
 LAST_MSG = []
@@ -371,6 +372,10 @@ def export_pdf(parent, title, headers, rows, name="report"):
         return say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
+    if IMAGE_MODE[0]:
+        mode, IMAGE_MODE[0] = IMAGE_MODE[0], None
+        from . import hrplus
+        return hrplus.image_out(parent, title, headers, rows, name, mode)
     path, _ = QFileDialog.getSaveFileName(parent, "تصدير PDF", name, "PDF (*.pdf)")
     if not path:
         return None
@@ -430,6 +435,14 @@ class Page(QWidget):
         self.repo, self.lc = repo, lc
         self.can = lambda key: True; self.username = ""; self.setObjectName("page")
         self.v = QVBoxLayout(self); self.v.setSpacing(10); self._head = head(title, hint); self.v.addWidget(self._head)
+        QTimer.singleShot(0, self._img_buttons)
+
+    def _img_buttons(self):
+        try:
+            from . import hrplus
+            hrplus.add_image_buttons(self)
+        except RuntimeError:                  # الصفحة أُغلقت قبل التنفيذ
+            pass
 
     def set_icon(self, ic, c1, c2, size=46):
         """يملأ شارة الأيقونة برأس الصفحة (تُستدعى من MainWindow عند إنشاء كل صفحة، بألوان/أيقونة
@@ -589,8 +602,10 @@ class EmployeeDialog(QDialog):
             f.addRow(lbl, w)
         tabs.addTab(t1, "الأساسية")
         self.phone, self.nid, self.email, self.notes = QLineEdit(g("phone")), QLineEdit(g("national_id")), QLineEdit(g("email")), QPlainTextEdit(g("notes"))
+        self.gender = QComboBox(); [self.gender.addItem(x, x) for x in ("", "ذكر", "أنثى")]; self.gender.setCurrentIndex(max(self.gender.findData(g("gender")), 0))
+        self.blood = QComboBox(); [self.blood.addItem(x, x) for x in ("", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")]; self.blood.setCurrentIndex(max(self.blood.findData(g("blood_type")), 0))
         t2 = QWidget(); f = rtl_form(QFormLayout(t2))
-        for lbl, w in (("الهاتف (مشفّر)", self.phone), ("رقم الهوية (مشفّر)", self.nid), ("البريد (مشفّر)", self.email), ("ملاحظات", self.notes)):
+        for lbl, w in (("الهاتف (مشفّر)", self.phone), ("رقم الهوية (مشفّر)", self.nid), ("البريد (مشفّر)", self.email), ("الجنس", self.gender), ("فصيلة الدم (للطوارئ)", self.blood), ("ملاحظات", self.notes)):
             f.addRow(lbl, w)
         tabs.addTab(t2, "الشخصية")
 
@@ -703,6 +718,21 @@ class EmployeeDialog(QDialog):
         v_ph.addWidget(photo_block("الصورة الشخصية", lambda: self._photo_b64, lambda v: setattr(self, "_photo_b64", v)))
         v_ph.addWidget(photo_block("صورة الهوية", lambda: self._id_b64, lambda v: setattr(self, "_id_b64", v)))
         tabs.addTab(t_ph, "الصور")
+        # الدوام والعمل: أيام الراحة حسب طبيعة عمل هذا الموظف (تتقدّم على عطلة الوردية)، مكان العمل، التجربة، رقم التأمين
+        self.work_nature = QComboBox(); [self.work_nature.addItem(x, x) for x in ("", "دوام كامل", "دوام جزئي", "ورديات", "ميداني", "عن بُعد")]
+        self.work_nature.setCurrentIndex(max(self.work_nature.findData(g("work_nature")), 0))
+        self.work_loc, self.probation_end, self.ins_no = QLineEdit(g("work_location")), QLineEdit(g("probation_end")), QLineEdit(g("insurance_no"))
+        self.probation_end.setPlaceholderText("YYYY-MM-DD")
+        t_w = QWidget(); v_w = QVBoxLayout(t_w)
+        gb_r = QGroupBox(T("أيام الراحة الأسبوعية لهذا الموظف (فارغ = حسب الوردية)")); gr = QHBoxLayout(gb_r)
+        have_r = set(g("rest_days").split(",")); self.rest = []
+        for i, nm in enumerate(A.DAYS_AR):
+            c = QCheckBox(nm); c.setChecked(str(i) in have_r); self.rest.append(c); gr.addWidget(c)
+        gb_w = QGroupBox(T("بيانات العمل")); fw = rtl_form(QFormLayout(gb_w))
+        for lbl, w in (("طبيعة العمل", self.work_nature), ("مكان العمل", self.work_loc), ("نهاية فترة التجربة", self.probation_end), ("رقم التأمين / الضمان", self.ins_no)):
+            fw.addRow(T(lbl), w)
+        v_w.addWidget(gb_r); v_w.addWidget(gb_w); v_w.addStretch()
+        tabs.addTab(t_w, "الدوام والعمل")
         self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or 0))
         have = set((e.get("auth_methods") or "finger,palm,password,card,face").split(","))
         self.meth = {k: QCheckBox(t) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
@@ -730,7 +760,33 @@ class EmployeeDialog(QDialog):
             f7.addRow(QLabel(T("يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).")))
             v5.addWidget(gb7); v5.addStretch()
             tabs.addTab(t5, "جوال الحضور")
+        self._sidebar(tabs, bv)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
+
+    ICONS = {"الأساسية": "emp", "الدوام والعمل": "shift", "الشخصية": "key", "الحالة الاجتماعية والتعليم": "customers", "العنوان وجهة الطوارئ": "dept", "وظيفية إضافية": "chart",
+             "الراتب": "money", "البنك": "wallet", "الصور": "db", "البصمة": "finger", "جوال الحضور": "device"}
+
+    def _sidebar(self, tabs, bv):
+        """شريط جانبي بأيقونات بدل التبويبات الأفقية + مؤشر اكتمال الملف (تصميم الإصدار 10.1)."""
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem, QProgressBar, QStackedWidget
+        pages_ = [(tabs.widget(i), tabs.tabText(i)) for i in range(tabs.count())]
+        tabs.clear(); bv.removeWidget(tabs); tabs.hide()
+        box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
+        nav = QListWidget(); nav.setFixedWidth(190); nav.setIconSize(QSize(26, 26)); nav.setSpacing(2); nav.setObjectName("empnav")
+        stack = QStackedWidget()
+        for w, label in pages_:
+            it = QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 26), T(label)); nav.addItem(it); stack.addWidget(w)
+        nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
+        side = QVBoxLayout(); side.addWidget(nav, 1)
+        self.fill_bar = QProgressBar(); self.fill_bar.setRange(0, 100); self.fill_bar.setFormat(T("اكتمال الملف %p%")); side.addWidget(self.fill_bar)
+        h.addWidget(stack, 1); h.addLayout(side)
+        bv.insertWidget(0, box, 1)
+        t = QTimer(self); t.setInterval(700); t.timeout.connect(self._fill_calc); t.start(); self._fill_calc()
+
+    def _fill_calc(self):
+        keys = (self.code.text(), self.name_ar.text(), self.job.text(), self.hire.text(), self.phone.text(), self.nid.text(), self.birth_date.text(), self.addr.text(),
+                self.em_phone.text(), self.dept.currentData(), self.edu.text(), self.bank_name.text() if hasattr(self, "bank_name") else "1")
+        self.fill_bar.setValue(int(100 * sum(1 for k in keys if k) / len(keys)))
 
     def save(self):
         hd = self.hire.text().strip()
@@ -739,7 +795,7 @@ class EmployeeDialog(QDialog):
                 datetime.strptime(hd, "%Y-%m-%d")
             except ValueError:
                 return say(self, "تاريخ التعيين يجب أن يكون بصيغة YYYY-MM-DD", True)
-        exp_fields = (("الإقامة", self.iqama_exp), ("جواز السفر", self.passport_exp), ("العقد", self.contract_end))
+        exp_fields = (("الإقامة", self.iqama_exp), ("جواز السفر", self.passport_exp), ("العقد", self.contract_end), ("فترة التجربة", self.probation_end))
         for lbl, w in exp_fields:
             t = w.text().strip()
             if t:
@@ -760,7 +816,10 @@ class EmployeeDialog(QDialog):
                  job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
                  appoint_type=self.apptype.currentData(), iqama_exp=self.iqama_exp.text().strip(), passport_exp=self.passport_exp.text().strip(),
                  contract_end=self.contract_end.text().strip(), bank_name=self.bank_name.text().strip(), bank_account=self.bank_acc.text().strip(),
-                 bank_iban=self.bank_iban.text().strip(), bank_address=self.bank_addr.text().strip(), photo_b64=self._photo_b64, id_photo_b64=self._id_b64)
+                 bank_iban=self.bank_iban.text().strip(), bank_address=self.bank_addr.text().strip(), photo_b64=self._photo_b64, id_photo_b64=self._id_b64,
+                 rest_days=",".join(str(i) for i, c in enumerate(self.rest) if c.isChecked()), gender=self.gender.currentData(), blood_type=self.blood.currentData(),
+                 work_location=self.work_loc.text().strip(), probation_end=self.probation_end.text().strip(), insurance_no=self.ins_no.text().strip(),
+                 work_nature=self.work_nature.currentData())
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
             for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type", "bank_name", "bank_account", "bank_iban", "bank_address"):
                 d.pop(k, None)
@@ -1289,11 +1348,24 @@ class ShiftDialog(QDialog):
         self.name = QLineEdit(s.get("name", ""))
         self.start, self.end = QTimeEdit(QTime.fromString(s.get("start_t", "08:00"), "HH:mm")), QTimeEdit(QTime.fromString(s.get("end_t", "16:00"), "HH:mm"))
         for t in (self.start, self.end):
-            t.setDisplayFormat("HH:mm")
+            t.setDisplayFormat("hh:mm AP"); t.setMinimumWidth(130)        # ساعة مكتوبة صباحاً/مساءً يختارها المستخدم بالأسهم أو بالكتابة
+        self.info = QLabel(); self.info.setObjectName("hint")
+        pre = QWidget(); ph = QHBoxLayout(pre); ph.setContentsMargins(0, 0, 0, 0)
+        from . import hrplus
+        for nm, a, b in hrplus.SHIFT_PRESETS:
+            bt = QPushButton(T(nm)); bt.setObjectName("seg")
+            bt.clicked.connect(lambda _=False, n=nm, a=a, b=b: (self.name.setText(n), self.start.setTime(QTime.fromString(a, "HH:mm")), self.end.setTime(QTime.fromString(b, "HH:mm"))))
+            ph.addWidget(bt)
+        ph.addStretch()
+        def upd(*_):
+            self.info.setText(T("المدة: ") + T(hrplus.shift_info(self.start.time().toString("HH:mm"), self.end.time().toString("HH:mm"))))
+        self.start.timeChanged.connect(upd); self.end.timeChanged.connect(upd)
         self.grace, self.brk = QSpinBox(), QSpinBox(); self.grace.setMaximum(240); self.brk.setMaximum(480); self.grace.setValue(int(s.get("grace_min", 10))); self.brk.setValue(int(s.get("break_min", 0)))
         self.ot = QDoubleSpinBox(); self.ot.setRange(1, 5); self.ot.setSingleStep(0.25); self.ot.setValue(float(s.get("ot_mult", 1.5)))
-        for lbl, w in (("اسم الوردية", self.name), ("بداية الدوام", self.start), ("نهاية الدوام", self.end), ("سماح التأخير (دقيقة)", self.grace), ("مدة الاستراحة المخصومة (دقيقة)", self.brk), ("معامل الإضافي", self.ot)):
+        f.addRow(T("نماذج جاهزة"), pre)
+        for lbl, w in (("اسم الوردية", self.name), ("بداية الدوام", self.start), ("نهاية الدوام", self.end), ("", self.info), ("سماح التأخير (دقيقة)", self.grace), ("مدة الاستراحة المخصومة (دقيقة)", self.brk), ("معامل الإضافي", self.ot)):
             f.addRow(lbl, w)
+        upd()
         have = set(str(s.get("weekend", "4,5")).split(",")); self.days = []
         for i, n in enumerate(A.DAYS_AR):
             c = QCheckBox(n); c.setChecked(str(i) in have); self.days.append(c); f.addRow("عطلة أسبوعية" if i == 0 else "", c)
@@ -1309,12 +1381,20 @@ class HolidaysDialog(QDialog):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("العطل الرسمية")); fit_window(self, 460, 420, margin=24, min_w=0, min_h=0); v = QVBoxLayout(self)
         v.addWidget(dialog_header(T("العطل الرسمية"), "cal", "#2563EB", "#2563EB"))
         self.t = make_table(["التاريخ", "المناسبة"]); v.addWidget(self.t)
+        ar_ = QHBoxLayout(); self.auto = QCheckBox(T("تحديث العطل الفلسطينية تلقائياً من الإنترنت عند توفّره"))
+        self.auto.setChecked(repo.setting("hol_auto", "1") == "1"); self.auto.toggled.connect(lambda on: repo.set_setting("hol_auto", "1" if on else "0"))
+        ar_.addWidget(self.auto, 1); ar_.addWidget(btn("تحديث الآن", self.sync)); v.addLayout(ar_)
         r = QHBoxLayout(); self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd"); self.n = QLineEdit(); self.n.setPlaceholderText("المناسبة")
         r.addWidget(self.d); r.addWidget(self.n, 1); r.addWidget(btn("إضافة", self.add)); r.addWidget(btn("حذف", self.rm)); v.addLayout(r)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.accepted.connect(self.accept); v.addWidget(bb); self.load()
 
     def load(self):
         self.rows = self.repo.holidays(); fill(self.t, [(h["day"], h["name"]) for h in self.rows])
+
+    def sync(self):
+        from .. import holidays_ps
+        n, src = holidays_ps.sync(self.repo, use_net=True); self.load()
+        say(self, "أُضيفت %d عطلة (المصدر: %s). لم يُمسّ ما أدخلته يدوياً." % (n, src))
 
     def add(self):
         try:
@@ -1769,11 +1849,40 @@ class ReportsPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الحضور والتقارير", "اختر الشهر وموظفاً (أو الكل) — تأخير، غياب، ساعات، إضافي، وتصدير Excel / PDF")
         top = QHBoxLayout(); self.m, self.e = QComboBox(), QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); self.e.currentIndexChanged.connect(self.refresh)
-        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1); top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
+        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); self.q.textChanged.connect(self._filter); top.addWidget(self.q)
+        top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563EB"), ("ساعات إضافية", "#2563EB"))]
         [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
-        self.t = make_table(self.SUM_H); self.v.addWidget(self.t, 1); self.cur_rows = ([], []); self._fill_emps()
+        self.t = make_table(self.SUM_H); self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellDoubleClicked.connect(self._open_emp); self.v.addWidget(self.t, 1)
+        self.v.addWidget(QLabel(T("انقر مرتين على موظف لعرض حضوره بمدى تواريخ تختاره — حدّد عدة صفوف (Ctrl/Shift) لطباعة/تصدير المحدد فقط.")))
+        self.cur_rows = ([], []); self._fill_emps()
+
+    def _summary_mode(self):
+        return self.t.columnCount() == len(self.SUM_H)
+
+    def _filter(self, *_):
+        if not self._summary_mode():
+            return
+        q = self.q.text().strip().lower()
+        for i, r in enumerate(self.cur_rows[1]):
+            self.t.setRowHidden(i, bool(q) and q not in ("%s %s" % (r[0], r[1])).lower())
+
+    def _open_emp(self, row, _col=0):
+        if not self._summary_mode() or not (0 <= row < len(self.cur_rows[1])):
+            return
+        code = str(self.cur_rows[1][row][0]); emp = next((e for e in self.repo.employees() if str(e["code"]) == code), None)
+        if emp:
+            a, b = A.month_range(self.m.currentText()); from . import hrplus
+            hrplus.EmployeeReportDialog(self, self.repo, emp, a, b, self.lc, self.can).exec(); self.refresh()
+
+    def _out_rows(self):
+        h, d = self.cur_rows
+        if self._summary_mode():
+            sel = sorted({i.row() for i in self.t.selectedIndexes()})
+            d = [d[i] for i in sel] if sel else [d[i] for i in range(len(d)) if not self.t.isRowHidden(i)]
+        return h, d
 
     def _fill_emps(self):
         cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem("كل الموظفين (ملخص)", None)
@@ -1812,12 +1921,14 @@ class ReportsPage(Page):
                 c.big.setText("%g" % round(tot[k], 1))
             if eid and res:
                 rows = res[0]["rows"]; self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
-                data = [(r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"]) for r in rows]
-                fill(self.t, data, [STATUS_COL.get(r["kind"]) for r in rows]); self.cur_rows = (self.DET_H, data)
+                from .. import attreport
+                det = attreport.build(self.repo, "detail", [eid], *A.month_range(month))
+                self.t.setColumnCount(len(det["headers"])); self.t.setHorizontalHeaderLabels([T(x) for x in det["headers"]])
+                fill(self.t, det["rows"], [STATUS_COL.get(k) for k in det["kinds"]]); self.cur_rows = (det["headers"], det["rows"])
             else:
                 self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels(self.SUM_H)
                 data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
-                fill(self.t, data); self.cur_rows = (self.SUM_H, data)
+                fill(self.t, data); self.cur_rows = (self.SUM_H, data); self._filter()
             if getattr(self, "_pending_refresh", False):
                 self._pending_refresh = False; self.refresh()
         run_bg(self, lambda: A.month_all(self.repo, month, eid), done)
@@ -1826,13 +1937,13 @@ class ReportsPage(Page):
         return "تقرير الحضور %s" % self.m.currentText()
 
     def print_(self):
-        h, d = self.cur_rows; print_table(self, self._report_title(), h, d)
+        h, d = self._out_rows(); print_table(self, self._report_title(), h, d)
 
     def pdf(self):
-        h, d = self.cur_rows; export_pdf(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
+        h, d = self._out_rows(); export_pdf(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
 
     def xlsx(self):
-        h, d = self.cur_rows; export_xlsx(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
+        h, d = self._out_rows(); export_xlsx(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
 
 
 class PayrollPage(Page):
@@ -1845,12 +1956,20 @@ class PayrollPage(Page):
         for text, fn, ic in (("طباعة", self.print_, "print"), ("PDF", self.pdf, "download"), ("Excel", self.xlsx, "list")):
             top.addWidget(icon_btn(text, fn, ic, "", "", perm="export", primary=True))
         self.v.addLayout(top)
+        flt = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث بالاسم أو رقم الموظف ...")); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self._filter); flt.addWidget(self.q, 1)
+        self.dep = QComboBox(); self.dep.addItem(T("كل الأقسام (مجموعة)"), None); [self.dep.addItem(d["name_ar"], d["id"]) for d in repo.departments()]; self.dep.currentIndexChanged.connect(self._filter); flt.addWidget(self.dep)
+        for text, fn in (("تحديد الظاهر", lambda: self._mark(True)), ("إلغاء التحديد", lambda: self._mark(False))):
+            b_ = QPushButton(T(text)); b_.setObjectName("seg"); b_.clicked.connect(lambda _=False, f=fn: f()); flt.addWidget(b_)
+        self.sel_lbl = QLabel(""); self.sel_lbl.setObjectName("hint"); flt.addWidget(self.sel_lbl); self.v.addLayout(flt)
         acts = QHBoxLayout()
         for text, fn, ic, perm in (("تفاصيل الراتب", self.details, "money", None), ("قسيمة شهرية", self.slip, "wallet", "export"), ("قسيمة أسبوعية", self.weekly, "cal", "export"),
                                    ("مقارنة شهرية", self.compare, "chart", None), ("واتساب", self.whatsapp, "telegram", "export")):
             acts.addWidget(icon_btn(text, fn, ic, "", "", perm=perm))
+        acts.addWidget(icon_btn("تقرير الموظف الكامل", self.emp_report, "emp", "", ""))
         acts.addStretch(); self.v.addLayout(acts)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260); self.v.addWidget(self.t, 1)
+        self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellClicked.connect(self._clicked); self.t.itemSelectionChanged.connect(self._sel_count)
+        self.v.addWidget(QLabel(T("انقر اسم الموظف لفتح تقريره الكامل (حضور، غياب، راتب، خصومات) — حدّد عدة صفوف بـ Ctrl/Shift أو ابحث/اختر قسماً ثم اطبع المحدد.")))
         self.data = []; self.res = []; self.loading = Loading(self); self._head.hide()
 
     def refresh(self):
@@ -1872,11 +1991,43 @@ class PayrollPage(Page):
             self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["ot"], x["s"]["absent"] + x["s"]["unpaid_days"],
                           x["pay"]["gross"], x["pay"]["deduct"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"], x["pay"]["other_deduct"],
                           x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
-            fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data))
+            fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data)); self._filter()
         run_bg(self, lambda: A.month_all(self.repo, month), done)
 
+    def _filter(self, *_):
+        q, dep = self.q.text().strip().lower(), self.dep.currentData()
+        for i, r in enumerate(self.data):
+            e = self.res[i]["emp"] if i < len(self.res) else {}
+            self.t.setRowHidden(i, bool((q and q not in ("%s %s" % (r[0], r[1])).lower()) or (dep and e.get("dept_id") != dep)))
+        self._sel_count()
+
+    def _mark(self, on):
+        self.t.clearSelection()
+        if on:
+            for i in range(self.t.rowCount()):
+                if not self.t.isRowHidden(i):
+                    self.t.selectRow(i)
+
+    def _sel_count(self):
+        n = len({i.row() for i in self.t.selectedIndexes()}); self.sel_lbl.setText(T("محدد: %d") % n if n else "")
+
+    def _clicked(self, row, col):
+        from PySide6.QtWidgets import QApplication
+        if col == 1 and not QApplication.keyboardModifiers() and 0 <= row < len(self.res):
+            self.emp_report(row)
+
+    def emp_report(self, row=None):
+        i = row if isinstance(row, int) else self.t.currentRow()
+        if not (0 <= i < len(self.res)):
+            return say(self, "اختر موظفاً من الجدول أولاً")
+        from . import hrplus
+        a, b = A.month_range(self.m.currentText())
+        hrplus.EmployeeReportDialog(self, self.repo, self.res[i]["emp"], a, b, self.lc, self.can).exec(); self.refresh()
+
     def _rows_with_total(self):
-        return self.data + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in self.data), 2),)] if self.data else []
+        sel = sorted({i.row() for i in self.t.selectedIndexes()})
+        rows = [self.data[i] for i in sel] if sel else [self.data[i] for i in range(len(self.data)) if not self.t.isRowHidden(i)]
+        return rows + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in rows), 2),)] if rows else []
 
     def print_(self):
         print_table(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total())

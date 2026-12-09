@@ -6,6 +6,10 @@ DETAIL = ["التاريخ", "اليوم", "الوردية", "دخول", "خرو�
 SUMMARY = ["الرقم", "الموظف", "أيام حضور", "غياب", "أيام تأخير", "تأخير (د)", "خروج مبكر (د)", "الساعات", "إضافي (س)", "إجازات"]
 LOG = ["الوقت", "الموظف", "القسم", "الجهاز", "الحالة"]
 KIND_AR = {"in": "دخول", "out": "خروج", "midout": "خروج بإذن", "midin": "عودة من إذن", "mid": "حركة إضافية"}
+# تلوين البصمات اليدوية: أخضر = دخول وخروج يدويان، أصفر = خروج يدوي (الدخول من الجهاز)، أحمر = بصمة يدوية وحيدة (غياب سُجّل يدوياً)
+MAN_COL = {"man_full": "#16a34a", "man_exit": "#ca8a04", "man_only": "#dc2626"}
+MAN_AR = {"man_full": "يدوي كامل", "man_exit": "خروج يدوي", "man_only": "بصمة يدوية وحيدة"}
+DEV_PALETTE = ("#2563EB", "#16a34a", "#d97706", "#7c3aed", "#0d9488", "#dc2626", "#db2777", "#0891b2")
 KIND_COL = {"in": "#16a34a", "out": "#2563EB", "midout": "#ca8a04", "midin": "#0d9488", "mid": "#ca8a04"}
 LOG_LIMIT = 5000
 
@@ -16,11 +20,14 @@ def build(repo, kind, ids, a, b):
     if ids is not None:
         wanted = set(ids); emps = [e for e in emps if e["id"] in wanted]
     start, end = a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00"
+    devs = {d["id"]: d["name"] for d in repo.devices()}; dev_col = {i: DEV_PALETTE[n % len(DEV_PALETTE)] for n, i in enumerate(sorted(devs))}
     shifts = {s["id"]: s for s in repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
     pats = {p["id"]: p for p in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}; leaves = repo.leave_map()
-    by_code = {}
-    for p in repo.punches(start, end):
+    by_code, flags = {}, {}
+    for p in repo.punches(start, A.extend_end(end)):
         by_code.setdefault(p["code"], []).append(p["ts"])
+        flags.setdefault((p["code"], str(p["ts"])[:10]), []).append((str(p["ts"])[:19], p.get("source") == "manual", p.get("device_id")))
+    multi = len({f[2] for v in flags.values() for f in v if not f[1]}) > 1
     totals = dict.fromkeys(("present", "absent", "late_days", "hours", "ot"), 0)
     per = []
     for e in emps:
@@ -31,12 +38,24 @@ def build(repo, kind, ids, a, b):
     out = {"kinds": None, "totals": totals, "count": len(emps), "truncated": False}
     if kind == "detail":
         many = len(emps) != 1
-        out["headers"] = (["الموظف"] if many else []) + DETAIL
+        out["headers"] = (["الموظف"] if many else []) + DETAIL + (["الجهاز"] if multi else [])
         out["rows"], out["kinds"] = [], []
         for e, rows, _ in per:
             for r in rows:
-                line = (r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", r["status"])
-                out["rows"].append(((e["name"],) if many else ()) + line); out["kinds"].append(r["kind"])
+                fl = sorted(flags.get((e["code"], r["date"]), []))
+                mk = ""
+                if fl and any(f[1] for f in fl):
+                    mk = "man_full" if all(f[1] for f in fl) and len(fl) > 1 else "man_only" if len(fl) == 1 else "man_exit" if fl[-1][1] else "man_full"
+                status = r["status"] + (" — %s" % MAN_AR[mk] if mk else "")
+                line = (r["date"], r["day"], r["shift"], r["first"], r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", status)
+                if multi:
+                    names = []
+                    for f in fl:
+                        n = "يدوي" if f[1] else devs.get(f[2], "")
+                        if n and n not in names:
+                            names.append(n)
+                    line += (" ← ".join(names),)
+                out["rows"].append(((e["name"],) if many else ()) + line); out["kinds"].append(mk or r["kind"])
     elif kind == "summary":
         out["headers"] = SUMMARY
         out["rows"] = [(e["code"], e["name"], s["present"], s["absent"], s["late_days"], s["late_min"], s["early_min"], round(s["hours"], 2), round(s["ot"], 2),
@@ -65,4 +84,6 @@ def build(repo, kind, ids, a, b):
             log.sort(key=lambda r: r["ts"], reverse=True)
         out["rows"] = [(r["ts"], r["name"], r["dept"], r["device"], KIND_AR.get(r["kind"], "")) for r in log]
         out["kinds"] = [r["kind"] for r in log]
+        out["colors"] = [dev_col.get(r.get("device_id")) for r in log]
+        out["legend"] = [(devs[i], dev_col[i]) for i in sorted(devs)] if len(devs) > 1 else []
     return out
