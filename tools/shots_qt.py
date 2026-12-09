@@ -218,7 +218,7 @@ else:
     ed3 = pages.EmployeeDialog(repo, repo.employees()[0]); ed3.show(); app.processEvents()
     nav3 = ed3.findChild(QListWidget, "empnav")
     for i in range(nav3.count()):
-        nav3.setCurrentRow(i); app.processEvents(); snap(ed3, "R%02d_emp_tab" % (i + 1), (1000, 780))
+        nav3.setCurrentRow(i); app.processEvents(); snap(ed3, "R%02d_emp_tab" % (i + 1), (1290, 860))
     import time as _t
     w.resize(1366, 760); w.open("employees")
     for _ in range(60):

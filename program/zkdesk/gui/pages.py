@@ -635,20 +635,21 @@ class EmployeeDialog(QDialog):
 
     def __init__(self, repo, emp=None, can_salary=True):
         super().__init__()
+        from . import empplus, empui
         self.repo, self.emp, self.can_salary = repo, emp, can_salary
-        self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 980, 720, margin=24, min_w=0, min_h=0)
+        self.setObjectName("empdlg"); self.setStyleSheet(empui.QSS)
+        self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 1240, 780, margin=24, min_w=0, min_h=0)
         e = emp or {}
-        from . import empplus; self.rx = empplus.Reg(e)
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        v.addWidget(dialog_header(T("بيانات الموظف") if emp else T("موظف جديد"), "emp", "#2563EB", "#DBEAFE",
-                                   T("الملفات والرواتب")))
-        body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
-        tabs = QTabWidget(); bv.addWidget(tabs)
+        self.rx = empplus.Reg(e)
         g = lambda k: str(e.get(k, "") if e.get(k) is not None else "")
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        dept_name = next((d["name_ar"] for d in repo.departments() if d["id"] == e.get("dept_id")), "") if emp else ""
+        sub = "  ·  ".join(x for x in (("%s %s" % (T("رقم"), g("code"))) if emp else "", dept_name) if x)
+        v.addWidget(empui.header((T("تعديل موظف") + " — " + g("name_ar")) if emp else T("موظف جديد"), sub))
+        body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 6); v.addWidget(body, 1)
         self.code, self.name_ar, self.name_en, self.job, self.hire = QLineEdit(g("code") or (self._next_code(repo) if emp is None else "")), QLineEdit(g("name_ar")), QLineEdit(g("name_en")), QLineEdit(g("job_title")), QLineEdit(g("hire_date"))
         self.hire.setPlaceholderText("YYYY-MM-DD")
-        # رقم الموظف قابل للتعديل حتى لموظف موجود (طلب المستخدم) — لم يعد مقفولاً بعد أول حفظ. التحقق من
-        # عدم التكرار يتم بـ repo.update_employee_code() عند الحفظ (انظر save() أدناه).
+        # رقم الموظف قابل للتعديل حتى لموظف موجود (طلب المستخدم) — التحقق من عدم التكرار بـ repo.update_employee_code() عند الحفظ.
         if emp is not None:
             self.code.setToolTip("رقم الموظف هو نفسه كود البصمة بجهاز الحضور — تأكد أن الرقم الجديد مطابق لما سُجِّل بالجهاز قبل حفظ التعديل.")
         self.dept, self.shift = QComboBox(), QComboBox()
@@ -658,22 +659,10 @@ class EmployeeDialog(QDialog):
         self.shift.addItem("— الوردية الافتراضية —", None); [self.shift.addItem(s["name"], s["id"]) for s in repo.shifts()]
         for cb, key in ((self.dept, "dept_id"), (self.shift, "shift_id"), (self.pat, "pattern_id")):
             cb.setCurrentIndex(max(cb.findData(e.get(key)), 0))
-        self.active = QCheckBox("موظف نشط"); self.active.setChecked(bool(e.get("active", 1)))
-        t1 = QWidget(); f = rtl_form(QFormLayout(t1))
-        for lbl, w in (("رقم الموظف", self.code), ("الاسم بالعربي", self.name_ar), ("الاسم بالإنجليزي", self.name_en), ("المسمى الوظيفي", self.job), ("القسم", self.dept),
-                       ("الوردية الثابتة", self.shift), ("نظام التناوب", self.pat), ("بداية دورة التناوب (أول يوم من الدورة)", self.pat_start), ("تاريخ التعيين", self.hire), ("", self.active)):
-            f.addRow(lbl, w)
-        tabs.addTab(t1, "الأساسية")
+        self.active = empui.Toggle(T("موظف نشط"), "#16A34A"); self.active.setChecked(bool(e.get("active", 1)))
         self.phone, self.nid, self.email, self.notes = QLineEdit(g("phone")), QLineEdit(g("national_id")), QLineEdit(g("email")), QPlainTextEdit(g("notes"))
         self.gender = QComboBox(); [self.gender.addItem(x, x) for x in ("", "ذكر", "أنثى")]; self.gender.setCurrentIndex(max(self.gender.findData(g("gender")), 0))
         self.blood = QComboBox(); [self.blood.addItem(x, x) for x in ("", "A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-")]; self.blood.setCurrentIndex(max(self.blood.findData(g("blood_type")), 0))
-        t2 = QWidget(); f = rtl_form(QFormLayout(t2))
-        for lbl, w in (("الهاتف (مشفّر)", self.phone), ("رقم الهوية (مشفّر)", self.nid), ("البريد (مشفّر)", self.email), ("الجنس", self.gender), ("فصيلة الدم (للطوارئ)", self.blood), ("ملاحظات", self.notes)):
-            f.addRow(lbl, w)
-        tabs.addTab(t2, "الشخصية")
-
-        # بيانات شخصية/عائلية/تعليمية موسّعة — "مربع باين بكل شيء محدّد" حسب طلب المستخدم: كل مجموعة
-        # بصندوق (QGroupBox) له عنوان وحدود ظاهرة، تماماً متل تبويبات "البيانات الاساسية" بالبرنامج المرجعي.
         self.marital = QComboBox(); [self.marital.addItem(x, x) for x in ("أعزب", "متزوج", "مطلّق", "أرمل")]
         self.marital.setCurrentIndex(max(self.marital.findData(g("marital_status") or "أعزب"), 0))
         self.kids, self.deps, self.wives = QSpinBox(), QSpinBox(), QSpinBox()
@@ -682,81 +671,64 @@ class EmployeeDialog(QDialog):
         self.edu, self.major, self.religion = QLineEdit(g("education")), QLineEdit(g("major")), QLineEdit(g("religion"))
         self.nationality, self.birth_place, self.passport = QLineEdit(g("nationality")), QLineEdit(g("birth_place")), QLineEdit(g("passport_no"))
         self.birth_date = QLineEdit(g("birth_date")); self.birth_date.setPlaceholderText("1990-05-21")
-        t2b = QWidget(); v2b = QVBoxLayout(t2b)
-        gb1 = QGroupBox(T("الحالة الاجتماعية والعائلة")); f1 = rtl_form(QFormLayout(gb1))
-        for lbl, w in (("الحالة الاجتماعية", self.marital), ("عدد الأبناء", self.kids), ("عدد المعالين", self.deps), ("عدد الزوجات", self.wives)):
-            f1.addRow(lbl, w)
-        gb2 = QGroupBox(T("التعليم والهوية")); f2 = rtl_form(QFormLayout(gb2))
-        for lbl, w in (("المؤهل العلمي", self.edu), ("التخصص", self.major), ("الديانة", self.religion), ("الجنسية", self.nationality), ("تاريخ الميلاد", self.birth_date), ("مكان الميلاد", self.birth_place), ("رقم جواز السفر", self.passport)):
-            f2.addRow(lbl, w)
-        v2b.addWidget(gb1); v2b.addWidget(gb2); v2b.addStretch()
-        tabs.addTab(t2b, "الحالة الاجتماعية والتعليم")
-
         self.gov, self.region, self.addr = QLineEdit(g("governorate")), QLineEdit(g("region")), QLineEdit(g("address"))
         self.em_name, self.em_rel, self.em_phone = QLineEdit(g("emergency_name")), QLineEdit(g("emergency_relation")), QLineEdit(g("emergency_phone"))
-        t2c = QWidget(); v2c = QVBoxLayout(t2c)
-        gb3 = QGroupBox(T("العنوان")); f3 = rtl_form(QFormLayout(gb3))
-        for lbl, w in (("المحافظة", self.gov), ("المنطقة", self.region), ("العنوان التفصيلي", self.addr)):
-            f3.addRow(lbl, w)
-        gb4 = QGroupBox(T("جهة اتصال الطوارئ")); f4 = rtl_form(QFormLayout(gb4))
-        for lbl, w in (("الاسم", self.em_name), ("صلة القرابة", self.em_rel), ("رقم الهاتف", self.em_phone)):
-            f4.addRow(lbl, w)
-        v2c.addWidget(gb3); v2c.addWidget(gb4); v2c.addStretch()
-        tabs.addTab(t2c, "العنوان وجهة الطوارئ")
-
         self.jcat, self.lastprom = QLineEdit(g("job_category")), QLineEdit(g("last_promotion"))
         self.apptype = QComboBox(); [self.apptype.addItem(x, x) for x in ("دائم", "مؤقت", "تحت التجربة")]
         self.apptype.setCurrentIndex(max(self.apptype.findData(g("appoint_type") or "دائم"), 0))
         self.prevjob, self.prevemp = QLineEdit(g("prev_job")), QLineEdit(g("prev_employer"))
-        t2d = QWidget(); v2d = QVBoxLayout(t2d)
-        gb5 = QGroupBox(T("بيانات وظيفية إضافية")); f5 = rtl_form(QFormLayout(gb5))
-        for lbl, w in (("التصنيف الوظيفي", self.jcat), ("نوع التعيين", self.apptype), ("تاريخ آخر ترقية", self.lastprom), ("المهنة السابقة", self.prevjob), ("جهة العمل السابقة", self.prevemp)):
-            f5.addRow(lbl, w)
-        v2d.addWidget(gb5)
         self.iqama_exp, self.passport_exp, self.contract_end = QLineEdit(g("iqama_exp")), QLineEdit(g("passport_exp")), QLineEdit(g("contract_end"))
         for w in (self.iqama_exp, self.passport_exp, self.contract_end):
             w.setPlaceholderText("YYYY-MM-DD")
-        gb6 = QGroupBox(T("تواريخ انتهاء (لتنبيهات صفحة متابعة الموظفين)")); f6 = rtl_form(QFormLayout(gb6))
-        for lbl, w in (("انتهاء الإقامة", self.iqama_exp), ("انتهاء جواز السفر", self.passport_exp), ("نهاية العقد", self.contract_end)):
-            f6.addRow(lbl, w)
-        v2d.addWidget(gb6); v2d.addStretch()
-        tabs.addTab(t2d, "وظيفية إضافية")
         self.stype = QComboBox(); self.stype.addItem("بالساعة", "hourly"); self.stype.addItem("شهري ثابت", "monthly"); self.stype.setCurrentIndex(0 if e.get("salary_type", "hourly") == "hourly" else 1)
         self.rate, self.base, self.allow, self.otr = QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         for w, k in ((self.rate, "hourly_rate"), (self.base, "base_salary"), (self.allow, "allowances"), (self.otr, "ot_rate")):
             w.setMaximum(10 ** 7); w.setDecimals(2); w.setValue(float(e.get(k) or 0))
-        t3 = QWidget(); f = rtl_form(QFormLayout(t3))
-        for lbl, w in (("نوع الراتب", self.stype), ("أجر الساعة", self.rate), ("الراتب الأساسي الشهري", self.base), ("بدلات ثابتة شهرية", self.allow), ("سعر ساعة الإضافي (0 = الأجر × معامل الوردية)", self.otr)):
-            f.addRow(lbl, w)
-        f.addRow(QLabel("الأجور مشفّرة داخل قاعدة البيانات."))
-        if can_salary:
-            tabs.addTab(t3, "الراتب")
-
-        # بيانات البنك (مشفّرة كالهاتف/الهوية) — طلب المستخدم المباشر: "بدنا نضيف موضوع البنك، بيانات
-        # البنك وعنوان البنك". تظهر مع تبويب الراتب (نفس صلاحية الحساسية المالية).
         self.bank_name, self.bank_acc, self.bank_iban, self.bank_addr = QLineEdit(g("bank_name")), QLineEdit(g("bank_account")), QLineEdit(g("bank_iban")), QLineEdit(g("bank_address"))
-        t3b = QWidget(); f3b = rtl_form(QFormLayout(t3b))
-        for lbl, w in (("اسم البنك", self.bank_name), ("رقم الحساب", self.bank_acc), ("رقم الآيبان (IBAN)", self.bank_iban), ("عنوان البنك / الفرع", self.bank_addr)):
-            f3b.addRow(lbl, w)
-        f3b.addRow(QLabel("بيانات البنك مشفّرة داخل قاعدة البيانات."))
-        if can_salary:
-            tabs.addTab(t3b, "البنك")
+        self.work_nature = QComboBox(); [self.work_nature.addItem(x, x) for x in ("", "دوام كامل", "دوام جزئي", "ورديات", "ميداني", "عن بُعد")]
+        self.work_nature.setCurrentIndex(max(self.work_nature.findData(g("work_nature")), 0))
+        self.work_loc, self.probation_end, self.ins_no = QLineEdit(g("work_location")), QLineEdit(g("probation_end")), QLineEdit(g("insurance_no"))
+        self.probation_end.setPlaceholderText("YYYY-MM-DD")
+        have_r = set(g("rest_days").split(",")); self.rest = []
+        for i, nm in enumerate(A.DAYS_AR):
+            c = QPushButton(T(nm)); c.setCheckable(True); c.setChecked(str(i) in have_r); c.setProperty("day", "1"); c.setCursor(Qt.PointingHandCursor); self.rest.append(c)
+        self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or 0))
+        have = set((e.get("auth_methods") or "finger,palm,password,card,face").split(","))
+        self.meth = {k: empui.Toggle(T(t)) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
 
-        # صورة شخصية + صورة الهوية (Base64 بقاعدة البيانات) — طلب المستخدم المباشر: "نضيف صورة شخصية لكل
-        # موظف إذا وجدت، وسحب صورة الهوية كمان يكون خيار صورة".
+        pages_ = []                                  # (عنوان التبويب، الصفحة، يحتاج صلاحية الأجور)
+
+        def newpage(label, salary=False):
+            pg = empui.Page(); pages_.append((label, pg, salary)); return pg
+        empplus.tab_basic(self, e, newpage("الأساسية")); empplus.tab_personal(self, e, newpage("الشخصية")); empplus.tab_social(self, e, newpage("الاجتماعية والتعليم"))
+        empplus.tab_address(self, e, newpage("العنوان وجهة الطوارئ")); empplus.tab_work(self, e, newpage("الدوام والعمل")); empplus.tab_job(self, e, newpage("وظيفية إضافية"))
+        empplus.tab_salary(self, e, newpage("الراتب", True)); empplus.tab_bank(self, e, newpage("البنك", True))
+        self._photo_page(newpage("الصور"), g)
+        empplus.tab_finger(self, e, newpage("البصمة"))
+        empplus.refresh_summary(self); empplus.refresh_salary(self)
+        if emp is not None:
+            self._mobile_page(newpage("جوال الحضور"), e)
+        self._sidebar(bv, [(lbl, pg) for lbl, pg, sal in pages_ if can_salary or not sal])
+        foot = QHBoxLayout(); foot.setContentsMargins(16, 4, 16, 14)
+        sv = QPushButton("✓  " + T("حفظ")); sv.setObjectName("savebtn"); sv.setCursor(Qt.PointingHandCursor); sv.clicked.connect(self.save); sv.setDefault(True)
+        cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.setCursor(Qt.PointingHandCursor); cn.clicked.connect(self.reject)
+        foot.addWidget(sv); foot.addWidget(cn); foot.addStretch(); v.addLayout(foot)
+
+    def _photo_page(self, pg, g):
+        """صورة شخصية + صورة الهوية (Base64 بقاعدة البيانات) — طلب المستخدم: صورة لكل موظف وصورة للهوية."""
+        from . import empui
         self._photo_b64, self._id_b64 = g("photo_b64"), g("id_photo_b64")
-        t_ph = QWidget(); v_ph = QHBoxLayout(t_ph)
 
         def photo_block(title, get_b64, set_b64):
-            box = QGroupBox(T(title)); bv = QVBoxLayout(box)
-            prev = QLabel(); prev.setFixedSize(140, 140); prev.setAlignment(Qt.AlignCenter)
-            prev.setStyleSheet("border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc")
+            box = empui.section(title, "emp")
+            prev = QLabel(); prev.setFixedSize(160, 160); prev.setAlignment(Qt.AlignCenter)
+            prev.setStyleSheet("border:1px solid #cbd5e1;border-radius:14px;background:#f8fafc")
 
             def refresh_prev():
                 data = get_b64()
                 if data:
                     pm = QPixmap(); pm.loadFromData(base64.b64decode(data))
-                    prev.setPixmap(pm.scaled(136, 136, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+                    prev.setPixmap(pm.scaled(156, 156, Qt.KeepAspectRatio, Qt.SmoothTransformation))
                 else:
                     prev.clear(); prev.setText(T("لا توجد صورة"))
             refresh_prev()
@@ -775,78 +747,43 @@ class EmployeeDialog(QDialog):
 
             def clear():
                 set_b64(""); refresh_prev()
-            bv.addWidget(prev, 0, Qt.AlignCenter)
-            r = QHBoxLayout(); r.addWidget(btn("📷 رفع صورة", pick)); r.addWidget(btn("🗑 حذف", clear)); bv.addLayout(r)
+            box.box.addWidget(prev, 0, Qt.AlignCenter)
+            r = QHBoxLayout(); b1 = QPushButton("⬆  " + T("رفع صورة")); b1.setProperty("solid", "1"); b1.clicked.connect(pick)
+            b2 = QPushButton("🗑  " + T("حذف")); b2.setProperty("ghost", "1"); b2.clicked.connect(clear)
+            for b in (b1, b2):
+                b.setCursor(Qt.PointingHandCursor); r.addWidget(b)
+            box.box.addLayout(r)
             return box
-        v_ph.addWidget(photo_block("الصورة الشخصية", lambda: self._photo_b64, lambda v: setattr(self, "_photo_b64", v)))
-        v_ph.addWidget(photo_block("صورة الهوية", lambda: self._id_b64, lambda v: setattr(self, "_id_b64", v)))
-        tabs.addTab(t_ph, "الصور")
-        # الدوام والعمل: أيام الراحة حسب طبيعة عمل هذا الموظف (تتقدّم على عطلة الوردية)، مكان العمل، التجربة، رقم التأمين
-        self.work_nature = QComboBox(); [self.work_nature.addItem(x, x) for x in ("", "دوام كامل", "دوام جزئي", "ورديات", "ميداني", "عن بُعد")]
-        self.work_nature.setCurrentIndex(max(self.work_nature.findData(g("work_nature")), 0))
-        self.work_loc, self.probation_end, self.ins_no = QLineEdit(g("work_location")), QLineEdit(g("probation_end")), QLineEdit(g("insurance_no"))
-        self.probation_end.setPlaceholderText("YYYY-MM-DD")
-        t_w = QWidget(); v_w = QVBoxLayout(t_w)
-        gb_r = QGroupBox(T("أيام الراحة الأسبوعية لهذا الموظف (فارغ = حسب الوردية)")); gr = QHBoxLayout(gb_r)
-        have_r = set(g("rest_days").split(",")); self.rest = []
-        for i, nm in enumerate(A.DAYS_AR):
-            c = QCheckBox(nm); c.setChecked(str(i) in have_r); self.rest.append(c); gr.addWidget(c)
-        gb_w = QGroupBox(T("بيانات العمل")); fw = rtl_form(QFormLayout(gb_w))
-        for lbl, w in (("طبيعة العمل", self.work_nature), ("مكان العمل", self.work_loc), ("نهاية فترة التجربة", self.probation_end), ("رقم التأمين / الضمان", self.ins_no)):
-            fw.addRow(T(lbl), w)
-        v_w.addWidget(gb_r); v_w.addWidget(gb_w); v_w.addStretch()
-        tabs.addTab(t_w, "الدوام والعمل")
-        self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or 0))
-        have = set((e.get("auth_methods") or "finger,palm,password,card,face").split(","))
-        self.meth = {k: QCheckBox(t) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
-        t4 = QWidget(); f = rtl_form(QFormLayout(t4)); f.addRow("رقم البطاقة", self.card); f.addRow("رقم المستخدم على الجهاز (UID)", self.uid)
-        for k in self.meth:
-            f.addRow("", self.meth[k])
-        f.addRow(QLabel("البصمات نفسها (إصبع/كف/وجه) تُسجَّل على الجهاز مباشرة، والبرنامج يرسل الرقم والاسم والبطاقة."))
-        tabs.addTab(t4, "البصمة")
+        pg.add(photo_block("الصورة الشخصية", lambda: self._photo_b64, lambda v: setattr(self, "_photo_b64", v)), 0)
+        pg.add(photo_block("صورة الهوية", lambda: self._id_b64, lambda v: setattr(self, "_id_b64", v)), 1)
 
-        # توسعة 10.3: أقسام موسّعة بأيقونات لكل تبويب (أساسية/دوام/وظيفية/راتب/بنوك/بصمة) — انظر empplus.py
-        empplus.put(t1, empplus.basic(self, e)); empplus.put(t_w, empplus.work(self, e)); empplus.put(t2d, empplus.job(self, e))
-        empplus.put(t3, empplus.salary(self, e)); empplus.put(t3b, empplus.bank(self, e)); empplus.put(t4, empplus.fingerprint(self, e))
-        empplus.refresh_summary(self); empplus.refresh_salary(self)
+    def _mobile_page(self, pg, e):
+        """تسجيل الدخول عبر الجوال: رمز شخصي (PIN) لربط جوال الموظف بصفحة /checkin — يُحفظ فوراً (إجراء أمني مستقل عن زر الحفظ العام)."""
+        from . import empui
+        s = empui.section("تسجيل الدخول عبر الجوال", "device")
+        has_pin = bool(e.get("pin_hash"))
+        st = QLabel(T("الحالة: ") + (T("رمز شخصي مُفعَّل ✓") if has_pin else T("لا يوجد رمز شخصي بعد"))); st.setStyleSheet("font-weight:800"); s.box.addWidget(st)
+        self.pin_new = QLineEdit(); self.pin_new.setPlaceholderText("4 إلى 8 أرقام"); self.pin_new.setMaxLength(8)
+        s.form.addRow(T("رمز شخصي جديد"), self.pin_new)
+        row = QHBoxLayout()
+        btn_set = QPushButton(T("تعيين / تحديث الرمز")); btn_set.setProperty("solid", "1"); btn_set.clicked.connect(self._set_pin)
+        btn_clear = QPushButton(T("إلغاء الرمز")); btn_clear.setProperty("ghost", "1"); btn_clear.clicked.connect(self._clear_pin)
+        row.addWidget(btn_set); row.addWidget(btn_clear); s.box.addLayout(row)
+        h = QLabel(T("يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).")); h.setWordWrap(True); h.setObjectName("chint"); s.box.addWidget(h)
+        pg.add(s, 0)
 
-        # تسجيل الدخول عبر الجوال: رمز شخصي (PIN) يستعمله الموظف لربط جواله بصفحة /checkin — يُحفظ فوراً
-        # (لا ينتظر زر الحفظ العام) لأنه إجراء مستقل بحساسية أمنية (قاعدة الأمان: فصل التفويض عن حفظ البيانات).
-        if emp is not None:
-            t5 = QWidget(); v5 = QVBoxLayout(t5)
-            gb7 = QGroupBox(T("تسجيل الدخول عبر الجوال"))
-            f7 = rtl_form(QFormLayout(gb7))
-            has_pin = bool(e.get("pin_hash"))
-            f7.addRow(QLabel(T("الحالة: ") + (T("رمز شخصي مُفعَّل ✓") if has_pin else T("لا يوجد رمز شخصي بعد"))))
-            self.pin_new = QLineEdit(); self.pin_new.setPlaceholderText("4 إلى 8 أرقام"); self.pin_new.setMaxLength(8)
-            f7.addRow(T("رمز شخصي جديد"), self.pin_new)
-            row = QHBoxLayout()
-            btn_set = QPushButton(T("تعيين / تحديث الرمز")); btn_set.clicked.connect(self._set_pin)
-            btn_clear = QPushButton(T("إلغاء الرمز")); btn_clear.clicked.connect(self._clear_pin)
-            row.addWidget(btn_set); row.addWidget(btn_clear)
-            f7.addRow(row)
-            f7.addRow(QLabel(T("يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).")))
-            v5.addWidget(gb7); v5.addStretch()
-            tabs.addTab(t5, "جوال الحضور")
-        self._sidebar(tabs, bv)
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
-
-    ICONS = {"الأساسية": "emp", "الدوام والعمل": "shift", "الشخصية": "key", "الحالة الاجتماعية والتعليم": "customers", "العنوان وجهة الطوارئ": "dept", "وظيفية إضافية": "chart",
+    ICONS = {"الأساسية": "emp", "الدوام والعمل": "shift", "الشخصية": "key", "الاجتماعية والتعليم": "customers", "العنوان وجهة الطوارئ": "dept", "وظيفية إضافية": "chart",
              "الراتب": "money", "البنك": "wallet", "الصور": "db", "البصمة": "finger", "جوال الحضور": "device"}
 
-    def _sidebar(self, tabs, bv):
-        """شريط جانبي بأيقونات بدل التبويبات الأفقية + مؤشر اكتمال الملف (تصميم الإصدار 10.1)."""
-        from PySide6.QtWidgets import QListWidget, QListWidgetItem, QProgressBar, QStackedWidget
-        pages_ = [(tabs.widget(i), tabs.tabText(i)) for i in range(tabs.count())]
-        pages_.sort(key=lambda p: 1 if p[1] == "الدوام والعمل" else 0 if p[1] == "الأساسية" else 2)
-        tabs.clear(); bv.removeWidget(tabs); tabs.hide()
-        box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
-        nav = QListWidget(); nav.setFixedWidth(190); nav.setIconSize(QSize(26, 26)); nav.setSpacing(2); nav.setObjectName("empnav")
+    def _sidebar(self, bv, pages_):
+        """شريط جانبي بأيقونات + مؤشر اكتمال الملف."""
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem, QProgressBar, QScrollArea, QStackedWidget
+        box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(14)
+        nav = QListWidget(); nav.setFixedWidth(220); nav.setIconSize(QSize(30, 30)); nav.setSpacing(2); nav.setObjectName("empnav")
         stack = QStackedWidget()
-        from PySide6.QtWidgets import QScrollArea
-        for w, label in pages_:
-            it = QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 26), T(label)); nav.addItem(it)
-            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QScrollArea.NoFrame); sc.setWidget(w); stack.addWidget(sc)
+        for label, pg in pages_:
+            nav.addItem(QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 30), T(label)))
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QScrollArea.NoFrame); sc.setWidget(pg); stack.addWidget(sc)
         nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
         side = QVBoxLayout(); side.addWidget(nav, 1)
         self.fill_lbl = QLabel(); self.fill_lbl.setAlignment(Qt.AlignCenter); side.addWidget(self.fill_lbl)
