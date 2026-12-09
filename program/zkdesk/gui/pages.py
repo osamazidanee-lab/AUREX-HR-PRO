@@ -1161,6 +1161,11 @@ class EmployeesPage(Page):
         self.inactive = QCheckBox("إظهار غير النشطين"); self.inactive.toggled.connect(self._apply_filter)
         # شريط مضغوط (10.3): الإحصائيات بنفس سطر العنوان بدل صف بطاقات كبير — لتوسيع مساحة الجدول
         hl = self._head.layout(); hl.setContentsMargins(12, 6, 12, 6)
+        tl_ = self._head.findChild(QLabel, "pagetitle"); hn_ = self._head.findChild(QLabel, "pagehint")
+        if tl_:
+            tl_.hide()                                  # العنوان ظاهر أصلاً بالشريط العلوي — لا تكرار
+        if hn_:
+            hn_.setText("🔒 " + T("الهاتف والهوية والأجور مشفّرة")); hn_.setStyleSheet("font-size:12px;font-weight:700;color:#475569")
         self.stat = [mini_stat(t, c) for t, c in (("إجمالي الموظفين", "#2563EB"), ("النشطون", "#16A34A"), ("المعطَّلون", "#DC2626"), ("الأقسام", "#7C3AED"))]
         for c in self.stat:
             hl.addWidget(c)
@@ -1184,7 +1189,7 @@ class EmployeesPage(Page):
         # شريط أجهزة البصمة بألوانها: ضغطة على جهاز = عرض موظفيه فقط
         self.legend = QHBoxLayout(); self.legend.setSpacing(6); self.count = QLabel("")
         self.v.addLayout(self.legend); self.v.addWidget(self.t, 1)
-        self.t.verticalHeader().setDefaultSectionSize(36); self.t.setIconSize(QSize(26, 26)); self.t.setMinimumHeight(380)
+        self.t.verticalHeader().setDefaultSectionSize(36); self.t.setIconSize(QSize(26, 26)); self.t.setMinimumHeight(380); self.t.setWordWrap(False)
         self._pal, self._pdev, self._pmeth, self._devs, self._devf = {}, {}, {}, [], None
         self.rows, self._all, self._dn, self._dc, self._sn = [], [], {}, {}, {}; self.refresh()
 
@@ -1238,7 +1243,7 @@ class EmployeesPage(Page):
             self.t.item(i, 1).setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
             for j in (3, 4):                                   # خليتا البصمة والتحقق بلون جهاز البصمة
                 it = self.t.item(i, j); col = QColor(fc); it.setForeground(col); f = it.font(); f.setBold(True); it.setFont(f)
-                col.setAlpha(34); it.setBackground(col)
+                col.setAlpha(16); it.setBackground(col)
         on = sum(1 for e in self._all if e["active"])
         for c, v in zip(self.stat, (len(self._all), on, len(self._all) - on, len(self._dn))):
             c.big.setText(str(v))
