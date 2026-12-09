@@ -14,12 +14,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import extra_pages as xp, hr_pages as hr, more, pages, pdf, sys_pages, theme
+from . import attsearch, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "6.2.0"
+VERSION = "10.2.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -297,6 +297,8 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
+    "reportdesign": ("تصميم التقارير", "print", "#B8892B", "#0B1F3A", "backup", "قوالب فخمة وتخصيص كامل"),
+    "contactus": ("اتصل بنا", "telegram", "#2563EB", "#22c55e", "guide", "الدعم الفني والتواصل"),
     "company": ("بيانات الشركة", "settings", "#2563EB", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
     "employees": ("الموظفون", "emp", "#2563EB", "#DBEAFE", "employees", "الملفات والرواتب"),
     "departments": ("الأقسام", "dept", "#2563EB", "#2563EB", "departments", "هيكل الشركة"),
@@ -308,6 +310,7 @@ SECTIONS = {
     "warnings": ("الإنذارات", "ban", "#2563EB", "#DBEAFE", "employees.edit", "الإنذارات والمخالفات"),
     "custody": ("العُهد", "key", "#2563EB", "#DBEAFE", "employees.edit", "تسليم وإرجاع"),
     "reviews": ("تقييم الأداء", "check", "#2563EB", "#DBEAFE", "employees.edit", "تقييم دوري"),
+    "contracts": ("عقد العمل", "emp", "#2563EB", "#DBEAFE", "employees.edit", "عقود جاهزة بالشركة والموظف"),
     "charts": ("الرسوم البيانية", "chart", "#2563EB", "#DBEAFE", "reports", "الحضور والتأخير"),
     "files": ("ملفات الموظفين", "db", "#2563EB", "#DBEAFE", "employees.edit", "المرفقات"),
     "letters": ("الخطابات", "print", "#2563EB", "#DBEAFE", "employees.salary", "تعريف راتب وخبرة"),
@@ -330,12 +333,21 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
 }
-GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews")),
+GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "doors", "mobile", "auto", "status")),
           ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide", "update", "help")),
-          ("⚙️ الإعدادات العامة", ("company",))]
+          ("⚙️ الإعدادات العامة", ("company", "reportdesign", "contactus"))]
+
+
+class _NavTab(QToolButton):
+    """تبويب مجموعة: حدّه الأدنى صغير كي لا تفرض الأسماء الطويلة (الإنجليزية) عرضاً أكبر من الشاشة."""
+    def __init__(self):
+        super().__init__(); self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+
+    def minimumSizeHint(self):
+        return QSize(60, super().minimumSizeHint().height())
 
 
 class FlowLayout(QLayout):
@@ -462,15 +474,16 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: pages.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: pages.AttendanceSearchPage(repo, lc),
+                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
-                   "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"),
-                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc)}
+                   "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
+                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
+                   "contactus": lambda: settingsplus.ContactUsPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
         self.nav_menu_btns = []
@@ -489,7 +502,7 @@ class MainWindow(QMainWindow):
             if not visible:
                 continue
             gi = len(self.nav_tabs)
-            tab = QToolButton(); tab.setObjectName("navtab"); tab.setText(T(gname)); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(T(gname)); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
             tab.clicked.connect(lambda _=False, i=gi: self._show_group(i)); tabs.addWidget(tab)
             holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder)
             self.nav_tabs.append((tab, holder))
@@ -560,6 +573,7 @@ class MainWindow(QMainWindow):
         theme.apply(QApplication.instance(), self.dark_on)
         self.repo.set_setting("dark_mode", "1" if self.dark_on else "0")
         self.theme_btn.setText("☀️" if self.dark_on else "🌙")
+        self.open(self.cur)                  # إعادة تعبئة الصفحة الحالية لتأخذ ألوان الجداول الجديدة
 
     def _toggle_drawer(self):
         """زر ☰: يظهر/يخفي شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم. الشريط العلوي ظاهر
@@ -802,14 +816,6 @@ class MainWindow(QMainWindow):
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
-        self._fade(w)
-
-    def _fade(self, w):
-        if pages.SYNC:
-            return
-        eff = QGraphicsOpacityEffect(w); w.setGraphicsEffect(eff)
-        an = QPropertyAnimation(eff, b"opacity", w); an.setDuration(320); an.setStartValue(0.0); an.setEndValue(1.0); an.setEasingCurve(QEasingCurve.OutCubic)
-        an.finished.connect(lambda: w.setGraphicsEffect(None)); w._fade_anim = an; an.start()
 
     def _toggle_lang(self):
         from PySide6.QtWidgets import QMessageBox
@@ -900,7 +906,7 @@ def main():
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
     app = QApplication(sys.argv)
     app.setApplicationName("AUREX HR PRO"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
-    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
+    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
@@ -939,6 +945,13 @@ def main():
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     win.showMaximized()
+    try:
+        from .. import holidays_ps
+        holidays_ps.auto_start(repo, win)
+    except Exception:
+        pass
+    if win.can("backup"):                             # نفس صلاحية صفحة «التحديث»
+        updateprompt.check_on_start(win, repo, VERSION)
     return app.exec()
 
 

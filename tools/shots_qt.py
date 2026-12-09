@@ -3,7 +3,7 @@ import os, sys, tempfile
 os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 mode, out = sys.argv[1], os.path.abspath(sys.argv[2]); os.makedirs(out, exist_ok=True)
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QListWidget
 from PySide6.QtGui import QFont
 from PySide6.QtCore import Qt
 app = QApplication([]); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10))
@@ -151,6 +151,99 @@ else:
     snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "37_employee_card", (760, 560))
     snap(gui.UnlockDialog(True), "40_unlock_first"); snap(gui.UnlockDialog(False), "40b_unlock"); snap(gui.ActivateDialog(type("L", (), {})()), "42_activate"); snap(gui.BackupPwDialog(), "43_backup_pw")
     snap(gui.LoginDialog(db, False), "41_login_dialog")
+    # إعادة تصميم الجولة الثالثة
+    w.resize(1366, 720)
+    ap_ = w.page("attsearch")
+    w.open("attsearch"); snap(w, "100_attsearch_all", (1366, 720))
+    ap_.search.setText("2"); ap_._timer.stop(); ap_.set_kind("detail"); snap(w, "101_attsearch_one", (1366, 720))
+    ap_.search.setText(""); ap_.set_scope("group"); ap_.checked = {1, 3}; ap_._fill_list(); ap_.set_kind("summary"); snap(w, "102_attsearch_group", (1366, 720))
+    w.open("payroll"); snap(w, "103_payroll", (1366, 720))
+    lo = w.page("payroll").loading; pages.SYNC = False; lo.start("جارٍ تحميل بيانات الرواتب ..."); pages.SYNC = True; snap(w, "104_loading", (1366, 720)); lo.stop()
+    w.open("status"); snap(w, "105_status", (1366, 720))
+    w.open("mobile"); w.page("mobile").show_side(1); snap(w, "106_mobile_employees", (1366, 720)); w.page("mobile").show_side(0); snap(w, "107_mobile_manager", (1366, 720))
+    snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "108_employee_card", (700, 500))
+    from zkdesk.gui import updateprompt
+    from PySide6.QtGui import QColor, QPainter
+    w.open("home")
+    up = updateprompt.UpdatePrompt(w, repo, {"version": "10.1.0", "notes": "مثال: تحسينات وإصلاحات."}, "10.0.0")
+    up.show(); app.processEvents(); up.adjustSize(); app.processEvents()
+    base = w.grab(); dim = QPainter(base); dim.fillRect(base.rect(), QColor(15, 23, 42, 110))
+    pm = up.grab(); dim.drawPixmap((base.width() - pm.width()) // 2, (base.height() - pm.height()) // 2, pm); dim.end()
+    base.save(os.path.join(out, "109_update_prompt.png")); up.close()
+    w.page("mobile").show_side(1)
+    for k in ("attsearch", "payroll", "status", "mobile"):
+        sc = w.stack.widget(w.index[k]); w.open(k); app.processEvents()
+        print("scroll", k, "v", sc.verticalScrollBar().maximum(), "h", sc.horizontalScrollBar().maximum(), "window", w.width(), w.height())
+    # الوضع الليلي
+    repo.set_setting("dark_mode", "1"); theme.apply(app, True)
+    nw = gui.MainWindow(repo, FakeLic(), admin); nw.resize(1366, 720)
+    def night(key, name):
+        nw.open(key); nw.bg.cur = list(nw.bg.tgt); app.processEvents(); snap(nw, name, (1366, 720))
+    for i, k in enumerate(("home", "employees", "payroll", "attsearch", "status", "mobile", "leaves", "devices", "reports", "charts", "letters", "schedule", "rules", "users", "backup", "guide", "loans", "shifts", "company", "update", "followup", "auto", "gates", "help")):
+        if k in nw.index:
+            if k == "payroll": nw.page("payroll").m.setCurrentIndex(1)
+            night(k, "N%02d_%s" % (i, k))
+    for name, dlg, size in (("N30_card", pages.EmployeeCardDialog(repo, repo.employees()[0], True), (700, 500)),
+                            ("N31_employee_dialog", gui.EmployeeDialog(repo, repo.employees()[2]), (600, 560)),
+                            ("N32_leave_dialog", hr_pages.LeaveDialog(repo, True), (440, 340)),
+                            ("N33_device_dialog", pages.DeviceDialog(repo, repo.devices()[0]), (460, 440))):
+        snap(dlg, name, size)
+    nw.open("home"); up2 = updateprompt.UpdatePrompt(nw, repo, {"version": "10.1.0", "notes": "مثال: تحسينات وإصلاحات."}, "10.0.0")
+    up2.show(); app.processEvents(); up2.adjustSize(); app.processEvents()
+    base = nw.grab(); dim = QPainter(base); dim.fillRect(base.rect(), QColor(0, 0, 0, 130))
+    pm = up2.grab(); dim.drawPixmap((base.width() - pm.width()) // 2, (base.height() - pm.height()) // 2, pm); dim.end()
+    base.save(os.path.join(out, "N34_update_prompt.png")); up2.close(); nw.close()
+    repo.set_setting("dark_mode", "0"); theme.apply(app, False)
+    w.open("home"); app.processEvents(); snap(w, "110_light_again", (1366, 720))
+    # الإصدار 10.1
+    from zkdesk import holidays_ps
+    from zkdesk.gui import hrplus
+    holidays_ps.sync(repo, use_net=False)
+    fri = next(today - timedelta(days=k) for k in range(7, 20) if (today - timedelta(days=k)).weekday() == 4)
+    reg = next(today - timedelta(days=k) for k in range(2, 12) if (today - timedelta(days=k)).weekday() not in (4, 5))
+    repo.add_punches(0, [("2", fri.isoformat() + " 08:07:00", 0, 0), ("2", fri.isoformat() + " 16:09:00", 0, 1), ("1", fri.isoformat() + " 09:03:00", 0, 0),
+                         ("4", reg.isoformat() + " 18:41:00", 0, 1)], "manual")
+    for k in range(1, 6):
+        dd = today - timedelta(days=k)
+        if dd.weekday() not in (4, 5):
+            repo.add_punches(2, [("1", dd.isoformat() + " 16:41:00", 0, 1)])
+    repo.save_contract(None, emp_id=1, no="C-2026-001", kind="غير محدد المدة", start_d="2024-03-01", salary=2200, body=hrplus.contract_text(repo, repo.employees()[0], "غير محدد المدة", "2024-03-01", "", 2200))
+    repo.set_setting("company_name", "شركة النور للتجارة"); repo.set_setting("company_address", "رام الله — شارع الإرسال"); repo.set_setting("company_phone", "0599000000")
+    snap(pages.ShiftDialog(repo.shifts()[1]), "P01_shift_dialog", (460, 640))
+    snap(pages.HolidaysDialog(repo), "P02_holidays_dialog", (560, 560))
+    snap(pages.EmployeeDialog(repo, None), "P03_new_employee", (900, 620))
+    ed2 = pages.EmployeeDialog(repo, repo.employees()[2]); ed2.show(); app.processEvents()
+    nav = ed2.findChild(QListWidget, "empnav"); nav.setCurrentRow(1); snap(ed2, "P04_employee_work_tab", (900, 620))
+    mo = today.replace(day=1)
+    snap(hrplus.EmployeeReportDialog(w, repo, repo.employees()[0], mo, today), "P05_employee_report", (1100, 720))
+    rp_ = w.page("reports"); w.open("reports"); rp_.e.setCurrentIndex(1); snap(w, "P06_reports_colors", (1366, 720))
+    rp_.e.setCurrentIndex(0); snap(w, "P07_reports_summary", (1366, 720))
+    ap_.search.setText(""); ap_.set_scope("all"); ap_.set_kind("log"); w.open("attsearch"); snap(w, "P08_devices_colors", (1366, 720))
+    pyp = w.page("payroll"); w.open("payroll"); pyp.t.selectRow(0); pyp.t.selectRow(1); pyp._filter(); snap(w, "P09_payroll_select", (1366, 720))
+    w.open("contracts"); w.page("contracts").refresh(); snap(w, "P10_contracts", (1366, 720))
+    snap(hrplus.ContractDialog(repo, repo.contracts()[0]), "P11_contract_dialog", (780, 760))
+    from PySide6.QtCore import QDate
+    ap_.set_scope("all"); ap_.set_kind("detail"); ap_._timer.stop(); w.open("attsearch")
+    for nm, dd in (("P13_manual_colors_friday", fri), ("P14_manual_colors_exit", reg)):
+        for wd in (ap_.d1, ap_.d2): wd.blockSignals(True); wd.setDate(QDate(dd.year, dd.month, dd.day)); wd.blockSignals(False)
+        ap_.reload(); snap(w, nm, (1366, 720))
+    snap(hrplus.ImageView(w, "كشف", hrplus.render_image(pages._table_html("تقرير تجريبي", ["أ", "ب"], [(1, 2), (3, 4)])), "x"), "P12_image_view", (900, 520))
+    # 10.2
+    from zkdesk import i18n
+    w.open("reportdesign"); snap(w, "Q01_report_design", (1366, 820))
+    rd = w.page("reportdesign")
+    w.open("contactus"); snap(w, "Q02_contact", (1366, 720))
+    w.open("employees"); w.page("employees").t.selectRow(0); w.page("employees").t.selectRow(1); snap(w, "Q03_numbered_select", (1366, 720))
+    i18n.set_lang("en"); i18n.install_auto(app)
+    from zkdesk.gui import hr_pages
+    i18n.set_lang("ar")
+    w.open("help"); hp = w.page("help"); hp.lst.setCurrentRow(7); snap(w, "Q06_help_images", (1366, 820))
+    ad = hr_pages.AdjustDialog(repo, today.strftime("%Y-%m")); ad.multi = [1, 2]; ad.pick_many = lambda: None; snap(ad, "Q07_adjust_multi", (480, 460))
+    repo.set_setting("emp_groups", '{"المبيعات": [1, 2]}')
+    snap(hrplus.EmployeePickerDialog(w, repo, [1, 2]), "Q08_picker", (420, 580))
+    snap(hr_pages.LeaveDialog(repo, True), "Q09_leave_multi", (460, 480))
+    i18n.set_lang("en")
+    w.open("payroll"); snap(w, "Q05_english", (1366, 720))
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf
     from zkdesk import mobile

@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, 
 from .. import attendance as A, hrx
 from . import pages
 from .pages import Page, action_tile, ar, ask, card, dialog_header, fill, make_table, month_choices, rtl_form, say
+from . import theme
 
 
 def _date(d=None):
@@ -169,8 +170,8 @@ class BarChart(QWidget):
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
-        p.setPen(QColor("#C7D7FE")); p.setBrush(QColor("#ffffff")); p.drawRoundedRect(r, 12, 12)
-        f = QFont(self.font()); f.setBold(True); p.setFont(f); p.setPen(QColor("#1E293B"))
+        p.setPen(QColor(theme.c("#C7D7FE", "line"))); p.setBrush(QColor(theme.c("#ffffff"))); p.drawRoundedRect(r, 12, 12)
+        f = QFont(self.font()); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#1E293B")))
         p.drawText(QRectF(r.x(), r.y() + 6, r.width(), 22), Qt.AlignCenter, self.title)
         if not self.data:
             p.drawText(r, Qt.AlignCenter, "لا توجد بيانات"); return p.end()
@@ -180,7 +181,7 @@ class BarChart(QWidget):
         for i, (label, v) in enumerate(self.data):
             x = r.x() + 10 + i * w; bh = h * v / top
             p.setPen(Qt.NoPen); p.setBrush(self.color); p.drawRoundedRect(QRectF(x + w * .18, base - bh, w * .64, bh), 4, 4)
-            p.setPen(QColor("#1E293B"))
+            p.setPen(QColor(theme.ink("#1E293B")))
             p.drawText(QRectF(x, base - bh - 16, w, 14), Qt.AlignCenter, "%g" % v)
             p.drawText(QRectF(x, base + 3, w, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, label)
         p.end()
@@ -303,7 +304,7 @@ class LettersPage(Page):
             self.kind.addItem(t, k)
         self.to = QLineEdit(); self.to.setPlaceholderText("مثال: بنك فلسطين (اتركه فارغاً: إلى من يهمه الأمر)")
         f.addRow("الموظف", self.emp); f.addRow("نوع الخطاب", self.kind); f.addRow("الجهة", self.to); self.v.addLayout(f)
-        self.view = QTextBrowser(); self.v.addWidget(self.view, 1); self.html = ""
+        self.view = QTextBrowser(); self.view.setObjectName("paper"); self.v.addWidget(self.view, 1); self.html = ""
         self.emp.currentIndexChanged.connect(self.build); self.kind.currentIndexChanged.connect(self.build); self.to.textChanged.connect(self.build)
         self.build()
 
@@ -381,4 +382,4 @@ class SchedulePage(Page):
         for i, row in enumerate(self.data):
             for j, v in enumerate(row[1:], 1):
                 if v in tint:
-                    self.t.item(i, j).setBackground(QColor(tint[v]))
+                    self.t.item(i, j).setBackground(QColor(theme.c(tint[v])))

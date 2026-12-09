@@ -57,7 +57,7 @@ class AnimatedBackground(QWidget):
         self.update()
 
     def paintEvent(self, e):
-        p = QPainter(self); g = QLinearGradient(0, 0, self.width(), self.height()); g.setColorAt(0, QColor("#F5F8FF")); g.setColorAt(1, QColor("#F7F3FF")); p.fillRect(self.rect(), g); p.end()
+        p = QPainter(self); g = QLinearGradient(0, 0, self.width(), self.height()); g.setColorAt(0, QColor(theme.c("#F5F8FF"))); g.setColorAt(1, QColor(theme.c("#F7F3FF"))); p.fillRect(self.rect(), g); p.end()
 
 
 class GlassTile(QAbstractButton):
@@ -99,7 +99,7 @@ class GlassTile(QAbstractButton):
         # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#2563EB) مطابق لشعار
         # AUREX HR PRO الحقيقي بدل أي لون سابق ما كان له علاقة بالهوية.
         accent = QColor(theme.ICON_COLORS.get(self.icon_name, theme.BLUE)[1])
-        fill = QColor(accent); fill.setAlpha(int(14 + 26 * hv)); p.fillPath(path, QColor("#FFFFFF")); p.fillPath(path, fill)
+        fill = QColor(accent); fill.setAlpha(int(14 + 26 * hv)); p.fillPath(path, QColor(theme.c("#FFFFFF"))); p.fillPath(path, fill)
         edge = QColor(accent); edge.setAlpha(int(70 + 185 * hv)); pen = QPen(edge); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
         # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم). كانت هاي البلاطة ترسم شارتها
         # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
@@ -109,6 +109,6 @@ class GlassTile(QAbstractButton):
         bm = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2)
         p.drawPixmap(QRectF(badge.x(), badge.y(), sz, sz), bm, QRectF(bm.rect()))
         # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
-        p.setPen(QColor("#1E293B")); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
+        p.setPen(QColor(theme.ink("#1E293B"))); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         p.end()

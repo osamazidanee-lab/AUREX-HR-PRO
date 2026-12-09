@@ -3,7 +3,7 @@ import json, os
 from datetime import datetime
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
@@ -336,66 +336,75 @@ class MobilePage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "ربط الجوال", "تطبيق AUREX HR PRO Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
         self.win = win
-        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
+        self._head.hide(); self.v.setSpacing(6)
+        # الإعدادات المشتركة بسطر واحد، والخيارات المتقدمة (من خارج الشبكة) مخفية حتى تُطلب
         self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
-        self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
         self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
-        self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري — للاتصال من خارج الشركة)")
-        eb = icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "#0ea5e9", "#2563EB", perm="automation")
-        er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(eb)
-        hint = QLabel("للاتصال من خارج الشركة: 1) اضغط «اكتشاف IP الخارجي».  2) في الراوتر افتح المنفذ (Port Forwarding) من هذا المنفذ إلى عنوان هذا الكمبيوتر أعلاه.  3) فعّل الخيار السابق واحفظ، ثم أنشئ كود ربط — سيحمل العنوانين، والتطبيق يجرّب المحلي أولاً ثم الخارجي. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
-        g.addRow(self.on); g.addRow("المنفذ", self.port); g.addRow(self.pub); g.addRow("عنوان هذا الكمبيوتر", self.addr); g.addRow("العنوان الخارجي", er); g.addRow(hint)
-        r = QHBoxLayout()
-        r.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
-        r.addWidget(icon_btn("إنشاء كود ربط", self.make_code, "key", "#DBEAFE", "#2563EB", perm="automation"))
-        r.addStretch(); g.addRow(r); self.v.addWidget(f)
-        self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); self.v.addWidget(self.codebox)
-        self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); self.v.addWidget(self.paylbl)
-        self.pend = QListWidget(); self.pend.setMaximumHeight(90); self.v.addWidget(QLabel("طلبات ربط بانتظار موافقتك:")); self.v.addWidget(self.pend)
+        bar = QHBoxLayout(); bar.addWidget(self.on); bar.addWidget(QLabel("المنفذ")); bar.addWidget(self.port); bar.addWidget(QLabel("العنوان")); bar.addWidget(self.addr); bar.addStretch()
+        bar.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "", "", perm="automation", primary=True))
+        adv_btn = QPushButton(T("خيارات متقدمة")); adv_btn.setObjectName("seg"); adv_btn.setCheckable(True); bar.addWidget(adv_btn); self.v.addLayout(bar)
+        adv = QFrame(); adv.setObjectName("card"); g = rtl_form(QFormLayout(adv))
+        self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
+        self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري)")
+        er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "", "", perm="automation"))
+        hint = QLabel("للاتصال من خارج الشركة: اكتشف IP الخارجي، افتح المنفذ في الراوتر (Port Forwarding)، فعّل الخيار واحفظ، ثم أنشئ كود ربط. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
+        g.addRow(self.pub); g.addRow("العنوان الخارجي", er); g.addRow(hint); adv.hide(); adv_btn.toggled.connect(adv.setVisible); self.v.addWidget(adv)
+
+        tiles = QHBoxLayout(); self.side_btns = []
+        for i_, (text, ic) in enumerate((("ربط جوال المدير", "shield"), ("ربط جوال الموظفين", "emp"))):
+            t = QPushButton(T(text)); t.setObjectName("bigtile"); t.setCheckable(True); t.setAutoExclusive(True); t.setIcon(theme.lux(ic, 32)); t.setIconSize(QSize(32, 32))
+            t.setCursor(Qt.PointingHandCursor); t.clicked.connect(lambda _=False, k=i_: self.show_side(k)); tiles.addWidget(t); self.side_btns.append(t)
+        self.v.addLayout(tiles)
+        self.sides = QStackedWidget(); self.v.addWidget(self.sides, 1)
+
+        def listbox(layout, title):
+            layout.addWidget(QLabel("<b>%s</b>" % title)); w = QListWidget(); w.setFixedHeight(70); layout.addWidget(w); return w
+
+        # ---- المدير
+        man = QFrame(); man.setObjectName("card"); mh = QHBoxLayout(man); right = QVBoxLayout(); left = QVBoxLayout(); mh.addLayout(right, 1); mh.addLayout(left, 1)
+        right.addWidget(icon_btn("إنشاء كود ربط للمدير", self.make_code, "key", "", "", perm="automation", primary=True))
+        self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); right.addWidget(self.codebox)
+        self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.paylbl)
+        note = QLabel("تطبيق المدير (APK) لن يرتبط قبل إضافة مفتاح توقيع جديد للتطبيق."); note.setObjectName("hint"); note.setWordWrap(True); right.addWidget(note)
+        self.pend = listbox(right, "طلبات ربط بانتظار موافقتك")
         r2 = QHBoxLayout()
-        r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "#22c55e", "#16a34a", perm="automation"))
-        r2.addWidget(icon_btn("رفض", lambda: self.decide(False), "ban", "#ef4444", "#dc2626", perm="automation"))
-        r2.addStretch(); self.v.addLayout(r2)
-        self.devs = QListWidget(); self.v.addWidget(QLabel("الأجهزة المرتبطة:")); self.v.addWidget(self.devs)
+        r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "", "", perm="automation"))
+        r2.addWidget(icon_btn("رفض", lambda: self.decide(False), "ban", "", "", perm="automation")); r2.addStretch(); right.addLayout(r2); right.addStretch()
+        self.devs = listbox(left, "أجهزة المدير المرتبطة")
         r3 = QHBoxLayout()
-        r3.addWidget(icon_btn("إلغاء ربط الجهاز المحدد", self.revoke, "trash", "#ef4444", "#dc2626", perm="automation"))
-        r3.addWidget(icon_btn("نشر تحديث التطبيق (APK)", self.publish_apk, "upload", "#10b981", "#0ea5e9", perm="automation"))
-        r3.addStretch(); self.v.addLayout(r3)
-        self.apkv = QLabel(""); self.apkv.setObjectName("hint"); self.v.addWidget(self.apkv)
+        r3.addWidget(icon_btn("إلغاء الربط", self.revoke, "trash", "", "", perm="automation"))
+        r3.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_apk, "upload", "", "", perm="automation")); r3.addStretch(); left.addLayout(r3)
+        self.apkv = QLabel(""); self.apkv.setObjectName("hint"); left.addWidget(self.apkv); left.addStretch()
+        self.sides.addWidget(man)
 
-        # تسجيل الحضور من جوال الموظف نفسه — بطريقتين: صفحة ويب (بلا تطبيق) أو تطبيق AUREX HR PRO Checkin
-        # (APK مستقل بأيقونة خاصة، تفعيله بمسح QR من هون مباشرة). كلاهما يشترك بنفس جدول الأجهزة
-        # emp_devices وبنفس بصمة الحضور (source="mobile").
-        ckf = QFrame(); ckf.setObjectName("card"); ckv = QVBoxLayout(ckf)
-        ckv.addWidget(QLabel(T("تسجيل حضور الموظفين عبر الجوال")))
-        ckv.addWidget(QLabel(T("1) صفحة ويب (بلا تطبيق):")))
-        self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.checkin_url)
-        ck_hint = QLabel("اطلب من كل موظف فتح هذا الرابط من متصفح جواله مرة واحدة، ثم إدخال رقمه الوظيفي ورمزه الشخصي (عيّنه له من بطاقة الموظف ← تبويب «جوال الحضور»)، ثم فتح القفل ببصمة/وجه جواله. أول زيارة قد يُظهر المتصفح تحذير «الاتصال غير خاص» لأن شهادة الخادم ذاتية التوقيع — هذا متوقّع، والموظف يضغط «متابعة» أو «زيارة الموقع على أي حال».")
-        ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); ckv.addWidget(ck_hint)
+        # ---- الموظفون: صفحة ويب (QR مشترك) أو تطبيق الحضور (QR لكل موظف) — نفس جدول emp_devices
+        ckf = QFrame(); ckf.setObjectName("card"); eh = QHBoxLayout(ckf); right = QVBoxLayout(); left = QVBoxLayout(); eh.addLayout(right, 1); eh.addLayout(left, 1)
+        right.addWidget(QLabel(T("<b>صفحة الويب (بلا تطبيق)</b> — على نفس شبكة الواي فاي")))
+        self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.checkin_url)
         qb = QHBoxLayout()
-        qb.addWidget(icon_btn("إظهار QR صفحة الحضور", self.show_checkin_qr, "phone", "", "", perm="automation"))
-        qb.addWidget(icon_btn("لافتة QR للطباعة (PDF)", self.save_checkin_poster, "print", "", "", perm="automation"))
-        qb.addStretch(); ckv.addLayout(qb)
-        self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); ckv.addWidget(self.checkin_qr)
-
-        ckv.addWidget(QLabel(T("2) تطبيق AUREX HR PRO Checkin (APK مستقل):")))
+        qb.addWidget(icon_btn("إظهار QR", self.show_checkin_qr, "phone", "", "", perm="automation", primary=True))
+        qb.addWidget(icon_btn("لافتة للطباعة", self.save_checkin_poster, "print", "", "", perm="automation")); qb.addStretch(); right.addLayout(qb)
+        self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); right.addWidget(self.checkin_qr)
+        ck_hint = QLabel("أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.")
+        ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); right.addWidget(ck_hint); right.addStretch()
+        left.addWidget(QLabel(T("<b>تطبيق الحضور (APK)</b> — يحتاج مفتاح توقيع جديد قبل أن يرتبط")))
         qr_row = QHBoxLayout()
         self.emp_pick = QComboBox(); qr_row.addWidget(self.emp_pick, 1)
-        qr_row.addWidget(icon_btn("توليد QR تفعيل", self.make_emp_qr, "phone", "#2563EB", "#2563EB", perm="automation"))
-        ckv.addLayout(qr_row)
-        self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); ckv.addWidget(self.emp_qr_img)
-        self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); self.emp_qr_txt.setLayoutDirection(Qt.LeftToRight); ckv.addWidget(self.emp_qr_txt)
-        ckv.addWidget(QLabel("ثبّت تطبيق AUREX HR PRO Checkin بجوال الموظف، افتحه، واختر «مسح رمز QR» ليمسح الرمز الظاهر فوق (صالح 10 دقائق ولمرة واحدة) — فيُربط الجوال بسجل هذا الموظف تلقائياً بلا حاجة لإدخال أي رمز. بعدها يفتح الموظف التطبيق ويضغط تسجيل دخول/خروج، ويفتح القفل ببصمة/وجه جهازه."))
-        apkr = QHBoxLayout()
-        apkr.addWidget(icon_btn("نشر تحديث تطبيق الحضور (APK)", self.publish_checkin_apk, "upload", "#10b981", "#0ea5e9", perm="automation"))
-        apkr.addStretch(); ckv.addLayout(apkr)
-        self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); ckv.addWidget(self.checkin_apkv)
-
-        self.emp_devs = QListWidget(); self.emp_devs.setMaximumHeight(90); ckv.addWidget(QLabel("جوالات الحضور المرتبطة (الصفحة أو التطبيق معاً):")); ckv.addWidget(self.emp_devs)
-        ckv.addWidget(icon_btn("إلغاء ربط جوال الحضور المحدد", self.revoke_emp_device, "trash", "#ef4444", "#dc2626", perm="automation"))
-        self.v.addWidget(ckf)
+        qr_row.addWidget(icon_btn("توليد QR", self.make_emp_qr, "phone", "", "", perm="automation")); left.addLayout(qr_row)
+        self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); left.addWidget(self.emp_qr_img)
+        self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); left.addWidget(self.emp_qr_txt)
+        self.emp_devs = listbox(left, "جوالات الموظفين المرتبطة")
+        r4 = QHBoxLayout()
+        r4.addWidget(icon_btn("إلغاء الربط", self.revoke_emp_device, "trash", "", "", perm="automation"))
+        r4.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_checkin_apk, "upload", "", "", perm="automation")); r4.addStretch(); left.addLayout(r4)
+        self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); left.addWidget(self.checkin_apkv); left.addStretch()
+        self.sides.addWidget(ckf)
+        self.show_side(1)
 
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
+
+    def show_side(self, k):
+        self.side_btns[k].setChecked(True); self.sides.setCurrentIndex(k)
 
     def srv(self):
         return getattr(self.win, "mobile", None)
@@ -535,7 +544,7 @@ class MobilePage(Page):
         if url:
             from . import more
             try:
-                self.checkin_qr.setPixmap(QPixmap.fromImage(more.qr_image(url, 280))); self.checkin_qr.show()
+                self.checkin_qr.setPixmap(QPixmap.fromImage(more.qr_image(url, 200))); self.checkin_qr.show()
             except ImportError:
                 say(self, "مكتبة QR غير متوفرة؛ استخدم الرابط المكتوب.", True, "ربط الجوال")
 
@@ -581,7 +590,7 @@ class MobilePage(Page):
         except Exception:
             pm = None
         if pm and not pm.isNull():
-            self.emp_qr_img.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.emp_qr_img.setToolTip(payload)
+            self.emp_qr_img.setPixmap(pm.scaled(170, 170, Qt.KeepAspectRatio)); self.emp_qr_img.setToolTip(payload)
         else:
             self.emp_qr_img.setText(payload)
         self.emp_qr_txt.setText("رمز تفعيل لموظف: %s — صالح 10 دقائق ولمرة واحدة." % name)
@@ -778,7 +787,7 @@ class ConnectionDiagram(QWidget):
             ic, c1, c2 = icon
             pm = theme.badge(ic, c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 7), pm)
-        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
+        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F2A43")))
         txt = QRectF(rect.x() + 4, rect.top() + 7 + sz + 4, rect.width() - 8, rect.height() - (7 + sz + 8))
         p.drawText(txt, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, name)
 
@@ -831,11 +840,11 @@ class DoorGatesDiagram(QWidget):
             sz = 36; c1, c2 = ("#22c55e", "#15803d") if is_open else ("#2563EB", "#55636F")
             pm = theme.badge("lock", c1, c2, sz).pixmap(sz, sz)
             p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 10), pm)
-            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor("#0F2A43"))
+            f = QFont(p.font()); f.setPointSizeF(9.2); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F2A43")))
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 2, rect.width() - 12, 20), Qt.AlignHCenter | Qt.AlignTop, name)
             f2 = QFont(p.font()); f2.setPointSizeF(8); f2.setBold(True); p.setFont(f2); p.setPen(ring)
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 22, rect.width() - 12, 16), Qt.AlignHCenter | Qt.AlignTop, T("🔓 مفتوح الآن") if is_open else T("🔒 مغلق"))
-            f3 = QFont(p.font()); f3.setPointSizeF(7.4); f3.setBold(False); p.setFont(f3); p.setPen(QColor("#55636F"))
+            f3 = QFont(p.font()); f3.setPointSizeF(7.4); f3.setBold(False); p.setFont(f3); p.setPen(QColor(theme.ink("#55636F")))
             sub = (T("آخر دخول: %s — %s") % (ts, who)) if ts else T("لا يوجد سجل بعد")
             p.drawText(QRectF(rect.x() + 6, rect.top() + 10 + sz + 40, rect.width() - 12, 30), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, sub)
         total_h = y + self.NODE_H + 14
@@ -892,26 +901,66 @@ class DoorGatesPage(Page):
         self.diagram.set_gates(gates)
 
 
+class StatusList(QWidget):
+    """سطر لكل جزء: أيقونة، اسم، تفصيل، وحالة ملوّنة (أخضر يعمل، أحمر خلل، رمادي لم يُفحص)."""
+    def __init__(self, parent=None):
+        super().__init__(parent); self.nodes = []; self.v = QVBoxLayout(self); self.v.setContentsMargins(0, 0, 0, 0); self.v.setSpacing(4)
+
+    def set_nodes(self, nodes):
+        self.nodes = list(nodes)
+        while self.v.count():
+            w = self.v.takeAt(0).widget()
+            if w:
+                w.hide(); w.deleteLater()
+        for label, icon, ok, detail in self.nodes:
+            color, bg, state = ("#047857", "#ECFDF5", "يعمل") if ok else ("#BE123C", "#FFF1F2", "خلل") if ok is False else ("#475569", "#F1F5F9", "—")
+            f = QFrame(); f.setObjectName("stline"); f.setStyleSheet("QFrame#stline{background:%s;border-radius:10px}" % bg)
+            h = QHBoxLayout(f); h.setContentsMargins(8, 3, 8, 3)
+            pm = QLabel(); pm.setPixmap(theme.lux(icon, 24).pixmap(24, 24)); h.addWidget(pm)
+            name = QLabel("<b>%s</b>" % T(label)); h.addWidget(name)
+            info = QLabel(str(detail)); info.setObjectName("hint"); info.setToolTip(str(detail)); info.setMinimumWidth(10); h.addWidget(info, 1)
+            st = QLabel("● " + T(state)); st.setStyleSheet("color:%s;font-weight:800" % color); h.addWidget(st)
+            self.v.addWidget(f)
+        self.v.addStretch()
+
+
+class ConnectionList(QWidget):
+    """أجزاء البرنامج كأزرار بأيقونات في عمودين؛ الضغط يعرض شرح الجزء أسفلها."""
+    def __init__(self, tree, parent=None):
+        super().__init__(parent)
+        name, desc, icon, self.children = tree
+        nodes = [(name, desc, icon)]
+        for n, d, ic, kids in self.children:
+            nodes.append((n, d, ic)); nodes += [(a, b, c) for a, b, c, _ in kids]
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); grid = QGridLayout(); grid.setSpacing(4); v.addLayout(grid)
+        self.about = QLabel(T(desc)); self.about.setObjectName("empnet"); self.about.setWordWrap(True); self.about.setStyleSheet("font-size:12px")
+        for k, (n, d, ic) in enumerate(nodes):
+            short = n.split(" (")[0]
+            b = QPushButton(short); b.setObjectName("seg"); b.setIcon(theme.lux(ic[0], 22)); b.setIconSize(QSize(22, 22)); b.setToolTip("%s\n%s" % (n, d)); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, t="%s: %s" % (short, d): self.about.setText(t))
+            grid.addWidget(b, k // 2, k % 2)
+        v.addWidget(self.about); v.addStretch()
+
+
 class ConnectionStatusPage(Page):
     """شجرة التربيط: قسمان. فوق فحص دفعة واحدة يوضّح حالة كل جزء مربوط بالبرنامج الآن (القاعدة، الترخيص،
     أجهزة البصمة، ربط الجوال، تيليجرام) بنقطة خضراء/حمراء. تحته شجرة ثابتة مفصّلة توضّح كيف كل وحدة بالكود
     مربوطة بالباقي فعلياً، لمين بده يفهم آلية عمل البرنامج من الداخل، لا بس حالتها اللحظية."""
     def __init__(self, repo, lc, win, version):
         super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، وكيف يعمل من الداخل بالتفصيل")
-        self.win, self.version = win, version
-        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f); fv.setContentsMargins(4, 4, 4, 4)
-        self.circle = CircularConnectionDiagram()
-        fv.addWidget(self.circle); self.v.addWidget(f)
+        self.win, self.version = win, version; self._head.hide()
+        halves = QHBoxLayout(); halves.setSpacing(10)
+        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f); fv.setContentsMargins(6, 6, 6, 6)
+        fv.addWidget(QLabel("<b>%s</b>" % T("الوضع الحالي")))
+        self.circle = StatusList(); sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.circle); sc.setMinimumHeight(250); fv.addWidget(sc, 1)
         row = QHBoxLayout()
-        b = QPushButton(T("🔄 فحص الاتصال الآن")); b.clicked.connect(self.check_now); row.addWidget(b)
-        b2 = QPushButton(T("🛠 إصلاح ملفات النظام")); b2.clicked.connect(self.repair); row.addWidget(b2)
-        row.addStretch(); self.v.addLayout(row)
-
-        f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2)
-        fv2.addWidget(QLabel("<b>%s</b>" % T("كيف يعمل البرنامج من الداخل — نظام أيقونات متصلة ببعضها (مرّر الفأرة فوق أي أيقونة للتفاصيل)")))
-        self.diagram = ConnectionDiagram(CONNECTION_TREE)
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.diagram)
-        fv2.addWidget(sc, 1); self.v.addWidget(f2, 1)
+        row.addWidget(icon_btn("فحص الاتصال الآن", self.check_now, "refresh", "", "", primary=True))
+        row.addWidget(icon_btn("إصلاح ملفات النظام", self.repair, "settings", "", ""))
+        row.addStretch(); fv.addLayout(row); halves.addWidget(f, 1)
+        f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2); fv2.setContentsMargins(6, 6, 6, 6)
+        fv2.addWidget(QLabel("<b>%s</b>" % T("التفصيل — اضغط أي جزء لتعرف عمله")))
+        self.diagram = ConnectionList(CONNECTION_TREE); fv2.addWidget(self.diagram, 1)
+        halves.addWidget(f2, 1); self.v.addLayout(halves, 1)
         self._render()
 
     def repair(self):
@@ -1063,56 +1112,65 @@ class UpdatePage(Page):
 
 
 class HelpPage(Page):
-    """مركز المساعدة: قائمة مواضيع قصيرة، كل موضوع فيديو صامت (تسجيل شاشة حقيقي) + نص الشرح كاملاً تحته."""
+    """مركز المساعدة (مصوَّر): لكل موضوع لقطة حيّة من الصفحة الفعلية + خطوات مرقّمة تتنقّل بينها، وحفظ اللقطة كصورة."""
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "مركز المساعدة", "فيديوهات قصيرة لكل خطوة، ونص الشرح كاملاً")
+        super().__init__(repo, lc, "مركز المساعدة", "شروحات مصوّرة خفيفة خطوة بخطوة")
         from .. import helpcenter
-        self.hc = helpcenter
+        self.hc = helpcenter; self.step = 0
         h = QHBoxLayout(); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setMaximumWidth(260)
         for _, title, desc, *_r in helpcenter.TOPICS:
-            it = QListWidgetItem(title); it.setToolTip(desc); self.lst.addItem(it)
+            it = QListWidgetItem(T(title)); it.setToolTip(T(desc)); self.lst.addItem(it)
         right = QVBoxLayout()
-        self.player_box = QFrame(); self.player_box.setObjectName("card"); self.pv_layout = QVBoxLayout(self.player_box)
-        self.video_widget, self.player, self.audio = None, None, None
-        self.missing = QLabel(""); self.missing.setWordWrap(True); self.missing.setObjectName("hint"); self.missing.hide()
         self.title_l = QLabel(""); self.title_l.setObjectName("title")
-        self.script = QTextBrowser()
-        right.addWidget(self.title_l); right.addWidget(self.player_box); right.addWidget(self.missing); right.addWidget(QLabel("نص الشرح (التعليق الصوتي المقترح):")); right.addWidget(self.script, 1)
+        self.shot = QLabel(""); self.shot.setAlignment(Qt.AlignCenter); self.shot.setMinimumHeight(260); self.shot.setObjectName("card")
+        self.steps = QTextBrowser(); self.steps.setMaximumHeight(170)
+        nav = QHBoxLayout()
+        self.prev = QPushButton(T("◀ السابق")); self.next = QPushButton(T("التالي ▶")); self.save = QPushButton(T("حفظ اللقطة كصورة"))
+        self.prev.clicked.connect(lambda: self.go(-1)); self.next.clicked.connect(lambda: self.go(1)); self.save.clicked.connect(self.save_shot)
+        self.pos = QLabel(""); nav.addWidget(self.prev); nav.addWidget(self.pos); nav.addWidget(self.next); nav.addStretch(); nav.addWidget(self.save)
+        right.addWidget(self.title_l); right.addWidget(self.shot, 1); right.addLayout(nav); right.addWidget(self.steps)
         h.addWidget(self.lst); h.addLayout(right, 1); self.v.addLayout(h, 1)
-        self.lst.currentRowChanged.connect(self.show_topic)
-        self.lst.setCurrentRow(0)
+        self.lst.currentRowChanged.connect(self.show_topic); self.lst.setCurrentRow(0)
+        self._pm = None
 
-    def _ensure_player(self):
-        if self.player is not None:
-            return True
-        try:
-            from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
-            from PySide6.QtMultimediaWidgets import QVideoWidget
-        except Exception:
-            return False
-        self.video_widget = QVideoWidget(); self.video_widget.setMinimumHeight(360)
-        self.player = QMediaPlayer(self); self.audio = QAudioOutput(self); self.player.setAudioOutput(self.audio); self.player.setVideoOutput(self.video_widget)
-        self.pv_layout.addWidget(self.video_widget)
-        row = QHBoxLayout()
-        playb = QPushButton("▶️ تشغيل"); playb.clicked.connect(lambda: (self.player.setPosition(0), self.player.play()))
-        pauseb = QPushButton("⏸ إيقاف مؤقت"); pauseb.clicked.connect(self.player.pause)
-        row.addWidget(playb); row.addWidget(pauseb); row.addStretch(); self.pv_layout.addLayout(row)
-        return True
+    def _capture(self, section):
+        win = self.window(); pg = getattr(win, "pages", {}).get(section) if win is not self else None
+        if pg is None:
+            return None
+        return pg.grab()
 
     def show_topic(self, i):
         if not (0 <= i < len(self.hc.TOPICS)):
             return
-        key, title, desc, fname, voice = self.hc.TOPICS[i]
-        self.title_l.setText(title); self.script.setHtml("<body dir='rtl' style='font-size:11pt;line-height:160%%'><p><i>%s</i></p><p>%s</p></body>" % (desc, voice))
-        path = self.hc.video_path(key)
-        if path and self._ensure_player():
-            self.player_box.show(); self.missing.hide()
-            from PySide6.QtCore import QUrl
-            self.player.setSource(QUrl.fromLocalFile(path)); self.player.play()
+        self.cur = self.hc.TOPICS[i]; self.step = 0
+        self.title_l.setText(T(self.cur[1])); vis = self.hc.VISUAL.get(self.cur[0])
+        self._pm = self._capture(vis[0]) if vis else None
+        if self._pm is not None and not self._pm.isNull():
+            self.shot.setPixmap(self._pm.scaledToWidth(min(760, max(380, self.shot.width() - 20)), Qt.SmoothTransformation))
         else:
-            if self.player:
-                self.player.stop()
-            self.player_box.hide(); self.missing.setText("فيديو هذا الموضوع غير متوفر في هذه النسخة بعد. اقرأ نص الشرح أدناه."); self.missing.show()
+            self.shot.setPixmap(QPixmap()); self.shot.setText(T("افتح القسم المعني ليظهر هنا بلقطته الحيّة."))
+        self.render_steps()
+
+    def render_steps(self):
+        vis = self.hc.VISUAL.get(self.cur[0]); lines = vis[1] if vis else [self.cur[4]]
+        out = []
+        for n, t in enumerate(lines):
+            on = n == self.step
+            out.append("<p style='margin:3px;%s'><span style='background:%s;color:#fff;border-radius:9px;padding:1px 7px'>%d</span> &nbsp;%s</p>" % ("font-weight:700;" if on else "color:#64748B;", "#B8892B" if on else "#94A3B8", n + 1, T(t)))
+        self.steps.setHtml("<body dir='rtl' style='font-size:11pt'><p><i>%s</i></p>%s</body>" % (T(self.cur[2]), "".join(out)))
+        self.pos.setText("%d / %d" % (self.step + 1, len(lines))); self.prev.setEnabled(self.step > 0); self.next.setEnabled(self.step < len(lines) - 1)
+
+    def go(self, d):
+        vis = self.hc.VISUAL.get(self.cur[0]); n = len(vis[1]) if vis else 1
+        self.step = max(0, min(n - 1, self.step + d)); self.render_steps()
+
+    def save_shot(self):
+        if self._pm is None or self._pm.isNull():
+            return
+        from PySide6.QtWidgets import QFileDialog
+        p, _ = QFileDialog.getSaveFileName(self, T("حفظ اللقطة كصورة"), "help_%s.png" % self.cur[0], "PNG (*.png)")
+        if p:
+            self._pm.save(p, "PNG")
 
 
 # ------------------------------------------------------------------ بيانات الشركة واتصل بنا

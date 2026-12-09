@@ -19,19 +19,20 @@ API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
 CERT_APP_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
-# بصمات مفاتيح توقيع البناء من GitHub (مفتاح خاص محفوظ في خادم البناء) — مقبولة إلى أن يُنشأ المفتاح الرسمي
+# مؤقت: مفتاح نسخ التجربة من التطبيقين (فرع preview-apk). يُحذف عند إصدار النسخ الموقّعة بالمفتاح الرسمي.
+CERT_TEST_SHA256 = "51a565010e64e42b66cec01d5167ecd4bb43f124ef118b6ff3a0e1b4a98d5fc5"
+# مفاتيح توقيع بناء GitHub للتطبيقين الجديدين (المدير، الموظفين)
 CERT_BUILD_SHA256 = (
-    "90c4d6a00e694e2c5d073250cb8912ce2a56e0342568234b4736feecac3964d2",   # تطبيق المدير
-    "bf8d2fba799a74f2699138f94e842067ca36ad3b4fbba2ee28be091d4d3b0242",   # تطبيق الموظفين
+    "90c4d6a00e694e2c5d073250cb8912ce2a56e0342568234b4736feecac3964d2",
+    "bf8d2fba799a74f2699138f94e842067ca36ad3b4fbba2ee28be091d4d3b0242",
 )
 
 
-def cert_ok(app_cert):
-    """هل بصمة توقيع التطبيق من المفاتيح المعتمدة؟"""
-    c = (app_cert or "").lower()
-    return any(hmac.compare_digest(c, k.lower()) for k in (CERT_APP_SHA256, *CERT_BUILD_SHA256))
-
-
+def app_cert_ok(cert):
+    if not CERT_APP_SHA256:
+        return True
+    c = (cert or "").lower().encode()
+    return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256, CERT_TEST_SHA256, *CERT_BUILD_SHA256) if x)
 
 
 class ApiError(Exception):
@@ -199,7 +200,7 @@ class State:
             info = self.emp_qr.pop(token, None)
         if not info:
             self.fail(ip); raise ApiError(403, "رمز QR غير صالح أو منتهي — ولّد رمزاً جديداً من البرنامج")
-        if not cert_ok(app_cert):
+        if not app_cert_ok(app_cert):
             self.fail(ip); raise ApiError(403, "نسخة التطبيق غير معتمدة")
         e = self.repo.employee(info["eid"])
         if not e or not e["active"]:
@@ -263,7 +264,7 @@ class State:
                 if self.code_bad >= 5:
                     self.locked_until = t + 900; self.code = ""
                 raise ApiError(403, "الكود غير صحيح")
-            if not cert_ok(app_cert):
+            if not app_cert_ok(app_cert):
                 raise ApiError(403, "نسخة التطبيق غير معتمدة")
             self.code = ""                                   # لمرة واحدة
             pid, poll = secrets.token_hex(8), secrets.token_urlsafe(24)

@@ -202,3 +202,92 @@ STRINGS = {
     "غير مضبوط": "Not configured",
     "نسخة البرنامج": "App version",
 }
+
+
+# ---------------------------------------------------------------- ترجمة تلقائية للواجهة (10.2)
+# قاموس موسّع في i18n_en.py + مرشّح أحداث عام يترجم نصوص الأدوات (أزرار/عناوين/رؤوس جداول/تلميحات) عند ظهورها
+# بدل لفّ كل نص بـ T() يدوياً. أي نص بلا ترجمة يبقى كما هو (عربي) فلا ينكسر شيء.
+import re as _re
+
+try:
+    from .i18n_en import EXTRA as _EXTRA
+    for _k, _v in _EXTRA.items():
+        STRINGS.setdefault(_k, _v)
+except ImportError:
+    pass
+
+_LEAD = _re.compile(r"^([^\w؀-ۿ%]*)(.*?)([^\w؀-ۿ%]*)$", _re.S)
+
+
+def tr(s):
+    """يترجم نصاً عربياً إن وُجدت ترجمة (مع إبقاء الرموز/الإيموجي والمسافات المحيطة)."""
+    if not s or not _re.search("[؀-ۿ]", s):
+        return s
+    v = STRINGS.get(s) or STRINGS.get(s.strip())
+    if v:
+        return v
+    m = _LEAD.match(s)
+    if m and m.group(2) and m.group(2) in STRINGS:
+        return m.group(1) + STRINGS[m.group(2)] + m.group(3)
+    m2 = _re.match(r"^<b>(.*)</b>$", s.strip(), _re.S)
+    if m2 and m2.group(1) in STRINGS:
+        return "<b>%s</b>" % STRINGS[m2.group(1)]
+    return s
+
+
+def install_auto(app):
+    """يركّب المرشّح العام (عند اللغة الإنجليزية فقط)."""
+    if get_lang() != "en":
+        return None
+    from PySide6.QtCore import QEvent, QObject
+    from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QTabBar, QTableWidget, QWidget)
+
+    class _Auto(QObject):
+        def eventFilter(self, obj, ev):
+            if ev.type() == QEvent.Show and isinstance(obj, QWidget):
+                try:
+                    fix(obj)
+                except RuntimeError:
+                    pass
+            return False
+
+    def setif(getter, setter):
+        v = getter(); n = tr(v)
+        if n != v:
+            setter(n)
+
+    def fix(w):
+        if w.isWindow():
+            setif(w.windowTitle, w.setWindowTitle)
+        setif(w.toolTip, w.setToolTip)
+        if isinstance(w, QAbstractButton):
+            setif(w.text, w.setText)
+        elif isinstance(w, QLabel):
+            if w.text():
+                setif(w.text, w.setText)
+        elif isinstance(w, QGroupBox):
+            setif(w.title, w.setTitle)
+        elif isinstance(w, (QLineEdit, QPlainTextEdit)):
+            setif(w.placeholderText, w.setPlaceholderText)
+        elif isinstance(w, QComboBox):
+            for i in range(w.count()):
+                n = tr(w.itemText(i))
+                if n != w.itemText(i):
+                    w.setItemText(i, n)
+        elif isinstance(w, QTabBar):
+            for i in range(w.count()):
+                n = tr(w.tabText(i))
+                if n != w.tabText(i):
+                    w.setTabText(i, n)
+        elif isinstance(w, QListWidget):
+            for i in range(w.count()):
+                it = w.item(i); n = tr(it.text())
+                if n != it.text():
+                    it.setText(n)
+        elif isinstance(w, QTableWidget):
+            for j in range(w.columnCount()):
+                it = w.horizontalHeaderItem(j)
+                if it is not None and tr(it.text()) != it.text():
+                    it.setText(tr(it.text()))
+    flt = _Auto(app); app.installEventFilter(flt); app._auto_tr = flt
+    return flt
