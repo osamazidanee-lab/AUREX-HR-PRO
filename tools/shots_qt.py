@@ -239,7 +239,9 @@ else:
     i18n.set_lang("ar")
     w.open("help"); hp = w.page("help"); hp.lst.setCurrentRow(7); snap(w, "Q06_help_images", (1366, 820))
     ad = hr_pages.AdjustDialog(repo, today.strftime("%Y-%m")); ad.multi = [1, 2]; ad.pick_many = lambda: None; snap(ad, "Q07_adjust_multi", (480, 460))
-    snap(hrplus.EmployeePickerDialog(w, repo, [1, 2]), "Q08_picker", (420, 540))
+    repo.set_setting("emp_groups", '{"المبيعات": [1, 2]}')
+    snap(hrplus.EmployeePickerDialog(w, repo, [1, 2]), "Q08_picker", (420, 580))
+    snap(hr_pages.LeaveDialog(repo, True), "Q09_leave_multi", (460, 480))
     i18n.set_lang("en")
     w.open("payroll"); snap(w, "Q05_english", (1366, 720))
     # الميزات الجديدة ومستندات PDF
