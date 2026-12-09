@@ -10,7 +10,8 @@ app = QApplication([]); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFon
 
 
 def snap(w, name, size=None):
-    if size: w.resize(*size)
+    if size:
+        w.setMaximumSize(16777215, 16777215); w.resize(*size)
     w.show(); app.processEvents(); app.processEvents()
     w.grab().save(os.path.join(out, name + ".png")); print("saved", name)
 
