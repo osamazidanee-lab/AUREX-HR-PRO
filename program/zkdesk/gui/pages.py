@@ -110,7 +110,9 @@ def ar(bb):
 def make_table(headers, stretch=True):
     t = QTableWidget(0, len(headers)); t.setHorizontalHeaderLabels(headers)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers); t.setSelectionBehavior(QAbstractItemView.SelectRows); t.setSelectionMode(QAbstractItemView.SingleSelection)
-    t.setAlternatingRowColors(True); t.verticalHeader().setVisible(False); t.setShowGrid(False)
+    t.setAlternatingRowColors(True); t.setShowGrid(False)
+    t.setSelectionMode(QAbstractItemView.ExtendedSelection)          # تحديد واحد أو أكثر (Ctrl/Shift أو أيقونة «تحديد»)
+    vh = t.verticalHeader(); vh.setVisible(True); vh.setFixedWidth(40); vh.setDefaultAlignment(Qt.AlignCenter); vh.setObjectName("rownum")   # ترتيب 1، 2، 3 ... بكل الجداول
     h = t.horizontalHeader(); h.setSectionResizeMode(QHeaderView.Stretch if stretch else QHeaderView.ResizeToContents); t.verticalHeader().setDefaultSectionSize(34)
     return t
 
@@ -124,7 +126,7 @@ def fill(t, rows, colors=None):
     t.setRowCount(len(rows))
     for i, r in enumerate(rows):
         for j, c in enumerate(r):
-            it = QTableWidgetItem("" if c is None else str(c)); it.setTextAlignment(Qt.AlignCenter)
+            it = QTableWidgetItem("" if c is None else (T(str(c)) if isinstance(c, str) else str(c))); it.setTextAlignment(Qt.AlignCenter)
             if colors and colors[i]:
                 it.setForeground(QColor(theme.ink(colors[i])))
             t.setItem(i, j, it)
@@ -352,12 +354,24 @@ def save_pdf(path, title, headers, rows):
     pdf.write(path, _table_html(title, headers, rows), len(headers) > 7)
 
 
+def selected_only(parent, rows):
+    """لو حدّد المستخدم صفين أو أكثر من جدول الصفحة، تُطبع/تُصدَّر المحدد فقط."""
+    t = getattr(parent, "t", None)
+    if not isinstance(t, QTableWidget) or getattr(parent, "_own_sel", False):
+        return rows
+    sel = sorted({i.row() for i in t.selectedIndexes()})
+    if len(sel) >= 2 and len(rows) == t.rowCount() and len(sel) < len(rows):
+        return [rows[i] for i in sel]
+    return rows
+
+
 def print_table(parent, title, headers, rows):
     """طباعة مباشرة لطابعة حقيقية (بدل حفظ PDF) — زر "🖨 طباعة" المنفصل الذي طلبه المستخدم."""
     if hasattr(parent, "can") and not parent.can("export"):
         return say(parent, "ليس لديك صلاحية الطباعة.", True, "صلاحيات")
     if not rows:
         return say(parent, "لا يوجد بيانات للطباعة.", True)
+    rows = selected_only(parent, rows)
     from PySide6.QtPrintSupport import QPrintDialog, QPrinter
     doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows))
     pr = QPrinter(QPrinter.HighResolution); pr.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
@@ -372,6 +386,7 @@ def export_pdf(parent, title, headers, rows, name="report"):
         return say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
+    rows = selected_only(parent, rows)
     if IMAGE_MODE[0]:
         mode, IMAGE_MODE[0] = IMAGE_MODE[0], None
         from . import hrplus
@@ -397,6 +412,7 @@ def export_xlsx(parent, title, headers, rows, name="report"):
         return say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
+    rows = selected_only(parent, rows)
     path, _ = QFileDialog.getSaveFileName(parent, "تصدير Excel", name, "Excel (*.xlsx)")
     if not path:
         return None
@@ -440,7 +456,7 @@ class Page(QWidget):
     def _img_buttons(self):
         try:
             from . import hrplus
-            hrplus.add_image_buttons(self)
+            hrplus.add_image_buttons(self); hrplus.add_select_tools(self)
         except RuntimeError:                  # الصفحة أُغلقت قبل التنفيذ
             pass
 
@@ -571,6 +587,12 @@ class DashboardPage(Page):
 class EmployeeDialog(QDialog):
     METHODS = (("finger", "بصمة إصبع"), ("palm", "بصمة كف"), ("password", "كلمة مرور"), ("card", "بطاقة"), ("face", "وجه"))
 
+    @staticmethod
+    def _next_code(repo):
+        """رقم الموظف الجديد = الرقم التالي بالترتيب (يبدأ من 1)."""
+        nums = [int(e["code"]) for e in repo.employees() if str(e["code"]).isdigit()]
+        return str(max(nums) + 1 if nums else 1)
+
     def __init__(self, repo, emp=None, can_salary=True):
         super().__init__()
         self.repo, self.emp, self.can_salary = repo, emp, can_salary
@@ -582,7 +604,7 @@ class EmployeeDialog(QDialog):
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
         tabs = QTabWidget(); bv.addWidget(tabs)
         g = lambda k: str(e.get(k, "") if e.get(k) is not None else "")
-        self.code, self.name_ar, self.name_en, self.job, self.hire = QLineEdit(g("code")), QLineEdit(g("name_ar")), QLineEdit(g("name_en")), QLineEdit(g("job_title")), QLineEdit(g("hire_date"))
+        self.code, self.name_ar, self.name_en, self.job, self.hire = QLineEdit(g("code") or (self._next_code(repo) if emp is None else "")), QLineEdit(g("name_ar")), QLineEdit(g("name_en")), QLineEdit(g("job_title")), QLineEdit(g("hire_date"))
         self.hire.setPlaceholderText("YYYY-MM-DD")
         # رقم الموظف قابل للتعديل حتى لموظف موجود (طلب المستخدم) — لم يعد مقفولاً بعد أول حفظ. التحقق من
         # عدم التكرار يتم بـ repo.update_employee_code() عند الحفظ (انظر save() أدناه).
@@ -1845,6 +1867,7 @@ class ManualPunchDialog(QDialog):
 
 
 class ReportsPage(Page):
+    _own_sel = True
     SUM_H = ["الرقم", "الموظف", "أيام الحضور", "الغياب", "أيام التأخير", "دقائق التأخير", "الساعات", "الإضافي", "إجازات", "بصمات ناقصة"]
     DET_H = ["التاريخ", "اليوم", "الوردية", "دخول", "خروج", "الساعات", "تأخير (د)", "خروج مبكر (د)", "إضافي (س)", "الحالة"]
 
@@ -1949,6 +1972,7 @@ class ReportsPage(Page):
 
 
 class PayrollPage(Page):
+    _own_sel = True
     HEAD = ["الرقم", "الموظف", "النوع", "الساعات", "إضافي آلي (س)", "غياب+بدون راتب", "الأساسي", "خصم الغياب", "أجر الإضافي", "إضافي يدوي", "بدلات", "مكافآت", "خصومات", "قسط السلفة", "تأمين", "ضريبة", "الصافي"]
 
     def __init__(self, repo, lc):

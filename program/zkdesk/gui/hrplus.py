@@ -81,6 +81,36 @@ def add_image_buttons(root):
             lay.addWidget(ib)
 
 
+def add_select_tools(root):
+    """أيقونة «تحديد» (الكل/إلغاء/عكس) قبل زر الطباعة في كل صفحة فيها جدول."""
+    from PySide6.QtWidgets import QTableWidget
+    tabs = [x for x in root.findChildren(QTableWidget)]
+    if not tabs or not root.layout():
+        return
+    pr = next((b for b in root.findChildren(QPushButton) if b.text() in ("طباعة", T("طباعة")) and not b.property("sel_done")), None)
+    spot = _find_layout(root.layout(), pr) if pr else None
+    if not spot:
+        return
+    t = tabs[0]; pr.setProperty("sel_done", True); lay, idx = spot
+    sb = QPushButton(T("تحديد")); sb.setIcon(theme.lux("check", 20)); sb.setIconSize(QSize(20, 20)); sb.setCursor(Qt.PointingHandCursor)
+    m = QMenu(sb); m.addAction(T("تحديد الكل"), t.selectAll); m.addAction(T("إلغاء التحديد"), t.clearSelection)
+    m.addAction(T("عكس التحديد"), lambda: _invert(t))
+    sb.setMenu(m); sb.setToolTip(T("حدّد واحداً أو أكثر ثم اطبع أو صدّر المحدد فقط"))
+    if hasattr(lay, "insertWidget"):
+        lay.insertWidget(idx, sb)
+    else:
+        lay.addWidget(sb)
+
+
+def _invert(t):
+    cur = {i.row() for i in t.selectedIndexes()}; t.clearSelection()
+    t.setSelectionMode(QAbstractItemView.MultiSelection)
+    for i in range(t.rowCount()):
+        if i not in cur and not t.isRowHidden(i):
+            t.selectRow(i)
+    t.setSelectionMode(QAbstractItemView.ExtendedSelection)
+
+
 def _trigger(pdf_btn, mode):
     pages.IMAGE_MODE[0] = mode
     try:

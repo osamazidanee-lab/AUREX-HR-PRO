@@ -14,7 +14,7 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import attsearch, extra_pages as xp, hr_pages as hr, hrplus, more, pages, pdf, sys_pages, theme, updateprompt
+from . import attsearch, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
@@ -297,6 +297,8 @@ class LicensePage(pages.Page):
 
 # مفتاح القسم: (العنوان، الأيقونة، لونا الشارة، الصلاحية، الوصف)
 SECTIONS = {
+    "reportdesign": ("تصميم التقارير", "print", "#B8892B", "#0B1F3A", "backup", "قوالب فخمة وتخصيص كامل"),
+    "contactus": ("اتصل بنا", "telegram", "#2563EB", "#22c55e", "guide", "الدعم الفني والتواصل"),
     "company": ("بيانات الشركة", "settings", "#2563EB", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
     "employees": ("الموظفون", "emp", "#2563EB", "#DBEAFE", "employees", "الملفات والرواتب"),
     "departments": ("الأقسام", "dept", "#2563EB", "#2563EB", "departments", "هيكل الشركة"),
@@ -336,7 +338,7 @@ GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "lette
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "doors", "mobile", "auto", "status")),
           ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide", "update", "help")),
-          ("⚙️ الإعدادات العامة", ("company",))]
+          ("⚙️ الإعدادات العامة", ("company", "reportdesign", "contactus"))]
 
 
 class FlowLayout(QLayout):
@@ -471,7 +473,8 @@ class MainWindow(QMainWindow):
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
-                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc)}
+                   "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
+                   "contactus": lambda: settingsplus.ContactUsPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
         self.nav_menu_btns = []
@@ -894,7 +897,7 @@ def main():
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
     app = QApplication(sys.argv)
     app.setApplicationName("AUREX HR PRO"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
-    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app)
+    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
     splash = SplashScreen(); splash.show(); QApplication.processEvents()

@@ -228,6 +228,14 @@ else:
         for wd in (ap_.d1, ap_.d2): wd.blockSignals(True); wd.setDate(QDate(dd.year, dd.month, dd.day)); wd.blockSignals(False)
         ap_.reload(); snap(w, nm, (1366, 720))
     snap(hrplus.ImageView(w, "كشف", hrplus.render_image(pages._table_html("تقرير تجريبي", ["أ", "ب"], [(1, 2), (3, 4)])), "x"), "P12_image_view", (900, 520))
+    # 10.2
+    from zkdesk import i18n
+    w.open("reportdesign"); snap(w, "Q01_report_design", (1366, 820))
+    rd = w.page("reportdesign")
+    w.open("contactus"); snap(w, "Q02_contact", (1366, 720))
+    w.open("employees"); w.page("employees").t.selectRow(0); w.page("employees").t.selectRow(1); snap(w, "Q03_numbered_select", (1366, 720))
+    i18n.set_lang("en"); i18n.install_auto(app)
+    w.open("payroll"); snap(w, "Q05_english", (1366, 720))
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf
     from zkdesk import mobile

@@ -454,6 +454,7 @@ QWidget#page QPushButton[role="danger"]:hover { background: #BE123C; }
 QWidget#page QPushButton:disabled { background: #E2E8F0; color: #94A3B8; border-color: #E2E8F0; }
 QWidget#page QPushButton#iconbtn { padding: 2px; }
 QWidget#page QHeaderView::section { background: #DBEAFE; color: #1E3A8A; border: none; padding: 9px; font-weight: 800; }
+QWidget#page QHeaderView#rownum::section, QHeaderView#rownum::section { background: transparent; color: #94A3B8; border: none; padding: 0; font-weight: 600; }
 QWidget#page QTabBar::tab { padding: 8px 20px; font-weight: 700; }
 QWidget#page QTabBar::tab:selected { background: #2563EB; color: #ffffff; border-color: #2563EB; }
 QCheckBox::indicator, QListWidget::indicator, QTableWidget::indicator { width: 20px; height: 20px; border: 2px solid #64748B; border-radius: 5px; background: #ffffff; }
