@@ -1404,7 +1404,7 @@ class ShiftDialog(QDialog):
         self.name = QLineEdit(s.get("name", ""))
         self.start, self.end = QTimeEdit(QTime.fromString(s.get("start_t", "08:00"), "HH:mm")), QTimeEdit(QTime.fromString(s.get("end_t", "16:00"), "HH:mm"))
         for t in (self.start, self.end):
-            t.setDisplayFormat("hh:mm AP"); t.setMinimumWidth(130); t.setLayoutDirection(Qt.LeftToRight)        # ساعة مكتوبة صباحاً/مساءً يختارها المستخدم بالأسهم أو بالكتابة
+            t.setDisplayFormat("HH:mm"); t.setMinimumWidth(130); t.setLayoutDirection(Qt.LeftToRight)        # نظام 24 ساعة
         self.info = QLabel(); self.info.setObjectName("hint")
         pre = QWidget(); ph = QHBoxLayout(pre); ph.setContentsMargins(0, 0, 0, 0)
         from . import hrplus
