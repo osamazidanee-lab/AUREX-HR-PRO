@@ -40,7 +40,7 @@ jobs:
         working-directory: src/android
         run: |
           gradle --no-daemon -q :checkin:lintRelease -PcheckinVersion=1.8.0 -PcheckinCode=12 || true
-          cat checkin/build/lint.txt 2>/dev/null | grep -A3 'Error:' | head -80; echo LINT-DONE; tail -3 checkin/build/lint.txt 2>/dev/null
+          cat checkin/build/lint.txt 2>/dev/null | grep -A3 'Error:' | head -80; grep 'Warning:' checkin/build/lint.txt | sed -E 's/.*src\/main\///' | cut -c1-230 | head -60; echo LINT-DONE; tail -3 checkin/build/lint.txt 2>/dev/null
       - name: Verify signature
         run: |
           AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
