@@ -1253,7 +1253,7 @@ class EmployeesPage(Page):
         while self.legend.count():
             w = self.legend.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.setParent(None); w.deleteLater()
         lab = QLabel(T("حسب البصمة:")); lab.setStyleSheet("font-weight:700;color:#64748B"); self.legend.addWidget(lab)
         counts = {}
         for e in self._all:
