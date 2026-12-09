@@ -30,7 +30,7 @@ class MainActivity : AppCompatActivity() {
     private var filter = "all"
     private var month = Calendar.getInstance().let { "%04d-%02d".format(it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1) }
     private val names = listOf("الرئيسية", "الموظفون", "الطلبات", "التقارير", "الإعدادات")
-    private val subs = listOf("من حضر ومن غاب الآن", "ابحث وافتح بطاقة أي موظف", "إجازات تنتظر موافقتك", "الرواتب والحضور لكل شهر", "الأمان والربط والتحديث")
+    private val subs = listOf("من حضر ومن غاب الآن", "ابحث وافتح بطاقة أي موظف", "إجازات ومشاوير تنتظر موافقتك", "الرواتب والحضور لكل شهر", "الأمان والربط والتحديث")
     private val icons = listOf(R.drawable.ic_home, R.drawable.ic_users, R.drawable.ic_inbox, R.drawable.ic_chart, R.drawable.ic_gear)
 
     override fun onCreate(b: Bundle?) {
@@ -40,13 +40,13 @@ class MainActivity : AppCompatActivity() {
         content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(24)) }
         val scroll = ScrollView(this).apply { addView(content); isFillViewport = true; layoutParams = LinearLayout.LayoutParams(-1, 0, 1f) }
         val nav = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; background = glass(30); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6))
+            orientation = LinearLayout.HORIZONTAL; background = solid(C.CARD, 30); elevation = dp(8).toFloat(); setPadding(dp(6), dp(6), dp(6), dp(6))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(14), dp(4), dp(14), dp(14)) }
         }
         navItems = names.mapIndexed { i, n ->
             LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(6)); layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-                addView(icon(icons[i], C.MUTED, 22)); addView(text(n, 11f, C.MUTED, true).apply { gravity = Gravity.CENTER })
+                addView(icon(icons[i], C.MUTED, 22).apply { layoutParams = LinearLayout.LayoutParams(dp(56), dp(30)); setPadding(0, dp(4), 0, dp(4)) }); addView(text(n, 11f, C.MUTED, true).apply { gravity = Gravity.CENTER })
                 setOnClickListener { select(i) }
             }
         }
@@ -57,8 +57,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun showHeader(i: Int) {
         titleBox.removeAllViews()
-        titleBox.addView(topBar(names[i], showBack = i != 0, onBack = { select(0) }, onMenu = { select(4) }))
-        titleBox.addView(text(subs[i], 12.5f, C.MUTED).apply { setPadding(dp(66), 0, dp(18), dp(10)) })
+        titleBox.addView(topBar(names[i], subs[i], showBack = i != 0, onBack = { select(0) }, onMenu = { select(4) }))
     }
 
     override fun onStart() {
@@ -90,9 +89,9 @@ class MainActivity : AppCompatActivity() {
     private fun select(i: Int) {
         tab = i; gen++
         navItems.forEachIndexed { k, v ->
-            val on = k == i; val col = if (on) C.DARKTXT else C.MUTED
-            v.background = if (on) solid(C.LIME, 22) else null
-            (v.getChildAt(0) as android.widget.ImageView).setColorFilter(col); (v.getChildAt(1) as TextView).setTextColor(col)
+            val on = k == i; val col = if (on) C.LIME else C.MUTED
+            v.getChildAt(0).background = if (on) grad(C.NAVY, C.NAVY2, 15) else null
+            (v.getChildAt(0) as android.widget.ImageView).setColorFilter(if (on) C.WHITE else C.MUTED); (v.getChildAt(1) as TextView).setTextColor(col)
         }
         showHeader(i); content.removeAllViews()
         when (i) { 0 -> home(); 1 -> employees(); 2 -> requests(); 3 -> reports(); else -> settings() }
@@ -122,28 +121,37 @@ class MainActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** بطاقة إحصائية: filled=true تعني تعبئة لونية صريحة (ليموني/بنفسجي) بنص داكن — بأسلوب "Withdraw/Deposit"
-     * بالصورة المرجعية؛ filled=false تبقى بطاقة زجاجية داكنة عادية برقم ملوّن (للإحصاءات الثانوية). */
-    private fun stat(label: String, hint: String, value: Int, color: Int, ic: Int, filled: Boolean = false): LinearLayout = card().apply {
-        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
-        val fg = if (filled) C.DARKTXT else C.INK; val num = if (filled) C.DARKTXT else color; val mut = if (filled) 0xB312160D.toInt() else C.MUTED
-        if (filled) background = solid(color, 22)
-        addView(row(icon(ic, if (filled) C.DARKTXT else color, 22), text("  $label", 13.5f, fg, true)))
-        addView(text(value.toString(), 38f, num, true).apply { setPadding(0, dp(4), 0, 0) })
-        addView(text(hint, 11.5f, mut))
+    /** مربّع رقم ملوّن بتدرّج، والنص أبيض. */
+    private fun stat(label: String, hint: String, value: Int, from: Long, to: Long, ic: Int): LinearLayout = card().apply {
+        layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), dp(6), dp(5), dp(6)) }
+        val c = from.toInt(); val pastel = android.graphics.Color.rgb(255 - (255 - android.graphics.Color.red(c)) * 15 / 100, 255 - (255 - android.graphics.Color.green(c)) * 15 / 100, 255 - (255 - android.graphics.Color.blue(c)) * 15 / 100)
+        background = solid(if (C.night) C.CARD else pastel, 24); setPadding(dp(12), dp(14), dp(12), dp(14))
+        addView(badge(ic, C.WHITE, c, 38))
+        addView(text(value.toString(), 34f, c, true).apply { setPadding(0, dp(6), 0, 0) })
+        addView(text(label, 13f, C.INK, true)); addView(text(hint, 11f, C.MUTED))
     }
 
     private fun home() = load("/api/v1/now") { s ->
         val j = JSONObject(s)
-        content.addView(card().apply {
-            addView(row(icon(R.drawable.ic_home, C.LAVENDER, 22), text("  لوحة AUREX HR PRO", 20f, C.INK, true)))
-            addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 12.5f, C.MUTED).apply { setPadding(0, dp(4), 0, 0) })
+        val inside = j.optInt("inside")
+        val total = inside + j.optInt("left") + j.optInt("absent")
+        content.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = solid(C.CARD, 28); elevation = dp(4).toFloat(); setPadding(dp(18), dp(20), dp(18), dp(20))
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) }
+            addView(android.widget.FrameLayout(context).apply {
+                layoutParams = LinearLayout.LayoutParams(dp(104), dp(104))
+                addView(RingView(context, if (total > 0) 100 * inside / total else 0, C.EDGE, C.NAVY), android.widget.FrameLayout.LayoutParams(-1, -1))
+                addView(text(inside.toString(), 28f, C.INK, true), android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+            })
+            addView(LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), 0)
+                addView(text("موجودون الآن", 18f, C.INK, true))
+                addView(text("من $total بين حاضر ومنصرف وغائب", 12.5f, C.MUTED))
+                addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 11.5f, C.MUTED))
+            })
         })
-        // صفّ الحضور/الغياب: بطاقتان ممتلئتان ليموني/بنفسجي بأسلوب "Withdraw / Deposit" بالصورة المرجعية
         content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("موجودون", "داخل الشركة الآن", j.optInt("inside"), C.LIME, R.drawable.ic_check, true), stat("غائبون", "لم يبصموا اليوم", j.optInt("absent"), C.LAVENDER, R.drawable.ic_cross, true)) })
-        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("متأخرون", "بصموا بعد المهلة", j.optInt("late"), C.AMBER, R.drawable.ic_clock), stat("انصرفوا", "أنهوا دوامهم", j.optInt("left"), C.GREEN, R.drawable.ic_exit)) })
+            addAll(stat("غائبون", "لم يبصموا", j.optInt("absent"), 0xFFF0475F, 0xFFF0475F, R.drawable.ic_cross), stat("متأخرون", "بعد المهلة", j.optInt("late"), 0xFFF29A1F, 0xFFF29A1F, R.drawable.ic_clock), stat("انصرفوا", "أنهوا الدوام", j.optInt("left"), 0xFF1C9BD6, 0xFF1C9BD6, R.drawable.ic_exit)) })
         listBlock("الغائبون اليوم", "لم تُسجَّل لهم بصمة", j.optJSONArray("absent_list"), R.drawable.ic_cross, C.RED) { o -> o.optString("name") to "رقم ${o.optString("code")}" }
         listBlock("المتأخرون", "بصموا بعد وقت الدوام", j.optJSONArray("late_list"), R.drawable.ic_clock, C.AMBER) { o -> o.optString("name") to "بصم ${o.optString("first")} — تأخير ${o.optInt("late")} دقيقة" }
         if (j.optInt("absent") == 0 && j.optInt("late") == 0) content.addView(empty(R.drawable.ic_check, "كل شيء على ما يرام", "لا غياب ولا تأخير حتى الآن"))
@@ -153,7 +161,7 @@ class MainActivity : AppCompatActivity() {
     private fun listBlock(title: String, hint: String, a: JSONArray?, ic: Int, col: Int, f: (JSONObject) -> Pair<String, String>) {
         if (a == null || a.length() == 0) return
         content.addView(section(title, hint))
-        for (i in 0 until a.length()) { val (n, d) = f(a.getJSONObject(i)); content.addView(card().apply { addView(row(icon(ic, col, 20), LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0); addView(text(n, 14.5f, C.INK, true)); addView(text(d, 12f, C.MUTED)) })) }) }
+        for (i in 0 until a.length()) { val (n, d) = f(a.getJSONObject(i)); content.addView(card().apply { addView(row(badge(ic, col, if (col == C.RED) C.RED_BG else C.AMBER_BG), LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0); addView(text(n, 14.5f, C.INK, true)); addView(text(d, 12f, C.MUTED)) })) }) }
     }
 
     private fun employees() = load("/api/v1/employees") { s ->
@@ -191,8 +199,10 @@ class MainActivity : AppCompatActivity() {
         content.addAll(q, chips, list); chipsRow(); fill()
     }
 
-    private fun logoLetter(n: String, size: Int = 44, textSize: Float = 17f): TextView = text(n.take(1), textSize, C.LAVENDER, true).apply {
-        gravity = Gravity.CENTER; background = solid(C.LAV_BG, size / 3); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
+    private fun logoLetter(n: String, size: Int = 46, textSize: Float = 18f): TextView = text(n.take(1), textSize, C.WHITE, true).apply {
+        val tones = listOf(0xFF6D28D9 to 0xFF9333EA, 0xFF0369A1 to 0xFF1D4ED8, 0xFF047857 to 0xFF0F766E, 0xFFC2410C to 0xFFB45309, 0xFFBE185D to 0xFFBE123C)
+        val (a, b) = tones[Math.floorMod(n.hashCode(), tones.size)]
+        gravity = Gravity.CENTER; background = grad(a.toInt(), b.toInt(), size / 2); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size))
     }
 
     /** بطاقة الموظف بأسلوب شاشة "Deposit" بالصورة المرجعية: صورة رمزية مركزية كبيرة، ثم زرّان لونيّان
@@ -225,8 +235,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun requests() = load("/api/v1/requests") { s ->
         val a = JSONArray(s)
-        if (a.length() == 0) content.addView(empty(R.drawable.ic_inbox, "لا توجد طلبات", "عندما يُقدَّم طلب إجازة يظهر هنا لتوافق عليه أو ترفضه"))
-        else content.addView(section("${a.length()} طلب بانتظار قرارك", "اضغط موافقة أو رفض — يُحدَّث الكمبيوتر فوراً"))
+        errands(a.length() == 0)
+        if (a.length() > 0) content.addView(section("${a.length()} طلب إجازة بانتظار قرارك", "اضغط موافقة أو رفض — يُحدَّث الكمبيوتر فوراً"))
         for (i in 0 until a.length()) {
             val o = a.getJSONObject(i); val id = o.getInt("id")
             content.addView(card().apply {
@@ -234,17 +244,54 @@ class MainActivity : AppCompatActivity() {
                 addView(text(o.optString("emp"), 14.5f, C.INK, true).apply { setPadding(0, dp(8), 0, 0) })
                 addView(text("من ${o.optString("start")} إلى ${o.optString("end")} (${o.optInt("days")} يوم)", 13f, C.MUTED))
                 if (o.optString("note").isNotEmpty()) addView(text("ملاحظة: " + o.optString("note"), 12.5f, C.MUTED))
-                addView(row(button("✓  موافقة", 3) { decide(id, "approve") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } },
-                    button("✕  رفض", 2) { decide(id, "reject") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(10), dp(4), 0) } }))
+                addView(row(button("✓  موافقة", 3) { decide(id, "approve") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } },
+                    button("✕  رفض", 2) { decide(id, "reject") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } }))
             })
         }
     }
 
-    private fun decide(id: Int, act: String) {
+    private fun decide(id: Int, act: String, what: String = "requests") {
         val api = Api.from(store) ?: return
         Thread {
-            try { api.json("POST", "/api/v1/requests/$id", JSONObject().put("action", act)); runOnUiThread { select(2) } }
+            try { api.json("POST", "/api/v1/$what/$id", JSONObject().put("action", act)); runOnUiThread { select(2) } }
             catch (e: Exception) { runOnUiThread { Toast.makeText(this, e.message ?: "فشل", Toast.LENGTH_LONG).show() } }
+        }.start()
+    }
+
+    /** أذونات المشاوير أعلى تبويب الطلبات: المعلّقة بزرّي موافقة/رفض، ثم من هم في مشوار الآن. */
+    private fun errands(noLeaves: Boolean) {
+        val my = gen; val api = Api.from(store) ?: return
+        Thread {
+            val j = try { JSONObject(api.json("GET", "/api/v1/errands")) } catch (e: Exception) { null }
+            runOnUiThread {
+                if (my != gen) return@runOnUiThread
+                val pending = j?.optJSONArray("pending") ?: JSONArray()
+                val out = j?.optJSONArray("out") ?: JSONArray()
+                var at = 0
+                if (j == null) content.addView(card().apply { addView(text("تعذّر تحميل المشاوير — حدّث برنامج الكمبيوتر أو أعد المحاولة", 13f, C.MUTED)) }, at++)
+                if (pending.length() > 0) content.addView(section("${pending.length()} إذن مشوار بانتظار قرارك"), at++)
+                for (i in 0 until pending.length()) {
+                    val o = pending.getJSONObject(i); val id = o.getInt("id")
+                    content.addView(card().apply {
+                        addView(row(icon(R.drawable.ic_exit, C.LAVENDER, 22), text("  ${o.optString("kind_label")}", 15.5f, C.INK, true), spacer(), chip("بانتظار", C.AMBER, C.AMBER_BG)))
+                        addView(text(o.optString("emp"), 14.5f, C.INK, true).apply { setPadding(0, dp(8), 0, 0) })
+                        addView(text("إلى ${o.optString("place")} · الرجوع المتوقع ${o.optString("expected")}", 13f, C.MUTED))
+                        if (o.optString("note").isNotEmpty()) addView(text("السبب: " + o.optString("note"), 12.5f, C.MUTED))
+                        addView(row(button("✓  موافقة", 3) { decide(id, "approve", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } },
+                            button("✕  رفض", 2) { decide(id, "reject", "errands") }.apply { layoutParams = LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(4), dp(8), dp(4), dp(8)) } }))
+                    }, at++)
+                }
+                if (out.length() > 0) content.addView(section("في مشوار الآن"), at++)
+                for (i in 0 until out.length()) {
+                    val o = out.getJSONObject(i)
+                    content.addView(card().apply {
+                        addView(text(o.optString("emp"), 14.5f, C.INK, true))
+                        addView(text("${o.optString("kind_label")} إلى ${o.optString("place")} · خرج ${o.optString("out")} · المتوقع ${o.optString("expected")}", 12.5f, C.MUTED))
+                    }, at++)
+                }
+                if (noLeaves && j != null && pending.length() == 0 && out.length() == 0)
+                    content.addView(empty(R.drawable.ic_inbox, "لا توجد طلبات", "طلبات الإجازة وأذونات المشاوير تظهر هنا"))
+            }
         }.start()
     }
 
@@ -268,14 +315,14 @@ class MainActivity : AppCompatActivity() {
         val pct = if (days + absent > 0) (100.0 * days / (days + absent)).toInt() else 0
         // بطاقة الدونات: نسبة الحضور الشهرية، بنفس أسلوب بطاقة "Monthly Limit" بالصورة المرجعية
         content.addView(ringCard("نسبة الحضور الشهرية", pct, "$days يوم دوام مقابل $absent يوم غياب لكل الموظفين"))
-        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
+        content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0); isBaselineAligned = false
             addAll(LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.VERTICAL; background = solid(C.LIME, 22); setPadding(dp(16), dp(13), dp(16), dp(13))
-                layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(6), dp(6), dp(6), dp(6)) }
-                addView(row(icon(R.drawable.ic_chart, C.DARKTXT, 22), text("  صافي الرواتب", 13.5f, C.DARKTXT, true)))
-                addView(text(j.optDouble("total_net").toString(), 24f, C.DARKTXT, true).apply { setPadding(0, dp(4), 0, 0) })
-                addView(text("إجمالي هذا الشهر", 11.5f, 0xB312160D.toInt()))
-            }, stat("الموظفون", "عدد من لهم كشف هذا الشهر", e.length(), C.LAVENDER, R.drawable.ic_users, true)) })
+                orientation = LinearLayout.VERTICAL; background = grad(0xFF047857.toInt(), 0xFF0F766E.toInt()); setPadding(dp(16), dp(14), dp(16), dp(14))
+                layoutParams = LinearLayout.LayoutParams(0, -1, 1f).apply { setMargins(dp(5), dp(6), dp(5), dp(6)) }
+                addView(row(icon(R.drawable.ic_chart, C.WHITE, 22), text("  صافي الرواتب", 13.5f, C.WHITE, true)))
+                addView(text(j.optDouble("total_net").toString(), 24f, C.WHITE, true).apply { setPadding(0, dp(4), 0, 0) })
+                addView(text("إجمالي هذا الشهر", 11.5f, C.WHITE))
+            }, stat("الموظفون", "لهم كشف هذا الشهر", e.length(), 0xFF4F7CFF, 0xFF4F7CFF, R.drawable.ic_users)) })
         content.addView(section("كشف الرواتب", "صافي كل موظف بعد الخصومات والأقساط"))
         val p = j.optJSONArray("payroll") ?: JSONArray()
         if (p.length() == 0) content.addView(empty(R.drawable.ic_chart, "لا بيانات لهذا الشهر", "جرّب شهراً آخر"))

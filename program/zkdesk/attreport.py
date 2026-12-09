@@ -1,6 +1,6 @@
 """تقارير فهرس الحضور (بلا واجهة): يوم بيوم، ملخص لكل موظف، مصفوفة ساعات، سجل بصمات — لموظف أو مجموعة أو الكل."""
 from datetime import timedelta
-from . import attendance as A
+from . import attendance as A, errands
 
 DETAIL = ["التاريخ", "اليوم", "الوردية", "دخول", "خروج", "الساعات", "تأخير (د)", "خروج مبكر (د)", "إضافي (س)", "الحالة"]
 SUMMARY = ["الرقم", "الموظف", "أيام حضور", "غياب", "أيام تأخير", "تأخير (د)", "خروج مبكر (د)", "الساعات", "إضافي (س)", "إجازات"]
@@ -23,6 +23,7 @@ def build(repo, kind, ids, a, b):
     devs = {d["id"]: d["name"] for d in repo.devices()}; dev_col = {i: DEV_PALETTE[n % len(DEV_PALETTE)] for n, i in enumerate(sorted(devs))}
     shifts = {s["id"]: s for s in repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
     pats = {p["id"]: p for p in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}; leaves = repo.leave_map()
+    emap = errands.private_map(repo)
     by_code, flags = {}, {}
     for p in repo.punches(start, A.extend_end(end)):
         by_code.setdefault(p["code"], []).append(p["ts"])
@@ -31,7 +32,7 @@ def build(repo, kind, ids, a, b):
     totals = dict.fromkeys(("present", "absent", "late_days", "hours", "ot"), 0)
     per = []
     for e in emps:
-        rows, s = A.range_rows(A.resolver(e, shifts, pats, dflt), by_code.get(e["code"], []), a, b, hol, None, leaves.get(e["id"]))
+        rows, s = A.range_rows(A.resolver(e, shifts, pats, dflt), by_code.get(e["code"], []), a, b, hol, None, leaves.get(e["id"]), emap.get(e["id"]))
         for k in totals:
             totals[k] += s[k]
         per.append((e, rows, s))
