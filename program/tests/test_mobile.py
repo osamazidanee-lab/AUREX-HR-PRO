@@ -257,6 +257,5 @@ def test_external_address_and_payload():
 
 def test_only_known_app_signing_keys_are_accepted():
     assert mobile.app_cert_ok(mobile.CERT_APP_SHA256)
-    assert mobile.app_cert_ok(mobile.CERT_TEST_SHA256.upper())
     assert not mobile.app_cert_ok("ab" * 32)
     assert not mobile.app_cert_ok("")

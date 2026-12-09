@@ -19,22 +19,13 @@ API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
 CERT_APP_SHA256 = "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
-# مؤقت: مفتاح نسخ التجربة من التطبيقين (فرع preview-apk). يُحذف عند إصدار النسخ الموقّعة بالمفتاح الرسمي.
-CERT_TEST_SHA256 = "51a565010e64e42b66cec01d5167ecd4bb43f124ef118b6ff3a0e1b4a98d5fc5"
-# مفاتيح توقيع بناء GitHub للتطبيقين الجديدين (المدير، الموظفين)
-CERT_BUILD_SHA256 = (
-    "90c4d6a00e694e2c5d073250cb8912ce2a56e0342568234b4736feecac3964d2",
-    "bf8d2fba799a74f2699138f94e842067ca36ad3b4fbba2ee28be091d4d3b0242",
-    "bd6c1f842c9c1919fe75e2562cf98984898df05a92ea69b43f3f20d90a7f6300",   # المدير — بناء 9/12
-    "945098096b88d0eb4da0683f588dab72256c5e24e6af6f9b48c94ba3325a4047",   # الموظفين — بناء 9/12
-)
 
 
 def app_cert_ok(cert):
     if not CERT_APP_SHA256:
         return True
     c = (cert or "").lower().encode()
-    return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256, CERT_TEST_SHA256, *CERT_BUILD_SHA256) if x)
+    return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256,) if x)
 
 
 class ApiError(Exception):
