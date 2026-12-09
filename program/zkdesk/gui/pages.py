@@ -1901,7 +1901,10 @@ class ReportsPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الحضور والتقارير", "اختر الشهر وموظفاً (أو الكل) — تأخير، غياب، ساعات، إضافي، وتصدير Excel / PDF")
         top = QHBoxLayout(); self.m, self.e = QComboBox(), QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh); self.e.currentIndexChanged.connect(self.refresh)
-        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
+        top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
+        from . import hrplus
+        self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
+        top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
         self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); self.q.textChanged.connect(self._filter); top.addWidget(self.q)
         top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
@@ -1974,7 +1977,7 @@ class ReportsPage(Page):
             if eid and res:
                 rows = res[0]["rows"]; self.t.setColumnCount(len(self.DET_H)); self.t.setHorizontalHeaderLabels(self.DET_H)
                 from .. import attreport
-                det = attreport.build(self.repo, "detail", [eid], *A.month_range(month))
+                det = attreport.build(self.repo, "detail", [eid], *(rg or A.month_range(month)))
                 self.t.setColumnCount(len(det["headers"])); self.t.setHorizontalHeaderLabels([T(x) for x in det["headers"]])
                 fill(self.t, det["rows"], [STATUS_COL.get(k) for k in det["kinds"]]); self.cur_rows = (det["headers"], det["rows"])
             else:
@@ -1983,10 +1986,11 @@ class ReportsPage(Page):
                 fill(self.t, data); self.cur_rows = (self.SUM_H, data); self._filter()
             if getattr(self, "_pending_refresh", False):
                 self._pending_refresh = False; self.refresh()
-        run_bg(self, lambda: A.month_all(self.repo, month, eid), done)
+        rg = self.rng.get()
+        run_bg(self, lambda: A.month_all(self.repo, month, eid, d_from=rg[0] if rg else None, d_to=rg[1] if rg else None), done)
 
     def _report_title(self):
-        return "تقرير الحضور %s" % self.m.currentText()
+        return "تقرير الحضور %s%s" % (self.m.currentText(), self.rng.label())
 
     def print_(self):
         h, d = self._out_rows(); print_table(self, self._report_title(), h, d)
@@ -2005,7 +2009,10 @@ class PayrollPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
-        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); self.total = QLabel(""); top.addWidget(self.total); top.addStretch()
+        top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
+        from . import hrplus
+        self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
+        self.total = QLabel(""); top.addWidget(self.total); top.addStretch()
         for text, fn, ic in (("طباعة", self.print_, "print"), ("PDF", self.pdf, "download"), ("Excel", self.xlsx, "list")):
             top.addWidget(icon_btn(text, fn, ic, "", "", perm="export", primary=True))
         self.v.addLayout(top)
@@ -2045,7 +2052,8 @@ class PayrollPage(Page):
                           x["pay"]["gross"], x["pay"]["deduct"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"], x["pay"]["other_deduct"],
                           x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
             fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data)); self._filter()
-        run_bg(self, lambda: A.month_all(self.repo, month), done)
+        rg = self.rng.get()
+        run_bg(self, lambda: A.month_all(self.repo, month, d_from=rg[0] if rg else None, d_to=rg[1] if rg else None), done)
 
     def _filter(self, *_):
         q, dep = self.q.text().strip().lower(), self.dep.currentData()

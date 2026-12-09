@@ -92,18 +92,39 @@ class ReportDesignPage(pages.Page):
 
 
 class ContactUsPage(pages.Page):
+    """اتصل بنا: ترويسة مركزية، بطاقتا هاتف وواتساب كبيرتان، وشريط بريد بلون التطبيق الأزرق."""
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "اتصل بنا", "الدعم الفني والتواصل مع مطوّر البرنامج")
-        card = QFrame(); card.setObjectName("card"); cv = QVBoxLayout(card); cv.setContentsMargins(26, 22, 26, 22); cv.setSpacing(14)
-        title = QLabel("<span style='font-size:18pt;font-weight:700'>Osama Zidan IT &amp; Communication Technology</span>"); title.setTextFormat(Qt.RichText); cv.addWidget(title)
-        cv.addWidget(QLabel(T("للدعم الفني والتطوير وطلب الميزات الجديدة — يسعدنا تواصلك.")))
-        for ic, text, val, actions in (("device", T("الهاتف / واتساب"), CONTACT_PHONE, (("اتصال", "tel:" + CONTACT_PHONE), ("واتساب", "https://wa.me/" + CONTACT_WA))),
-                                       ("telegram", T("البريد الإلكتروني"), CONTACT_MAIL, (("إرسال بريد", "mailto:" + CONTACT_MAIL),))):
-            r = QHBoxLayout(); lab = QLabel(); lab.setPixmap(theme.lux(ic, 34).pixmap(34, 34)); r.addWidget(lab)
-            col = QVBoxLayout(); col.setSpacing(0); col.addWidget(QLabel("<span style='color:#64748B'>%s</span>" % text)); v = QLabel("<span style='font-size:15pt;font-weight:700'>%s</span>" % val)
-            v.setTextFormat(Qt.RichText); v.setLayoutDirection(Qt.LeftToRight); v.setTextInteractionFlags(Qt.TextSelectableByMouse); col.addWidget(v); r.addLayout(col, 1)
-            r.addWidget(pages.btn("نسخ", lambda v_=val: QApplication.clipboard().setText(v_)))
-            for t_, url in actions:
-                r.addWidget(pages.btn(t_, lambda u=url: QDesktopServices.openUrl(QUrl(u))))
-            cv.addLayout(r)
-        self.v.addWidget(card); self.v.addStretch()
+        wrap = QFrame(); wrap.setObjectName("contactwrap"); wrap.setMaximumWidth(760)
+        wrap.setStyleSheet("QFrame#contactwrap{background:#F5F9FF;border:1px solid #BFDBFE;border-radius:16px}")
+        w = QVBoxLayout(wrap); w.setContentsMargins(28, 24, 28, 22); w.setSpacing(14)
+        ic = QLabel(); ic.setPixmap(theme.lux("telegram", 40).pixmap(40, 40)); ic.setAlignment(Qt.AlignCenter); ic.setFixedSize(66, 66)
+        ic.setStyleSheet("background:#2563EB;border-radius:33px"); w.addWidget(ic, 0, Qt.AlignHCenter)
+        t = QLabel(T("نسعد بتواصلك")); t.setAlignment(Qt.AlignCenter); t.setStyleSheet("font-size:20pt;font-weight:800;color:#1E3A8A;background:transparent")
+        st = QLabel(T("للدعم الفني وطلب الميزات الجديدة — يسعدنا تواصلك.")); st.setAlignment(Qt.AlignCenter); st.setStyleSheet("color:#475569;background:transparent")
+        ln = QFrame(); ln.setFixedSize(70, 3); ln.setStyleSheet("background:#2563EB;border-radius:1px")
+        w.addWidget(t); w.addWidget(st); w.addWidget(ln, 0, Qt.AlignHCenter)
+        row = QHBoxLayout(); row.setSpacing(14)
+        for ico, label, val, acts in (("device", T("اتصال مباشر"), CONTACT_PHONE, (("اتصال", "tel:" + CONTACT_PHONE), ("نسخ", None))),
+                                      ("telegram", T("واتساب — رد سريع"), "+970 566 000 010", (("محادثة", "https://wa.me/" + CONTACT_WA),))):
+            c = QFrame(); c.setStyleSheet("QFrame{background:#ffffff;border:1px solid #BFDBFE;border-radius:12px} QLabel{border:none;background:transparent}")
+            cv = QVBoxLayout(c); cv.setContentsMargins(16, 16, 16, 14); cv.setSpacing(6)
+            l = QLabel(); l.setPixmap(theme.lux(ico, 32).pixmap(32, 32)); l.setAlignment(Qt.AlignCenter); cv.addWidget(l)
+            v = QLabel("<span style='font-size:15pt;font-weight:800;color:#1E3A8A'>%s</span>" % val); v.setTextFormat(Qt.RichText); v.setAlignment(Qt.AlignCenter)
+            v.setLayoutDirection(Qt.LeftToRight); v.setTextInteractionFlags(Qt.TextSelectableByMouse); cv.addWidget(v)
+            cap = QLabel(label); cap.setAlignment(Qt.AlignCenter); cap.setStyleSheet("color:#64748B"); cv.addWidget(cap)
+            br = QHBoxLayout()
+            for t_, url in acts:
+                b = pages.btn(t_, (lambda u=url: QDesktopServices.openUrl(QUrl(u))) if url else (lambda v_=val: QApplication.clipboard().setText(v_))); br.addWidget(b)
+            cv.addLayout(br); row.addWidget(c, 1)
+        w.addLayout(row)
+        mail = QFrame(); mail.setStyleSheet("QFrame{background:#2563EB;border-radius:12px} QLabel{background:transparent;color:#ffffff}")
+        mh = QHBoxLayout(mail); mh.setContentsMargins(16, 12, 16, 12)
+        ml = QLabel(); ml.setPixmap(theme.lux("telegram", 26).pixmap(26, 26)); mh.addWidget(ml)
+        mv = QLabel("<span style='font-size:13pt;font-weight:700'>%s</span>" % CONTACT_MAIL); mv.setTextFormat(Qt.RichText); mv.setLayoutDirection(Qt.LeftToRight)
+        mv.setTextInteractionFlags(Qt.TextSelectableByMouse); mh.addWidget(mv, 1)
+        for t_, fn in (("نسخ", lambda: QApplication.clipboard().setText(CONTACT_MAIL)), ("إرسال", lambda: QDesktopServices.openUrl(QUrl("mailto:" + CONTACT_MAIL)))):
+            mh.addWidget(pages.btn(t_, fn))
+        w.addWidget(mail)
+        foot = QLabel("Osama Zidan IT &amp; Communication Technology"); foot.setAlignment(Qt.AlignCenter); foot.setStyleSheet("color:#94A3B8;background:transparent"); w.addWidget(foot)
+        self.v.addWidget(wrap, 0, Qt.AlignHCenter); self.v.addStretch()
