@@ -1,7 +1,7 @@
 @echo off
 setlocal
 cd /d "%~dp0program"
-title Build AUREX HR PRO 10.1.0
+title Build AUREX HR PRO 10.2.0
 set "PY="
 for %%V in (3.12 3.11) do if not defined PY py -%%V -c "import sys" >nul 2>&1 && set "PY=py -%%V"
 if not defined PY (
@@ -23,7 +23,7 @@ if not defined ISCC (
   exit /b 0
 )
 "%ISCC%" installer_desktop.iss || goto fail
-echo DONE: program\installer_output\AUREX_HR_PRO_Setup_10.1.0.exe
+echo DONE: program\installer_output\AUREX_HR_PRO_Setup_10.2.0.exe
 explorer installer_output
 pause
 exit /b 0
