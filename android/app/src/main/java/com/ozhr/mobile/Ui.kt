@@ -27,24 +27,24 @@ import android.widget.TextView
 object C {
     @Volatile var night = false
     private fun pick(l: Long, d: Long): Int = (if (night) d else l).toInt()
-    val BG0: Int get() = pick(0xFFF3F7FF, 0xFF0A1224)
-    val INK: Int get() = pick(0xFF10203F, 0xFFEAF1FF)
-    val MUTED: Int get() = pick(0xFF6B7A99, 0xFFA3B2D4)
-    val NAVY: Int get() = pick(0xFF2F6BFF, 0xFF2456D6)
-    val NAVY2: Int get() = pick(0xFF1FD1B2, 0xFF0FA38C)
-    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF121D38)
-    val EDGE: Int get() = pick(0xFFE3ECFA, 0xFF243556)
+    val BG0: Int get() = pick(0xFFF2F8FF, 0xFF0A1424)
+    val INK: Int get() = pick(0xFF14223F, 0xFFEAF2FF)
+    val MUTED: Int get() = pick(0xFF6A7A99, 0xFFA3B4D4)
+    val NAVY: Int get() = pick(0xFF5B8CFF, 0xFF3A63D6)
+    val NAVY2: Int get() = pick(0xFF37D9C0, 0xFF1FA891)
+    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF132038)
+    val EDGE: Int get() = pick(0xFFE1ECFA, 0xFF22385A)
     val GREEN: Int get() = pick(0xFF047857, 0xFF6EE7B7)
     val GREEN_BG: Int get() = pick(0xFFD1FAE5, 0xFF0F3D30)
     val RED: Int get() = pick(0xFFBE123C, 0xFFFDA4AF)
     val RED_BG: Int get() = pick(0xFFFFE4E9, 0xFF45121F)
-    val LIME: Int get() = pick(0xFF2F6BFF, 0xFF7FA6FF)
+    val LIME: Int get() = pick(0xFF4F7CFF, 0xFF9DB8FF)
     val LAVENDER: Int get() = pick(0xFF1D4ED8, 0xFF93C5FD)
     val DARKTXT: Int get() = pick(0xFFFFFFFF, 0xFF17102E)
     val AMBER: Int get() = pick(0xFF92400E, 0xFFFCD34D)
     val AMBER_BG: Int get() = pick(0xFFFEF3C7, 0xFF3F2D07)
     val LAV_BG: Int get() = pick(0xFFDBEAFE, 0xFF1B2A4D)
-    val PILL: Int get() = pick(0xFFE4EEFF, 0xFF1F2F5A)
+    val PILL: Int get() = pick(0xFFE6EEFF, 0xFF1F3260)
     const val WHITE = Color.WHITE
     const val ON_NAVY = 0xFFEAF3FF.toInt()
     const val MINT = 0xFF6EE7B7.toInt()
@@ -100,7 +100,7 @@ fun Context.circleIcon(res: Int, tint: Int = C.INK, size: Int = 40, onClick: (()
 }
 
 fun Context.headerBg(): GradientDrawable = GradientDrawable().apply {
-    setColor(Color.TRANSPARENT)
+    orientation = GradientDrawable.Orientation.TL_BR; colors = if (C.night) intArrayOf(0xFF12264A.toInt(), 0xFF0E2F3C.toInt()) else intArrayOf(0xFFD6E8FF.toInt(), 0xFFDDF6EE.toInt(), 0xFFF4E6FF.toInt()); val r = dp(32).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
 }
 
 fun Context.logo(size: Int = 44): ImageView = ImageView(this).apply { setImageResource(R.drawable.ic_launcher); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)) }

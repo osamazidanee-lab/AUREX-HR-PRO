@@ -121,15 +121,15 @@ class MainActivity : AppCompatActivity() {
         val info = if (er == null) "" else "${er.optString("kind_label")} — ${er.optString("place")} · الرجوع المتوقع ${er.optString("expected")}"
         when {
             es == "out" -> {
-                body.addView(hero("أنت في مشوار منذ ${er!!.optString("out")}", info, 0xFFC2410C, 0xFFB45309))
-                body.addView(big("رجعت من\nالمشوار", 0xFF047857, 0xFF0F766E) { confirm("الرجوع من المشوار") { send("/api/v1/checkin/errand/back", null, "أهلاً برجوعك ✅") } })
+                body.addView(hero("أنت في مشوار منذ ${er!!.optString("out")}", info, 0xFFF59E0B, 0xFFF97316))
+                body.addView(big("رجعت من\nالمشوار", 0xFF16B891, 0xFF0EA5C6) { confirm("الرجوع من المشوار") { send("/api/v1/checkin/errand/back", null, "أهلاً برجوعك ✅") } })
             }
             state == "none" -> {
-                body.addView(hero("صباح العمل 👋", "لم تسجّل حضورك اليوم", 0xFF6D28D9, 0xFF1D4ED8))
-                body.addView(big("👆\nتسجيل حضور", 0xFF047857, 0xFF1D4ED8) { punch("تسجيل حضور", "تم تسجيل الحضور") })
+                body.addView(hero("صباح العمل 👋", "لم تسجّل حضورك اليوم", 0xFF7A8BFF, 0xFF5B8CFF))
+                body.addView(big("👆\nتسجيل حضور", 0xFF5B8CFF, 0xFF37D9C0) { punch("تسجيل حضور", "تم تسجيل الحضور") })
             }
             state == "in" -> {
-                body.addView(hero("أنت على رأس عملك ✅", "الحضور الساعة ${s.optString("first")}", 0xFF047857, 0xFF0F766E))
+                body.addView(hero("أنت على رأس عملك ✅", "الحضور الساعة ${s.optString("first")}", 0xFF16B891, 0xFF0EA5C6))
                 when (es) {
                     "pending" -> {
                         body.addView(note("طلب المشوار بانتظار موافقة المدير", info))
@@ -138,19 +138,19 @@ class MainActivity : AppCompatActivity() {
                     }
                     "approved" -> {
                         body.addView(note("وافق المدير على المشوار ✅", info, C.GREEN))
-                        body.addView(tile("🚗  بدء المشوار", "اضغط لحظة خروجك", 0xFFC2410C, 0xFFB45309) { confirm("بدء المشوار") { send("/api/v1/checkin/errand/start", null, "بدأ المشوار") } })
+                        body.addView(tile("🚗  بدء المشوار", "اضغط لحظة خروجك", 0xFFF59E0B, 0xFFF97316) { confirm("بدء المشوار") { send("/api/v1/checkin/errand/start", null, "بدأ المشوار") } })
                         body.addView(button("إلغاء المشوار", 1) { send("/api/v1/checkin/errand/cancel", null, "أُلغي المشوار") })
                     }
                     else -> {
                         if (es == "rejected") body.addView(note("رُفض طلب المشوار", info, C.RED))
                         if (es == "done") body.addView(note("آخر مشوار: من ${er!!.optString("out")} إلى ${er.optString("back")}", info))
-                        body.addView(tile("🚗  طلب إذن مشوار", "عمل أو خاص — يوافق عليه المدير", 0xFFC2410C, 0xFFB45309) { openForm() })
+                        body.addView(tile("🚗  طلب إذن مشوار", "عمل أو خاص — يوافق عليه المدير", 0xFFF59E0B, 0xFFF97316) { openForm() })
                     }
                 }
-                body.addView(tile("👋  تسجيل خروج", "إنهاء دوام اليوم", 0xFFBE123C, 0xFFBE185D) { punch("تسجيل خروج", "تم تسجيل الخروج") })
+                body.addView(tile("👋  تسجيل خروج", "إنهاء دوام اليوم", 0xFFF2556F, 0xFFF97394) { punch("تسجيل خروج", "تم تسجيل الخروج") })
             }
             else -> {
-                body.addView(hero("انتهى دوامك اليوم 🌙", "الحضور ${s.optString("first")} · الخروج ${s.optString("last")}", 0xFF1D4ED8, 0xFF6D28D9))
+                body.addView(hero("انتهى دوامك اليوم 🌙", "الحضور ${s.optString("first")} · الخروج ${s.optString("last")}", 0xFF5B8CFF, 0xFF8B7CFF))
                 if (es == "done") body.addView(note("آخر مشوار: من ${er!!.optString("out")} إلى ${er.optString("back")}", info))
                 body.addView(button("تسجيل جديد (تصحيح وقت الخروج)", 1) { punch("تسجيل خروج", "تم تسجيل الوقت") })
             }

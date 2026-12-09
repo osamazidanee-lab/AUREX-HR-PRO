@@ -2,7 +2,7 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" android:width="48dp" android:height="48dp" android:viewportWidth="64" android:viewportHeight="64">
     <path android:pathData="M14,0H50A14,14 0 0 1 64,14V50A14,14 0 0 1 50,64H14A14,14 0 0 1 0,50V14A14,14 0 0 1 14,0Z">
         <aapt:attr name="android:fillColor">
-            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="64" android:endY="64" android:startColor="#1FA8F0" android:endColor="#1FD1B2"/>
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="64" android:endY="64" android:startColor="#46C9F2" android:endColor="#37D9C0"/>
         </aapt:attr>
     </path>
     <path android:strokeColor="#FFFFFF" android:strokeWidth="7" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M15,49L32,14L49,49"/>

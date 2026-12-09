@@ -124,10 +124,11 @@ class MainActivity : AppCompatActivity() {
     /** مربّع رقم ملوّن بتدرّج، والنص أبيض. */
     private fun stat(label: String, hint: String, value: Int, from: Long, to: Long, ic: Int): LinearLayout = card().apply {
         layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(dp(5), dp(6), dp(5), dp(6)) }
-        background = grad(from.toInt(), to.toInt(), 24); setPadding(dp(12), dp(14), dp(12), dp(14))
-        addView(icon(ic, C.WHITE, 24))
-        addView(text(value.toString(), 34f, C.WHITE, true).apply { setPadding(0, dp(6), 0, 0) })
-        addView(text(label, 13f, C.WHITE, true)); addView(text(hint, 11f, C.WHITE))
+        val c = from.toInt(); val pastel = android.graphics.Color.rgb(255 - (255 - android.graphics.Color.red(c)) * 15 / 100, 255 - (255 - android.graphics.Color.green(c)) * 15 / 100, 255 - (255 - android.graphics.Color.blue(c)) * 15 / 100)
+        background = solid(if (C.night) C.CARD else pastel, 24); setPadding(dp(12), dp(14), dp(12), dp(14))
+        addView(badge(ic, C.WHITE, c, 38))
+        addView(text(value.toString(), 34f, c, true).apply { setPadding(0, dp(6), 0, 0) })
+        addView(text(label, 13f, C.INK, true)); addView(text(hint, 11f, C.MUTED))
     }
 
     private fun home() = load("/api/v1/now") { s ->
@@ -150,7 +151,7 @@ class MainActivity : AppCompatActivity() {
             })
         })
         content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)
-            addAll(stat("غائبون", "لم يبصموا", j.optInt("absent"), 0xFFE11D48, 0xFFBE123C, R.drawable.ic_cross), stat("متأخرون", "بعد المهلة", j.optInt("late"), 0xFFD97706, 0xFFC2410C, R.drawable.ic_clock), stat("انصرفوا", "أنهوا الدوام", j.optInt("left"), 0xFF0284C7, 0xFF1D4ED8, R.drawable.ic_exit)) })
+            addAll(stat("غائبون", "لم يبصموا", j.optInt("absent"), 0xFFF0475F, 0xFFF0475F, R.drawable.ic_cross), stat("متأخرون", "بعد المهلة", j.optInt("late"), 0xFFF29A1F, 0xFFF29A1F, R.drawable.ic_clock), stat("انصرفوا", "أنهوا الدوام", j.optInt("left"), 0xFF1C9BD6, 0xFF1C9BD6, R.drawable.ic_exit)) })
         listBlock("الغائبون اليوم", "لم تُسجَّل لهم بصمة", j.optJSONArray("absent_list"), R.drawable.ic_cross, C.RED) { o -> o.optString("name") to "رقم ${o.optString("code")}" }
         listBlock("المتأخرون", "بصموا بعد وقت الدوام", j.optJSONArray("late_list"), R.drawable.ic_clock, C.AMBER) { o -> o.optString("name") to "بصم ${o.optString("first")} — تأخير ${o.optInt("late")} دقيقة" }
         if (j.optInt("absent") == 0 && j.optInt("late") == 0) content.addView(empty(R.drawable.ic_check, "كل شيء على ما يرام", "لا غياب ولا تأخير حتى الآن"))
@@ -321,7 +322,7 @@ class MainActivity : AppCompatActivity() {
                 addView(row(icon(R.drawable.ic_chart, C.WHITE, 22), text("  صافي الرواتب", 13.5f, C.WHITE, true)))
                 addView(text(j.optDouble("total_net").toString(), 24f, C.WHITE, true).apply { setPadding(0, dp(4), 0, 0) })
                 addView(text("إجمالي هذا الشهر", 11.5f, C.WHITE))
-            }, stat("الموظفون", "لهم كشف هذا الشهر", e.length(), 0xFF0284C7, 0xFF1D4ED8, R.drawable.ic_users)) })
+            }, stat("الموظفون", "لهم كشف هذا الشهر", e.length(), 0xFF4F7CFF, 0xFF4F7CFF, R.drawable.ic_users)) })
         content.addView(section("كشف الرواتب", "صافي كل موظف بعد الخصومات والأقساط"))
         val p = j.optJSONArray("payroll") ?: JSONArray()
         if (p.length() == 0) content.addView(empty(R.drawable.ic_chart, "لا بيانات لهذا الشهر", "جرّب شهراً آخر"))
