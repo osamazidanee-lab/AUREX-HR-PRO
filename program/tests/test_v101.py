@@ -60,3 +60,21 @@ def test_contracts_and_new_employee_fields():
     assert r.db.one("SELECT salary FROM contracts WHERE id=?", (cid,))["salary"] != "2500"            # الأجر مشفّر
     r.save_contract(cid, status="ended"); assert r.contracts(e)[0]["status"] == "ended"
     r.delete_contract(cid); assert r.contracts() == []
+
+
+def test_english_translations_keep_placeholders():
+    import re
+    from zkdesk import i18n
+    bad = [a for a, b in i18n.STRINGS.items() if re.findall(r"%\(?\w*\)?[sdgf.\d]*", a) != re.findall(r"%\(?\w*\)?[sdgf.\d]*", b)]
+    assert not bad, bad[:5]
+    assert len(i18n.STRINGS) > 1200 and i18n.tr("🖨 طباعة") == "🖨 Print" and i18n.tr("لا يوجد نص") == "لا يوجد نص"
+
+
+def test_report_themes_apply():
+    import pytest; pytest.importorskip('PySide6')
+    from zkdesk.gui import pdf
+    r = mk(); pdf.use_theme(r); assert pdf.TH["band_bg"] == "#0B1F3A"
+    r.set_setting("report_theme", "custom"); r.set_setting("report_primary", "#123456"); r.set_setting("report_accent", "#C0A060"); r.set_setting("report_size", "12")
+    pdf.use_theme(r); assert pdf.TH["band_bg"] == "#123456" and pdf.TH["size"] == 12
+    r.set_setting("report_theme", "mono"); pdf.use_theme(r); assert pdf.TH["head_bg"] == "#EEEEEE"
+    pdf.use_theme(None)
