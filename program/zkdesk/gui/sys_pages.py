@@ -1,6 +1,7 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
 import json, os
 from datetime import date, datetime
+from PySide6.QtWidgets import QAbstractItemView
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
@@ -9,7 +10,7 @@ from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
 from . import theme
-from .pages import Page, btn, dialog_header, icon_btn, rtl_form, run_bg, say
+from .pages import Page, btn, dialog_header, fill, icon_btn, make_table, rtl_form, run_bg, say
 from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -378,7 +379,8 @@ class MobilePage(Page):
         r2 = QHBoxLayout()
         r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "", "", perm="automation"))
         r2.addWidget(icon_btn("رفض", lambda: self.decide(False), "ban", "", "", perm="automation")); r2.addStretch(); right.addLayout(r2); right.addStretch()
-        self.devs = listbox(left, "أجهزة المدير المرتبطة")
+        self.devs_sum = QLabel(""); left.addWidget(self.devs_sum)
+        self.devs = self._devtable(left, ("الرقم", "الاسم", "الجهاز", "آخر ظهور", "الحالة", "العنوان"))
         r3 = QHBoxLayout()
         r3.addWidget(icon_btn("إلغاء الربط", self.revoke, "trash", "", "", perm="automation"))
         r3.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_apk, "upload", "", "", perm="automation")); r3.addStretch(); left.addLayout(r3)
@@ -402,7 +404,8 @@ class MobilePage(Page):
         qr_row.addWidget(icon_btn("QR خارجي", lambda: self.make_emp_qr("ext"), "phone", "", "", perm="automation")); left.addLayout(qr_row)
         self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); left.addWidget(self.emp_qr_img)
         self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); left.addWidget(self.emp_qr_txt)
-        self.emp_devs = listbox(left, "جوالات الموظفين المرتبطة")
+        self.emp_sum = QLabel(""); left.addWidget(self.emp_sum)
+        self.emp_devs = self._devtable(left, ("رقم الموظف", "الاسم", "الجهاز", "آخر ظهور", "الحالة", "العنوان"))
         r4 = QHBoxLayout()
         r4.addWidget(icon_btn("إلغاء الربط", self.revoke_emp_device, "trash", "", "", perm="automation"))
         r4.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_checkin_apk, "upload", "", "", perm="automation")); r4.addStretch(); left.addLayout(r4)
@@ -411,6 +414,39 @@ class MobilePage(Page):
         self.show_side(1)
 
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
+
+    def _devtable(self, layout, heads):
+        t = make_table([T(h) for h in heads]); t.setMinimumHeight(150); t.setSelectionMode(QAbstractItemView.SingleSelection); layout.addWidget(t, 1); return t
+
+    @staticmethod
+    def _online(ls):
+        try:
+            return (datetime.now() - datetime.strptime(ls, "%Y-%m-%d %H:%M")).total_seconds() < 180
+        except (ValueError, TypeError):
+            return False
+
+    def _fill_devs(self, table, summary, devs, emp):
+        """جدول أجهزة مرتّب مثل نظام الجوال: رقم + اسم + طراز + آخر ظهور + حالة (متصل الآن/غير متصل) + عنوان."""
+        sel = table.currentRow(); rows, cols, ids, on = [], [], [], 0
+        for n, (did, d) in enumerate([x for x in devs.items() if x[1].get("active")], 1):
+            ok = self._online(d.get("last_seen", "")); on += ok
+            num = n
+            if emp:
+                e = self.repo.employee(d.get("emp_id"))
+                num = e["code"] if e else "؟"
+            rows.append((num, d["name"], d.get("dev") or "—", d.get("last_seen") or "لم يتصل", "🟢 متصل الآن" if ok else "⚪ غير متصل", d.get("ip", ""))); cols.append("#10b981" if ok else None); ids.append(did)
+        fill(table, rows, cols)
+        for i, did in enumerate(ids):
+            if table.item(i, 0):
+                table.item(i, 0).setData(Qt.UserRole, did)
+        if sel >= 0 and rows:
+            table.selectRow(min(sel, len(rows) - 1))
+        summary.setText("<span style='font-size:13pt'><b>%d</b> %s &nbsp;·&nbsp; <span style='color:#10b981'><b>%d</b> %s</span></span>" % (len(rows), T("جهاز مرتبط"), on, T("متصل الآن")))
+
+    @staticmethod
+    def _did(table):
+        r = table.currentRow(); it = table.item(r, 0) if r >= 0 else None
+        return it.data(Qt.UserRole) if it else None
 
     def show_side(self, k):
         self.side_btns[k].setChecked(True); self.sides.setCurrentIndex(k)
@@ -440,18 +476,8 @@ class MobilePage(Page):
         self.pend.clear()
         for p in s.state.pending_list():
             self.pend.addItem("%s — %s [%s]" % (p["name"], p["ip"], p["pair_id"]))
-        sel = self.devs.currentRow(); self.devs.clear()
-        for did, d in s.state.devices().items():
-            if d.get("active"):
-                self.devs.addItem("%s — آخر ظهور: %s — %s [%s]" % (d["name"], d.get("last_seen") or "لم يتصل", d.get("ip", ""), did))
-        if sel >= 0:
-            self.devs.setCurrentRow(min(sel, self.devs.count() - 1))
-        sel2 = self.emp_devs.currentRow(); self.emp_devs.clear()
-        for did, d in s.state.emp_devices().items():
-            if d.get("active"):
-                self.emp_devs.addItem("%s — آخر ظهور: %s — %s [%s]" % (d["name"], d.get("last_seen") or "لم يتصل", d.get("ip", ""), did))
-        if sel2 >= 0:
-            self.emp_devs.setCurrentRow(min(sel2, self.emp_devs.count() - 1))
+        self._fill_devs(self.devs, self.devs_sum, s.state.devices(), False)
+        self._fill_devs(self.emp_devs, self.emp_sum, s.state.emp_devices(), True)
 
     @staticmethod
     def _id(item):
@@ -536,14 +562,14 @@ class MobilePage(Page):
     def revoke(self):
         if not self.need("automation"):
             return
-        did = self._id(self.devs.currentItem()); s = self.srv()
+        did = self._did(self.devs); s = self.srv()
         if did and s:
             s.state.revoke(did); self.tick()
 
     def revoke_emp_device(self):
         if not self.need("automation"):
             return
-        did = self._id(self.emp_devs.currentItem()); s = self.srv()
+        did = self._did(self.emp_devs); s = self.srv()
         if did and s:
             s.state.revoke_emp(did); self.tick()
 
