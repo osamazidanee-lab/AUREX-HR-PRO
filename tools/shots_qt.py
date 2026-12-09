@@ -222,6 +222,11 @@ else:
     pyp = w.page("payroll"); w.open("payroll"); pyp.t.selectRow(0); pyp.t.selectRow(1); pyp._filter(); snap(w, "P09_payroll_select", (1366, 720))
     w.open("contracts"); w.page("contracts").refresh(); snap(w, "P10_contracts", (1366, 720))
     snap(hrplus.ContractDialog(repo, repo.contracts()[0]), "P11_contract_dialog", (780, 760))
+    from PySide6.QtCore import QDate
+    ap_.set_scope("all"); ap_.set_kind("detail"); ap_._timer.stop(); w.open("attsearch")
+    for nm, dd in (("P13_manual_colors_friday", fri), ("P14_manual_colors_exit", reg)):
+        for wd in (ap_.d1, ap_.d2): wd.blockSignals(True); wd.setDate(QDate(dd.year, dd.month, dd.day)); wd.blockSignals(False)
+        ap_.reload(); snap(w, nm, (1366, 720))
     snap(hrplus.ImageView(w, "كشف", hrplus.render_image(pages._table_html("تقرير تجريبي", ["أ", "ب"], [(1, 2), (3, 4)])), "x"), "P12_image_view", (900, 520))
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf
