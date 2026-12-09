@@ -23,21 +23,21 @@ import android.widget.TextView
 object C {
     @Volatile var night = false
     private fun pick(l: Long, d: Long): Int = (if (night) d else l).toInt()
-    val BG0: Int get() = pick(0xFFF0FDFA, 0xFF071A1F)
-    val INK: Int get() = pick(0xFF0F2A33, 0xFFE6FAF7)
-    val MUTED: Int get() = pick(0xFF4B6770, 0xFF93B7BE)
-    val NAVY: Int get() = pick(0xFF0F766E, 0xFF0B4F4A)
-    val NAVY2: Int get() = pick(0xFF2563EB, 0xFF1E3A8A)
-    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF0F2830)
-    val EDGE: Int get() = pick(0xFFD5F0EC, 0xFF1D4049)
+    val BG0: Int get() = pick(0xFFF6F2E9, 0xFF0A1422)
+    val INK: Int get() = pick(0xFF0B1A2B, 0xFFF7F3EA)
+    val MUTED: Int get() = pick(0xFF5B6676, 0xFFA9B4C4)
+    val NAVY: Int get() = pick(0xFF0B1A2B, 0xFF0E2236)
+    val NAVY2: Int get() = pick(0xFF1B3A5C, 0xFF24496F)
+    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF12263A)
+    val EDGE: Int get() = pick(0xFFE9E1CD, 0xFF22384F)
     val GREEN: Int get() = pick(0xFF047857, 0xFF6EE7B7)
     val GREEN_BG: Int get() = pick(0xFFD1FAE5, 0xFF0F3D30)
     val RED: Int get() = pick(0xFFBE123C, 0xFFFDA4AF)
     val RED_BG: Int get() = pick(0xFFFFE4E9, 0xFF45121F)
-    val BRONZE: Int get() = pick(0xFF0F766E, 0xFF0D9488)
-    val PILL: Int get() = pick(0xFFCCFBF1, 0xFF134E4A)
+    val BRONZE: Int get() = pick(0xFF8A6A1F, 0xFFE8D29A)
+    val PILL: Int get() = pick(0xFFF4E7C4, 0xFF3A3118)
     const val WHITE = Color.WHITE
-    const val ON_NAVY = 0xFFD5F5F0.toInt()
+    const val ON_NAVY = 0xFFF1DFAE.toInt()
     const val MINT = 0xFF99F6E4.toInt()
 }
 
@@ -103,7 +103,7 @@ fun Context.card(): LinearLayout = LinearLayout(this).apply {
 fun Context.button(t: String, kind: Int = 0, onClick: () -> Unit): Button = Button(this).apply {
     text = t; isAllCaps = false; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; stateListAnimator = null
     when (kind) {
-        0 -> { setTextColor(C.WHITE); background = grad(C.NAVY, C.NAVY2, 28) }
+        0 -> { setTextColor(0xFF0B1A2B.toInt()); background = grad(0xFFE8D29A.toInt(), 0xFFB58A2E.toInt(), 28) }
         1 -> { setTextColor(C.INK); background = glass(27) }
         2 -> { setTextColor(C.RED); background = solid(C.RED_BG, 16) }
         else -> { setTextColor(C.GREEN); background = solid(C.GREEN_BG, 16) }
