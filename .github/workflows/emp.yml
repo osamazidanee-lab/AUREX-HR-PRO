@@ -34,7 +34,7 @@ jobs:
         working-directory: src/android
         run: |
           grep -v 'include(":app")' settings.gradle.kts > s.tmp && mv s.tmp settings.gradle.kts
-          gradle --no-daemon -q :checkin:assembleRelease -PcheckinVersion=1.6.1 -PcheckinCode=10
+          gradle --no-daemon -q :checkin:assembleRelease -PcheckinVersion=1.7.0 -PcheckinCode=11
       - name: Verify signature
         run: |
           AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
@@ -45,8 +45,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          mkdir -p /tmp/out && cp src/android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_Employee_1.6.1.apk
+          mkdir -p /tmp/out && cp src/android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_Employee_1.7.0.apk
           cd /tmp/out && git init -q && git checkout -q -b builds-checkin
           git config user.name github-actions && git config user.email actions@users.noreply.github.com
-          git add -A && git commit -q -m "employee apk 1.6.1"
+          git add -A && git commit -q -m "employee apk 1.7.0"
           git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds-checkin
