@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox,
 from ..i18n import T
 from . import pages, pdf, theme
 
-CONTACT_PHONE, CONTACT_MAIL, CONTACT_WA = "0566000010", "osama.zidan@outlook.com", "970566000010"
+CONTACT_PHONE, CONTACT_MAIL, CONTACT_WA = "+972599044322", "osama.zidan@outlook.com", "972599044322"
 FONTS = ("Segoe UI", "Tahoma", "Traditional Arabic", "Arial", "Times New Roman")
 
 
@@ -106,7 +106,7 @@ class ContactUsPage(pages.Page):
         w.addWidget(t); w.addWidget(st); w.addWidget(ln, 0, Qt.AlignHCenter)
         row = QHBoxLayout(); row.setSpacing(14)
         for ico, label, val, acts in (("device", T("اتصال مباشر"), CONTACT_PHONE, (("اتصال", "tel:" + CONTACT_PHONE), ("نسخ", None))),
-                                      ("telegram", T("واتساب — رد سريع"), "+970 566 000 010", (("محادثة", "https://wa.me/" + CONTACT_WA),))):
+                                      ("telegram", T("واتساب — رد سريع"), "+972 599 044 322", (("محادثة", "https://wa.me/" + CONTACT_WA),))):
             c = QFrame(); c.setStyleSheet("QFrame{background:#ffffff;border:1px solid #BFDBFE;border-radius:12px} QLabel{border:none;background:transparent}")
             cv = QVBoxLayout(c); cv.setContentsMargins(16, 16, 16, 14); cv.setSpacing(6)
             l = QLabel(); l.setPixmap(theme.lux(ico, 32).pixmap(32, 32)); l.setAlignment(Qt.AlignCenter); cv.addWidget(l)
