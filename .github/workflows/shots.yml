@@ -23,7 +23,6 @@ jobs:
       - name: Qt shots
         shell: pwsh
         run: |
-          python tools/shots_qt.py manager shots/manager
           python tools/shots_qt.py desktop shots/desktop
           python tools/shots_qt.py doctor shots/doctor
       - name: GUI test
