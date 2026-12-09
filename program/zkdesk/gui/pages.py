@@ -1,7 +1,7 @@
 """صفحات البرنامج الزجاجية: لوحة التحكم، الموظفون، الأقسام، الورديات، الأجهزة، الحضور والتقارير، الرواتب."""
 import base64, os
 from datetime import date, datetime, timedelta
-from PySide6.QtCore import QDate, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtCore import QDate, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
@@ -107,13 +107,40 @@ def ar(bb):
     return bb
 
 
+class CheckHeader(QHeaderView):
+    """عمود الترقيم + مربع صح دائم بكل صف: الضغط على المربع يحدّد/يلغي الصف دون مسح بقية المحدد."""
+    def __init__(self, table):
+        super().__init__(Qt.Vertical, table); self.t = table; self.setSectionsClickable(True)
+
+    def paintSection(self, painter, rect, i):
+        painter.save()
+        on = self.t.selectionModel().isRowSelected(i, self.t.rootIndex()) if self.t.selectionModel() else False
+        box = QRect(rect.left() + 6, rect.center().y() - 8, 16, 16)
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.setPen(QColor("#B8892B" if on else "#94A3B8")); painter.setBrush(QColor("#B8892B") if on else Qt.transparent)
+        painter.drawRoundedRect(box, 4, 4)
+        if on:
+            painter.setPen(QPen(QColor("#ffffff"), 2)); painter.drawPolyline([QPoint(box.left() + 3, box.center().y()), QPoint(box.left() + 7, box.bottom() - 3), QPoint(box.right() - 3, box.top() + 4)])
+        painter.setPen(QColor("#64748B")); painter.drawText(QRect(box.right() + 4, rect.top(), rect.width() - 26, rect.height()), Qt.AlignCenter, str(i + 1))
+        painter.restore()
+
+    def mousePressEvent(self, e):
+        i = self.logicalIndexAt(e.position().toPoint().y())
+        if i >= 0 and self.t.selectionModel():
+            from PySide6.QtCore import QItemSelectionModel as S
+            self.t.selectionModel().select(self.t.model().index(i, 0), S.Toggle | S.Rows); self.viewport().update(); self.t.viewport().update()
+            e.accept()
+        else:
+            super().mousePressEvent(e)
+
+
 def make_table(headers, stretch=True):
     t = QTableWidget(0, len(headers)); t.setHorizontalHeaderLabels(headers)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers); t.setSelectionBehavior(QAbstractItemView.SelectRows); t.setSelectionMode(QAbstractItemView.SingleSelection)
     t.setAlternatingRowColors(True); t.setShowGrid(False)
     t.setSelectionMode(QAbstractItemView.ExtendedSelection)          # تحديد واحد أو أكثر (Ctrl/Shift أو أيقونة «تحديد»)
-    vh = t.verticalHeader(); vh.setVisible(True); vh.setFixedWidth(40); vh.setDefaultAlignment(Qt.AlignCenter); vh.setObjectName("rownum")   # ترتيب 1، 2، 3 ... بكل الجداول
-    h = t.horizontalHeader(); h.setSectionResizeMode(QHeaderView.Stretch if stretch else QHeaderView.ResizeToContents); t.verticalHeader().setDefaultSectionSize(34)
+    vh = CheckHeader(t); t.setVerticalHeader(vh); vh.setVisible(True); vh.setFixedWidth(58); vh.setObjectName("rownum")   # ترتيب 1، 2، 3 ... بكل الجداول
+    h = t.horizontalHeader(); h.setSectionResizeMode(QHeaderView.Stretch if stretch else QHeaderView.ResizeToContents); vh.setDefaultSectionSize(34); t.itemSelectionChanged.connect(vh.viewport().update)
     return t
 
 

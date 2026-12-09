@@ -233,6 +233,7 @@ else:
     w.open("reportdesign"); snap(w, "Q01_report_design", (1366, 820))
     rd = w.page("reportdesign")
     w.open("contactus"); snap(w, "Q02_contact", (1366, 720))
+    w.open("attsearch"); snap(w, "Q10_att_checks", (1366, 720))
     w.open("employees"); w.page("employees").t.selectRow(0); w.page("employees").t.selectRow(1); snap(w, "Q03_numbered_select", (1366, 720))
     i18n.set_lang("en"); i18n.install_auto(app)
     from zkdesk.gui import hr_pages

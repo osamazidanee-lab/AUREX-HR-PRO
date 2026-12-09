@@ -1,7 +1,7 @@
 """فهرس الحضور والبحث: بحث، نطاق (موظف/مجموعة/الكل)، نوع التقرير، وأزرار طباعة وPDF وExcel موحّدة لما يظهر على الشاشة."""
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, QTimer, Qt
-from PySide6.QtWidgets import QButtonGroup, QDateEdit, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QDateEdit, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout, QWidget
 from .. import attreport, hrx
 from ..i18n import T
 from . import theme
@@ -51,6 +51,8 @@ class AttendanceSearchPage(Page):
         marks = QWidget(); mh = QHBoxLayout(marks); mh.setContentsMargins(0, 0, 0, 0)
         for label, on in (("تحديد الكل", True), ("مسح", False)):
             b = QPushButton(T(label)); b.setObjectName("seg"); b.clicked.connect(lambda _=False, v=on: self.mark_shown(v)); mh.addWidget(b)
+        nb = QPushButton(T("أول N")); nb.setObjectName("seg"); nb.setToolTip(T("تحديد أول عدد من الموظفين الظاهرين")); self.nspin = QSpinBox(); self.nspin.setRange(1, 9999); self.nspin.setValue(5); self.nspin.setFixedWidth(54)
+        nb.clicked.connect(self.mark_first_n); mh.addWidget(self.nspin); mh.addWidget(nb)
         inv = QPushButton(T("عكس")); inv.setObjectName("seg"); inv.clicked.connect(self.invert_marks); mh.addWidget(inv)
         self.marks = marks; sv.addWidget(marks)
         self.list = QListWidget(); self.list.itemChanged.connect(self._item_changed); self.list.currentItemChanged.connect(self._current_changed); sv.addWidget(self.list, 1)
@@ -110,6 +112,12 @@ class AttendanceSearchPage(Page):
 
     def set_kind(self, kind):
         self.kind = kind; self.kind_btns[kind].setChecked(True); self.reload()
+
+    def mark_first_n(self):
+        self.checked.clear()
+        for i in range(min(self.nspin.value(), self.list.count())):
+            self.checked.add(self.list.item(i).data(Qt.UserRole))
+        self._fill_list(); self.reload()
 
     def invert_marks(self):
         for i in range(self.list.count()):
