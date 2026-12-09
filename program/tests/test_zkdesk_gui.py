@@ -181,6 +181,10 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
 
     # شاشة لابتوب: الحد الأدنى للنافذة يجب أن يتّسع لها
     need = w.minimumSizeHint()
+    if need.width() > 1366:
+        from PySide6.QtWidgets import QWidget
+        bad = sorted(((c.minimumSizeHint().width(), c.objectName() or type(c).__name__) for c in w.findChildren(QWidget) if c.isVisibleTo(w)), reverse=True)[:8]
+        raise AssertionError((need.width(), need.height(), bad))
     assert need.height() <= 700 and need.width() <= 1366, (need.width(), need.height())
 
     from zkdesk.gui.app import brand_label
