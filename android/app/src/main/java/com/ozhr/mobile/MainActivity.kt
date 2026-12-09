@@ -135,18 +135,18 @@ class MainActivity : AppCompatActivity() {
         val inside = j.optInt("inside")
         val total = inside + j.optInt("left") + j.optInt("absent")
         content.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = grad(C.NAVY, C.NAVY2, 28); elevation = dp(4).toFloat(); setPadding(dp(18), dp(20), dp(18), dp(20))
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; background = solid(C.CARD, 28); elevation = dp(4).toFloat(); setPadding(dp(18), dp(20), dp(18), dp(20))
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { setMargins(dp(16), dp(8), dp(16), dp(4)) }
             addView(android.widget.FrameLayout(context).apply {
                 layoutParams = LinearLayout.LayoutParams(dp(104), dp(104))
-                addView(RingView(context, if (total > 0) 100 * inside / total else 0, 0x33FFFFFF, C.MINT), android.widget.FrameLayout.LayoutParams(-1, -1))
-                addView(text(inside.toString(), 28f, C.WHITE, true), android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
+                addView(RingView(context, if (total > 0) 100 * inside / total else 0, C.EDGE, C.NAVY), android.widget.FrameLayout.LayoutParams(-1, -1))
+                addView(text(inside.toString(), 28f, C.INK, true), android.widget.FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
             })
             addView(LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(16), 0, dp(16), 0)
-                addView(text("موجودون الآن", 18f, C.WHITE, true))
-                addView(text("من $total بين حاضر ومنصرف وغائب", 12.5f, C.ON_NAVY))
-                addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 11.5f, C.ON_NAVY))
+                addView(text("موجودون الآن", 18f, C.INK, true))
+                addView(text("من $total بين حاضر ومنصرف وغائب", 12.5f, C.MUTED))
+                addView(text("آخر تحديث ${j.optString("time")} — ${j.optString("date")}", 11.5f, C.MUTED))
             })
         })
         content.addView(LinearLayout(this).apply { setPadding(dp(10), 0, dp(10), 0)

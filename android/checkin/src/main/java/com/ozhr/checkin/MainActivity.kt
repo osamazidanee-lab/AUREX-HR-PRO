@@ -104,7 +104,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun big(label: String, from: Long, to: Long, onClick: () -> Unit) = button(label, 0, onClick).apply {
-        textSize = 20f; elevation = dp(10).toFloat()
+        textSize = 20f; elevation = dp(10).toFloat(); setCompoundDrawablesWithIntrinsicBounds(0, R.drawable.ic_fingerprint, 0, 0); compoundDrawablePadding = dp(6); setPadding(0, dp(48), 0, dp(48))
         background = grad(from.toInt(), to.toInt()).apply { shape = android.graphics.drawable.GradientDrawable.OVAL; setStroke(dp(10), C.PILL) }
         layoutParams = LinearLayout.LayoutParams(dp(224), dp(224)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(20); bottomMargin = dp(14) }
     }

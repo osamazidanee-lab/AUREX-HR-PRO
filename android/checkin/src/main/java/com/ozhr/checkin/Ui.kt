@@ -23,21 +23,21 @@ import android.widget.TextView
 object C {
     @Volatile var night = false
     private fun pick(l: Long, d: Long): Int = (if (night) d else l).toInt()
-    val BG0: Int get() = pick(0xFFEFFCF8, 0xFF06191A)
-    val INK: Int get() = pick(0xFF0B2B2E, 0xFFE6FBF7)
-    val MUTED: Int get() = pick(0xFF47706F, 0xFF94BFBC)
-    val NAVY: Int get() = pick(0xFF059669, 0xFF065F46)
-    val NAVY2: Int get() = pick(0xFF0891B2, 0xFF155E75)
-    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF0E2A2D)
-    val EDGE: Int get() = pick(0xFFD2F1EA, 0xFF1B4448)
+    val BG0: Int get() = pick(0xFFF3F7FF, 0xFF0A1224)
+    val INK: Int get() = pick(0xFF10203F, 0xFFEAF1FF)
+    val MUTED: Int get() = pick(0xFF6B7A99, 0xFFA3B2D4)
+    val NAVY: Int get() = pick(0xFF2F6BFF, 0xFF2456D6)
+    val NAVY2: Int get() = pick(0xFF1FD1B2, 0xFF0FA38C)
+    val CARD: Int get() = pick(0xFFFFFFFF, 0xFF121D38)
+    val EDGE: Int get() = pick(0xFFE3ECFA, 0xFF243556)
     val GREEN: Int get() = pick(0xFF047857, 0xFF6EE7B7)
     val GREEN_BG: Int get() = pick(0xFFD1FAE5, 0xFF0F3D30)
     val RED: Int get() = pick(0xFFBE123C, 0xFFFDA4AF)
     val RED_BG: Int get() = pick(0xFFFFE4E9, 0xFF45121F)
-    val BRONZE: Int get() = pick(0xFF059669, 0xFF5EEAD4)
-    val PILL: Int get() = pick(0xFFCCFBEF, 0xFF0F4A45)
+    val BRONZE: Int get() = pick(0xFF2F6BFF, 0xFF7FA6FF)
+    val PILL: Int get() = pick(0xFFE4EEFF, 0xFF1F2F5A)
     const val WHITE = Color.WHITE
-    const val ON_NAVY = 0xFFD1FAF0.toInt()
+    const val ON_NAVY = 0xFFEAF3FF.toInt()
     const val MINT = 0xFF99F6E4.toInt()
 }
 
@@ -52,7 +52,8 @@ fun Context.dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 fun Activity.secureWindow() {
     if (!BuildConfig.DEBUG) window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
     C.night = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
-    window.statusBarColor = C.NAVY
+    window.statusBarColor = C.BG0
+    if (!C.night) window.decorView.systemUiVisibility = window.decorView.systemUiVisibility or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
 }
 
 class GlassBackground(c: Context) : View(c) {
@@ -75,7 +76,7 @@ fun Context.text(t: String, size: Float = 14f, color: Int = C.INK, bold: Boolean
 }
 
 fun Context.headerBg(): GradientDrawable = GradientDrawable().apply {
-    orientation = GradientDrawable.Orientation.TL_BR; colors = intArrayOf(C.NAVY, C.NAVY2); val r = dp(32).toFloat(); cornerRadii = floatArrayOf(0f, 0f, 0f, 0f, r, r, r, r)
+    setColor(Color.TRANSPARENT)
 }
 
 fun Context.logo(size: Int = 44): ImageView = ImageView(this).apply { setImageResource(R.drawable.ic_launcher); layoutParams = LinearLayout.LayoutParams(dp(size), dp(size)) }
@@ -85,7 +86,7 @@ fun Context.header(title: String, sub: String = ""): LinearLayout = LinearLayout
     addView(logo(46))
     addView(LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(12), 0)
-        addView(text(title, 20f, C.WHITE, true)); if (sub.isNotEmpty()) addView(text(sub, 12.5f, C.ON_NAVY))
+        addView(text(title, 22f, C.INK, true)); if (sub.isNotEmpty()) addView(text(sub, 12.5f, C.MUTED))
     })
 }
 
