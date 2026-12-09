@@ -171,7 +171,7 @@ def resolver(emp, shifts, patterns, dflt):
     return lambda d: fixed
 
 
-def month_all(repo, month, emp_id=None, today=None):
+def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None):
     """يحسب ملخص كل الموظفين النشطين (أو واحد) لشهر: [{emp, shift, rows, s, pay, x}]"""
     shifts = {s["id"]: s for s in repo.shifts()}
     dflt = next((s for s in shifts.values() if s["active"]), None)
@@ -181,6 +181,13 @@ def month_all(repo, month, emp_id=None, today=None):
     loans = repo.loans(); adj = repo.adjustments(month)
     ins, tax = repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0)
     a, _ = month_range(month)
+    ma, mb = month_range(month)
+    custom = bool(d_from and d_to)
+    if custom:
+        ra, rb = max(ma, d_from), min(mb, d_to)
+        if rb < ra:
+            ra, rb = ma, mb; custom = False
+        frac = ((rb - ra).days + 1) / float((mb - ma).days + 1)
     allp = {}
     for p in repo.punches(a.isoformat() + " 00:00:00", extend_end(next_month_start(month))):
         allp.setdefault(p["code"], []).append(p["ts"])
@@ -189,7 +196,10 @@ def month_all(repo, month, emp_id=None, today=None):
         if emp_id and e["id"] != emp_id:
             continue
         fn = resolver(e, shifts, pats, dflt)
-        rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]))
+        if custom:
+            rows, s = range_rows(fn, allp.get(e["code"], []), ra, rb, hol, today, lm.get(e["id"]))
+        else:
+            rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]))
         # تحسين أداء: كنا نستدعي fn(date) مرتين لكل يوم (بالشرط وبالقيمة) ونُعيد تحليل التاريخ من نص —
         # مع شركة فيها مئات الموظفين × أيام الشهر هذا يتضاعف بسرعة ويُبطئ فتح كشف الرواتب. نحسبها مرّة
         # واحدة فقط لكل يوم بدل تكرارها.
@@ -204,7 +214,11 @@ def month_all(repo, month, emp_id=None, today=None):
         x = {"bonus": sum(z["amount"] for z in mine if z["kind"] == "bonus"), "deduction": sum(z["amount"] for z in mine if z["kind"] == "deduction"),
              "ot_hours": sum(z["hours"] for z in mine if z["kind"] == "overtime"), "ot_amount": sum(z["amount"] for z in mine if z["kind"] == "overtime"),
              "loan": sum(Repo_loan_due(l, month) for l in loans if l["emp_id"] == e["id"]), "ins_pct": ins, "tax_pct": tax}
-        out.append({"emp": e, "shift": rep, "rows": rows, "s": s, "x": x, "pay": payroll(e, rep, s, x)})
+        pe = e
+        if custom:                      # مدى مخصص: الأساسي والبدلات بالتناسب، ولا سلف/تعديلات يدوية (هي للشهر الكامل)
+            pe = {**e, "base_salary": float(e.get("base_salary") or 0) * frac, "allowances": float(e.get("allowances") or 0) * frac}
+            x = {**x, "bonus": 0, "deduction": 0, "ot_hours": 0, "ot_amount": 0, "loan": 0}
+        out.append({"emp": e, "shift": rep, "rows": rows, "s": s, "x": x, "pay": payroll(pe, rep, s, x)})
     return out
 
 

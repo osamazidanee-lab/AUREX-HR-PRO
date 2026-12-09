@@ -85,3 +85,13 @@ def test_help_visual_topics_consistent():
     keys = {t[0] for t in helpcenter.TOPICS}
     assert set(helpcenter.VISUAL) <= keys and len(helpcenter.TOPICS) >= 11
     assert all(len(v[1]) >= 3 for v in helpcenter.VISUAL.values())
+
+
+def test_month_all_custom_range_prorates():
+    from datetime import date
+    from zkdesk import attendance as A
+    r = mk(); r.add_shift("ص"); r.add_employee(code="7", name_ar="ب", salary_type="monthly", base_salary=3000)
+    full = A.month_all(r, "2026-04", today=date(2026, 5, 1))[0]
+    part = A.month_all(r, "2026-04", today=date(2026, 5, 1), d_from=date(2026, 4, 1), d_to=date(2026, 4, 15))[0]
+    assert len(part["rows"]) == 15 and len(full["rows"]) == 30
+    assert part["pay"]["gross"] < full["pay"]["gross"]

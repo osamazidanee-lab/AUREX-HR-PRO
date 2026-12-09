@@ -495,3 +495,41 @@ def add_multi_button(dialog, emp_combo, layout, button_before=None):
         b.setText(T("👥 تطبيق على %d موظف (اضغط للتغيير)") % len(ids) if ids else T("👥 تطبيق على عدة موظفين / الكل"))
     b.clicked.connect(pick); layout.addWidget(b)
     return b
+
+
+class RangeBar(QWidget):
+    """«مدى بالتواريخ» بجانب الشهر: من يوم كذا إلى يوم كذا ضمن الشهر المختار. get() -> (a, b) أو None."""
+    from PySide6.QtCore import Signal as _Sig
+    changed = _Sig()
+
+    def __init__(self, month_combo):
+        super().__init__(); self.mc = month_combo
+        h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0)
+        from PySide6.QtWidgets import QCheckBox
+        self.on = QCheckBox(T("مدى بالتواريخ")); self.a, self.b = QDateEdit(), QDateEdit()
+        for w in (self.a, self.b):
+            w.setCalendarPopup(True); w.setDisplayFormat("yyyy-MM-dd"); w.setEnabled(False)
+        h.addWidget(self.on); h.addWidget(QLabel(T("من"))); h.addWidget(self.a); h.addWidget(QLabel(T("إلى"))); h.addWidget(self.b)
+        self.on.toggled.connect(self._toggle); self.a.dateChanged.connect(lambda *_: self.changed.emit()); self.b.dateChanged.connect(lambda *_: self.changed.emit())
+        month_combo.currentIndexChanged.connect(self._bounds); self._bounds()
+
+    def _bounds(self, *_):
+        try:
+            a, b = A.month_range(self.mc.currentText())
+        except Exception:
+            return
+        for w, d in ((self.a, a), (self.b, b)):
+            w.blockSignals(True); w.setMinimumDate(QDate(a.year, a.month, a.day)); w.setMaximumDate(QDate(b.year, b.month, b.day)); w.setDate(QDate(d.year, d.month, d.day)); w.blockSignals(False)
+
+    def _toggle(self, on):
+        self.a.setEnabled(on); self.b.setEnabled(on); self.changed.emit()
+
+    def get(self):
+        if not self.on.isChecked():
+            return None
+        a, b = self.a.date().toPython(), self.b.date().toPython()
+        return (a, b) if a <= b else (b, a)
+
+    def label(self):
+        r = self.get()
+        return " (%s → %s)" % r if r else ""
