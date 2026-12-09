@@ -184,7 +184,9 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     if need.width() > 1366:
         from PySide6.QtWidgets import QWidget
         bad = sorted(((c.minimumSizeHint().width(), c.objectName() or type(c).__name__) for c in w.findChildren(QWidget) if c.isVisibleTo(w)), reverse=True)[:8]
-        raise AssertionError((need.width(), need.height(), bad))
+        nav = [(c.minimumSizeHint().width(), c.objectName() or type(c).__name__, c.text()[:14] if hasattr(c, 'text') else '', c.isVisibleTo(w)) for c in w.navrow.findChildren(QWidget)][:40]
+        from zkdesk import i18n as _i
+        raise AssertionError((need.width(), _i.LANG if hasattr(_i, 'LANG') else '?', bad[:3], nav))
     assert need.height() <= 700 and need.width() <= 1366, (need.width(), need.height())
 
     from zkdesk.gui.app import brand_label
