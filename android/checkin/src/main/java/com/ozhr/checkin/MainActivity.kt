@@ -167,8 +167,8 @@ class MainActivity : AppCompatActivity() {
         lateinit var private_: Button
         fun pick(k: String) {
             kind = k
-            work.background = if (k == "work") solid(C.BRONZE, 27) else glass(27); work.setTextColor(if (k == "work") C.WHITE else C.INK)
-            private_.background = if (k == "private") solid(C.BRONZE, 27) else glass(27); private_.setTextColor(if (k == "private") C.WHITE else C.INK)
+            work.background = if (k == "work") solid(C.BRONZE, 27) else glass(27); work.setTextColor(if (k == "work") C.BG0 else C.INK)
+            private_.background = if (k == "private") solid(C.BRONZE, 27) else glass(27); private_.setTextColor(if (k == "private") C.BG0 else C.INK)
         }
         work = button("مشوار عمل", 1) { pick("work") }
         private_ = button("مشوار خاص", 1) { pick("private") }

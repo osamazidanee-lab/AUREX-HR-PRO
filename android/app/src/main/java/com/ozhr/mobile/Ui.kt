@@ -159,7 +159,7 @@ fun Context.input(hint: String, password: Boolean = false): EditText = EditText(
 fun Context.chip(t: String, fg: Int, bgc: Int): TextView = text(t, 12f, fg, true).apply { background = solid(bgc, 20); setPadding(dp(11), dp(4), dp(11), dp(4)) }
 
 /** شريحة تصفية قابلة للنقر (مختارة = تعبئة ليمونية بنص داكن). */
-fun Context.filterChip(t: String, on: Boolean, click: () -> Unit): TextView = text(t, 13f, if (on) C.WHITE else C.INK, true).apply {
+fun Context.filterChip(t: String, on: Boolean, click: () -> Unit): TextView = text(t, 13f, if (on) C.DARKTXT else C.INK, true).apply {
     background = if (on) solid(C.LIME, 20) else glass(20); setPadding(dp(14), dp(7), dp(14), dp(7)); setOnClickListener { click() }
     layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) }
 }
