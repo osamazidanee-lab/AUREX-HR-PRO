@@ -49,8 +49,9 @@ class AttendanceSearchPage(Page):
         side = QFrame(); side.setObjectName("card"); side.setFixedWidth(215); sv = QVBoxLayout(side); sv.setContentsMargins(6, 6, 6, 6)
         self.side_title = QLabel(""); sv.addWidget(self.side_title)
         marks = QWidget(); mh = QHBoxLayout(marks); mh.setContentsMargins(0, 0, 0, 0)
-        for label, on in (("تحديد الظاهر", True), ("مسح", False)):
+        for label, on in (("تحديد الكل", True), ("مسح", False)):
             b = QPushButton(T(label)); b.setObjectName("seg"); b.clicked.connect(lambda _=False, v=on: self.mark_shown(v)); mh.addWidget(b)
+        inv = QPushButton(T("عكس")); inv.setObjectName("seg"); inv.clicked.connect(self.invert_marks); mh.addWidget(inv)
         self.marks = marks; sv.addWidget(marks)
         self.list = QListWidget(); self.list.itemChanged.connect(self._item_changed); self.list.currentItemChanged.connect(self._current_changed); sv.addWidget(self.list, 1)
         body.addWidget(side)
@@ -109,6 +110,12 @@ class AttendanceSearchPage(Page):
 
     def set_kind(self, kind):
         self.kind = kind; self.kind_btns[kind].setChecked(True); self.reload()
+
+    def invert_marks(self):
+        for i in range(self.list.count()):
+            eid = self.list.item(i).data(Qt.UserRole)
+            (self.checked.discard if eid in self.checked else self.checked.add)(eid)
+        self._fill_list(); self.reload()
 
     def mark_shown(self, on):
         for i in range(self.list.count()):
