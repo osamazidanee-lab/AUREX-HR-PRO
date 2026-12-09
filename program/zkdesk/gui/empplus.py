@@ -1,21 +1,26 @@
 # -*- coding: utf-8 -*-
-"""توسعة نافذة الموظف (10.3): أقسام موسّعة بأيقونات لكل تبويب — أساسية، دوام وعمل، وظيفية، راتب، بنوك متعددة، بصمة.
-كل حقل يُسجَّل بمفتاح باسم عموده في جدول الموظفين (schema.EMP_NEW8) ويُجمع بـ collect()."""
+"""نافذة الموظف (10.3.1): كل تبويب = صفحة بعمودين من البطاقات (انظر empui.py). كل حقل إضافي يُسجَّل بمفتاح باسم عموده
+في جدول الموظفين (schema.EMP_NEW8) ويُجمع بـ collect()."""
 import json
 from datetime import date, datetime
 
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
-                               QPlainTextEdit, QPushButton, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QColor, QPainter
+from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+                               QSpinBox, QVBoxLayout, QWidget)
 
 from . import theme
+from .empui import FormGrid, Seg, Toggle, section
 
-ALLOW_ROWS = (("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل خطر / مخاطرة"), ("other", "بدلات أخرى"))
+ALLOW_ROWS = (("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل مخاطرة"), ("other", "بدلات أخرى"))
+ALLOW_TINT = {"home": "#2563EB", "car": "#7C3AED", "food": "#64748B", "phone": "#0891B2", "risk": "#D97706", "other": "#475569"}
 DEDUCT_ROWS = (("health", "تأمين صحي"), ("social", "تأمين اجتماعي"), ("tax", "ضريبة دخل"))
+DEDUCT_TINT = {"health": "#16A34A", "social": "#0891B2", "tax": "#64748B"}
 FP_COLORS = ("#2563EB", "#10B981", "#F59E0B", "#EF4444", "#7C3AED", "#EC4899", "#0EA5E9", "#64748B")
 FINGERS = ("إبهام", "سبابة", "وسطى", "بنصر", "خنصر")
 CURRENCIES = (("₪ شيكل", "ILS"), ("$ دولار", "USD"), ("د.أ دينار", "JOD"), ("€ يورو", "EUR"))
 DATE_KEYS = (("confirm_date", "تاريخ التثبيت"), ("next_review", "موعد التقييم القادم"), ("permit_exp", "انتهاء تصريح العمل"), ("salary_from", "تاريخ سريان الراتب"))
+SPLIT_COLORS = ("#0284C7", "#059669", "#D97706", "#7C3AED", "#DB2777", "#64748B")
 
 
 def _T(s):
@@ -50,8 +55,8 @@ class Reg:
             w.setSuffix(" " + suffix)
         self.w[k] = w; self.kind[k] = "f"; return w
 
-    def check(self, k, label, d=0):
-        w = QCheckBox(_T(label)); w.setChecked(bool(int(float(self.val(k, d) or 0)))); self.w[k] = w; self.kind[k] = "b"; return w
+    def check(self, k, label, d=0, tint="#2563EB"):
+        w = Toggle(_T(label), tint); w.setChecked(bool(int(float(self.val(k, d) or 0)))); self.w[k] = w; self.kind[k] = "b"; return w
 
     def combo(self, k, items, d=""):
         w = QComboBox(); [w.addItem(_T(a), b) for a, b in items]
@@ -69,50 +74,18 @@ class Reg:
         return out
 
 
-def section(title, icon):
-    """صندوق قسم بأيقونة ملوّنة وعنوان — يحتوي نموذجاً (form) تُضاف إليه الحقول."""
-    f = QFrame(); f.setObjectName("card")
-    v = QVBoxLayout(f); v.setContentsMargins(12, 10, 12, 12); v.setSpacing(8)
-    h = QHBoxLayout(); ic = QLabel(); ic.setPixmap(theme.lux(icon, 24).pixmap(24, 24)); ic.setFixedSize(24, 24); h.addWidget(ic)
-    t = QLabel(_T(title)); t.setStyleSheet("font-weight:800;font-size:14px"); h.addWidget(t); h.addStretch(); v.addLayout(h)
-    from . import pages as P
-    form = P.rtl_form(QFormLayout()); v.addLayout(form)
-    f.form, f.box = form, v
-    return f
+def ro(text=""):
+    """مربع قراءة فقط بشكل الحقل (للقيم المحسوبة)."""
+    l = QLabel(text); l.setMinimumHeight(34)
+    l.setStyleSheet("border:1px solid #DDE3F7;border-radius:11px;padding:0 10px;font-weight:800;background:#F8FAFF;color:#475569"); return l
 
 
-def put(tab, boxes):
-    """يضيف الأقسام لصفحة تبويب: نموذج (QFormLayout) أو عمودي (قبل الـstretch الأخير)."""
-    lay = tab.layout()
-    for b in boxes:
-        if isinstance(lay, QFormLayout):
-            lay.addRow(b)
-        else:
-            lay.insertWidget(max(lay.count() - 1, 0), b)
-
-
-def _row(*ws):
-    h = QHBoxLayout(); h.setContentsMargins(0, 0, 0, 0)
-    for w in ws:
-        h.addWidget(w)
-    box = QWidget(); box.setLayout(h); return box
+def wide(w):
+    w.setProperty("wide", True); return w
 
 
 def _hint(text):
-    l = QLabel(_T(text)); l.setWordWrap(True); l.setStyleSheet("color:#64748B;font-size:11px"); return l
-
-
-# ---------------------------------------------------------------- الأساسية
-def basic(dlg, e):
-    R = dlg.rx
-    s1 = section("الأسماء والتواصل", "customers")
-    for lbl, w in (("اسم الشهرة", R.line("nickname")), ("اسم الأم", R.line("mother_name")), ("هاتف إضافي", R.line("phone2")), ("واتساب", R.line("whatsapp", "فارغ = نفس الهاتف")),
-                   ("", R.check("notify_wa", "استلام إشعارات واتساب", 1)), ("", R.check("notify_mail", "استلام كشف الراتب بالبريد", 1))):
-        s1.form.addRow(_T(lbl), w)
-    s2 = section("ملخص تلقائي", "chart")
-    dlg.lbl_service, dlg.lbl_age = QLabel(), QLabel()
-    s2.form.addRow(_T("مدة الخدمة"), dlg.lbl_service); s2.form.addRow(_T("العمر"), dlg.lbl_age)
-    return [s1, s2]
+    l = QLabel(_T(text)); l.setWordWrap(True); l.setObjectName("chint"); return l
 
 
 def _years(d):
@@ -131,54 +104,126 @@ def refresh_summary(dlg):
     dlg.lbl_age.setText("—" if b is None else "%d %s" % (b // 12, _T("سنة")))
 
 
-# ---------------------------------------------------------------- الدوام والعمل
-def work(dlg, e):
+# ---------------------------------------------------------------- الأساسية
+def tab_basic(dlg, e, pg):
     R = dlg.rx
-    s1 = section("الدوام والسماحيات", "shift")
-    for lbl, w in (("ساعات العمل يومياً", R.float("daily_hours", 8, 0, 24, dec=1)), ("مدة الاستراحة (دقيقة)", R.int("break_min", 0, 0, 480)),
-                   ("سماح التأخير (دقيقة)", R.int("late_grace", 10, 0, 240)), ("سماح الخروج المبكر (دقيقة)", R.int("early_grace", 5, 0, 240)),
-                   ("حد الغياب بلا عذر بالشهر (أيام)", R.int("absent_limit", 3, 0, 31)),
-                   ("ورديات بديلة", R.line("alt_shifts", "مثال: مسائية، رمضان")),
-                   ("", R.check("late_deduct", "خصم التأخير من الراتب", 1)), ("", R.check("count_break", "احتساب الاستراحة من الدوام", 0)),
-                   ("", R.check("need_in", "بصمة الدخول إلزامية", 1)), ("", R.check("need_out", "بصمة الخروج إلزامية", 1))):
+    s1 = section("الهوية والأرقام", "emp")
+    for lbl, w in (("رقم الموظف", dlg.code), ("رقم البصمة على الجهاز (UID)", dlg.uid), ("رقم البطاقة / الشارة", dlg.card)):
         s1.form.addRow(_T(lbl), w)
-    s2 = section("التسجيل من الجوال", "device")
-    s2.form.addRow("", R.check("mobile_ok", "السماح بالتسجيل من الجوال", 1)); s2.form.addRow("", R.check("need_gps", "يُطلب تحديد الموقع (GPS)", 0))
-    s3 = section("الإجازات والرصيد", "customers")
-    for lbl, w in (("إجازة سنوية (يوم)", R.float("leave_annual", 21, 0, 365, dec=1)), ("إجازة مرضية (يوم)", R.float("leave_sick", 14, 0, 365, dec=1)),
-                   ("إجازة طارئة (يوم)", R.float("leave_emerg", 3, 0, 365, dec=1)), ("رصيد مرحَّل (يوم)", R.float("leave_carry", 0, 0, 365, dec=1)),
-                   ("", R.check("carry_over", "ترحيل الرصيد للسنة القادمة", 1))):
+    s2 = section("الأسماء", "customers")
+    dlg.lbl_age = ro()
+    for lbl, w in (("الاسم بالعربي", dlg.name_ar), ("الاسم بالإنجليزي", dlg.name_en), ("اسم الشهرة", R.line("nickname")), ("اسم الأم", R.line("mother_name")),
+                   ("تاريخ الميلاد", dlg.birth_date), ("العمر", dlg.lbl_age)):
+        s2.form.addRow(_T(lbl), w)
+    s3 = section("بيانات شخصية", "key")
+    s3.form.addRow(_T("الجنس"), wide(Seg(dlg.gender)))
+    for lbl, w in (("الجنسية", dlg.nationality), ("رقم الهوية (مشفّر)", dlg.nid), ("فصيلة الدم", dlg.blood)):
         s3.form.addRow(_T(lbl), w)
-    s3.box.addWidget(_hint("هذه القيم تُحفظ مع ملف الموظف لتكون مرجعاً للإدارة عند الاحتساب والمراجعة."))
-    return [s1, s2, s3]
+    s3.form.addRow(_T("الحالة الاجتماعية"), wide(Seg(dlg.marital, "blue")))
+    s4 = section("التواصل", "device")
+    for lbl, w in (("الهاتف (مشفّر)", dlg.phone), ("واتساب", R.line("whatsapp", "فارغ = نفس الهاتف")), ("هاتف إضافي", R.line("phone2")), ("البريد (مشفّر)", dlg.email)):
+        s4.form.addRow(_T(lbl), w)
+    s4.form.addRow("", R.check("notify_wa", "استلام إشعارات واتساب", 1, "#16A34A")); s4.form.addRow("", R.check("notify_mail", "استلام كشف الراتب بالبريد", 1))
+    s5 = section("التعيين والقسم", "dept")
+    dlg.lbl_service = ro()
+    for lbl, w in (("القسم", dlg.dept), ("المسمى الوظيفي", dlg.job), ("الوردية الثابتة", dlg.shift), ("نظام التناوب", dlg.pat), ("بداية دورة التناوب", dlg.pat_start),
+                   ("تاريخ التعيين", dlg.hire), ("مدة الخدمة", dlg.lbl_service)):
+        s5.form.addRow(_T(lbl), w)
+    s6 = section("الحالة والملاحظات", "check")
+    dlg.active.tint = "#16A34A"; s6.form.addRow("", dlg.active)
+    s6.form.addRow(_T("ملاحظات"), wide(dlg.notes)); dlg.notes.setFixedHeight(64)
+    pg.add(s1, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1); pg.add(s6, 1)
+
+
+def tab_personal(dlg, e, pg):
+    s1 = section("الميلاد والجواز", "key")
+    for lbl, w in (("مكان الميلاد", dlg.birth_place), ("الديانة", dlg.religion), ("رقم جواز السفر", dlg.passport)):
+        s1.form.addRow(_T(lbl), w)
+    s2 = section("العمل السابق", "shift")
+    for lbl, w in (("المهنة السابقة", dlg.prevjob), ("جهة العمل السابقة", dlg.prevemp)):
+        s2.form.addRow(_T(lbl), w)
+    pg.add(s1, 0); pg.add(s2, 1)
+
+
+def tab_social(dlg, e, pg):
+    s1 = section("الحالة العائلية", "customers")
+    for lbl, w in (("عدد الأبناء", dlg.kids), ("عدد المعالين", dlg.deps), ("عدد الزوجات", dlg.wives)):
+        s1.form.addRow(_T(lbl), w)
+    s2 = section("التعليم", "chart")
+    for lbl, w in (("المؤهل العلمي", dlg.edu), ("التخصص", dlg.major)):
+        s2.form.addRow(_T(lbl), w)
+    pg.add(s1, 0); pg.add(s2, 1)
+
+
+def tab_address(dlg, e, pg):
+    s1 = section("العنوان", "dept")
+    for lbl, w in (("المحافظة", dlg.gov), ("المنطقة", dlg.region)):
+        s1.form.addRow(_T(lbl), w)
+    s1.form.addRow(_T("العنوان التفصيلي"), wide(dlg.addr))
+    s2 = section("جهة اتصال الطوارئ", "device")
+    for lbl, w in (("الاسم", dlg.em_name), ("صلة القرابة", dlg.em_rel), ("رقم الهاتف", dlg.em_phone)):
+        s2.form.addRow(_T(lbl), w)
+    pg.add(s1, 0); pg.add(s2, 1)
+
+
+# ---------------------------------------------------------------- الدوام والعمل
+def tab_work(dlg, e, pg):
+    R = dlg.rx
+    s1 = section("طبيعة العمل وأيام الراحة", "shift")
+    s1.form.addRow(_T("طبيعة العمل"), wide(Seg(dlg.work_nature, "blue")))
+    s1.form.addRow(_T("مكان العمل"), dlg.work_loc); s1.form.addRow(_T("ساعات العمل يومياً"), R.float("daily_hours", 8, 0, 24, dec=1))
+    days = QWidget(); dh = QHBoxLayout(days); dh.setContentsMargins(0, 0, 0, 0); dh.setSpacing(6)
+    for c in dlg.rest:
+        dh.addWidget(c, 1)
+    s1.form.addRow(_T("أيام الراحة الأسبوعية (فارغ = حسب الوردية)"), wide(days))
+    s2 = section("التأخير والاستراحة والسماحيات", "shift")
+    for lbl, w in (("سماح التأخير (دقيقة)", R.int("late_grace", 10, 0, 240)), ("سماح الخروج المبكر (دقيقة)", R.int("early_grace", 5, 0, 240)),
+                   ("مدة الاستراحة (دقيقة)", R.int("break_min", 0, 0, 480)), ("حد الغياب بلا عذر بالشهر (أيام)", R.int("absent_limit", 3, 0, 31))):
+        s2.form.addRow(_T(lbl), w)
+    s2.form.addRow("", R.check("late_deduct", "خصم التأخير من الراتب", 1, "#DC2626")); s2.form.addRow("", R.check("count_break", "احتساب الاستراحة من الدوام", 0))
+    s2.form.addRow("", R.check("need_in", "بصمة الدخول إلزامية", 1)); s2.form.addRow("", R.check("need_out", "بصمة الخروج إلزامية", 1))
+    s3 = section("أجهزة وأماكن التسجيل", "finger")
+    s3.form.addRow("", R.check("mobile_ok", "السماح بالتسجيل من الجوال", 1, "#16A34A")); s3.form.addRow("", R.check("need_gps", "يُطلب تحديد الموقع (GPS)", 0, "#16A34A"))
+    s4 = section("الإجازات والرصيد", "customers")
+    for lbl, w in (("إجازة سنوية (يوم)", R.float("leave_annual", 21, 0, 365, dec=1)), ("إجازة مرضية (يوم)", R.float("leave_sick", 14, 0, 365, dec=1)),
+                   ("إجازة طارئة (يوم)", R.float("leave_emerg", 3, 0, 365, dec=1)), ("رصيد مرحَّل (يوم)", R.float("leave_carry", 0, 0, 365, dec=1))):
+        s4.form.addRow(_T(lbl), w)
+    s4.form.addRow("", R.check("carry_over", "ترحيل الرصيد للسنة القادمة", 1, "#16A34A"))
+    s4.box.addWidget(_hint("هذه القيم تُحفظ مع ملف الموظف لتكون مرجعاً للإدارة عند الاحتساب والمراجعة."))
+    s5 = section("الورديات البديلة", "shift")
+    s5.form.addRow(_T("أسماء الورديات"), wide(R.line("alt_shifts", "مثال: مسائية، رمضان")))
+    pg.add(s1, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1)
 
 
 # ---------------------------------------------------------------- وظيفية إضافية
-def job(dlg, e):
+def tab_job(dlg, e, pg):
     R = dlg.rx
-    s1 = section("الوظيفة والمسؤول", "chart")
-    for lbl, w in (("الدرجة / المستوى", R.line("grade")), ("المدير المباشر", R.line("manager_name")), ("مركز التكلفة", R.line("cost_center"))):
+    s1 = section("الوظيفة", "chart")
+    for lbl, w in (("الدرجة / المستوى", R.line("grade")), ("المدير المباشر", R.line("manager_name")), ("مركز التكلفة", R.line("cost_center")), ("التصنيف الوظيفي", dlg.jcat)):
         s1.form.addRow(_T(lbl), w)
-    s2 = section("تواريخ مهمة", "shift")
-    for lbl, w in (("تاريخ التثبيت", R.date("confirm_date")), ("موعد التقييم القادم", R.date("next_review"))):
+    s1.form.addRow(_T("نوع التعيين"), wide(Seg(dlg.apptype, "blue")))
+    s2 = section("التواريخ المهمة", "cal")
+    for lbl, w in (("تاريخ التثبيت", R.date("confirm_date")), ("نهاية فترة التجربة", dlg.probation_end), ("موعد التقييم القادم", R.date("next_review")),
+                   ("نهاية العقد", dlg.contract_end), ("تاريخ آخر ترقية", dlg.lastprom)):
         s2.form.addRow(_T(lbl), w)
-    s3 = section("تصريح العمل والرخص", "key")
-    for lbl, w in (("رقم تصريح العمل", R.line("permit_no")), ("انتهاء التصريح", R.date("permit_exp")), ("رخصة القيادة / رخص أخرى", R.line("license_info"))):
+    s3 = section("الهوية والتصاريح", "key")
+    for lbl, w in (("رقم تصريح العمل", R.line("permit_no")), ("انتهاء التصريح", R.date("permit_exp")), ("انتهاء الإقامة", dlg.iqama_exp), ("انتهاء جواز السفر", dlg.passport_exp),
+                   ("رخصة القيادة / رخص أخرى", R.line("license_info")), ("رقم التأمين / الضمان", dlg.ins_no)):
         s3.form.addRow(_T(lbl), w)
-    s4 = section("المهارات واللغات والعهد", "emp")
-    for lbl, w in (("المهارات", R.line("skills", "افصل بفاصلة: محاسبة، Excel")), ("اللغات", R.line("languages", "العربية، English")), ("العهد والتجهيزات", R.line("custody_note", "لابتوب، هاتف، بطاقة دخول"))):
-        s4.form.addRow(_T(lbl), w)
+    s4 = section("المهارات واللغات", "emp")
+    s4.form.addRow(_T("المهارات"), wide(R.line("skills", "افصل بفاصلة: محاسبة، Excel"))); s4.form.addRow(_T("اللغات"), wide(R.line("languages", "العربية، English")))
     s5 = section("سجل الوظيفة (سطر لكل حدث)", "db")
-    s5.box.addWidget(R.text("career_log", 90)); s5.box.addWidget(_hint("مثال: 2025 — ترقية إلى محاسب أول"))
-    return [s1, s2, s3, s4, s5]
+    s5.box.addWidget(R.text("career_log", 96)); s5.box.addWidget(_hint("مثال: 2025 — ترقية إلى محاسب أول"))
+    s6 = section("العهد والتجهيزات", "wallet")
+    s6.form.addRow(_T("العهد"), wide(R.line("custody_note", "لابتوب، هاتف، بطاقة دخول")))
+    pg.add(s1, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1); pg.add(s6, 1)
 
 
 # ---------------------------------------------------------------- الراتب
-def _toggle_row(dlg, keys, store, suffix, dec_max):
-    """صفوف (تفعيل + قيمة) للبدلات/الاستقطاعات."""
+def _toggle_row(dlg, keys, store, suffix, dec_max, tints):
     rows = {}
     for key, label in keys:
-        cb = QCheckBox(_T(label)); sp = QDoubleSpinBox(); sp.setRange(0, dec_max); sp.setDecimals(2)
+        cb = Toggle(_T(label), tints.get(key, "#2563EB"), flat=True); sp = QDoubleSpinBox(); sp.setRange(0, dec_max); sp.setDecimals(2)
         if suffix:
             sp.setSuffix(" " + suffix)
         v = store.get(key)
@@ -194,40 +239,57 @@ def _json(s):
         return {}
 
 
-def salary(dlg, e):
+class SumCard(QFrame):
+    """بطاقة خضراء: ملخص الراتب الشهري المتوقع."""
+    def __init__(self):
+        super().__init__(); self.setObjectName("sumcard")
+        self.setStyleSheet("QFrame#sumcard{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #065F46,stop:1 #059669);border:none;border-radius:16px}"
+                           "QFrame#sumcard QLabel{background:transparent;color:#FFFFFF;font-weight:700}")
+        v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 14); v.setSpacing(6)
+        t = QLabel(_T("ملخص الراتب الشهري المتوقع")); t.setStyleSheet("font-size:15px;font-weight:800"); v.addWidget(t)
+        self.vals = {}
+        for k, lbl in (("base", "الأساسي"), ("allow", "البدلات"), ("ded", "الاستقطاعات")):
+            h = QHBoxLayout(); a = QLabel(_T(lbl)); b = QLabel(); b.setLayoutDirection(Qt.LeftToRight); b.setAlignment(Qt.AlignLeft | Qt.AlignVCenter); h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals[k] = b
+        h = QHBoxLayout(); a = QLabel(_T("الصافي التقديري")); a.setStyleSheet("font-size:16px;font-weight:800"); b = QLabel(); b.setLayoutDirection(Qt.LeftToRight); b.setStyleSheet("font-size:24px;font-weight:800")
+        h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals["net"] = b
+        self.note = QLabel(); self.note.setWordWrap(True); self.note.setStyleSheet("font-size:11px;color:#D1FAE5;font-weight:600"); v.addWidget(self.note)
+
+
+def tab_salary(dlg, e, pg):
     R = dlg.rx
-    s1 = section("الدفع", "money")
-    for lbl, w in (("دورة الدفع", R.combo("pay_cycle", (("شهري", "monthly"), ("نصف شهري", "semi"), ("أسبوعي", "weekly")), "monthly")),
-                   ("يوم الصرف من الشهر", R.int("pay_day", 28, 1, 31)),
-                   ("طريقة الدفع", R.combo("pay_method", (("تحويل بنكي", "bank"), ("نقداً", "cash"), ("شيك", "cheque")), "bank")),
-                   ("تاريخ سريان الراتب", R.date("salary_from")), ("أيام العمل بالشهر", R.int("month_days", 26, 1, 31))):
-        s1.form.addRow(_T(lbl), w)
+    s0 = section("نوع الراتب والأساسي", "money")
+    s0.form.addRow(_T("نوع الراتب"), wide(Seg(dlg.stype, "blue")))
+    for lbl, w in (("أجر الساعة", dlg.rate), ("الراتب الأساسي الشهري", dlg.base), ("أيام العمل بالشهر", R.int("month_days", 26, 1, 31)),
+                   ("سعر ساعة الإضافي (0 = الأجر × معامل الوردية)", dlg.otr)):
+        s0.form.addRow(_T(lbl), w)
     al = _json(e.get("allow_json"))
     if not al and float(e.get("allowances") or 0) > 0:
         al = {"other": float(e.get("allowances"))}
-    dlg._allow_rows = _toggle_row(dlg, ALLOW_ROWS, al, "", 10 ** 7)
-    s2 = section("البدلات الثابتة (فعّل ما تحتاجه فقط)", "wallet")
+    dlg._allow_rows = _toggle_row(dlg, ALLOW_ROWS, al, "", 10 ** 7, ALLOW_TINT)
+    s2 = section("البدلات الثابتة", "wallet", "فعّل ما تحتاجه فقط")
     for k, label in ALLOW_ROWS:
         cb, sp = dlg._allow_rows[k]; s2.form.addRow(cb, sp)
-    dlg.allow.setReadOnly(True); dlg.allow.setButtonSymbols(QAbstractSpinBox.NoButtons)     # يُحسب تلقائياً من الصفوف أعلاه
-    dlg.lbl_allow = QLabel(); dlg.lbl_allow.setStyleSheet("font-weight:800")
-    s2.form.addRow(_T("إجمالي البدلات (يدخل بكشف الراتب)"), dlg.lbl_allow)
+    dlg.allow.setReadOnly(True); dlg.allow.setButtonSymbols(QAbstractSpinBox.NoButtons); dlg.allow.hide()
+    dlg.lbl_allow = ro(); s2.form.addRow(_T("إجمالي البدلات (يدخل بكشف الراتب)"), wide(dlg.lbl_allow))
     de = _json(e.get("deduct_json"))
-    dlg._deduct_rows = _toggle_row(dlg, DEDUCT_ROWS, de, "%", 100)
-    s3 = section("الاستقطاعات (تُحسب بالملخص التقديري)", "shield")
+    dlg._deduct_rows = _toggle_row(dlg, DEDUCT_ROWS, de, "%", 100, DEDUCT_TINT)
+    s3 = section("الاستقطاعات", "shield", "تُحسب بالملخص التقديري")
     for k, label in DEDUCT_ROWS:
         cb, sp = dlg._deduct_rows[k]; s3.form.addRow(cb, sp)
     s4 = section("العمل الإضافي", "shift")
     for lbl, w in (("معامل أيام العمل العادية ×", R.float("ot_weekday", 1.5, 1, 10)), ("معامل العطل والجمعة ×", R.float("ot_holiday", 2, 1, 10)),
                    ("سقف الإضافي بالشهر (ساعة، 0 = بلا سقف)", R.int("ot_cap", 0, 0, 500)), ("حد أدنى للاحتساب (دقيقة)", R.int("ot_min", 0, 0, 240))):
         s4.form.addRow(_T(lbl), w)
-    s5 = section("مكافآت وعمولات", "chart")
+    s5 = section("المكافآت والعمولات", "chart")
     for lbl, w in (("مكافأة سنوية", R.line("annual_bonus", "مثال: راتب كامل")), ("عمولة مبيعات %", R.float("commission_pct", 0, 0, 100)),
                    ("مكافأة حضور كامل (شهرياً)", R.float("attend_bonus", 0))):
         s5.form.addRow(_T(lbl), w)
-    s6 = section("ملخص الراتب الشهري المتوقع", "money")
-    dlg.lbl_net = QLabel(); dlg.lbl_net.setWordWrap(True); dlg.lbl_net.setStyleSheet("font-size:14px;font-weight:700")
-    s6.box.addWidget(dlg.lbl_net)
+    s1 = section("الدفع", "money")
+    for lbl, w in (("طريقة الدفع", R.combo("pay_method", (("تحويل بنكي", "bank"), ("نقداً", "cash"), ("شيك", "cheque")), "bank")),
+                   ("دورة الدفع", R.combo("pay_cycle", (("شهري", "monthly"), ("نصف شهري", "semi"), ("أسبوعي", "weekly")), "monthly")),
+                   ("يوم الصرف من الشهر", R.int("pay_day", 28, 1, 31)), ("تاريخ سريان الراتب", R.date("salary_from"))):
+        s1.form.addRow(_T(lbl), w)
+    dlg.sum = SumCard()
     for cb, sp in list(dlg._allow_rows.values()) + list(dlg._deduct_rows.values()):
         sp.valueChanged.connect(lambda *_: refresh_salary(dlg)); cb.toggled.connect(lambda *_: refresh_salary(dlg))
     for w in (dlg.base, dlg.rate):
@@ -236,7 +298,7 @@ def salary(dlg, e):
     for k in ("daily_hours", "month_days"):
         if k in R.w:
             R.w[k].valueChanged.connect(lambda *_: refresh_salary(dlg))
-    return [s1, s2, s3, s4, s5, s6]
+    pg.add(s0, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1); pg.add(s1, 1); pg.add(dlg.sum, 1)
 
 
 def refresh_salary(dlg):
@@ -245,37 +307,56 @@ def refresh_salary(dlg):
     if dlg.stype.currentData() == "hourly":
         hrs = dlg.rx.w["daily_hours"].value() if "daily_hours" in dlg.rx.w else 8
         days = dlg.rx.w["month_days"].value() if "month_days" in dlg.rx.w else 26
-        base = dlg.rate.value() * hrs * days; note = " (%s)" % _T("تقدير: أجر الساعة × ساعات اليوم × أيام الشهر")
+        base = dlg.rate.value() * hrs * days; note = _T("تقدير: أجر الساعة × ساعات اليوم × أيام الشهر")
     else:
         base, note = dlg.base.value(), ""
     pct = sum(sp.value() for cb, sp in dlg._deduct_rows.values() if cb.isChecked())
     ded = (base + al) * pct / 100.0
-    dlg.lbl_net.setText("%s: %.2f%s\n%s: %.2f\n%s: %.2f (%.1f%%)\n%s: %.2f" % (_T("الأساسي"), base, note, _T("البدلات"), al, _T("الاستقطاعات"), ded, pct, _T("الصافي التقديري"), base + al - ded))
+    v = dlg.sum.vals
+    v["base"].setText("%.2f" % base); v["allow"].setText("+ %.2f" % al); v["ded"].setText("− %.2f  (%.1f%%)" % (ded, pct)); v["net"].setText("%.2f" % (base + al - ded))
+    dlg.sum.note.setText(note)
 
 
 # ---------------------------------------------------------------- البنوك المتعددة
+class SplitBar(QWidget):
+    """شريط توزيع صافي الراتب على الحسابات."""
+    def __init__(self):
+        super().__init__(); self.parts = []; self.setFixedHeight(22)
+
+    def set(self, parts):
+        self.parts = parts; self.update()
+
+    def paintEvent(self, ev):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect())
+        p.setPen(Qt.NoPen); p.setBrush(QColor(theme.c("#E2E8F0", "bg"))); p.drawRoundedRect(r, 11, 11)
+        tot = sum(x[0] for x in self.parts) or 1; x = r.right()
+        for pct, col in self.parts:
+            w = r.width() * pct / max(tot, 100.0)
+            p.setBrush(QColor(col)); p.drawRoundedRect(QRectF(x - w, r.top(), w, r.height()), 11, 11); x -= w
+
+
 class AccountBox(QFrame):
     """حساب بنكي إضافي بنفس حقول الحساب الرئيسي."""
     KEYS = (("name", "اسم البنك"), ("holder", "اسم صاحب الحساب"), ("account", "رقم الحساب"), ("iban", "IBAN"), ("branch", "الفرع / العنوان"), ("swift", "SWIFT"))
 
     def __init__(self, data, on_remove, on_change):
         super().__init__(); self.setObjectName("card")
-        from . import pages as P
-        v = QVBoxLayout(self); v.setContentsMargins(10, 8, 10, 10)
-        h = QHBoxLayout(); ic = QLabel(); ic.setPixmap(theme.lux("wallet", 22).pixmap(22, 22)); h.addWidget(ic)
-        h.addWidget(QLabel("<b>%s</b>" % _T("حساب بنكي إضافي"))); h.addStretch()
-        rm = QPushButton(_T("🗑 حذف")); rm.clicked.connect(lambda: on_remove(self)); h.addWidget(rm); v.addLayout(h)
-        f = P.rtl_form(QFormLayout()); v.addLayout(f); self.w = {}
+        v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 14); v.setSpacing(10)
+        h = QHBoxLayout(); ic = QLabel(); ic.setPixmap(theme.lux("wallet", 28).pixmap(28, 28)); h.addWidget(ic)
+        t = QLabel(_T("حساب بنكي إضافي")); t.setObjectName("ctitle"); h.addWidget(t); h.addStretch()
+        rm = QPushButton(_T("🗑 حذف")); rm.setProperty("ghost", "1"); rm.setCursor(Qt.PointingHandCursor); rm.clicked.connect(lambda: on_remove(self)); h.addWidget(rm); v.addLayout(h)
+        f = FormGrid(); v.addLayout(f); self.w = {}
         for k, lbl in self.KEYS:
             w = QLineEdit(str(data.get(k, ""))); self.w[k] = w; f.addRow(_T(lbl), w)
         self.cur = QComboBox(); [self.cur.addItem(a, b) for a, b in CURRENCIES]; self.cur.setCurrentIndex(max(self.cur.findData(data.get("cur", "ILS")), 0)); f.addRow(_T("العملة"), self.cur)
-        self.pct = QDoubleSpinBox(); self.pct.setRange(0, 100); self.pct.setSuffix(" %"); self.pct.setValue(float(data.get("pct", 0) or 0)); self.pct.valueChanged.connect(on_change); f.addRow(_T("نسبة من صافي الراتب"), self.pct)
+        self.pct = QDoubleSpinBox(); self.pct.setRange(0, 100); self.pct.setSuffix(" %"); self.pct.setValue(float(data.get("pct", 0) or 0)); self.pct.valueChanged.connect(on_change)
+        f.addRow(_T("نسبة من صافي الراتب"), self.pct)
 
     def get(self):
         d = {k: w.text().strip() for k, w in self.w.items()}; d["cur"] = self.cur.currentData(); d["pct"] = self.pct.value(); return d
 
 
-def bank(dlg, e):
+def tab_bank(dlg, e, pg):
     R = dlg.rx
     try:
         accts = json.loads(e.get("bank_accounts") or "[]")
@@ -283,15 +364,17 @@ def bank(dlg, e):
     except ValueError:
         accts = []
     first = accts[0] if accts else {}
-    s1 = section("الحساب الرئيسي (إضافة لما فوق)", "wallet")
+    s1 = section("الحساب الرئيسي", "wallet", "تحويل الراتب")
+    s1.setStyleSheet("QDialog#empdlg QFrame#card{border:1.5px solid #0EA5E9}")
     holder = QLineEdit(first.get("holder", "")); swift = QLineEdit(first.get("swift", ""))
     cur = QComboBox(); [cur.addItem(a, b) for a, b in CURRENCIES]; cur.setCurrentIndex(max(cur.findData(first.get("cur", "ILS")), 0))
     pct = QDoubleSpinBox(); pct.setRange(0, 100); pct.setSuffix(" %"); pct.setValue(float(first.get("pct", 100) or 0))
     dlg._b1 = (holder, swift, cur, pct)
-    for lbl, w in (("اسم صاحب الحساب", holder), ("SWIFT", swift), ("العملة", cur), ("نسبة من صافي الراتب", pct)):
+    for lbl, w in (("اسم البنك", dlg.bank_name), ("اسم صاحب الحساب", holder), ("رقم الحساب", dlg.bank_acc), ("العملة", cur), ("رقم الآيبان (IBAN)", dlg.bank_iban),
+                   ("الفرع / عنوان البنك", dlg.bank_addr), ("SWIFT", swift), ("نسبة من صافي الراتب", pct)):
         s1.form.addRow(_T(lbl), w)
     s2 = section("حسابات بنكية أخرى", "wallet")
-    dlg._acc_boxes = []; dlg._acc_lay = QVBoxLayout(); s2.box.addLayout(dlg._acc_lay)
+    dlg._acc_boxes = []; dlg._acc_lay = QVBoxLayout(); dlg._acc_lay.setSpacing(10); s2.box.addLayout(dlg._acc_lay)
 
     def changed(*_):
         refresh_split(dlg)
@@ -304,7 +387,7 @@ def bank(dlg, e):
     dlg._add_acc = add
     for a in accts[1:]:
         add(a)
-    ab = QPushButton(_T("➕ إضافة حساب بنكي")); ab.clicked.connect(lambda: add({"pct": 0})); s2.box.addWidget(ab)
+    ab = QPushButton("＋ " + _T("إضافة حساب بنكي")); ab.setProperty("ghost", "1"); ab.setCursor(Qt.PointingHandCursor); ab.clicked.connect(lambda: add({"pct": 0})); s2.box.addWidget(ab)
     s3 = section("محفظة إلكترونية", "device")
     prov = R.combo("wallet_provider", (("— بلا —", ""), ("جوال باي", "jawwal"), ("بال باي", "palpay"), ("محفظة أخرى", "other")), "")
     for lbl, w in (("المزوّد", prov), ("رقم المحفظة", R.line("wallet_no"))):
@@ -312,11 +395,12 @@ def bank(dlg, e):
     dlg._wpct = QDoubleSpinBox(); dlg._wpct.setRange(0, 100); dlg._wpct.setSuffix(" %"); dlg._wpct.setValue(float(first.get("wallet_pct", 0) or 0))
     s3.form.addRow(_T("نسبة من صافي الراتب"), dlg._wpct)
     s4 = section("توزيع صافي الراتب", "chart")
+    dlg.split_bar = SplitBar(); s4.box.addWidget(dlg.split_bar)
     dlg.lbl_split = QLabel(); dlg.lbl_split.setWordWrap(True); dlg.lbl_split.setStyleSheet("font-weight:700"); s4.box.addWidget(dlg.lbl_split)
     for w in (pct, dlg._wpct):
         w.valueChanged.connect(changed)
     refresh_split(dlg)
-    return [s1, s2, s3, s4]
+    pg.add(s1, 0); pg.add(s2, 0); pg.add(s4, 1); pg.add(s3, 1)
 
 
 def _split_total(dlg):
@@ -329,6 +413,8 @@ def refresh_split(dlg):
     tot = _split_total(dlg); ok = abs(tot - 100) < 0.01
     dlg.lbl_split.setText("%s: %.1f%%  %s" % (_T("مجموع النسب"), tot, "✓" if ok else "— " + _T("يجب أن يساوي 100% عند وجود أكثر من حساب")))
     dlg.lbl_split.setStyleSheet("font-weight:700;color:%s" % ("#16A34A" if ok else "#DC2626"))
+    vals = [dlg._b1[3].value()] + [b.pct.value() for b in dlg._acc_boxes] + [dlg._wpct.value()]
+    dlg.split_bar.set([(v, SPLIT_COLORS[i % len(SPLIT_COLORS)]) for i, v in enumerate(vals) if v > 0])
 
 
 def bank_data(dlg):
@@ -340,10 +426,15 @@ def bank_data(dlg):
 
 
 # ---------------------------------------------------------------- البصمة وطرق التحقق
-def fingerprint(dlg, e):
+METH_TINT = {"finger": "#7C3AED", "palm": "#7C3AED", "card": "#2563EB", "face": "#64748B", "password": "#D97706"}
+
+
+def tab_finger(dlg, e, pg):
     R = dlg.rx; repo = dlg.repo
-    s1 = section("طرق التحقق المستعملة فعلياً", "finger")
-    s1.box.addWidget(_hint("تُحسب من بصمات الموظف المسجَّلة: كل بصمة تحمل طريقة تحققها (إصبع، كف، بطاقة، وجه، كلمة سر)."))
+    s1 = section("طرق التحقق المسموحة", "lock")
+    for k, cb in dlg.meth.items():
+        cb.tint = METH_TINT.get(k, "#2563EB"); s1.form.addRow("", cb)
+    s1.box.addWidget(_hint("تُحسب أيضاً من بصمات الموظف المسجَّلة: كل بصمة تحمل طريقة تحققها (إصبع، كف، بطاقة، وجه، كلمة سر)."))
     if e.get("code") is not None and e.get("id"):
         st = repo.employee_method_stats(e["code"])
         if st:
@@ -352,27 +443,28 @@ def fingerprint(dlg, e):
         else:
             lab = QLabel(_T("لا توجد بصمات مسجَّلة لهذا الموظف بعد."))
         lab.setWordWrap(True); s1.box.addWidget(lab)
-    s2 = section("الأصابع المسجَّلة على الجهاز (للتوثيق)", "finger")
+    s2 = section("الأصابع المسجَّلة على الجهاز", "finger", "للتوثيق")
     have = set(str(e.get("fp_fingers") or "").split(",")); dlg._fing = []
     for hand, base in (("اليد اليمنى", 0), ("اليد اليسرى", 5)):
-        row = QHBoxLayout(); row.addWidget(QLabel("<b>%s</b>" % _T(hand)))
+        row = QHBoxLayout(); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(6)
         for i, nm in enumerate(FINGERS):
-            b = QPushButton(_T(nm)); b.setCheckable(True); b.setChecked(str(base + i) in have)
-            b.setStyleSheet("QPushButton{border:1.5px solid #CBD5E1;border-radius:10px;padding:4px 8px}QPushButton:checked{background:#7C3AED;color:#fff;border-color:#7C3AED}")
-            dlg._fing.append(b); row.addWidget(b)
-        w = QWidget(); w.setLayout(row); s2.box.addWidget(w)
+            b = QPushButton(_T(nm)); b.setCheckable(True); b.setChecked(str(base + i) in have); b.setCursor(Qt.PointingHandCursor)
+            b.setStyleSheet("QPushButton{border:1.5px solid #CBD5E1;border-radius:11px;padding:8px 6px;font-weight:700;background:#fff;color:#475569}"
+                            "QPushButton:checked{background:#7C3AED;color:#fff;border-color:#7C3AED}")
+            dlg._fing.append(b); row.addWidget(b, 1)
+        w = QWidget(); w.setLayout(row); s2.form.addRow(_T(hand), wide(w))
     s2.box.addWidget(_hint("البصمات نفسها تُسجَّل على الجهاز مباشرة؛ هذه علامات للمتابعة فقط."))
-    s3 = section("نوع المستخدم على الجهاز", "key")
-    s3.form.addRow(_T("الصلاحية"), R.combo("device_priv", (("مستخدم عادي", "0"), ("مدير الجهاز", "14")), "0"))
-    s4 = section("لون الموظف في الجداول", "chart")
-    s4.form.addRow("", R.check("fp_auto", "تلوين تلقائي حسب جهاز البصمة الرئيسي", 1))
+    s3 = section("الصلاحية على الجهاز", "shield")
+    s3.form.addRow(_T("نوع المستخدم"), wide(R.combo("device_priv", (("مستخدم عادي", "0"), ("مدير الجهاز", "14")), "0")))
+    s4 = section("اللون والتمييز", "chart")
     dlg._fpcol = str(e.get("fp_color") or FP_COLORS[0]); row = QHBoxLayout(); dlg._sw = []
     for c in FP_COLORS:
-        b = QPushButton(); b.setFixedSize(26, 26); b.setCheckable(True); b.setChecked(c == dlg._fpcol)
-        b.setStyleSheet("QPushButton{background:%s;border-radius:13px;border:2px solid #fff}QPushButton:checked{border:3px solid #1E293B}" % c)
+        b = QPushButton(); b.setFixedSize(30, 30); b.setCheckable(True); b.setChecked(c == dlg._fpcol); b.setCursor(Qt.PointingHandCursor)
+        b.setStyleSheet("QPushButton{background:%s;border-radius:15px;border:2px solid #fff}QPushButton:checked{border:3px solid #1E293B}" % c)
         b.clicked.connect(lambda _=False, c=c: _pick_color(dlg, c)); dlg._sw.append((c, b)); row.addWidget(b)
-    row.addStretch(); w = QWidget(); w.setLayout(row); s4.form.addRow(_T("اللون اليدوي"), w)
-    boxes = [s1, s2, s3, s4]
+    row.addStretch(); w = QWidget(); w.setLayout(row); s4.form.addRow(_T("لون الموظف بالجداول (حسب الجهاز أو يدوي)"), wide(w))
+    s4.form.addRow("", wide(R.check("fp_auto", "لوّن تلقائياً حسب جهاز البصمة الرئيسي", 1)))
+    left, right = [s1, s3, s4], [s2]
     if e.get("id"):
         pal = repo.device_palette(); s5 = section("الأجهزة المسجَّل عليها", "device"); rows = repo.employee_devices(e["code"])
         if not rows:
@@ -388,8 +480,11 @@ def fingerprint(dlg, e):
         for r in last:
             c = pal.get(r["device_id"], "#94A3B8")
             s6.box.addWidget(QLabel("<span style='color:%s'>●</span> %s — <b>%s</b> — %s" % (c, str(r["ts"])[:19], _T(repo.method_label(r.get("method"), r.get("source"))), r["device_name"] or "")))
-        boxes += [s5, s6]
-    return boxes
+        right += [s5]; left += [s6]
+    for c in right:
+        pg.add(c, 0)
+    for c in left:
+        pg.add(c, 1)
 
 
 def _pick_color(dlg, c):
@@ -423,10 +518,11 @@ def collect(dlg):
     d["device_priv"] = int(d.get("device_priv") or 0)
     d["fp_fingers"] = ",".join(str(i) for i, b in enumerate(dlg._fing) if b.isChecked())
     d["fp_color"] = dlg._fpcol
-    d["allow_json"] = json.dumps({k: sp.value() for k, (cb, sp) in dlg._allow_rows.items() if cb.isChecked()}, ensure_ascii=False)
-    d["deduct_json"] = json.dumps({k: sp.value() for k, (cb, sp) in dlg._deduct_rows.items() if cb.isChecked()}, ensure_ascii=False)
-    d["bank_accounts"] = bank_data(dlg); d["bank_split"] = "pct"
-    if not dlg.can_salary:
+    if dlg.can_salary:
+        d["allow_json"] = json.dumps({k: sp.value() for k, (cb, sp) in dlg._allow_rows.items() if cb.isChecked()}, ensure_ascii=False)
+        d["deduct_json"] = json.dumps({k: sp.value() for k, (cb, sp) in dlg._deduct_rows.items() if cb.isChecked()}, ensure_ascii=False)
+        d["bank_accounts"] = bank_data(dlg); d["bank_split"] = "pct"
+    else:
         for k in SALARY_KEYS:
             d.pop(k, None)
     return d

@@ -10,7 +10,9 @@ app = QApplication([]); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFon
 
 
 def snap(w, name, size=None):
-    if size: w.resize(*size)
+    if size:
+        w.setMaximumSize(16777215, 16777215); w.setMinimumSize(0, 0); w.resize(*size)
+        if hasattr(w, "exec"): w.setAttribute(Qt.WA_DontShowOnScreen, True)
     w.show(); app.processEvents(); app.processEvents()
     w.grab().save(os.path.join(out, name + ".png")); print("saved", name)
 
@@ -218,7 +220,7 @@ else:
     ed3 = pages.EmployeeDialog(repo, repo.employees()[0]); ed3.show(); app.processEvents()
     nav3 = ed3.findChild(QListWidget, "empnav")
     for i in range(nav3.count()):
-        nav3.setCurrentRow(i); app.processEvents(); snap(ed3, "R%02d_emp_tab" % (i + 1), (1000, 780))
+        nav3.setCurrentRow(i); app.processEvents(); snap(ed3, "R%02d_emp_tab" % (i + 1), (1290, 860))
     import time as _t
     w.resize(1366, 760); w.open("employees")
     for _ in range(60):
