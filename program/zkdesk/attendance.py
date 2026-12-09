@@ -1,5 +1,5 @@
 """محرك الحضور والرواتب (دوال نقية قابلة للاختبار): بصمات → سجل يومي → ملخص شهري → راتب.
-ملاحظة: الورديات الليلية (التي تعبر منتصف الليل) غير مدعومة في هذا الإصدار."""
+الورديات الليلية (نهايتها قبل بدايتها) مدعومة: بصمات الصباح التالي تُنسب ليوم الوردية السابق."""
 import calendar
 from datetime import date, datetime, timedelta
 
@@ -16,6 +16,11 @@ def _m(s):
 def month_range(month):
     y, mo = int(month[:4]), int(month[5:7])
     return date(y, mo, 1), date(y, mo, calendar.monthrange(y, mo)[1])
+
+
+def extend_end(s):
+    """نافذة جلب البصمات تمتد 12 ساعة بعد نهاية المدى ليُحتسب خروج الوردية الليلية لآخر يوم."""
+    return (datetime.strptime(s, FMT) + timedelta(hours=12)).strftime(FMT)
 
 
 def next_month_start(month):
@@ -62,7 +67,9 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False):
     if (l - f).total_seconds() < 60:
         r.update(status="بصمة ناقصة", kind="incomplete"); return r
     start, end = _m(sh["start_t"]), _m(sh["end_t"])
-    fm, lm = f.hour * 60 + f.minute, l.hour * 60 + l.minute
+    if end <= start:                                  # وردية ليلية تعبر منتصف الليل
+        end += 1440
+    fm, lm = (f.date() - d).days * 1440 + f.hour * 60 + f.minute, (l.date() - d).days * 1440 + l.hour * 60 + l.minute
     worked = max(0, (l - f).total_seconds() / 60 - int(sh["break_min"]))
     r["hours"] = round(worked / 60, 2)
     if off:
@@ -81,10 +88,21 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None):
     """متل month_rows بالضبط لكن بمدى تواريخ حر (a..b ضمناً) بدل حصره بشهر كامل — يسمح ببحث/تقرير حضور
     موظف لأي مدى (أسبوع، مدى مخصص، أو حتى يوم واحد) بلا تكرار منطق day_row."""
     holidays, leaves = holidays or {}, leaves or {}
-    by = {}
+    by, over = {}, {}
+
+    def overnight(day):
+        sh = shift(day) if callable(shift) else shift
+        return bool(sh) and _m(sh.get("end_t", "16:00")) <= _m(sh.get("start_t", "08:00")) if sh and sh.get("end_t") and sh.get("start_t") else False
     for ts in punches:
         t = ts if isinstance(ts, datetime) else datetime.strptime(str(ts)[:19], FMT)
-        by.setdefault(t.date(), []).append(t)
+        k = t.date()
+        if t.hour < 12:                               # صباح بعد وردية ليلية الأمس → يُنسب للأمس
+            pk = k - timedelta(days=1)
+            if pk not in over:
+                over[pk] = overnight(pk)
+            if over[pk]:
+                k = pk
+        by.setdefault(k, []).append(t)
     rows, d = [], a
     while d <= b:
         sh = shift(d) if callable(shift) else shift
@@ -113,7 +131,7 @@ def payroll(emp, shift, s, x=None):
     rate, base, allow = float(emp.get("hourly_rate") or 0), float(emp.get("base_salary") or 0), float(emp.get("allowances") or 0)
     ot_rate = float(emp.get("ot_rate") or 0)
     mult = float(sh["ot_mult"])
-    sched_h = max(0.25, (_m(sh["end_t"]) - _m(sh["start_t"]) - int(sh["break_min"])) / 60)
+    sched_h = max(0.25, (((_m(sh["end_t"]) - _m(sh["start_t"])) % 1440 or 1440) - int(sh["break_min"])) / 60)
     if emp.get("salary_type") == "monthly":
         wd = max(1, s["work_days"])
         daily = base / wd
@@ -145,6 +163,11 @@ def resolver(emp, shifts, patterns, dflt):
             cyc = pat["cyc"]
             return lambda d: (None if cyc[(d - start).days % len(cyc)] == 0 else (shifts.get(cyc[(d - start).days % len(cyc)]) or dflt))
     fixed = shifts.get(emp.get("shift_id")) or dflt
+    rd_ = str(emp.get("rest_days") or "").strip()
+    if rd_ and fixed:                                 # أيام راحة خاصة بالموظف (حسب طبيعة عمله)
+        fixed = {**fixed, "weekend": rd_}
+    elif rd_ and not fixed:
+        fixed = {**DEFAULT_SHIFT, "weekend": rd_}
     return lambda d: fixed
 
 
@@ -159,7 +182,7 @@ def month_all(repo, month, emp_id=None, today=None):
     ins, tax = repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0)
     a, _ = month_range(month)
     allp = {}
-    for p in repo.punches(a.isoformat() + " 00:00:00", next_month_start(month)):
+    for p in repo.punches(a.isoformat() + " 00:00:00", extend_end(next_month_start(month))):
         allp.setdefault(p["code"], []).append(p["ts"])
     out = []
     for e in repo.employees():

@@ -54,8 +54,9 @@ class AttendanceSearchPage(Page):
         self.marks = marks; sv.addWidget(marks)
         self.list = QListWidget(); self.list.itemChanged.connect(self._item_changed); self.list.currentItemChanged.connect(self._current_changed); sv.addWidget(self.list, 1)
         body.addWidget(side)
-        self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(180); body.addWidget(self.t, 1)
-        self.v.addLayout(body, 1)
+        self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(180); body.addWidget(self.t, 1); self.t.cellDoubleClicked.connect(self._open_emp)
+        self.legend = QLabel(""); self.legend.setObjectName("hint"); self.legend.setTextFormat(Qt.RichText)
+        self.v.addLayout(body, 1); self.v.addWidget(self.legend)
         self.loading = Loading(self)
 
     def _segment(self, layout, items, current, fn):
@@ -168,12 +169,31 @@ class AttendanceSearchPage(Page):
             c.big.setText("%g" % round(res["totals"][k], 1))
         self.t.setRowCount(0); self.t.setColumnCount(len(res["headers"])); self.t.setHorizontalHeaderLabels([T(h) for h in res["headers"]])
         self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents if len(res["headers"]) > 11 else QHeaderView.Stretch)
-        colors = attreport.KIND_COL if kind == "log" else STATUS_COL
-        fill(self.t, res["rows"], [colors.get(k) for k in res["kinds"]] if res["kinds"] else None)
+        if kind == "log" and res.get("colors") and res.get("legend"):
+            cl = res["colors"]                                   # لون لكل جهاز بصمة
+        else:
+            colors = attreport.KIND_COL if kind == "log" else {**STATUS_COL, **attreport.MAN_COL}
+            cl = [colors.get(k) for k in res["kinds"]] if res["kinds"] else None
+        fill(self.t, res["rows"], cl)
+        if kind == "log" and res.get("legend"):
+            self.legend.setText(" &nbsp; ".join("<span style='color:%s'>■</span> %s" % (c, n) for n, c in res["legend"]))
+        elif kind == "detail":
+            self.legend.setText(T("أخضر: بصمة يدوية كاملة") + " &nbsp; " + "<span style='color:#16a34a'>■</span> &nbsp;" + T("أصفر: خروج يدوي") + " <span style='color:#ca8a04'>■</span> &nbsp;" + T("أحمر: بصمة يدوية وحيدة") + " <span style='color:#dc2626'>■</span>")
+        else:
+            self.legend.setText("")
         note = "%d موظف — %d سطر" % (res["count"], len(res["rows"]))
         if res["truncated"]:
             note += " — عُرض آخر %d بصمة فقط، قصّر المدى" % attreport.LOG_LIMIT
         self.info.setText(T(note))
+
+    def _open_emp(self, row, _col=0):
+        if not self.data or not (0 <= row < len(self.data["rows"])):
+            return
+        cells = {str(c) for c in self.data["rows"][row]}
+        emp = next((e for e in self.emps if str(e["code"]) in cells or e["name"] in cells), None)
+        if emp:
+            from . import hrplus
+            a, b = self.range(); hrplus.EmployeeReportDialog(self, self.repo, emp, a, b, self.lc, self.can).exec()
 
     # ------------------------------------------------ الإخراج (نفس ما على الشاشة)
     def _output(self):

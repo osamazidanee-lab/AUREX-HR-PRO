@@ -3,7 +3,7 @@ import os, sys, tempfile
 os.environ.setdefault("QT_QPA_PLATFORM", "windows" if sys.platform == "win32" else "offscreen")
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 mode, out = sys.argv[1], os.path.abspath(sys.argv[2]); os.makedirs(out, exist_ok=True)
-from PySide6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication, QListWidget
 from PySide6.QtGui import QFont
 from PySide6.QtCore import Qt
 app = QApplication([]); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10))
@@ -195,6 +195,34 @@ else:
     base.save(os.path.join(out, "N34_update_prompt.png")); up2.close(); nw.close()
     repo.set_setting("dark_mode", "0"); theme.apply(app, False)
     w.open("home"); app.processEvents(); snap(w, "110_light_again", (1366, 720))
+    # الإصدار 10.1
+    from zkdesk import holidays_ps
+    from zkdesk.gui import hrplus
+    holidays_ps.sync(repo, use_net=False)
+    fri = next(today - timedelta(days=k) for k in range(7, 20) if (today - timedelta(days=k)).weekday() == 4)
+    reg = next(today - timedelta(days=k) for k in range(2, 12) if (today - timedelta(days=k)).weekday() not in (4, 5))
+    repo.add_punches(0, [("2", fri.isoformat() + " 08:07:00", 0, 0), ("2", fri.isoformat() + " 16:09:00", 0, 1), ("1", fri.isoformat() + " 09:03:00", 0, 0),
+                         ("4", reg.isoformat() + " 18:41:00", 0, 1)], "manual")
+    for k in range(1, 6):
+        dd = today - timedelta(days=k)
+        if dd.weekday() not in (4, 5):
+            repo.add_punches(2, [("1", dd.isoformat() + " 16:41:00", 0, 1)])
+    repo.save_contract(None, emp_id=1, no="C-2026-001", kind="غير محدد المدة", start_d="2024-03-01", salary=2200, body=hrplus.contract_text(repo, repo.employees()[0], "غير محدد المدة", "2024-03-01", "", 2200))
+    repo.set_setting("company_name", "شركة النور للتجارة"); repo.set_setting("company_address", "رام الله — شارع الإرسال"); repo.set_setting("company_phone", "0599000000")
+    snap(pages.ShiftDialog(repo.shifts()[1]), "P01_shift_dialog", (460, 640))
+    snap(pages.HolidaysDialog(repo), "P02_holidays_dialog", (560, 560))
+    snap(pages.EmployeeDialog(repo, None), "P03_new_employee", (900, 620))
+    ed2 = pages.EmployeeDialog(repo, repo.employees()[2]); ed2.show(); app.processEvents()
+    nav = ed2.findChild(QListWidget, "empnav"); nav.setCurrentRow(1); snap(ed2, "P04_employee_work_tab", (900, 620))
+    mo = today.replace(day=1)
+    snap(hrplus.EmployeeReportDialog(w, repo, repo.employees()[0], mo, today), "P05_employee_report", (1100, 720))
+    rp_ = w.page("reports"); w.open("reports"); rp_.e.setCurrentIndex(1); snap(w, "P06_reports_colors", (1366, 720))
+    rp_.e.setCurrentIndex(0); snap(w, "P07_reports_summary", (1366, 720))
+    ap_.search.setText(""); ap_.set_scope("all"); ap_.set_kind("log"); w.open("attsearch"); snap(w, "P08_devices_colors", (1366, 720))
+    pyp = w.page("payroll"); w.open("payroll"); pyp.t.selectRow(0); pyp.t.selectRow(1); pyp._filter(); snap(w, "P09_payroll_select", (1366, 720))
+    w.open("contracts"); w.page("contracts").refresh(); snap(w, "P10_contracts", (1366, 720))
+    snap(hrplus.ContractDialog(repo, repo.contracts()[0]), "P11_contract_dialog", (780, 760))
+    snap(hrplus.ImageView(w, "كشف", hrplus.render_image(pages._table_html("تقرير تجريبي", ["أ", "ب"], [(1, 2), (3, 4)])), "x"), "P12_image_view", (900, 520))
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf
     from zkdesk import mobile
