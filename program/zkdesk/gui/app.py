@@ -343,6 +343,9 @@ GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "lette
 
 class _NavTab(QToolButton):
     """تبويب مجموعة: حدّه الأدنى صغير كي لا تفرض الأسماء الطويلة (الإنجليزية) عرضاً أكبر من الشاشة."""
+    def __init__(self):
+        super().__init__(); self.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+
     def minimumSizeHint(self):
         return QSize(60, super().minimumSizeHint().height())
 
