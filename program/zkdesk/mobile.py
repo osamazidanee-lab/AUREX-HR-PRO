@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from . import attendance as A
-from . import summary
+from . import errands, summary
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
@@ -21,13 +21,20 @@ MAX_BODY = 64 * 1024
 CERT_APP_SHA256 = "0000000000000000000000000000000000000000000000000000000000000000"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
 # مؤقت: مفتاح نسخ التجربة من التطبيقين (فرع preview-apk). يُحذف عند إصدار النسخ الموقّعة بالمفتاح الرسمي.
 CERT_TEST_SHA256 = "51a565010e64e42b66cec01d5167ecd4bb43f124ef118b6ff3a0e1b4a98d5fc5"
+# مفاتيح توقيع بناء GitHub للتطبيقين الجديدين (المدير، الموظفين)
+CERT_BUILD_SHA256 = (
+    "90c4d6a00e694e2c5d073250cb8912ce2a56e0342568234b4736feecac3964d2",
+    "bf8d2fba799a74f2699138f94e842067ca36ad3b4fbba2ee28be091d4d3b0242",
+    "bd6c1f842c9c1919fe75e2562cf98984898df05a92ea69b43f3f20d90a7f6300",   # المدير — بناء 9/12
+    "945098096b88d0eb4da0683f588dab72256c5e24e6af6f9b48c94ba3325a4047",   # الموظفين — بناء 9/12
+)
 
 
 def app_cert_ok(cert):
     if not CERT_APP_SHA256:
         return True
     c = (cert or "").lower().encode()
-    return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256, CERT_TEST_SHA256) if x)
+    return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256, CERT_TEST_SHA256, *CERT_BUILD_SHA256) if x)
 
 
 class ApiError(Exception):
@@ -423,9 +430,42 @@ def do_checkin(repo, eid):
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     repo.add_punches(0, [(e["code"], now, 0, 0)], "mobile")
+    errands.close_on_punch(repo, eid)
     repo.audit("mobile", "تسجيل بصمة عبر صفحة الجوال: %s" % e["name"])
-    st = checkin_status(repo, e["code"])
-    return {"ok": True, "name": e["name"], "time": now[11:16], **st}
+    return {"ok": True, "name": e["name"], "time": now[11:16], **emp_day(repo, e)}
+
+
+def day_state(repo, code):
+    """none: لم يحضر. in: على رأس عمله. out: سجّل خروجه (بصمتان بينهما دقيقة فأكثر، كما يحسبها محرك الحضور)."""
+    today = date.today()
+    ts = sorted(str(p["ts"])[:19] for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+    if not ts:
+        return "none"
+    gap = datetime.strptime(ts[-1], A.FMT) - datetime.strptime(ts[0], A.FMT)
+    return "out" if gap.total_seconds() >= 60 else "in"
+
+
+def emp_day(repo, e):
+    """كل ما تحتاجه شاشة تطبيق الموظف."""
+    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"]))}
+
+
+def do_errand(repo, eid, action, data):
+    """طلب مشوار أو بدؤه أو الرجوع منه أو إلغاؤه، من جوال الموظف."""
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    try:
+        if action == "request":
+            if day_state(repo, e["code"]) == "none":
+                raise ValueError("سجّل حضورك أولاً")
+            errands.request(repo, eid, data.get("kind", ""), data.get("place", ""), data.get("expected", ""), data.get("note", ""))
+        else:
+            errands.move(repo, eid, action)
+    except ValueError as ex:
+        raise ApiError(400, str(ex))
+    repo.audit("mobile", "مشوار (%s) من جوال الموظف: %s" % (action, e["name"]))
+    return {"ok": True, **emp_day(repo, e)}
 
 
 def do_leave_request(repo, eid, data):
@@ -673,7 +713,14 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin_status":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         e = st.repo.employee(info["emp_id"])
-        return J(checkin_status(st.repo, e["code"]) if e else {"count": 0, "first": "", "last": ""})
+        if not e:
+            return J({"count": 0, "first": "", "last": "", "state": "none", "errand": None})
+        return J(emp_day(st.repo, e))
+    if method == "POST" and path in tuple(API + "/checkin/errand" + x for x in ("", "/start", "/back", "/cancel")):
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        action = "request" if path.endswith("/errand") else path.rsplit("/", 1)[1]
+        with st.lock:                      # يمنع طلبين متزامنين من فتح مشوارين
+            return J(do_errand(st.repo, info["emp_id"], action, data))
     if method == "GET" and path == API + "/checkin/app/version":
         st.verify_emp(method, raw_path, headers, body, ip)
         p = checkin_apk_path()
@@ -702,6 +749,20 @@ def handle(st, method, raw_path, body, headers, ip):
         return J(c)
     if method == "GET" and path == API + "/reports/monthly":
         return J(report_data(repo, q.get("month") or date.today().strftime("%Y-%m")))
+    if method == "GET" and path == API + "/errands":
+        return J(errands.board(repo))
+    if method == "POST" and path.startswith(API + "/errands/"):
+        try:
+            rid = int(path.rsplit("/", 1)[1])
+        except ValueError:
+            raise ApiError(400, "رقم غير صالح")
+        act = data.get("action")
+        if act not in ("approve", "reject"):
+            raise ApiError(400, "إجراء غير معروف")
+        if not errands.decide(repo, rid, act == "approve", "mobile:" + dev["name"]):
+            return J({"ok": True, "already": True})
+        repo.audit("mobile", "%s مشوار #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", rid, dev["name"]))
+        return J({"ok": True})
     if method == "GET" and path == API + "/requests":
         return J(requests_data(repo))
     if method == "POST" and path.startswith(API + "/requests/"):

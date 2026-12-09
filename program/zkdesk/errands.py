@@ -1,0 +1,105 @@
+"""أذونات المشاوير: طلب من جوال الموظف ← موافقة المدير ← بدء المشوار ← الرجوع.
+مشوار العمل يُحسب من الدوام، والمشوار الخاص يُخصم من ساعاته (انظر attendance.day_row)."""
+import re
+from datetime import datetime
+
+KINDS = {"work": "مشوار عمل", "private": "مشوار خاص"}
+OPEN = ("pending", "approved", "out")
+
+
+def _now(now):
+    return now or datetime.now()
+
+
+def _day(now):
+    return _now(now).strftime("%Y-%m-%d")
+
+
+def _ts(now):
+    return _now(now).strftime("%Y-%m-%d %H:%M:%S")
+
+
+def latest(repo, emp_id, now=None):
+    """آخر طلب لهذا الموظف اليوم (أو None)."""
+    rows = repo.db.q("SELECT * FROM errands WHERE emp_id=? AND day=? ORDER BY id DESC", (emp_id, _day(now)))
+    return rows[0] if rows else None
+
+
+def _open(repo, emp_id, now=None):
+    r = latest(repo, emp_id, now)
+    return r if r and r["status"] in OPEN else None
+
+
+def request(repo, emp_id, kind, place, expected, note="", now=None):
+    kind, place, expected = str(kind), str(place).strip()[:100], str(expected).strip()
+    if kind not in KINDS:
+        raise ValueError("نوع المشوار غير معروف")
+    if not place:
+        raise ValueError("اكتب جهة المشوار")
+    if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", expected):
+        raise ValueError("وقت الرجوع المتوقع بصيغة 14:30")
+    if _open(repo, emp_id, now):
+        raise ValueError("لديك مشوار مفتوح")
+    return repo.db.insert("errands", {"emp_id": emp_id, "day": _day(now), "kind": kind, "place": place, "expected": expected, "note": str(note)[:200],
+                                      "status": "pending", "out_ts": "", "back_ts": "", "created": _ts(now), "decided_by": ""})
+
+
+def move(repo, emp_id, action, now=None):
+    """start: بعد الموافقة ← خارج. back: الرجوع. cancel: إلغاء قبل البدء."""
+    r = _open(repo, emp_id, now)
+    allowed = {"start": ("approved",), "back": ("out",), "cancel": ("pending", "approved")}
+    if action not in allowed:
+        raise ValueError("إجراء غير معروف")
+    if not r or r["status"] not in allowed[action]:
+        raise ValueError("لا يمكن تنفيذ ذلك الآن — حدّث الشاشة")
+    if action == "start":
+        repo.db.x("UPDATE errands SET status='out', out_ts=? WHERE id=?", (_ts(now), r["id"]))
+    elif action == "back":
+        repo.db.x("UPDATE errands SET status='done', back_ts=? WHERE id=?", (_ts(now), r["id"]))
+    else:
+        repo.db.x("UPDATE errands SET status='cancelled' WHERE id=?", (r["id"],))
+
+
+def close_on_punch(repo, emp_id, now=None):
+    """بصمة خروج: تُنهي المشوار الجاري، وتلغي طلباً لم يبدأ."""
+    r = _open(repo, emp_id, now)
+    if r:
+        move(repo, emp_id, "back" if r["status"] == "out" else "cancel", now)
+
+
+def decide(repo, rid, approve, by="", now=None):
+    """يرجع False إن كان الطلب غير معلّق (عولج سابقاً أو من يوم فائت)."""
+    r = repo.db.one("SELECT * FROM errands WHERE id=?", (rid,))
+    if not r or r["status"] != "pending" or r["day"] != _day(now):
+        return False
+    repo.db.x("UPDATE errands SET status=?, decided_by=? WHERE id=? AND status='pending'", ("approved" if approve else "rejected", by[:60], rid))
+    return True
+
+
+def public(r):
+    """الحقول التي تُرسل للجوال."""
+    if not r:
+        return None
+    return {"id": r["id"], "kind": r["kind"], "kind_label": KINDS.get(r["kind"], r["kind"]), "place": r["place"], "expected": r["expected"],
+            "note": r["note"], "status": r["status"], "out": r["out_ts"][11:16], "back": r["back_ts"][11:16]}
+
+
+def board(repo, now=None):
+    """لتطبيق المدير: المعلّقة، ومن هم في مشوار الآن."""
+    names = {e["id"]: e["name"] for e in repo.employees(False)}
+    rows = repo.db.q("SELECT * FROM errands WHERE day=? AND status IN ('pending','out') ORDER BY id", (_day(now),))
+    pick = lambda st: [{**public(r), "emp": names.get(r["emp_id"], "؟")} for r in rows if r["status"] == st]
+    return {"pending": pick("pending"), "out": pick("out")}
+
+
+def private_map(repo):
+    """{emp_id: {YYYY-MM-DD: [(خرج, رجع)]}} للمشاوير الخاصة. بلا رجوع مسجَّل: حتى نهاية اليوم (يُقصّ عند آخر بصمة)."""
+    out = {}
+    for r in repo.db.q("SELECT * FROM errands WHERE kind='private' AND status IN ('out','done')"):
+        try:
+            a = datetime.strptime(r["out_ts"], "%Y-%m-%d %H:%M:%S")
+            b = datetime.strptime(r["back_ts"] or r["day"] + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            continue
+        out.setdefault(r["emp_id"], {}).setdefault(r["day"], []).append((a, b))
+    return out

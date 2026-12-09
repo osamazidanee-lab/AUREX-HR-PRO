@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, Q
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTabWidget, QTimeEdit, QVBoxLayout, QWidget)
-from .. import attendance as A, export, hrx, zkdevice
+from .. import attendance as A, errands, export, hrx, zkdevice
 from ..i18n import T
 from . import theme
 
@@ -1016,7 +1016,7 @@ class EmployeeCardDialog(QDialog):
         pats = {p["id"]: p for p in self.repo.patterns()}; fn = A.resolver(e, shifts, pats, dflt)
         punches = [p["ts"] for p in self.repo.punches(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
         hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map().get(self.emp["id"])
-        rows, s = A.range_rows(fn, punches, a, b, hol, None, lm)
+        rows, s = A.range_rows(fn, punches, a, b, hol, None, lm, errands.private_map(self.repo).get(self.emp["id"]))
         d = QDialog(self); d.setWindowTitle(T("تفاصيل الدوام اليومية — %s (%s)") % (e["name"], self.m.currentText())); fit_window(d, 860, 600, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(d)
         v.addWidget(QLabel(T("أيام حضور %d  •  غياب %d  •  تأخير %d يوم  •  الساعات %.2f  •  الإضافي %.2f") % (s["present"], s["absent"], s["late_days"], s["hours"], s["ot"])))
