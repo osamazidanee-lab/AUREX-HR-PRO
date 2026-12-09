@@ -1,0 +1,44 @@
+name: Build employee APK (temporary)
+on:
+  push:
+    branches: [tmp-emp-build]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Signing key from repository secrets
+        env:
+          KS: ${{ secrets.OZ_KEYSTORE_B64 }}
+          PW: ${{ secrets.OZ_STORE_PASS }}
+        run: |
+          echo "$KS" | base64 -d > "$RUNNER_TEMP/release.p12"
+          PW=$(printf '%s' "$PW" | tr -d '\r\n ')
+          echo "::add-mask::$PW"
+          keytool -list -keystore "$RUNNER_TEMP/release.p12" -storetype PKCS12 -storepass "$PW" -alias ozhr >/dev/null
+          echo "OZ_KEYSTORE=$RUNNER_TEMP/release.p12" >> "$GITHUB_ENV"
+          echo "OZ_STORE_PASS=$PW" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: android
+        run: gradle --no-daemon :checkin:assembleRelease -PcheckinVersion=1.1.0 -PcheckinCode=2
+      - name: Verify signature
+        run: |
+          AS=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
+          A=android/checkin/build/outputs/apk/release/checkin-release.apk
+          "$AS" verify --print-certs "$A" | tee /tmp/c.txt
+          grep -q "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb" /tmp/c.txt
+      - name: Publish APK only
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p /tmp/out && cp android/checkin/build/outputs/apk/release/checkin-release.apk /tmp/out/AUREX_Employee_1.1.0.apk
+          cd /tmp/out && git init -q && git checkout -q -b builds-checkin
+          git config user.name github-actions && git config user.email actions@users.noreply.github.com
+          git add -A && git commit -q -m "employee apk"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" builds-checkin
