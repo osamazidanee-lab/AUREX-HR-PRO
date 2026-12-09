@@ -235,6 +235,12 @@ else:
     w.open("contactus"); snap(w, "Q02_contact", (1366, 720))
     w.open("employees"); w.page("employees").t.selectRow(0); w.page("employees").t.selectRow(1); snap(w, "Q03_numbered_select", (1366, 720))
     i18n.set_lang("en"); i18n.install_auto(app)
+    from zkdesk.gui import hr_pages
+    i18n.set_lang("ar")
+    w.open("help"); hp = w.page("help"); hp.lst.setCurrentRow(7); snap(w, "Q06_help_images", (1366, 820))
+    ad = hr_pages.AdjustDialog(repo, today.strftime("%Y-%m")); ad.multi = [1, 2]; ad.pick_many = lambda: None; snap(ad, "Q07_adjust_multi", (480, 460))
+    snap(hrplus.EmployeePickerDialog(w, repo, [1, 2]), "Q08_picker", (420, 540))
+    i18n.set_lang("en")
     w.open("payroll"); snap(w, "Q05_english", (1366, 720))
     # الميزات الجديدة ومستندات PDF
     from zkdesk.gui import more, pdf

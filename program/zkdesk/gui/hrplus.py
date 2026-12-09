@@ -3,7 +3,7 @@ import html as _html
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QTextDocument
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDateEdit, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QComboBox, QDateEdit, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
                                QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QDoubleSpinBox, QVBoxLayout, QWidget, QLayout)
 from .. import attendance as A, attreport, hrx
 from ..i18n import T
@@ -389,3 +389,50 @@ class ContractsPage(pages.Page):
             if path:
                 from . import pdf
                 pdf.write(path if path.lower().endswith(".pdf") else path + ".pdf", h, False); pages.say(self, "تم الحفظ:\n" + path)
+
+
+class EmployeePickerDialog(QDialog):
+    """اختيار موظف أو عدة موظفين أو الكل (بحث + تحديد الكل/إلغاء/عكس) — يُستعمل في أي إجراء جماعي."""
+    def __init__(self, parent, repo, chosen=()):
+        super().__init__(parent); self.setWindowTitle(T("اختيار الموظفين")); self.resize(420, 540)
+        from PySide6.QtWidgets import QListWidget, QListWidgetItem, QLineEdit
+        v = QVBoxLayout(self)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); v.addWidget(self.q)
+        row = QHBoxLayout()
+        for text, fn in (("تحديد الكل", lambda: self._all(True)), ("إلغاء التحديد", lambda: self._all(False)), ("عكس التحديد", self._inv)):
+            b = QPushButton(T(text)); b.clicked.connect(fn); row.addWidget(b)
+        v.addLayout(row)
+        self.lst = QListWidget(); v.addWidget(self.lst, 1)
+        for e in repo.employees():
+            it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name", ""))); it.setData(Qt.UserRole, e["id"])
+            it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if e["id"] in set(chosen) else Qt.Unchecked); self.lst.addItem(it)
+        self.cnt = QLabel(""); v.addWidget(self.cnt)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)
+        self.q.textChanged.connect(self._filter); self.lst.itemChanged.connect(self._count); self._count()
+
+    def _vis(self):
+        return [self.lst.item(i) for i in range(self.lst.count()) if not self.lst.item(i).isHidden()]
+
+    def _all(self, on):
+        for it in self._vis():
+            it.setCheckState(Qt.Checked if on else Qt.Unchecked)
+
+    def _inv(self):
+        for it in self._vis():
+            it.setCheckState(Qt.Unchecked if it.checkState() == Qt.Checked else Qt.Checked)
+
+    def _filter(self, t):
+        t = t.strip().lower()
+        for i in range(self.lst.count()):
+            it = self.lst.item(i); it.setHidden(bool(t) and t not in it.text().lower())
+
+    def _count(self, *_):
+        self.cnt.setText(T("المحدد: %d") % len(self.ids()))
+
+    def ids(self):
+        return [self.lst.item(i).data(Qt.UserRole) for i in range(self.lst.count()) if self.lst.item(i).checkState() == Qt.Checked]
+
+
+def pick_employees(parent, repo, chosen=()):
+    d = EmployeePickerDialog(parent, repo, chosen)
+    return d.ids() if d.exec() == QDialog.Accepted else None

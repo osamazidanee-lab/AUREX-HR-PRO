@@ -78,3 +78,10 @@ def test_report_themes_apply():
     pdf.use_theme(r); assert pdf.TH["band_bg"] == "#123456" and pdf.TH["size"] == 12
     r.set_setting("report_theme", "mono"); pdf.use_theme(r); assert pdf.TH["head_bg"] == "#EEEEEE"
     pdf.use_theme(None)
+
+
+def test_help_visual_topics_consistent():
+    from zkdesk import helpcenter
+    keys = {t[0] for t in helpcenter.TOPICS}
+    assert set(helpcenter.VISUAL) <= keys and len(helpcenter.TOPICS) >= 11
+    assert all(len(v[1]) >= 3 for v in helpcenter.VISUAL.values())

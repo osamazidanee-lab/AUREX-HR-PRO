@@ -1112,56 +1112,65 @@ class UpdatePage(Page):
 
 
 class HelpPage(Page):
-    """مركز المساعدة: قائمة مواضيع قصيرة، كل موضوع فيديو صامت (تسجيل شاشة حقيقي) + نص الشرح كاملاً تحته."""
+    """مركز المساعدة (مصوَّر): لكل موضوع لقطة حيّة من الصفحة الفعلية + خطوات مرقّمة تتنقّل بينها، وحفظ اللقطة كصورة."""
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "مركز المساعدة", "فيديوهات قصيرة لكل خطوة، ونص الشرح كاملاً")
+        super().__init__(repo, lc, "مركز المساعدة", "شروحات مصوّرة خفيفة خطوة بخطوة")
         from .. import helpcenter
-        self.hc = helpcenter
+        self.hc = helpcenter; self.step = 0
         h = QHBoxLayout(); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setMaximumWidth(260)
         for _, title, desc, *_r in helpcenter.TOPICS:
-            it = QListWidgetItem(title); it.setToolTip(desc); self.lst.addItem(it)
+            it = QListWidgetItem(T(title)); it.setToolTip(T(desc)); self.lst.addItem(it)
         right = QVBoxLayout()
-        self.player_box = QFrame(); self.player_box.setObjectName("card"); self.pv_layout = QVBoxLayout(self.player_box)
-        self.video_widget, self.player, self.audio = None, None, None
-        self.missing = QLabel(""); self.missing.setWordWrap(True); self.missing.setObjectName("hint"); self.missing.hide()
         self.title_l = QLabel(""); self.title_l.setObjectName("title")
-        self.script = QTextBrowser()
-        right.addWidget(self.title_l); right.addWidget(self.player_box); right.addWidget(self.missing); right.addWidget(QLabel("نص الشرح (التعليق الصوتي المقترح):")); right.addWidget(self.script, 1)
+        self.shot = QLabel(""); self.shot.setAlignment(Qt.AlignCenter); self.shot.setMinimumHeight(260); self.shot.setObjectName("card")
+        self.steps = QTextBrowser(); self.steps.setMaximumHeight(170)
+        nav = QHBoxLayout()
+        self.prev = QPushButton(T("◀ السابق")); self.next = QPushButton(T("التالي ▶")); self.save = QPushButton(T("حفظ اللقطة كصورة"))
+        self.prev.clicked.connect(lambda: self.go(-1)); self.next.clicked.connect(lambda: self.go(1)); self.save.clicked.connect(self.save_shot)
+        self.pos = QLabel(""); nav.addWidget(self.prev); nav.addWidget(self.pos); nav.addWidget(self.next); nav.addStretch(); nav.addWidget(self.save)
+        right.addWidget(self.title_l); right.addWidget(self.shot, 1); right.addLayout(nav); right.addWidget(self.steps)
         h.addWidget(self.lst); h.addLayout(right, 1); self.v.addLayout(h, 1)
-        self.lst.currentRowChanged.connect(self.show_topic)
-        self.lst.setCurrentRow(0)
+        self.lst.currentRowChanged.connect(self.show_topic); self.lst.setCurrentRow(0)
+        self._pm = None
 
-    def _ensure_player(self):
-        if self.player is not None:
-            return True
-        try:
-            from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
-            from PySide6.QtMultimediaWidgets import QVideoWidget
-        except Exception:
-            return False
-        self.video_widget = QVideoWidget(); self.video_widget.setMinimumHeight(360)
-        self.player = QMediaPlayer(self); self.audio = QAudioOutput(self); self.player.setAudioOutput(self.audio); self.player.setVideoOutput(self.video_widget)
-        self.pv_layout.addWidget(self.video_widget)
-        row = QHBoxLayout()
-        playb = QPushButton("▶️ تشغيل"); playb.clicked.connect(lambda: (self.player.setPosition(0), self.player.play()))
-        pauseb = QPushButton("⏸ إيقاف مؤقت"); pauseb.clicked.connect(self.player.pause)
-        row.addWidget(playb); row.addWidget(pauseb); row.addStretch(); self.pv_layout.addLayout(row)
-        return True
+    def _capture(self, section):
+        win = self.window(); pg = getattr(win, "pages", {}).get(section) if win is not self else None
+        if pg is None:
+            return None
+        return pg.grab()
 
     def show_topic(self, i):
         if not (0 <= i < len(self.hc.TOPICS)):
             return
-        key, title, desc, fname, voice = self.hc.TOPICS[i]
-        self.title_l.setText(title); self.script.setHtml("<body dir='rtl' style='font-size:11pt;line-height:160%%'><p><i>%s</i></p><p>%s</p></body>" % (desc, voice))
-        path = self.hc.video_path(key)
-        if path and self._ensure_player():
-            self.player_box.show(); self.missing.hide()
-            from PySide6.QtCore import QUrl
-            self.player.setSource(QUrl.fromLocalFile(path)); self.player.play()
+        self.cur = self.hc.TOPICS[i]; self.step = 0
+        self.title_l.setText(T(self.cur[1])); vis = self.hc.VISUAL.get(self.cur[0])
+        self._pm = self._capture(vis[0]) if vis else None
+        if self._pm is not None and not self._pm.isNull():
+            self.shot.setPixmap(self._pm.scaledToWidth(min(760, max(380, self.shot.width() - 20)), Qt.SmoothTransformation))
         else:
-            if self.player:
-                self.player.stop()
-            self.player_box.hide(); self.missing.setText("فيديو هذا الموضوع غير متوفر في هذه النسخة بعد. اقرأ نص الشرح أدناه."); self.missing.show()
+            self.shot.setPixmap(QPixmap()); self.shot.setText(T("افتح القسم المعني ليظهر هنا بلقطته الحيّة."))
+        self.render_steps()
+
+    def render_steps(self):
+        vis = self.hc.VISUAL.get(self.cur[0]); lines = vis[1] if vis else [self.cur[4]]
+        out = []
+        for n, t in enumerate(lines):
+            on = n == self.step
+            out.append("<p style='margin:3px;%s'><span style='background:%s;color:#fff;border-radius:9px;padding:1px 7px'>%d</span> &nbsp;%s</p>" % ("font-weight:700;" if on else "color:#64748B;", "#B8892B" if on else "#94A3B8", n + 1, T(t)))
+        self.steps.setHtml("<body dir='rtl' style='font-size:11pt'><p><i>%s</i></p>%s</body>" % (T(self.cur[2]), "".join(out)))
+        self.pos.setText("%d / %d" % (self.step + 1, len(lines))); self.prev.setEnabled(self.step > 0); self.next.setEnabled(self.step < len(lines) - 1)
+
+    def go(self, d):
+        vis = self.hc.VISUAL.get(self.cur[0]); n = len(vis[1]) if vis else 1
+        self.step = max(0, min(n - 1, self.step + d)); self.render_steps()
+
+    def save_shot(self):
+        if self._pm is None or self._pm.isNull():
+            return
+        from PySide6.QtWidgets import QFileDialog
+        p, _ = QFileDialog.getSaveFileName(self, T("حفظ اللقطة كصورة"), "help_%s.png" % self.cur[0], "PNG (*.png)")
+        if p:
+            self._pm.save(p, "PNG")
 
 
 # ------------------------------------------------------------------ بيانات الشركة واتصل بنا
