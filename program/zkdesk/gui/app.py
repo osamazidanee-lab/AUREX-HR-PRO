@@ -341,6 +341,12 @@ GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "lette
           ("⚙️ الإعدادات العامة", ("company", "reportdesign", "contactus"))]
 
 
+class _NavTab(QToolButton):
+    """تبويب مجموعة: حدّه الأدنى صغير كي لا تفرض الأسماء الطويلة (الإنجليزية) عرضاً أكبر من الشاشة."""
+    def minimumSizeHint(self):
+        return QSize(60, super().minimumSizeHint().height())
+
+
 class FlowLayout(QLayout):
     """تخطيط يصفّ عناصره أفقياً ويلتف تلقائياً لسطر جديد كل ما نفد العرض المتاح — بدل صفّ واحد ثابت يفيض
     عن الشاشة أو صفّين ثابتين بعدد محدّد سلفاً. بهيك شريط الأيقونات يظبط حاله لحاله مع أي مقاس شاشة أو نافذة
@@ -493,7 +499,7 @@ class MainWindow(QMainWindow):
             if not visible:
                 continue
             gi = len(self.nav_tabs)
-            tab = QToolButton(); tab.setObjectName("navtab"); tab.setText(T(gname)); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(T(gname)); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
             tab.clicked.connect(lambda _=False, i=gi: self._show_group(i)); tabs.addWidget(tab)
             holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder)
             self.nav_tabs.append((tab, holder))
