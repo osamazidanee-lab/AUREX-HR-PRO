@@ -27,7 +27,7 @@ QDialog#empdlg QLineEdit:focus, QDialog#empdlg QComboBox:focus, QDialog#empdlg Q
 QDialog#empdlg QSpinBox::up-button, QDialog#empdlg QSpinBox::down-button, QDialog#empdlg QDoubleSpinBox::up-button, QDialog#empdlg QDoubleSpinBox::down-button { width: 0; border: none; }
 QDialog#empdlg QComboBox::drop-down { border: none; width: 24px; }
 QListWidget#empnav { background: #E9EEFF; border: 1px solid #DDE3F7; border-radius: 18px; padding: 8px; outline: 0; }
-QListWidget#empnav::item { height: 48px; border-radius: 13px; padding: 0 8px; margin: 2px 0; color: #334155; font-weight: 700; }
+QListWidget#empnav::item { height: 42px; border-radius: 13px; padding: 0 8px; margin: 2px 0; color: #334155; font-weight: 700; }
 QListWidget#empnav::item:hover { background: #F3F6FF; }
 QListWidget#empnav::item:selected { background: #FFFFFF; border: 1.5px solid #2563EB; color: #1D4ED8; }
 QScrollArea { background: transparent; border: none; }
@@ -59,6 +59,9 @@ class Toggle(QCheckBox):
 
     def sizeHint(self):
         return QSize(150, 38)
+
+    def minimumSizeHint(self):
+        return QSize(110, 38)
 
     def paintEvent(self, ev):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)

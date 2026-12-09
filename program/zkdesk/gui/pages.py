@@ -708,6 +708,8 @@ class EmployeeDialog(QDialog):
         empplus.refresh_summary(self); empplus.refresh_salary(self)
         if emp is not None:
             self._mobile_page(newpage("جوال الحضور"), e)
+        for cb_ in self.findChildren(QComboBox):          # قوائم طويلة النص لا تفرض عرضاً أدنى كبيراً على الصفحة
+            cb_.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cb_.setMinimumContentsLength(6)
         self._sidebar(bv, [(lbl, pg) for lbl, pg, sal in pages_ if can_salary or not sal])
         foot = QHBoxLayout(); foot.setContentsMargins(16, 4, 16, 14)
         sv = QPushButton("✓  " + T("حفظ")); sv.setObjectName("savebtn"); sv.setCursor(Qt.PointingHandCursor); sv.clicked.connect(self.save); sv.setDefault(True)
@@ -779,7 +781,7 @@ class EmployeeDialog(QDialog):
         """شريط جانبي بأيقونات + مؤشر اكتمال الملف."""
         from PySide6.QtWidgets import QListWidget, QListWidgetItem, QProgressBar, QScrollArea, QStackedWidget
         box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(14)
-        nav = QListWidget(); nav.setFixedWidth(220); nav.setIconSize(QSize(30, 30)); nav.setSpacing(2); nav.setObjectName("empnav")
+        nav = QListWidget(); nav.setFixedWidth(220); nav.setIconSize(QSize(28, 28)); nav.setSpacing(1); nav.setObjectName("empnav"); nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         stack = QStackedWidget()
         for label, pg in pages_:
             nav.addItem(QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 30), T(label)))
