@@ -1,7 +1,7 @@
 """الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
                                QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, perms
 from .pages import Page, ar, ask, card, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
@@ -50,6 +50,8 @@ class LeaveDialog(QDialog):
         for w in (self.emp, self.kind):
             w.currentIndexChanged.connect(self.upd)
         self.upd()
+        from . import hrplus
+        hrplus.add_multi_button(self, self.emp, bv)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
 
     def upd(self):
@@ -61,11 +63,17 @@ class LeaveDialog(QDialog):
     def save(self):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
-        try:
-            self.repo.add_leave(self.emp.currentData(), self.kind.currentData(), self.a.date().toString("yyyy-MM-dd"), self.b.date().toString("yyyy-MM-dd"), self.note.text().strip(),
-                                "approved" if self.ok.isChecked() else "pending")
-        except ValueError as e:
-            return say(self, str(e), True)
+        bad = []
+        for eid in (self.multi or [self.emp.currentData()]):
+            try:
+                self.repo.add_leave(eid, self.kind.currentData(), self.a.date().toString("yyyy-MM-dd"), self.b.date().toString("yyyy-MM-dd"), self.note.text().strip(),
+                                    "approved" if self.ok.isChecked() else "pending")
+            except ValueError as e:
+                bad.append(str(e))
+        if bad and not self.multi:
+            return say(self, bad[0], True)
+        if bad:
+            say(self, T("تعذّر %d من %d: %s") % (len(bad), len(self.multi), bad[0]), True)
         self.accept()
 
 
@@ -239,7 +247,16 @@ class AdjustDialog(QDialog):
             f.addRow(l, w)
         self.kind.currentIndexChanged.connect(self.upd); self.emp.currentIndexChanged.connect(self.default_rate)
         self.hours.valueChanged.connect(self.upd); self.rate.valueChanged.connect(self.upd); self.default_rate(); self.upd()
+        self.multi = []; self.mb = QPushButton(T("👥 تطبيق على عدة موظفين / الكل")); self.mb.clicked.connect(self.pick_many); bv.addWidget(self.mb)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); bv.addWidget(bb)
+
+    def pick_many(self):
+        from . import hrplus
+        ids = hrplus.pick_employees(self, self.repo, self.multi or [self.emp.currentData()])
+        if ids is None:
+            return
+        self.multi = ids; self.emp.setEnabled(not ids)
+        self.mb.setText(T("👥 تطبيق على %d موظف (اضغط للتغيير)") % len(ids) if ids else T("👥 تطبيق على عدة موظفين / الكل"))
 
     def default_rate(self):
         e = self.repo.employee(self.emp.currentData()) if self.emp.currentData() else None
@@ -259,7 +276,8 @@ class AdjustDialog(QDialog):
         if amt <= 0:
             return say(self, "المبلغ يجب أن يكون أكبر من صفر", True)
         try:
-            self.repo.add_adjustment(self.emp.currentData(), self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
+            for eid in (self.multi or [self.emp.currentData()]):
+                self.repo.add_adjustment(eid, self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
@@ -438,7 +456,6 @@ class FollowUpPage(Page):
         self.t2 = make_table(self.EXP_H); self.v.addWidget(self.t2, 1)
         r2 = QHBoxLayout(); r2.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — وثائق قريبة الانتهاء", self.EXP_H, self._exp_rows, "follow_exp"), "download", "#10b981", "#0ea5e9", perm="export")); r2.addStretch(); self.v.addLayout(r2)
         self._late_rows, self._exp_rows = [], []
-        self.refresh()
 
     def refresh(self):
         self.repo.set_setting("follow_absent_th", self.absth.value()); self.repo.set_setting("follow_late_th", self.lateth.value())

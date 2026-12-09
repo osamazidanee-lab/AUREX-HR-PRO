@@ -253,3 +253,10 @@ def test_external_address_and_payload():
     assert "x" not in json.loads(srv.qr_payload("12345678"))
     repo.set_setting("mobile_external", "203.0.113.7")
     d = json.loads(srv.qr_payload("12345678")); assert d["x"] == "203.0.113.7" and d["c"] == "12345678" and d["p"] == 8787
+
+
+def test_only_known_app_signing_keys_are_accepted():
+    assert mobile.app_cert_ok(mobile.CERT_APP_SHA256)
+    assert mobile.app_cert_ok(mobile.CERT_TEST_SHA256.upper())
+    assert not mobile.app_cert_ok("ab" * 32)
+    assert not mobile.app_cert_ok("")

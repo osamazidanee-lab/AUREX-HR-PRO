@@ -240,3 +240,17 @@ def week_pay(repo, emp, start, today=None):
     weekly = {**emp, "base_salary": float(emp.get("base_salary") or 0) * 12 / 52, "allowances": float(emp.get("allowances") or 0) * 12 / 52}
     shift = next((fn(start + timedelta(days=i)) for i in range(7) if fn(start + timedelta(days=i))), dflt)
     return {"emp": emp, "start": start.isoformat(), "end": end.isoformat(), "rows": rows, "s": s, "pay": A.payroll(weekly, shift, s)}
+
+
+# ------------------------------------------------------------------ البحث عن موظف
+_FOLD = str.maketrans({"أ": "ا", "إ": "ا", "آ": "ا", "ة": "ه", "ى": "ي", "ـ": None})
+
+
+def match_employees(emps, query):
+    """بحث بالاسم (دون فرق بين أ/ا و ة/ه و ى/ي) أو الرقم أو الهاتف. صاحب الرقم المطابق تماماً أولاً."""
+    q = str(query or "").strip().lower().translate(_FOLD)
+    if not q:
+        return list(emps)
+    def text(e):
+        return " ".join(str(e.get(k) or "") for k in ("name", "name_ar", "name_en", "code", "phone")).lower().translate(_FOLD)
+    return sorted((e for e in emps if q in text(e)), key=lambda e: str(e.get("code")).lower() != q)

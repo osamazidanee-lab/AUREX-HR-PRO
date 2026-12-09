@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 32 and w.can("payroll")  # 24 + ثمانية أقسام جديدة
+    assert len(w.pages) == 35 and w.can("payroll")  # 24 + ثمانية أقسام جديدة
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     # شريط التنقّل العلوي (navrow) صار فوق بدل الدرج الجانبي، وهو ظاهر دائماً بشكل افتراضي (لا يُخفى تلقائياً).
@@ -98,6 +98,15 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_adjustment(1, date.today().strftime("%Y-%m"), "overtime", 60, 2, "x"); ap = w.page("adjust"); ap.refresh(); assert ap.t.rowCount() == 1
     pp = w.page("payroll"); pp.refresh(); assert pp.t.rowCount() == 2 and pp.t.columnCount() == 17
     out = str(tmp_path / "r.pdf"); pages.save_pdf(out, "تقرير", pp.HEAD, pp.data); import os; assert os.path.getsize(out) > 500
+    # الإصدار 10.1: تقرير الموظف، بحث الرواتب، العقود، الشريط الجانبي
+    from zkdesk.gui import hrplus
+    emp0 = repo.employees()[0]
+    dlg = hrplus.EmployeeReportDialog(None, repo, emp0, date.today().replace(day=1), date.today(), None, None); assert dlg.t.columnCount() >= 10
+    pp.q.setText("zzz"); assert all(pp.t.isRowHidden(i) for i in range(pp.t.rowCount())); pp.q.setText("")
+    repo.save_contract(None, emp_id=emp0["id"], no="C-1", kind="محدد المدة", start_d="2026-01-01", salary=1000, body="x")
+    cp = w.page("contracts"); cp.refresh(); assert cp.t.rowCount() == 1
+    ed = pages.EmployeeDialog(repo, None); assert 0 <= ed.fill_bar.value() <= 100 and len(ed.rest) == 7
+    img = hrplus.render_image("<html><body>x</body></html>"); assert img.width() > 100
     sl = str(tmp_path / "slip.pdf"); pages.save_slip(sl, date.today().strftime("%Y-%m"), pp.res[0], "شركة"); assert os.path.getsize(sl) > 500
     # بيانات الشركة (اسم/شعار) المحفوظة بصفحة "بيانات الشركة" لازم تنعكس فعلياً برأس أي تقرير/قسيمة PDF
     # (كانت تُحفظ بصفحتها بلا أي استعمال حقيقي بالتصدير رغم أن الصفحة نفسها تَعِد بذلك).
@@ -176,3 +185,48 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
 
     from zkdesk.gui.app import brand_label
     assert brand_label().pixmap() is not None
+
+
+def test_attendance_search_and_background_delivery(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path))
+    import threading, time
+    from zkdesk.gui import attsearch, pages, theme
+    qa = QApplication.instance() or QApplication([]); theme.apply(qa)
+    # نتيجة العمل الخلفي يجب أن تصل على خيط الواجهة
+    pages.SYNC = False
+    owner, got = pages.QWidget(), []
+    pages.run_bg(owner, lambda: threading.current_thread().name, lambda r, e: got.append((r, e, threading.current_thread() is threading.main_thread())))
+    for _ in range(200):
+        qa.processEvents(); time.sleep(0.02)
+        if got:
+            break
+    assert got and got[0][1] is None and got[0][2], got
+    pages.SYNC = True
+    db = Db.sqlite(); schema.create(db); repo = Repo(db, KEY); repo.add_shift("ص")
+    repo.add_employee(code="1", name_ar="أحمد"); b = repo.add_employee(code="1015", name_ar="سارة")
+    pg = attsearch.AttendanceSearchPage(repo, FakeLic()); pg.refresh()
+    assert pg.scope == "all" and pg.data["count"] == 2
+    pg.search.setText("1015"); pg._timer.stop(); pg.reload()
+    assert pg.scope == "one" and pg.ids() == [b] and pg.data["count"] == 1 and pg.list.count() == 1
+    pg.set_scope("group"); assert pg.ids() == [] and pg.data["rows"] == []
+    pg.mark_shown(True); assert pg.data["count"] == 1
+    pg.set_scope("all"); pg.set_kind("detail"); assert pg.t.rowCount() >= 2 and pg.t.columnCount() == 11
+
+
+def test_update_prompt_later_and_failed_download(monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    from zkdesk import selfupdate
+    from zkdesk.gui import pages, updateprompt
+    app = QApplication.instance() or QApplication([])
+    monkeypatch.setattr(pages, "SYNC", True)
+    monkeypatch.setattr(updateprompt.backup, "auto_backup", lambda repo: "x.zkbak")
+
+    def boom(info, progress=None):
+        raise selfupdate.UpdateError("لا اتصال")
+    monkeypatch.setattr(selfupdate, "download", boom)
+    monkeypatch.setattr(selfupdate, "install_and_restart", lambda p: (_ for _ in ()).throw(AssertionError("must not install")))
+    d = updateprompt.UpdatePrompt(None, None, {"version": "9.9.9", "notes": "<b>x</b>"}, "6.3.2")
+    d.show(); d.start()
+    assert not d.busy and d.now.isEnabled() and "لا اتصال" in d.status.text()
+    d.later.click()
+    assert not d.isVisible()
