@@ -249,8 +249,8 @@ class SumCard(QFrame):
         t = QLabel(_T("ملخص الراتب الشهري المتوقع")); t.setStyleSheet("font-size:15px;font-weight:800"); v.addWidget(t)
         self.vals = {}
         for k, lbl in (("base", "الأساسي"), ("allow", "البدلات"), ("ded", "الاستقطاعات")):
-            h = QHBoxLayout(); a = QLabel(_T(lbl)); b = QLabel(); b.setAlignment(Qt.AlignLeft | Qt.AlignVCenter); h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals[k] = b
-        h = QHBoxLayout(); a = QLabel(_T("الصافي التقديري")); a.setStyleSheet("font-size:16px;font-weight:800"); b = QLabel(); b.setStyleSheet("font-size:24px;font-weight:800")
+            h = QHBoxLayout(); a = QLabel(_T(lbl)); b = QLabel(); b.setLayoutDirection(Qt.LeftToRight); b.setAlignment(Qt.AlignLeft | Qt.AlignVCenter); h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals[k] = b
+        h = QHBoxLayout(); a = QLabel(_T("الصافي التقديري")); a.setStyleSheet("font-size:16px;font-weight:800"); b = QLabel(); b.setLayoutDirection(Qt.LeftToRight); b.setStyleSheet("font-size:24px;font-weight:800")
         h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals["net"] = b
         self.note = QLabel(); self.note.setWordWrap(True); self.note.setStyleSheet("font-size:11px;color:#D1FAE5;font-weight:600"); v.addWidget(self.note)
 

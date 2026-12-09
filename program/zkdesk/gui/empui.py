@@ -86,7 +86,7 @@ class ToggleVal(QFrame):
         super().__init__(); self.cb, self.sp, self.tint = cb, sp, tint
         cb.flat = True; cb.tint = tint
         h = QHBoxLayout(self); h.setContentsMargins(0, 0, 8, 0); h.setSpacing(4)
-        sp.setFixedWidth(92); sp.setStyleSheet("QAbstractSpinBox{border:none;background:transparent;font-weight:800;min-height:30px;color:%s}" % tint)
+        sp.setFixedWidth(74); sp.setStyleSheet("QAbstractSpinBox{border:none;background:transparent;font-weight:800;min-height:30px;color:%s}" % tint)
         h.addWidget(sp); h.addWidget(cb, 1); cb.toggled.connect(lambda *_: self.update()); self.setMinimumHeight(40)
 
     def paintEvent(self, ev):
