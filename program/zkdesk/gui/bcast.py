@@ -1,9 +1,9 @@
 """التعاميم والإشعارات: رسالة لجوالات الموظفين، وطلبات تصحيح البصمة وتبديل الوردية، وحدود الموقع."""
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtWidgets import QPushButton, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget
 from .. import phonebox
 from ..i18n import T
-from . import pages
+from . import glassui, pages, theme
 from .pages import Page, fill, icon_btn, make_table, say
 
 
@@ -11,30 +11,44 @@ class BroadcastPage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "التعاميم والإشعارات", "اكتب رسالة وأرسلها لجوالات الموظفين المربوطة بالبرنامج، وتابع من قرأها")
         self.win = win
+        self._head.hide(); self.v.setSpacing(10)
+        self.v.addWidget(glassui.banner("التعاميم والإشعارات", "اكتب رسالة وأرسلها فوراً لجوالات الموظفين، وتابع من اطّلع عليها", "telegram", "#7C5CFF", "#2F8CFF"))
+        sr = QHBoxLayout(); sr.setSpacing(10)
+        self.s_sent = glassui.Stat("telegram", "تعميم مُرسل", "#7C5CFF"); self.s_read = glassui.Stat("check", "نسبة الاطّلاع", "#10B981"); self.s_req = glassui.Stat("pending", "طلب بانتظار قرارك", "#F59E0B")
+        for w_ in (self.s_sent, self.s_read, self.s_req):
+            sr.addWidget(w_, 1)
+        self.v.addLayout(sr)
         tabs = QTabWidget(); self.v.addWidget(tabs, 1)
+        tabs.setStyleSheet("QTabWidget::pane{border:none;background:transparent;top:-2px;}"
+                           "QTabBar::tab{background:rgba(255,255,255,0.75);border:1px solid #D6E2FA;border-radius:14px;padding:9px 20px;margin:0 4px 8px 4px;font-weight:900;color:#475569;}"
+                           "QTabBar::tab:selected{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #7C5CFF,stop:1 #2F8CFF);color:#FFFFFF;border-color:#7C5CFF;}")
         # ---------------- إرسال تعميم
         w = QWidget(); v = QVBoxLayout(w)
-        self.text = QPlainTextEdit(); self.text.setPlaceholderText("نص التعميم (حتى 500 حرف)"); self.text.setFixedHeight(110)
+        self.text = QPlainTextEdit(); self.text.setPlaceholderText("نص التعميم (حتى 500 حرف)"); self.text.setFixedHeight(120)
+        self.text.setStyleSheet("QPlainTextEdit{background:rgba(255,255,255,0.95);border:1px solid #D6E2FA;border-radius:18px;padding:12px;font-size:15px;}QPlainTextEdit:focus{border:2px solid #7C5CFF;}")
         v.addWidget(QLabel("<b>نص الرسالة</b>")); v.addWidget(self.text)
         row = QHBoxLayout()
         self.scope = QComboBox(); self.scope.addItems([T("كل الموظفين"), T("قسم محدد"), T("موظف واحد")]); self.scope.currentIndexChanged.connect(self._scope)
         self.target = QComboBox(); self.target.setMinimumWidth(220); self.target.hide()
         self.sound = QCheckBox(T("مع صوت وإشعار")); self.sound.setChecked(True)
         row.addWidget(QLabel(T("إلى:"))); row.addWidget(self.scope); row.addWidget(self.target); row.addWidget(self.sound); row.addStretch(); v.addLayout(row)
-        send = QHBoxLayout()
-        send.addWidget(icon_btn("📡 إرسال داخل الشبكة (واي فاي المكتب)", lambda: self.send("lan"), "device", "", "", perm="automation", primary=True), 1)
-        send.addWidget(icon_btn("🌐 إرسال خارج الشبكة (الإنترنت)", lambda: self.send("ext"), "device", "", "", perm="automation"), 1)
+        send = QHBoxLayout(); send.setSpacing(12)
+        for label, via, c1, c2, ico in (("إرسال داخل الشبكة\nواي فاي الشركة", "lan", "#2F5BFF", "#19C6B7", "phone"), ("إرسال خارج الشبكة\nعبر الإنترنت", "ext", "#7C5CFF", "#E8579A", "device")):
+            b = QPushButton(T(label)); b.setIcon(theme.lux(ico, 34)); b.setIconSize(QSize(34, 34)); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(66)
+            b.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:1 %s);color:#FFFFFF;border:none;border-radius:22px;font-size:15px;font-weight:900;padding:8px 18px;}"
+                            "QPushButton:hover{border:2px solid rgba(255,255,255,0.8);}" % (c1, c2))
+            glassui.shadow(b, 24, 8, 80, (60, 80, 200)); b.clicked.connect(lambda _=False, x=via: self.send(x)); send.addWidget(b, 1)
         v.addLayout(send)
         hint = QLabel(T("داخل الشبكة: يصل للجوالات المتصلة بواي فاي الشركة. خارج الشبكة: للجوالات المتصلة عبر الإنترنت. يستلمها الجوال خلال دقائق، ويظهر للموظف إشعار وصوت.")); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
-        self.t = make_table(["التعميم", "الوقت", "المسار", "وصل/قرأ", "لم يقرأ"]); v.addWidget(self.t, 1)
+        self.t = make_table(["التعميم", "الوقت", "المسار", "وصل/قرأ", "لم يقرأ"]); glassui.table_style(self.t); v.addWidget(self.t, 1)
         tabs.addTab(w, T("📣 التعاميم"))
         # ---------------- طلبات التصحيح والتبديل
         w2 = QWidget(); v2 = QVBoxLayout(w2)
         v2.addWidget(QLabel("<b>%s</b>" % T("طلبات تصحيح البصمة")))
-        self.tf = make_table(["الموظف", "اليوم", "الوقت", "النوع", "السبب"]); v2.addWidget(self.tf, 1)
+        self.tf = make_table(["الموظف", "اليوم", "الوقت", "النوع", "السبب"]); glassui.table_style(self.tf); v2.addWidget(self.tf, 1)
         r2 = QHBoxLayout(); r2.addWidget(icon_btn("اعتماد", lambda: self.decide_fix(True), "check", "", "", perm="automation")); r2.addWidget(icon_btn("رفض", lambda: self.decide_fix(False), "ban", "", "", perm="automation")); r2.addStretch(); v2.addLayout(r2)
         v2.addWidget(QLabel("<b>%s</b>" % T("طلبات تبديل الوردية")))
-        self.ts = make_table(["الموظف", "مع", "اليوم", "ملاحظة"]); v2.addWidget(self.ts, 1)
+        self.ts = make_table(["الموظف", "مع", "اليوم", "ملاحظة"]); glassui.table_style(self.ts); v2.addWidget(self.ts, 1)
         r3 = QHBoxLayout(); r3.addWidget(icon_btn("اعتماد", lambda: self.decide_swap(True), "check", "", "", perm="automation")); r3.addWidget(icon_btn("رفض", lambda: self.decide_swap(False), "ban", "", "", perm="automation")); r3.addStretch(); v2.addLayout(r3)
         note = QLabel(T("اعتماد التبديل يُسجَّل ويصل الموظف إشعاره، وتعديل جدول الدوام نفسه يبقى يدوياً من صفحة الجداول.")); note.setObjectName("hint"); note.setWordWrap(True); v2.addWidget(note)
         tabs.addTab(w2, T("🔁 طلبات الموظفين"))
@@ -91,6 +105,8 @@ class BroadcastPage(Page):
         self.pf = phonebox.fixes(self.repo, "pending"); self.ps = phonebox.swaps(self.repo, "pending")
         fill(self.tf, [(x["name"], x["day"], x["t"], "دخول" if x["kind"] == "in" else "خروج", x["reason"]) for x in self.pf])
         fill(self.ts, [(x["name"], x["with"], x["day"], x["note"]) for x in self.ps])
+        rep = phonebox.broadcast_report(self.repo, emps); tot = sum(b["total"] for b in rep); rd = sum(b["read"] for b in rep)
+        self.s_sent.set(len(rep)); self.s_read.set("%d%%" % (round(100 * rd / tot) if tot else 0)); self.s_req.set(len(self.pf) + len(self.ps))
 
     def _sel(self, table, items):
         r = table.currentRow()

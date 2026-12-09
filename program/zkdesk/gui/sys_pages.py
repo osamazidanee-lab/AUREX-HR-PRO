@@ -7,7 +7,7 @@ from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradie
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
-from . import guide
+from . import glassui, guide
 from . import pages
 from . import theme
 from .pages import Page, btn, dialog_header, fill, icon_btn, make_table, rtl_form, run_bg, say
@@ -337,7 +337,13 @@ class MobilePage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "ربط الجوال", "تطبيق AUREX HR PRO Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
         self.win = win
-        self._head.hide(); self.v.setSpacing(6)
+        self._head.hide(); self.v.setSpacing(8)
+        self.v.addWidget(glassui.banner("ربط الجوال", "اتصال مشفّر مباشر بين هذا الكمبيوتر وجوالات المدير والموظفين، بكود لمرة واحدة", "device"))
+        sr = QHBoxLayout(); sr.setSpacing(10)
+        self.st_conn = glassui.Stat("phone", "جوال متصل الآن", "#10B981"); self.st_all = glassui.Stat("device", "جوال مرتبط", "#2563EB"); self.st_pend = glassui.Stat("pending", "طلب ربط بانتظارك", "#F59E0B")
+        for w_ in (self.st_conn, self.st_all, self.st_pend):
+            sr.addWidget(w_, 1)
+        self.v.addLayout(sr)
         # الإعدادات المشتركة بسطر واحد، والخيارات المتقدمة (من خارج الشبكة) مخفية حتى تُطلب
         self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
         self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
@@ -361,11 +367,17 @@ class MobilePage(Page):
         for i_, (text, ic) in enumerate((("ربط جوال المدير", "shield"), ("ربط جوال الموظفين", "emp"))):
             t = QPushButton(T(text)); t.setObjectName("bigtile"); t.setCheckable(True); t.setAutoExclusive(True); t.setIcon(theme.lux(ic, 32)); t.setIconSize(QSize(32, 32))
             t.setCursor(Qt.PointingHandCursor); t.clicked.connect(lambda _=False, k=i_: self.show_side(k)); tiles.addWidget(t); self.side_btns.append(t)
+            t.setMinimumHeight(58); t.setStyleSheet("QPushButton#bigtile{background:rgba(255,255,255,0.92);border:1px solid #D6E2FA;border-radius:20px;font-size:16px;font-weight:900;color:#1E293B;}"
+                                                    "QPushButton#bigtile:hover{background:#F2F7FF;border-color:#93B4FF;}"
+                                                    "QPushButton#bigtile:checked{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #2F5BFF,stop:1 #19C6B7);color:#FFFFFF;border:1px solid #2F5BFF;}")
+            glassui.shadow(t, 20, 6, 36)
         self.v.addLayout(tiles)
         self.sides = QStackedWidget(); self.v.addWidget(self.sides, 1)
 
         def listbox(layout, title):
-            layout.addWidget(QLabel("<b>%s</b>" % title)); w = QListWidget(); w.setFixedHeight(70); layout.addWidget(w); return w
+            layout.addWidget(QLabel("<b>%s</b>" % title)); w = QListWidget(); w.setFixedHeight(84)
+            w.setStyleSheet("QListWidget{background:rgba(255,255,255,0.7);border:1px solid #DDE7FB;border-radius:14px;padding:4px;}QListWidget::item{padding:6px;border-radius:8px;}QListWidget::item:selected{background:#DCE8FF;color:#14223F;}")
+            layout.addWidget(w); return w
 
         # ---- المدير
         man = QFrame(); man.setObjectName("card"); mh = QHBoxLayout(man); right = QVBoxLayout(); left = QVBoxLayout(); mh.addLayout(right, 1); mh.addLayout(left, 1)
@@ -385,7 +397,7 @@ class MobilePage(Page):
         r3.addWidget(icon_btn("إلغاء الربط", self.revoke, "trash", "", "", perm="automation"))
         r3.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_apk, "upload", "", "", perm="automation")); r3.addStretch(); left.addLayout(r3)
         self.apkv = QLabel(""); self.apkv.setObjectName("hint"); left.addWidget(self.apkv); left.addStretch()
-        self.sides.addWidget(man)
+        glassui.shadow(man, 26, 8, 36); self.sides.addWidget(man)
 
         # ---- الموظفون: صفحة ويب (QR مشترك) أو تطبيق الحضور (QR لكل موظف) — نفس جدول emp_devices
         ckf = QFrame(); ckf.setObjectName("card"); eh = QHBoxLayout(ckf); right = QVBoxLayout(); left = QVBoxLayout(); eh.addLayout(right, 1); eh.addLayout(left, 1)
@@ -410,13 +422,13 @@ class MobilePage(Page):
         r4.addWidget(icon_btn("إلغاء الربط", self.revoke_emp_device, "trash", "", "", perm="automation"))
         r4.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_checkin_apk, "upload", "", "", perm="automation")); r4.addStretch(); left.addLayout(r4)
         self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); left.addWidget(self.checkin_apkv); left.addStretch()
-        self.sides.addWidget(ckf)
+        glassui.shadow(ckf, 26, 8, 36); self.sides.addWidget(ckf)
         self.show_side(1)
 
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
 
     def _devtable(self, layout, heads):
-        t = make_table([T(h) for h in heads]); t.setMinimumHeight(150); t.setSelectionMode(QAbstractItemView.SingleSelection); layout.addWidget(t, 1); return t
+        t = make_table([T(h) for h in heads]); glassui.table_style(t); t.setMinimumHeight(150); t.setSelectionMode(QAbstractItemView.SingleSelection); layout.addWidget(t, 1); return t
 
     @staticmethod
     def _online(ls):
@@ -478,6 +490,8 @@ class MobilePage(Page):
             self.pend.addItem("%s — %s [%s]" % (p["name"], p["ip"], p["pair_id"]))
         self._fill_devs(self.devs, self.devs_sum, s.state.devices(), False)
         self._fill_devs(self.emp_devs, self.emp_sum, s.state.emp_devices(), True)
+        allv = [d for d in list(s.state.devices().values()) + list(s.state.emp_devices().values()) if d.get("active")]
+        self.st_all.set(len(allv)); self.st_conn.set(sum(1 for d in allv if self._online(d.get("last_seen", "")))); self.st_pend.set(len(s.state.pending_list()))
 
     @staticmethod
     def _id(item):
