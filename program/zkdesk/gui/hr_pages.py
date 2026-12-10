@@ -347,12 +347,15 @@ class UserDialog(QDialog):
         f2.addRow(T("نطاق الأقسام"), self.dept_all); f2.addRow("", self.dept_list)
         self.max_amt = QDoubleSpinBox(); self.max_amt.setRange(0, 10 ** 8); self.max_amt.setDecimals(2); self.max_amt.setSpecialValueText(T("بلا حد")); self.max_amt.setValue(float(u.get("max_amount") or 0))
         f2.addRow(T("أقصى مبلغ لسلفة أو بند رواتب"), self.max_amt)
-        self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QTimeEdit(), QTimeEdit()
+        self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QSpinBox(), QSpinBox()
         for tm in (self.t1, self.t2):
-            tm.setDisplayFormat("HH:mm"); tm.setLayoutDirection(Qt.LeftToRight); tm.setMinimumWidth(90)
+            tm.setRange(0, 23); tm.setSuffix(" " + T("ساعة")); tm.setMinimumWidth(96)
         spec = str(u.get("login_hours") or "")
-        a1, a2 = (spec.split("-", 1) + ["18:00"])[:2] if "-" in spec else ("08:00", "18:00")
-        self.t1.setTime(QTime.fromString(a1.strip(), "HH:mm")); self.t2.setTime(QTime.fromString(a2.strip(), "HH:mm")); self.hrs_on.setChecked(bool(spec))
+        try:
+            a1, a2 = [int(x.split(":")[0]) for x in spec.split("-", 1)] if "-" in spec else (8, 18)
+        except ValueError:
+            a1, a2 = 8, 18
+        self.t1.setValue(a1); self.t2.setValue(a2); self.hrs_on.setChecked(bool(spec))
         hr = QHBoxLayout(); hr.addWidget(self.hrs_on); hr.addWidget(QLabel(T("من"))); hr.addWidget(self.t1); hr.addWidget(QLabel(T("إلى"))); hr.addWidget(self.t2); hr.addStretch(); f2.addRow(hr)
         gl.addWidget(c2)
         # --- الصلاحيات
@@ -421,7 +424,7 @@ class UserDialog(QDialog):
         scope = "" if self.dept_all.isChecked() else ",".join(str(self.dept_list.item(i).data(Qt.UserRole)) for i in range(self.dept_list.count()) if self.dept_list.item(i).checkState() == Qt.Checked)
         if not self.dept_all.isChecked() and not scope:
             return say(self, "اختر قسماً واحداً على الأقل أو فعّل «كل الأقسام».", True)
-        hours = "%s-%s" % (self.t1.time().toString("HH:mm"), self.t2.time().toString("HH:mm")) if self.hrs_on.isChecked() else ""
+        hours = "%02d:00-%02d:59" % (self.t1.value(), self.t2.value()) if self.hrs_on.isChecked() else ""
         extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours}
         try:
             if self.user:
