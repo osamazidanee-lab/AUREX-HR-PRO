@@ -138,9 +138,10 @@ def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto", repo
     rep = report if report is not None else {}
     rep.setdefault("failed", []); rep.setdefault("bad_names", [])
     have = {e["code"]: e for e in repo.employees_unscoped(False)}
+    blocked = repo.deleted_codes()                  # موظفون حُذفوا نهائياً من البرنامج: لا يُعادون من الجهاز
     for u in users:
         code = str(u.user_id).strip()
-        if not code:
+        if not code or code in blocked:
             continue
         try:
             nm, ok = clean_name(u.name)
@@ -170,7 +171,7 @@ def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto", repo
 def ensure_from_punches(repo, rows, max_emp=0):
     """أي رقم ظهر بالبصمات ولا موظف له (الجهاز لم يُرجع قائمة المستخدمين أو أرجعها ناقصة) يُنشأ له موظف باسم «موظف رقم X»
     حتى يظهر بصفحة الموظفين وتُحتسب بصماته، ويُعدَّل اسمه لاحقاً. يرجع (المنشأ، المتجاوَز بسبب حد الترخيص)."""
-    have = {e["code"] for e in repo.employees_unscoped(False)}
+    have = {e["code"] for e in repo.employees_unscoped(False)} | repo.deleted_codes()
     made = skipped = 0
     for code in sorted({str(r[0]).strip() for r in rows if str(r[0]).strip()}):
         if code in have:
@@ -189,7 +190,11 @@ def store_punches(repo, dev, rows):
     """يخزّن سجلات البصمة حسب الغرض المضبوط على الجهاز (punch_mode):
     'attendance' (افتراضي) تُحفظ بجدول الحضور العادي وتدخل بحساب الدوام والرواتب كالمعتاد.
     'door' (فتح أبواب فقط) لا تُحتسب حضوراً أبداً — لو احتُسبت كانت ستُفسِد حساب الحضور والرواتب (أول/آخر
-    بصمة باليوم)، فتُسجَّل فقط بسجل التدقيق لإبقاء أثر لها بلا التأثير على الحسابات."""
+    بصمة باليوم)، فتُسجَّل فقط بسجل التدقيق لإبقاء أثر لها بلا التأثير على الحسابات.
+    بصمات الموظفين المحذوفين نهائياً (repo.deleted_codes) لا تُخزَّن أبداً حتى لا يرجعوا للتقارير."""
+    blocked = repo.deleted_codes()
+    if blocked:
+        rows = [r for r in rows if str(r[0]).strip() not in blocked]
     if (dev.get("punch_mode") or "attendance") == "door":
         who = "جهاز: %s" % (dev.get("name") or dev.get("ip") or "")
         for code, ts, status, punch in rows:
@@ -279,6 +284,33 @@ def push_users(repo, dev, factory=None, codes=None):
         if c:
             _bye(c)
     return {"sent": sent, "skipped": skipped, "truncated": truncated}
+
+
+def delete_users(dev, emps, factory=None):
+    """يحذف من جهاز البصمة نفسه (مع قوالب بصماتهم) موظفين حُذفوا من البرنامج. emps: [{code, device_uid}].
+    يرجع {"deleted": عدد، "failed": [(رقم، سبب)]}."""
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.delete_users(dev, emps, factory)
+    done, failed, c = 0, [], None
+    try:
+        c = _conn(dev, factory)
+        # الرقم الداخلي (uid) يُؤخذ من قائمة مستخدمي الجهاز نفسه حسب رقم الموظف (user_id) — لا من ملف الموظف —
+        # حتى لا يُحذف شخص آخر لو اختلف الترقيم بين البرنامج والجهاز.
+        on_dev = {str(u.user_id).strip(): int(u.uid) for u in (c.get_users() or [])}
+        for e in emps:
+            code = str(e.get("code") or "").strip()
+            uid = on_dev.get(code)
+            if not uid:
+                continue                               # غير مسجّل على هذا الجهاز أصلاً
+            try:
+                c.delete_user(uid=uid); done += 1
+            except Exception as ex:
+                failed.append((code, str(ex)[:80]))
+    finally:
+        if c:
+            _bye(c)
+    return {"deleted": done, "failed": failed}
 
 
 def enroll_user(dev, uid, factory=None):
