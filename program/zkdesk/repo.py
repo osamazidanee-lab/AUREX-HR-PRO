@@ -337,6 +337,8 @@ class Repo:
             for did in gone:
                 devs.pop(did); self.set_secret("medev_" + did, "")
             self._set_json_setting("mobile_emp_devices", devs)
+        from . import appctl                     # دور الموظف واستثناءاته بتطبيق الموظفين (10.9.0)
+        appctl.forget_employee(self, eid)
         links = self._json_setting("tg_links", {})
         if eid in links.values():
             self._set_json_setting("tg_links", {k: v for k, v in links.items() if v != eid})
