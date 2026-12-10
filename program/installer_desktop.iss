@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "10.11.0"
+#define AppVer "10.12.0"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -44,20 +44,37 @@ english.DeleteData=Do you also want to permanently delete the program data (data
 arabic.TaskDesktop=إنشاء أيقونة على سطح المكتب
 arabic.TaskUninstallIcon=إنشاء أيقونة «إزالة البرنامج» على سطح المكتب
 arabic.RunNow=تشغيل AUREX_HR_PRO الآن
+english.NetGroup=Network role of this computer:
+english.NetSingle=Standalone computer (local database)
+english.NetMain=MAIN computer (server): download and install SQL Server 2025 Express from Microsoft
+english.NetBranch=BRANCH computer: connect to the main server with a link code
+english.NetIcon=Network setup
+arabic.NetGroup=دور هذا الجهاز في الشبكة:
+arabic.NetSingle=جهاز منفرد (قاعدة محلية على هذا الجهاز)
+arabic.NetMain=الجهاز الرئيسي (السيرفر): تنزيل وتثبيت SQL Server 2025 Express من مايكروسوفت
+arabic.NetBranch=جهاز فرعي: الاتصال بالجهاز الرئيسي برمز الربط
+arabic.NetIcon=إعداد الشبكة
 arabic.DeleteData=هل تريد أيضاً حذف بيانات البرنامج نهائياً (قاعدة البيانات والنسخ والإعدادات)؟%n%nاختر «لا» للإبقاء على البيانات لتكمل من حيث توقفت عند إعادة التثبيت.
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:TaskDesktop}"; GroupDescription: "{cm:AdditionalIcons}"
 Name: "uninstallicon"; Description: "{cm:TaskUninstallIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "netsingle"; Description: "{cm:NetSingle}"; GroupDescription: "{cm:NetGroup}"; Flags: exclusive
+Name: "netmain"; Description: "{cm:NetMain}"; GroupDescription: "{cm:NetGroup}"; Flags: exclusive unchecked
+Name: "netbranch"; Description: "{cm:NetBranch}"; GroupDescription: "{cm:NetGroup}"; Flags: exclusive unchecked
 
 [Files]
 Source: "dist\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\oz_uninstall.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "assets\oz_network.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"
 Name: "{autoprograms}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\uninstall.ico"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"; Tasks: desktopicon
+; أيقونة «إعداد الشبكة»: تفتح البرنامج مباشرة على صفحة الشبكة والسيرفر
+Name: "{autoprograms}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=page"; IconFilename: "{app}\oz_network.ico"
+Name: "{autodesktop}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=page"; IconFilename: "{app}\oz_network.ico"; Tasks: desktopicon
 Name: "{autodesktop}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\uninstall.ico"; Tasks: uninstallicon
 
 [InstallDelete]
@@ -67,12 +84,15 @@ Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Mobile"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=TCP profile=private enable=yes"; Flags: runhidden
-Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netsingle
+Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=main"; Description: "{cm:NetMain}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netmain
+Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=branch"; Description: "{cm:NetBranch}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netbranch
 ; التحديث من داخل البرنامج تثبيت صامت: أعد فتح البرنامج بحساب المستخدم نفسه لا بحساب المدير
 Filename: "{app}\AUREX_HR_PRO.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden; RunOnceId: "DelFwMobile"
+; SQL Server نفسه لا يُزال مع البرنامج (فيه بيانات الشركة) — يُزال يدوياً من «إضافة/إزالة البرامج» إن لزم
 
 [Code]
 const

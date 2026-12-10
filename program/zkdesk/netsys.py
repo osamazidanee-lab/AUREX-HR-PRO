@@ -1,0 +1,472 @@
+"""نظام الشبكة (10.12.0): جهاز رئيسي عليه SQL Server وأجهزة فرعية تتصل به على نفس الشبكة.
+
+الأدوار (تُحفظ محلياً بملف conn.json لكل جهاز، لا بالقاعدة المشتركة):
+  single  — قاعدة محلية (SQLite) على هذا الجهاز وحده (الوضع السابق).
+  main    — الجهاز الرئيسي: عليه SQL Server والقاعدة، ويقوم وحده بالأعمال الآلية (السحب التلقائي، تيليجرام،
+            خادم الجوال، النسخ الاحتياطي المجدول).
+  branch  — جهاز فرعي: يتصل بقاعدة الرئيسي عبر الشبكة، كل الشاشات والصلاحيات تعمل، والأعمال الآلية متوقفة
+            حتى لا تتكرر التقارير والسحب.
+
+ربط جهاز فرعي = «رمز ربط» يصدره الرئيسي محمياً برقم سري (PIN): فيه عنوان السيرفر وحساب الاتصال ومفتاح
+تشفير البيانات (نفس المفتاح حتى تُقرأ الحقول المشفّرة كالرواتب). الرمز مشفّر AES-GCM بمفتاح scrypt من الـ PIN،
+فبدون الرقم السري لا قيمة له. لا يُرسَل أي شيء عبر الإنترنت.
+
+تثبيت SQL Server 2025 Express (مجاني، حتى 50 جيجا لكل قاعدة) يتم من روابط مايكروسوفت الرسمية: المُنزّل الصغير
+SQL2025-SSEI-Expr.exe ينزّل حزمة التثبيت، ثم تثبيت صامت بنسخة SQLEXPRESS على المنفذ 1433 مع فتح الجدار الناري."""
+import base64, hashlib, json, os, secrets, socket, subprocess, sys, tempfile, time
+from datetime import datetime
+
+ROLES = {"single": "جهاز منفرد (قاعدة محلية)", "main": "الجهاز الرئيسي (السيرفر)", "branch": "جهاز فرعي"}
+SQL_SSEI_URL = "https://download.microsoft.com/download/7ab8f535-7eb8-4b16-82eb-eca0fa2d38f3/SQL2025-SSEI-Expr.exe"
+ODBC18_URL = "https://go.microsoft.com/fwlink/?linkid=2345415"
+SQL_PORT = 1433
+INSTANCE = "SQLEXPRESS"
+DB_NAME = "ZKAttendancePro4"
+JOIN_MAGIC = "AUREXNET1:"
+ONLINE_SEC = 180                      # جهاز يُعتبر متصلاً إن أرسل نبضة خلال آخر 3 دقائق
+
+NET_MSSQL = ("IF OBJECT_ID('net_clients') IS NULL CREATE TABLE net_clients(host NVARCHAR(100) NOT NULL PRIMARY KEY, role NVARCHAR(10) NOT NULL DEFAULT '', "
+             "usr NVARCHAR(60) NOT NULL DEFAULT '', version NVARCHAR(20) NOT NULL DEFAULT '', ip NVARCHAR(60) NOT NULL DEFAULT '', last_seen NVARCHAR(19) NOT NULL DEFAULT '', "
+             "first_seen NVARCHAR(19) NOT NULL DEFAULT '')")
+NET_SQLITE = ("CREATE TABLE IF NOT EXISTS net_clients(host TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT '', usr TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '', "
+              "ip TEXT NOT NULL DEFAULT '', last_seen TEXT NOT NULL DEFAULT '', first_seen TEXT NOT NULL DEFAULT '')")
+
+
+# ------------------------------------------------------------------ الدور والإعداد المحلي
+def read_conf(conn_file):
+    try:
+        return json.load(open(conn_file, encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def write_conf(conn_file, cfg):
+    os.makedirs(os.path.dirname(conn_file), exist_ok=True)
+    tmp = conn_file + ".tmp"
+    open(tmp, "w", encoding="utf-8").write(json.dumps(cfg, ensure_ascii=False))
+    os.replace(tmp, conn_file)
+
+
+def role(conn_file):
+    cfg = read_conf(conn_file)
+    if cfg.get("kind") == "sqlite" or not cfg:
+        return "single"
+    r = cfg.get("role")
+    if r in ROLES:
+        return r
+    sv = str(cfg.get("server", "")).lower()                 # قاعدة SQL Server أقدم بلا دور: محلية = رئيسي
+    return "main" if sv.startswith((".", "(local)", "localhost", socket.gethostname().lower())) else "branch"
+
+
+def set_role(conn_file, new_role):
+    cfg = read_conf(conn_file); cfg["role"] = new_role; write_conf(conn_file, cfg)
+
+
+def automation_allowed(conn_file):
+    """الأعمال الآلية (سحب تلقائي، تيليجرام، خادم الجوال، النسخ المجدول) تعمل على المنفرد والرئيسي فقط."""
+    return role(conn_file) != "branch"
+
+
+def hostname():
+    return socket.gethostname()
+
+
+def lan_ips():
+    """عناوين IPv4 لهذا الجهاز على الشبكة المحلية (بلا 127.x)."""
+    out = []
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127.") and ip not in out:
+                out.append(ip)
+    except OSError:
+        pass
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.connect(("10.255.255.255", 1)); ip = s.getsockname()[0]; s.close()
+        if not ip.startswith("127.") and ip not in out:
+            out.insert(0, ip)
+    except OSError:
+        pass
+    return out
+
+
+def server_addresses(port=SQL_PORT):
+    """عناوين يجرّبها الجهاز الفرعي بالترتيب: IP ثابت بالمنفذ، ثم اسم الجهاز بالمنفذ، ثم اسم النسخة (SQL Browser)."""
+    host = hostname()
+    return ["%s,%d" % (ip, port) for ip in lan_ips()] + ["%s,%d" % (host, port), "%s\\%s" % (host, INSTANCE)]
+
+
+# ------------------------------------------------------------------ نبض الأجهزة المتصلة
+def ensure_table(db):
+    db.x(NET_MSSQL if db.kind == "mssql" else NET_SQLITE)
+
+
+def heartbeat(db, my_role, user, version, host=None):
+    """يسجّل أن هذا الجهاز متصل الآن (كل دقيقة). يرجع True عند النجاح."""
+    host = (host or hostname())[:100]; now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ip = (lan_ips() or [""])[0]
+    try:
+        n = db.x("UPDATE net_clients SET role=?, usr=?, version=?, ip=?, last_seen=? WHERE host=?", (my_role, user or "", version or "", ip, now, host))
+        if not n:
+            db.x("INSERT INTO net_clients(host, role, usr, version, ip, last_seen, first_seen) VALUES(?,?,?,?,?,?,?)", (host, my_role, user or "", version or "", ip, now, now))
+        return True
+    except Exception:
+        return False
+
+
+def clients(db, now=None):
+    """الأجهزة التي اتصلت بالقاعدة، مع حالة «متصل الآن» (نبضة خلال آخر 3 دقائق)."""
+    now = now or datetime.now()
+    try:
+        rows = db.q("SELECT host, role, usr, version, ip, last_seen, first_seen FROM net_clients ORDER BY last_seen DESC")
+    except Exception:
+        return []
+    for r in rows:
+        try:
+            r["online"] = (now - datetime.strptime(str(r["last_seen"])[:19], "%Y-%m-%d %H:%M:%S")).total_seconds() <= ONLINE_SEC
+        except ValueError:
+            r["online"] = False
+    return rows
+
+
+def forget_client(db, host):
+    db.x("DELETE FROM net_clients WHERE host=?", (host,))
+
+
+# ------------------------------------------------------------------ رمز ربط الجهاز الفرعي
+def _kdf(pin, salt):
+    return hashlib.scrypt(str(pin).encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, dklen=32, maxmem=2 ** 27)
+
+
+def make_join_code(conn_file, master_key, pin, addresses=None):
+    """رمز نصّي (يُنسخ أو يُحفظ كملف .aurexnet) يحمل عنوان السيرفر وحساب الاتصال ومفتاح البيانات، مشفّراً بالـ PIN."""
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from . import crypto
+    if len(str(pin or "")) < 4:
+        raise ValueError("الرقم السري للربط 4 خانات على الأقل")
+    cfg = read_conf(conn_file)
+    if cfg.get("kind") == "sqlite" or "cred" not in cfg:
+        raise ValueError("هذا الجهاز ليس سيرفراً بعد — حوّله إلى «جهاز رئيسي» أولاً")
+    cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
+    payload = {"v": 1, "servers": addresses or server_addresses(), "database": cfg.get("database", DB_NAME), "login": cred["login"], "pwd": cred["pwd"],
+               "key": base64.b64encode(master_key).decode(), "main": hostname(), "created": datetime.now().strftime("%Y-%m-%d %H:%M")}
+    salt, nonce = os.urandom(16), os.urandom(12)
+    blob = AESGCM(_kdf(pin, salt)).encrypt(nonce, json.dumps(payload).encode("utf-8"), JOIN_MAGIC.encode())
+    return JOIN_MAGIC + base64.urlsafe_b64encode(salt + nonce + blob).decode()
+
+
+def read_join_code(code, pin):
+    """يفك رمز الربط. يرمي ValueError برسالة عربية عند رمز تالف أو رقم سري خاطئ."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    code = "".join(str(code or "").split())
+    if not code.startswith(JOIN_MAGIC):
+        raise ValueError("هذا ليس رمز ربط AUREX صالحاً")
+    try:
+        raw = base64.urlsafe_b64decode(code[len(JOIN_MAGIC):].encode())
+        salt, nonce, blob = raw[:16], raw[16:28], raw[28:]
+        data = json.loads(AESGCM(_kdf(pin, salt)).decrypt(nonce, blob, JOIN_MAGIC.encode()))
+    except InvalidTag:
+        raise ValueError("الرقم السري غير صحيح") from None
+    except Exception:
+        raise ValueError("رمز الربط تالف أو ناقص — انسخه كاملاً") from None
+    data["master"] = base64.b64decode(data.pop("key"))
+    return data
+
+
+def join_network(conn_file, key_file, data, local_pw, server=None, connect=None):
+    """يربط هذا الجهاز كجهاز فرعي: يجرّب عناوين السيرفر حتى ينجح أحدها، ثم يحفظ الاتصال (مشفّراً) ومفتاح البيانات
+    محمياً بكلمة سر محلية لهذا الجهاز. connect(server, database, login, pwd) يرجع Db (قابل للاستبدال بالاختبارات).
+    يرجع (db, master_key, العنوان الذي نجح)."""
+    from . import crypto, dbpass, sqlsrv
+    bad = dbpass.check_strength(local_pw)
+    if bad:
+        raise ValueError(bad)
+    connect = connect or (lambda sv, d, l, p: sqlsrv.Db.mssql(sqlsrv.conn_string(sv, d, l, p)))
+    tried, last = ([server] if server else []) + [s for s in data["servers"] if s != server], None
+    for sv in tried:
+        try:
+            db = connect(sv, data["database"], data["login"], data["pwd"])
+            db.one("SELECT 1 AS ok")
+            break
+        except Exception as e:
+            last = e
+    else:
+        raise ConnectionError("تعذّر الوصول للسيرفر على أي عنوان (%s). تأكد أن الجهاز الرئيسي يعمل وعلى نفس الشبكة.\n%s" % ("، ".join(tried), str(last)[:200]))
+    master = data["master"]
+    blob = crypto.seal(crypto.subkey(master, "sqlpw"), json.dumps({"login": data["login"], "pwd": data["pwd"]}), b"conn")
+    write_conf(conn_file, {"server": sv, "database": data["database"], "cred": blob, "role": "branch", "main": data.get("main", ""), "servers": data["servers"]})
+    dbpass.create(key_file, local_pw, master)
+    return db, master, sv
+
+
+# ------------------------------------------------------------------ نقل البيانات من القاعدة المحلية إلى SQL Server
+def _tables(db):
+    if db.kind == "mssql":
+        return [r["TABLE_NAME"] for r in db.q("SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE='BASE TABLE'")]
+    return [r["name"] for r in db.q("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")]
+
+
+def _columns(db, table):
+    if db.kind == "mssql":
+        return [r["COLUMN_NAME"] for r in db.q("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME=? ORDER BY ORDINAL_POSITION", (table,))]
+    return [r["name"] for r in db.q("PRAGMA table_info(%s)" % table)]
+
+
+ORDER = ("meta", "users", "departments", "shifts", "patterns", "employees", "devices", "holidays")
+
+
+def migrate(src, dst, progress=None, batch=500):
+    """ينسخ كل جداول القاعدة المحلية (SQLite) كما هي إلى القاعدة الجديدة (عادة SQL Server) بنفس مفتاح التشفير،
+    فالحقول المشفّرة تُنسخ بلا فك. الجداول بالهدف تُفرَّغ أولاً. يحافظ على أرقام id (IDENTITY_INSERT).
+    progress(النص، النسبة 0..100). يرجع {الجدول: عدد الصفوف}."""
+    from . import schema
+    schema.create(dst); ensure_table(dst)
+    have = set(_tables(dst))
+    src_tables = [t for t in _tables(src) if t in have and t != "net_clients"]
+    src_tables.sort(key=lambda t: (ORDER.index(t) if t in ORDER else len(ORDER), t))
+    counts, total = {}, max(1, len(src_tables))
+    ms = dst.kind == "mssql"
+    if ms:
+        for t in src_tables:
+            dst.x("ALTER TABLE [%s] NOCHECK CONSTRAINT ALL" % t)
+    try:
+        for t in reversed(src_tables):
+            dst.x("DELETE FROM [%s]" % t if ms else "DELETE FROM %s" % t)
+        for i, t in enumerate(src_tables):
+            if progress:
+                progress("نقل جدول %s" % t, int(100 * i / total))
+            cols = [c for c in _columns(src, t) if c in set(_columns(dst, t))]
+            rows = src.q("SELECT %s FROM %s" % (",".join(cols), t))
+            counts[t] = len(rows)
+            if not rows:
+                continue
+            ident = ms and "id" in cols and bool((dst.one("SELECT COLUMNPROPERTY(OBJECT_ID(?), 'id', 'IsIdentity') AS i", (t,)) or {}).get("i"))
+            sql = "INSERT INTO %s(%s) VALUES(%s)" % (("[%s]" % t) if ms else t, ",".join(("[%s]" % c) if ms else c for c in cols), ",".join("?" * len(cols)))
+            data = [tuple(r[c] for c in cols) for r in rows]
+            for k in range(0, len(data), batch):
+                chunk = data[k:k + batch]
+                if ident:
+                    with dst.lock:                                   # IDENTITY_INSERT مرتبط بالجلسة: نفس الاتصال للأمر والإدخال
+                        cur = dst.raw.cursor()
+                        cur.execute("SET IDENTITY_INSERT [%s] ON" % t)
+                        try:
+                            cur.fast_executemany = True
+                        except Exception:
+                            pass
+                        cur.executemany(sql, chunk)
+                        cur.execute("SET IDENTITY_INSERT [%s] OFF" % t)
+                        dst.raw.commit()
+                else:
+                    dst.many(sql, chunk)
+    finally:
+        if ms:
+            for t in src_tables:
+                try:
+                    dst.x("ALTER TABLE [%s] WITH CHECK CHECK CONSTRAINT ALL" % t)
+                except Exception:
+                    dst.x("ALTER TABLE [%s] CHECK CONSTRAINT ALL" % t)
+    if progress:
+        progress("اكتمل النقل", 100)
+    return counts
+
+
+def verify_copy(src, dst, tables=None):
+    """يقارن عدد الصفوف بين القاعدتين لكل جدول؛ يرجع قائمة الفروق [(جدول، المصدر، الهدف)]."""
+    have = set(_tables(dst)); diff = []
+    for t in tables or [t for t in _tables(src) if t in have and t != "net_clients"]:
+        a = int((src.one("SELECT COUNT(*) AS c FROM %s" % t) or {"c": 0})["c"])
+        b = int((dst.one("SELECT COUNT(*) AS c FROM %s" % t) or {"c": 0})["c"])
+        if a != b:
+            diff.append((t, a, b))
+    return diff
+
+
+def promote_to_main(conn_file, master_key, src_db, server=None, progress=None, admin_connstr=None, opener=None):
+    """يحوّل جهازاً منفرداً (SQLite) إلى جهاز رئيسي: ينشئ قاعدة SQL Server وحساب اتصال، ينقل كل البيانات بنفس
+    المفتاح، يتحقق من الأعداد، ثم يكتب conn.json الجديد بالدور «رئيسي». القاعدة المحلية القديمة تبقى كما هي (نسخة أمان)."""
+    from . import sqlsrv
+    server = server or ".\\" + INSTANCE
+    old = read_conf(conn_file)
+    tmp_conf = conn_file + ".new"
+    if progress:
+        progress("تجهيز قاعدة SQL Server", 2)
+    sqlsrv.provision(server, DB_NAME, master_key, tmp_conf, admin_connstr)
+    dst = (opener or sqlsrv.open_db)(tmp_conf, master_key)
+    counts = migrate(src_db, dst, progress)
+    diff = verify_copy(src_db, dst)
+    if diff:
+        raise RuntimeError("اختلاف بعدد الصفوف بعد النقل: %s" % "، ".join("%s %d≠%d" % d for d in diff))
+    cfg = read_conf(tmp_conf); cfg["role"] = "main"; cfg["previous"] = old
+    write_conf(conn_file, cfg); os.remove(tmp_conf)
+    return dst, counts
+
+
+# ------------------------------------------------------------------ تثبيت SQL Server 2025 Express (ويندوز)
+def is_windows():
+    return sys.platform.startswith("win")
+
+
+def download(url, path, progress=None, chunk=1 << 16):
+    """تنزيل ملف من رابط مايكروسوفت الرسمي مع تقدّم (البايتات المنزّلة، الحجم الكلي)."""
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "AUREX-HR-PRO"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        total = int(r.headers.get("Content-Length") or 0); done = 0
+        tmp = path + ".part"
+        with open(tmp, "wb") as f:
+            while True:
+                b = r.read(chunk)
+                if not b:
+                    break
+                f.write(b); done += len(b)
+                if progress:
+                    progress(done, total)
+    os.replace(tmp, path)
+    return path
+
+
+def sysadmin_account():
+    dom, usr = os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", "")
+    return ("%s\\%s" % (dom, usr)) if dom and usr else usr
+
+
+def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, port=SQL_PORT, with_sql=True):
+    """سكربت PowerShell يُشغَّل بصلاحية مدير: تعريف ODBC 18، تنزيل حزمة SQL Server 2025 Express وتثبيتها بصمت
+    (نسخة SQLEXPRESS، دخول SQL + ويندوز، TCP على منفذ ثابت)، فتح الجدار الناري، وتشغيل الخدمات.
+    يكتب كل خطوة في status_file بصيغة «رقم|نص» حتى يعرضها البرنامج، والسطر الأخير «DONE|0» أو «FAIL|السبب»."""
+    q = lambda s: str(s).replace("'", "''")
+    lines = [
+        "$ErrorActionPreference = 'Stop'",
+        "$st = '%s'" % q(status_file),
+        "function S($p, $t) { Add-Content -LiteralPath $st -Value ($p.ToString() + '|' + $t) -Encoding UTF8 }",
+        "try {",
+    ]
+    if odbc_msi:
+        lines += [
+            "  S 5 'تثبيت تعريف الاتصال ODBC Driver 18'",
+            "  $p = Start-Process msiexec.exe -ArgumentList '/i','\"%s\"','/quiet','/norestart','IACCEPTMSODBCSQLLICENSETERMS=YES' -Wait -PassThru" % q(odbc_msi),
+            "  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010 -and $p.ExitCode -ne 1638) { throw ('ODBC exit ' + $p.ExitCode) }",
+        ]
+    if with_sql:
+        media = os.path.join(work, "media"); ext = os.path.join(work, "setup")
+        lines += [
+            "  S 15 'تنزيل حزمة SQL Server 2025 Express من مايكروسوفت (قد يستغرق دقائق)'",
+            "  $p = Start-Process '%s' -ArgumentList '/ACTION=Download','/MEDIAPATH=\"%s\"','/MEDIATYPE=Core','/QUIET' -Wait -PassThru" % (q(ssei), q(media)),
+            "  $pkg = Get-ChildItem -LiteralPath '%s' -Filter 'SQLEXPR*.exe' -Recurse | Select-Object -First 1" % q(media),
+            "  if (-not $pkg) { throw 'لم تُنزَّل حزمة التثبيت (تحقق من الإنترنت)' }",
+            "  S 40 'فك حزمة التثبيت'",
+            "  $p = Start-Process $pkg.FullName -ArgumentList '/q','/x:\"%s\"' -Wait -PassThru" % q(ext),
+            "  S 50 'تثبيت SQL Server 2025 Express (5-15 دقيقة)'",
+            "  $sqlArgs = @('/Q','/ACTION=Install','/IACCEPTSQLSERVERLICENSETERMS','/FEATURES=SQLEngine','/INSTANCENAME=%s','/SECURITYMODE=SQL'," % INSTANCE,
+            "    '/SAPWD=\"%s\"','/SQLSYSADMINACCOUNTS=\"%s\" \"BUILTIN\\Administrators\"','/TCPENABLED=1','/NPENABLED=0'," % (q(sa_pwd), q(admin_account)),
+            "    '/SQLSVCSTARTUPTYPE=Automatic','/BROWSERSVCSTARTUPTYPE=Automatic','/AZUREEXTENSIONENABLED=0','/UPDATEENABLED=0')",
+            "  $p = Start-Process (Join-Path '%s' 'SETUP.EXE') -ArgumentList $sqlArgs -Wait -PassThru" % q(ext),
+            "  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('SQL setup exit ' + $p.ExitCode + ' — راجع السجل: C:\\Program Files\\Microsoft SQL Server\\*\\Setup Bootstrap\\Log') }",
+            "  S 85 'ضبط منفذ الشبكة %d'" % port,
+            "  $inst = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\Instance Names\\SQL').%s" % INSTANCE,
+            "  $tcp = 'HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\' + $inst + '\\MSSQLServer\\SuperSocketNetLib\\Tcp'",
+            "  Set-ItemProperty -Path $tcp -Name Enabled -Value 1",
+            "  Set-ItemProperty -Path ($tcp + '\\IPAll') -Name TcpDynamicPorts -Value ''",
+            "  Set-ItemProperty -Path ($tcp + '\\IPAll') -Name TcpPort -Value '%d'" % port,
+            "  Restart-Service -Name 'MSSQL$%s' -Force" % INSTANCE,
+            "  Set-Service -Name 'SQLBrowser' -StartupType Automatic; Start-Service -Name 'SQLBrowser' -ErrorAction SilentlyContinue",
+        ]
+    lines += [
+        "  S 92 'فتح الجدار الناري للشبكة المحلية'",
+        "  netsh advfirewall firewall delete rule name='AUREX HR PRO SQL' | Out-Null",
+        "  netsh advfirewall firewall add rule name='AUREX HR PRO SQL' dir=in action=allow protocol=TCP localport=%d profile=private,domain | Out-Null" % port,
+        "  netsh advfirewall firewall delete rule name='AUREX HR PRO SQL Browser' | Out-Null",
+        "  netsh advfirewall firewall add rule name='AUREX HR PRO SQL Browser' dir=in action=allow protocol=UDP localport=1434 profile=private,domain | Out-Null",
+        "  S 100 'DONE'",
+        "  Add-Content -LiteralPath $st -Value 'DONE|0' -Encoding UTF8",
+        "} catch {",
+        "  Add-Content -LiteralPath $st -Value ('FAIL|' + $_.Exception.Message) -Encoding UTF8",
+        "}",
+    ]
+    return "\r\n".join(lines)
+
+
+def run_elevated(ps1_path):
+    """يشغّل سكربت PowerShell بصلاحية مدير (نافذة موافقة ويندوز UAC). يرجع True إن وافق المستخدم."""
+    if not is_windows():
+        raise OSError("تثبيت SQL Server متاح على ويندوز فقط")
+    import ctypes
+    params = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%s"' % ps1_path
+    rc = ctypes.windll.shell32.ShellExecuteW(None, "runas", "powershell.exe", params, None, 0)
+    return int(rc) > 32
+
+
+def read_status(status_file):
+    """آخر حالة كتبها سكربت التثبيت: (النسبة، النص، انتهى؟، خطأ أو None)."""
+    try:
+        lines = [x.strip().lstrip("\ufeff") for x in open(status_file, encoding="utf-8-sig").read().splitlines() if x.strip()]
+    except OSError:
+        return 0, "بانتظار موافقة ويندوز…", False, None
+    if not lines:
+        return 0, "بدء التثبيت…", False, None
+    head, _, text = lines[-1].partition("|")
+    if head == "DONE":
+        return 100, "اكتمل التثبيت", True, None
+    if head == "FAIL":
+        return 0, text, True, text or "فشل غير معروف"
+    try:
+        pct = int(head)
+    except ValueError:
+        pct = 0
+    return pct, text, False, None
+
+
+def sql_installed():
+    """هل نسخة SQLEXPRESS مثبّتة على هذا الجهاز؟ (سجل ويندوز)."""
+    if not is_windows():
+        return False
+    try:
+        import winreg
+        k = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Microsoft SQL Server\Instance Names\SQL")
+        winreg.QueryValueEx(k, INSTANCE)
+        return True
+    except OSError:
+        return False
+
+
+def odbc_ok():
+    try:
+        from . import sqlsrv
+        return sqlsrv.pick_driver()
+    except Exception:
+        return ""
+
+
+def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
+    """ينزّل ملفات مايكروسوفت الرسمية ويجهّز سكربت التثبيت. يرجع (مسار السكربت، ملف الحالة، كلمة سر sa)."""
+    work = work or os.path.join(tempfile.gettempdir(), "aurex_sql_%d" % int(time.time()))
+    os.makedirs(work, exist_ok=True)
+    ssei = os.path.join(work, "SQL2025-SSEI-Expr.exe") if with_sql else ""
+    msi = os.path.join(work, "msodbcsql18.msi") if with_odbc else ""
+    if with_odbc:
+        download(ODBC18_URL, msi, (lambda d, t: progress("تنزيل تعريف ODBC 18", d, t)) if progress else None)
+    if with_sql:
+        download(SQL_SSEI_URL, ssei, (lambda d, t: progress("تنزيل مُثبّت SQL Server 2025 Express", d, t)) if progress else None)
+    sa = secrets.token_urlsafe(18) + "aA1!"
+    status = os.path.join(work, "status.txt")
+    ps1 = os.path.join(work, "install.ps1")
+    open(ps1, "w", encoding="utf-8-sig").write(install_script(work, ssei, msi, sa, sysadmin_account(), status, with_sql=with_sql))
+    return ps1, status, sa
+
+
+def test_tcp(host, port=SQL_PORT, timeout=3):
+    try:
+        socket.create_connection((host, int(port)), timeout=timeout).close(); return True
+    except OSError:
+        return False
+
+
+def run_quiet(cmd):
+    """تشغيل أمر نظام بلا نافذة (ويندوز)؛ يرجع (رمز الخروج، المخرجات)."""
+    kw = {"creationflags": 0x08000000} if is_windows() else {}
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=30, **kw)
+        return p.returncode, (p.stdout or "") + (p.stderr or "")
+    except Exception as e:
+        return -1, str(e)
