@@ -100,6 +100,7 @@ def run_due(repo, now=None, opener=None):
 
 HELP = ("🤖 <b>أوامر البوت</b>\n/now — الموجودون والغائبون الآن\n/absent — أسماء الغائبين اليوم\n/today — جدول اليوم\n/week — التقرير الأسبوعي\n"
         "/emp 12 — بطاقة الموظف رقم 12 (حضور وسلف وصافي)\n/month — تقرير الموظفين لهذا الشهر\n/payroll — كشف الرواتب لهذا الشهر\n/help — هذه القائمة")
+HELP += "\n/requests — طلبات الموظفين بانتظار القرار (إن كانت مفعّلة)"
 COMMANDS = {"/now": "now", "/absent": "absent", "/today": "daily", "/week": "weekly", "/month": "month", "/payroll": "payroll"}
 
 
@@ -117,6 +118,16 @@ def poll_commands(repo, opener=None):
     n = 0
     for u in r.get("result", []) if r.get("ok") else []:
         repo.set_setting("tg_offset", u["update_id"] + 1)
+        from . import tgreq
+        if tgreq.enabled(repo):                              # طلبات الموظفين (إجازة/سلفة/مشوار) — مفعّلة من الإعدادات فقط
+            try:
+                if u.get("callback_query"):
+                    n += tgreq.on_callback(repo, c, u["callback_query"], opener); continue
+                m0 = u.get("message") or {}
+                if m0 and str((m0.get("chat") or {}).get("id", "")) != str(c["chat"]).strip():
+                    n += tgreq.on_message(repo, c, m0, opener); continue
+            except Exception:
+                continue
         m = u.get("message") or {}
         if str((m.get("chat") or {}).get("id", "")) != str(c["chat"]).strip():
             continue
@@ -128,6 +139,8 @@ def poll_commands(repo, opener=None):
                 send(c["token"], c["chat"], txt, opener); n += 1
             elif cmd in COMMANDS:
                 txt = build(repo, COMMANDS[cmd]); send(c["token"], c["chat"], txt, opener); n += 1
+            elif cmd == "/requests" and tgreq.enabled(repo):
+                send(c["token"], c["chat"], tgreq.pending_text(repo), opener); n += 1
             elif cmd in ("/help", "/start"):
                 send(c["token"], c["chat"], HELP, opener); n += 1
         except SendError:

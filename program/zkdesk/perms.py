@@ -1,6 +1,6 @@
 """الصلاحيات: مفاتيح تفصيلية + أدوار جاهزة. المدير (role=admin أو perms='*') يملك كل شيء."""
 GROUPS = [
-    ("الموظفون", [("employees", "عرض الموظفين"), ("employees.edit", "تعديل بيانات الموظفين"), ("employees.add", "إضافة موظف جديد"), ("employees.delete", "حذف موظف"), ("employees.sensitive", "رؤية الهوية والهاتف والبريد والعنوان"), ("employees.salary", "رؤية وتعديل الأجور والرواتب الأساسية")]),
+    ("الموظفون", [("employees", "عرض الموظفين"), ("employees.edit", "تعديل بيانات الموظفين"), ("employees.add", "إضافة موظف جديد"), ("employees.delete", "حذف موظف"), ("employees.sensitive", "رؤية الهوية والهاتف والبريد والعنوان"), ("employees.hours", "تعديل وقت دوام موظف محدد"), ("employees.salary", "رؤية وتعديل الأجور والرواتب الأساسية")]),
     ("الهيكل والدوام", [("departments", "الأقسام"), ("shifts", "الورديات ونظام التناوب والعطل (عرض وتعديل)")]),
     ("الإجازات والسلف", [("leaves", "عرض الإجازات وتسجيلها"), ("leaves.approve", "اعتماد/رفض الإجازات"), ("loans", "السلف والقروض"), ("adjust", "المكافآت والخصومات والساعات الإضافية")]),
     ("الحضور والأجهزة", [("devices", "عرض أجهزة البصمة"), ("devices.ops", "عمليات الجهاز (سحب/إرسال/ضبط الوقت)"), ("reports", "تقارير الحضور"), ("punch.manual", "إضافة بصمة يدوية")]),
@@ -22,7 +22,7 @@ ROLES = {
 
 # مفاتيح مضافة بالإصدار 10.4 تُخزَّن بعمود perms_x. كلٌّ منها «مشتق» من مفتاح قديم فيبقى سلوك المستخدمين الحاليين كما هو،
 # ويُسحب بتخزين «-المفتاح». مثال: مستخدم عنده employees.edit يملك الإضافة والحذف تلقائياً حتى تُسحبا منه صراحةً.
-IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edit", "employees.sensitive": "employees"}
+IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edit", "employees.sensitive": "employees", "employees.hours": "employees.edit"}
 EXT = tuple(IMPLIED)
 
 

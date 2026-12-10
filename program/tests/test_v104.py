@@ -89,3 +89,141 @@ def test_users_extra_and_dept_scope():
     assert u["dept_scope"] == "3" and float(u["max_amount"]) == 250 and u["login_hours"] == "08:00-17:00" and u["perms_x"] == "-employees.delete"
     r.update_user(uid, "Sup", "custom", "employees", True, {"dept_scope": ""})
     assert [x for x in r.users() if x["id"] == uid][0]["dept_scope"] == ""
+
+
+def test_pull_users_arabic_bad_names_and_punch_autocreate():
+    from types import SimpleNamespace as NS
+    from zkdesk import schema, zkdevice
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    good = "أحمد".encode("utf-8").decode("cp1256")                # اسم UTF-8 فُكّ خطأً بـ cp1256 (جهاز وجه)
+    users = [NS(user_id="1", name="سالم", card=0, uid=1), NS(user_id="2", name=good, card=0, uid=2), NS(user_id="3", name="????", card=0, uid=3)]
+    rep = {}
+    n, u, s = zkdevice.upsert_users(r, users, False, 0, "auto", rep)
+    assert n == 3 and rep["bad_names"] == ["3"] and not rep["failed"]
+    byc = {e["code"]: e for e in r.employees(False)}
+    assert byc["1"]["name_ar"] == "سالم" and byc["2"]["name_ar"] == "أحمد" and byc["3"]["name_ar"] == "" and byc["3"]["name_en"] == ""
+    # '????' لا يستبدل اسماً سليماً حتى مع overwrite
+    zkdevice.upsert_users(r, [NS(user_id="1", name="????", card=0, uid=1)], True, 0, "auto", {})
+    assert {e["code"]: e for e in r.employees(False)}["1"]["name_ar"] == "سالم"
+    # موظفون من أرقام البصمات
+    made, sk = zkdevice.ensure_from_punches(r, [("1", "x"), ("77", "x"), ("78", "x")], 0)
+    assert made == 2 and sk == 0 and {e["code"] for e in r.employees(False)} >= {"77", "78"}
+    # حد الترخيص
+    made, sk = zkdevice.ensure_from_punches(r, [("90", "x"), ("91", "x")], 5)
+    assert made == 0 and sk == 2
+
+
+def test_permit_pairs_and_punch_log_kinds():
+    from datetime import datetime
+    from zkdesk import errands, punchkinds as PK, schema
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    assert PK.pairs([("a", 4), ("b", 5), ("c", 4)], 4, 5) == [("a", "b"), ("c", None)]
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    eid = r.add_employee(code="5", name_ar="س")
+    r.add_punches(0, [("5", "2026-03-02 08:00:00", 0, 0), ("5", "2026-03-02 10:00:00", 0, 4), ("5", "2026-03-02 10:30:00", 0, 5),
+                      ("5", "2026-03-02 12:00:00", 0, 2), ("5", "2026-03-02 12:20:00", 0, 3), ("5", "2026-03-02 16:00:00", 0, 1)], "sync")
+    m = errands.private_map(r)
+    assert m[eid]["2026-03-02"] == [(datetime(2026, 3, 2, 10, 0), datetime(2026, 3, 2, 10, 30))]
+    kinds = [x["kind"] for x in sorted(r.punch_log("2026-03-02 00:00:00", "2026-03-03 00:00:00"), key=lambda x: x["ts"])]
+    assert kinds == ["in", "midout", "midin", "bout", "bin", "out"]
+
+
+def test_custom_work_hours_override():
+    from datetime import date
+    from zkdesk import attendance as A, perms
+    shift = {"id": 1, "name": "ص", "start_t": "08:00", "end_t": "16:00", "grace_min": 15, "break_min": 0, "ot_mult": 1.5, "weekend": "4,5", "active": 1}
+    emp = {"shift_id": 1, "work_start": "10:00", "work_end": "18:00", "late_grace": 10, "break_min": 0}
+    fn = A.resolver(emp, {1: shift}, {}, None)
+    s = fn(date(2026, 3, 2))
+    assert s["start_t"] == "10:00" and s["end_t"] == "18:00" and s["grace_min"] == 10
+    assert A.resolver({"shift_id": 1, "work_start": "", "work_end": ""}, {1: shift}, {}, None)(date(2026, 3, 2))["start_t"] == "08:00"
+    assert A.custom_hours({"work_start": "9:5", "work_end": "17:00"}) is None and A.custom_hours({"work_start": "9:05", "work_end": "17:00"}) == ("09:05", "17:00")
+    g = perms.parse({"role": "custom", "perms": "employees,employees.edit", "perms_x": "-employees.hours"})
+    assert not perms.can(g, "employees.hours") and perms.can(g, "employees.edit")
+
+
+class FakeTG:
+    """يحاكي تيليجرام: يخزّن ما أُرسل ويعيد التحديثات المطلوبة."""
+    def __init__(self):
+        self.sent, self.updates = [], []
+
+    def __call__(self, req):
+        import json
+        url = req.full_url
+        if "getUpdates" in url:
+            ups, self.updates = self.updates, []
+            return json.dumps({"ok": True, "result": ups}).encode()
+        body = json.loads(req.data.decode())
+        if "sendMessage" in url:
+            self.sent.append((str(body["chat_id"]), body["text"], body.get("reply_markup")))
+        return b'{"ok": true}'
+
+
+def _tg_repo():
+    from zkdesk import schema
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    r.set_secret("tg_token", "T"); r.set_setting("tg_chat", "900"); r.set_setting("tg_emp_requests", "1")
+    eid = r.add_employee(code="12", name_ar="سامي")
+    return r, eid
+
+
+def _say(fk, chat, text, uid=[0]):
+    uid[0] += 1
+    fk.updates.append({"update_id": uid[0], "message": {"chat": {"id": chat, "type": "private"}, "text": text}})
+
+
+def _press(fk, chat, data, uid=[1000]):
+    uid[0] += 1
+    fk.updates.append({"update_id": uid[0], "callback_query": {"id": "c", "data": data, "message": {"chat": {"id": chat}}}})
+
+
+def test_telegram_employee_requests_flow(monkeypatch):
+    from zkdesk import tgreport, hrx
+    r, eid = _tg_repo(); fk = FakeTG()
+    monkeypatch.setattr(r, "check_employee_pin", lambda code, pin: eid if (code, pin) == ("12", "4455") else None)
+    _say(fk, 5, "/leave"); tgreport.poll_commands(r, fk)
+    assert "غير مربوطة" in fk.sent[-1][1]
+    _say(fk, 5, "/link 12 0000"); tgreport.poll_commands(r, fk); assert "غير صحيح" in fk.sent[-1][1]
+    _say(fk, 5, "/link 12 4455"); tgreport.poll_commands(r, fk); assert "تم الربط" in fk.sent[-1][1]
+    # إجازة
+    _say(fk, 5, "/leave"); tgreport.poll_commands(r, fk); assert fk.sent[-1][2]
+    _press(fk, 5, "lk:annual"); tgreport.poll_commands(r, fk)
+    _say(fk, 5, "٣"); tgreport.poll_commands(r, fk)
+    _say(fk, 5, "2031-05-10"); tgreport.poll_commands(r, fk)
+    lv = r.leaves(eid); assert len(lv) == 1 and lv[0]["days"] == 3 and lv[0]["status"] == "pending"
+    mgr = [x for x in fk.sent if x[0] == "900"][-1]; assert "طلب إجازة" in mgr[1] and mgr[2]
+    # المدير يوافق بالزر → الموظف يُبلَّغ
+    _press(fk, 900, "ap:L:%d" % lv[0]["id"]); tgreport.poll_commands(r, fk)
+    assert r.leaves(eid)[0]["status"] == "approved" and "تمت الموافقة" in fk.sent[-1][1] and fk.sent[-1][0] == "5"
+    # محاولة قرار من غير المدير تُتجاهل
+    _say(fk, 5, "/leave"); _press(fk, 5, "lk:sick"); _say(fk, 5, "1"); _say(fk, 5, "2031-06-01"); tgreport.poll_commands(r, fk)
+    lid = [x for x in r.leaves(eid) if x["status"] == "pending"][0]["id"]
+    _press(fk, 5, "ap:L:%d" % lid); tgreport.poll_commands(r, fk)
+    assert [x for x in r.leaves(eid) if x["id"] == lid][0]["status"] == "pending"
+    # سلفة
+    _say(fk, 5, "/loan"); _say(fk, 5, "600"); _say(fk, 5, "6"); tgreport.poll_commands(r, fk)
+    assert len(hrx.loan_requests(r)) == 1
+    _press(fk, 900, "ap:N:%d" % hrx.loan_requests(r)[0]["id"]); tgreport.poll_commands(r, fk)
+    assert len(r.loans()) == 1
+    # مشوار
+    _say(fk, 5, "/errand"); _press(fk, 5, "ek:work"); _say(fk, 5, "البنك"); _say(fk, 5, "14:30"); tgreport.poll_commands(r, fk)
+    assert r.db.one("SELECT status FROM errands")["status"] == "pending"
+    _press(fk, 900, "rj:E:%d" % r.db.one("SELECT id FROM errands")["id"]); tgreport.poll_commands(r, fk)
+    assert r.db.one("SELECT status FROM errands")["status"] in ("rejected", "pending")
+
+
+def test_telegram_requests_disabled_and_link_lockout(monkeypatch):
+    from zkdesk import tgreport
+    r, eid = _tg_repo(); r.set_setting("tg_emp_requests", "0"); fk = FakeTG()
+    _say(fk, 7, "/leave"); tgreport.poll_commands(r, fk); assert fk.sent == []
+    r.set_setting("tg_emp_requests", "1")
+    monkeypatch.setattr(r, "check_employee_pin", lambda c, p: None)
+    for _ in range(6):
+        _say(fk, 8, "/link 12 1111")
+    tgreport.poll_commands(r, fk)
+    assert "محاولات كثيرة" in fk.sent[-1][1]

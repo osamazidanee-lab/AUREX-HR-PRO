@@ -167,6 +167,8 @@ EMP_NEW7 = [("rest_days", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEF
             ("insurance_no", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
             ("work_nature", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+EMP_NEW9 = [("work_start", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),      # وقت دوام خاص بالموظف (فارغ = حسب الوردية)
+            ("work_end", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 EMP_NEW8 = [
     ('nickname', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
     ('mother_name', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -272,6 +274,7 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW6)
     _upgrade(db, "employees", EMP_NEW7)
     _upgrade(db, "employees", EMP_NEW8)
+    _upgrade(db, "employees", EMP_NEW9)
     _upgrade(db, "users", USER_NEW)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)

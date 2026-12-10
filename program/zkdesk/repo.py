@@ -17,7 +17,7 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # دوام وبيانات عمل (schema.EMP_NEW7)
             "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature",
             # توسعة 10.3 (schema.EMP_NEW8): أساسية/دوام/وظيفية/راتب/بنوك متعددة/بصمة
-            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv")
+            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv", "work_start", "work_end")
 
 
 def mobile_label(source):
@@ -130,6 +130,11 @@ class Repo:
         return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
 
     scope = None        # مجموعة أقسام المستخدم الحالي (None = الكل) — تُضبط عند الدخول من perms.scope()
+
+    def employees_unscoped(self, active_only=True):
+        """كل الموظفين بغض النظر عن نطاق أقسام المستخدم — للعمليات الداخلية (سحب الجهاز، ربط البصمات)."""
+        sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
+        return [self._dec(r) for r in self.db.q(sql)]
 
     def employees(self, active_only=True):
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
@@ -317,7 +322,7 @@ class Repo:
         المستخدم: تتبّع الخروج بإذن والرجوع عن طريق البصمة نفسها بلا أي إدخال يدوي إضافي). يرجع الأحدث
         أولاً، بحد أقصى limit. emp_id قد تكون رقماً مفرداً أو قائمة/مجموعة معرّفات (لتقرير عدة موظفين
         محدَّدين معاً — طلب المستخدم: اختيار موظفين محدَّدين بدل موظف واحد أو الكل)."""
-        sql = ("SELECT p.id,p.ts,p.code,p.device_id,p.source,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
+        sql = ("SELECT p.id,p.ts,p.punch,p.code,p.device_id,p.source,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
                "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
                "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
         params = [start, end_excl]
@@ -333,8 +338,11 @@ class Repo:
         out = []
         for grp in by_day.values():
             n = len(grp)
+            from . import punchkinds as PK
             for i, r in enumerate(grp):
-                if i == 0:
+                if int(r.get("punch") or 0) in PK.STATE_KIND:     # حالة صريحة من الجهاز/الإدخال اليدوي (استراحة، إذن، رجوع)
+                    kind = PK.STATE_KIND[int(r["punch"])]
+                elif i == 0:
                     kind = "in"
                 elif i == n - 1:
                     kind = "out"

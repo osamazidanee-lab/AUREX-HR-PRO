@@ -633,10 +633,10 @@ class EmployeeDialog(QDialog):
         nums = [int(e["code"]) for e in repo.employees() if str(e["code"]).isdigit()]
         return str(max(nums) + 1 if nums else 1)
 
-    def __init__(self, repo, emp=None, can_salary=True, can_sens=True):
+    def __init__(self, repo, emp=None, can_salary=True, can_sens=True, can_hours=True):
         super().__init__()
         from . import empplus, empui
-        self.repo, self.emp, self.can_salary, self.can_sens = repo, emp, can_salary, can_sens
+        self.repo, self.emp, self.can_salary, self.can_sens, self.can_hours = repo, emp, can_salary, can_sens, can_hours
         self.setObjectName("empdlg"); self.setStyleSheet(empui.QSS)
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 1240, 780, margin=24, min_w=0, min_h=0)
         e = emp or {}
@@ -845,6 +845,10 @@ class EmployeeDialog(QDialog):
         if not self.can_sens:
             for k in self._sens:
                 d.pop(k, None)
+        if not self.can_hours:
+            d.pop("work_start", None); d.pop("work_end", None)
+        elif bool(d.get("work_start")) != bool(d.get("work_end")) or (d.get("work_start") and not A.custom_hours(d)):
+            return say(self, "وقت الدوام الخاص: أدخل البداية والنهاية معاً بصيغة HH:MM (مثال 08:30) أو اتركهما فارغين.", True)
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
             for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type", "bank_name", "bank_account", "bank_iban", "bank_address"):
                 d.pop(k, None)
@@ -1000,8 +1004,8 @@ class EmployeeCardDialog(QDialog):
         fill(tb, data, [STATUS_COL.get(r["kind"]) for r in rows])
         v.addWidget(QLabel(T("<b>سجل البصمات</b> (دخول / خروج / خروج بإذن ورجوع)")))
         log = self.repo.punch_log(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00", self.emp["id"], limit=500)
-        kind_ar = {"in": "دخول", "out": "خروج", "midout": "خروج بإذن", "midin": "عودة من إذن", "mid": "حركة إضافية"}
-        kind_col = {"in": "#16a34a", "out": "#2563EB", "midout": "#ca8a04", "midin": "#0d9488", "mid": "#ca8a04"}
+        from .. import punchkinds as _PK; kind_ar = _PK.KIND_AR
+        kind_col = _PK.KIND_COL
         logt = make_table(["الوقت", "الحالة"], False); v.addWidget(logt, 1)
         ldata = [(r["ts"], T(kind_ar.get(r["kind"], ""))) for r in log]
         fill(logt, ldata, [kind_col.get(r["kind"]) for r in log])
@@ -1244,12 +1248,12 @@ class EmployeesPage(Page):
         mx = self.lc.limits()[0]
         if mx and len(self.repo.employees(False)) >= mx:
             return say(self, "بلغت حد الموظفين في ترخيصك (%d)" % mx, True)
-        if EmployeeDialog(self.repo, None, self.can("employees.salary"), self.can("employees.sensitive")).exec() == QDialog.Accepted:
+        if EmployeeDialog(self.repo, None, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours")).exec() == QDialog.Accepted:
             self.log("إضافة موظف"); self.refresh()
 
     def on_edit(self, *_):
         e = self.cur()
-        if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive")).exec() == QDialog.Accepted:
+        if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours")).exec() == QDialog.Accepted:
             self.log("تعديل الموظف %s" % e["code"]); self.refresh()
 
     def on_toggle(self):
@@ -1706,6 +1710,20 @@ class DeviceCard(QFrame):
                             % (("2px solid #2563EB", "rgba(37, 99, 235,.07)") if flag else ("1px solid #F4F6F8", "#ffffff")))
 
 
+def pull_summary(r):
+    """ملخص سحب المستخدمين مع كل ما لم يُسحب وسببه (حد الترخيص، أخطاء، أسماء تالفة على الجهاز)."""
+    s = "تم: %d مستخدم (جدد %d، محدّثون %d)" % (r["total"], r["new"], r["updated"])
+    if r["total"] == 0:
+        s += "\n⚠️ الجهاز لم يُرجع أي مستخدم. تأكد من كلمة سر الاتصال، أو استخدم «سحب الحضور» فينشئ الموظفين من أرقام البصمات."
+    if r.get("skipped"):
+        s += "\n⚠️ %d مستخدم لم يُضافوا لأنك بلغت حد الموظفين في الترخيص." % r["skipped"]
+    if r.get("failed"):
+        s += "\n⚠️ تعذّر %d: %s" % (len(r["failed"]), "، ".join("%s (%s)" % f for f in r["failed"][:5]))
+    if r.get("bad_names"):
+        s += "\n⚠️ اسم تالف على الجهاز نفسه (علامات استفهام) للأرقام: %s — صحّح الاسم من الموظفين ثم «إرسال الموظفين» للجهاز." % "، ".join(r["bad_names"][:10])
+    return s
+
+
 class DevicesPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "أجهزة البصمة", "أجهزة ZKTeco أو Hikvision على الشبكة: اختبار الاتصال، سحب الحضور والمستخدمين، إرسال الموظفين، ضبط الوقت")
@@ -1843,12 +1861,12 @@ class DevicesPage(Page):
         def show(r):
             if r.get("door"):
                 return "تم: %(count)d بصمة فتح باب (هذا الجهاز مخصَّص لفتح الأبواب — ما احتُسبت حضوراً، سُجِّلت بسجل التدقيق) خلال %(seconds)s ث" % r
-            return "تم: %(new)d بصمة جديدة من %(total)d (مستخدمو الجهاز %(users)d، جدد %(new_users)d) خلال %(seconds)s ث" % r + ("، تجاوز حد الترخيص: %d" % r["skipped"] if r["skipped"] else "")
+            return "تم: %(new)d بصمة جديدة من %(total)d (مستخدمو الجهاز %(users)d، جدد %(new_users)d) خلال %(seconds)s ث" % r + (("\n⚠️ تعذّر %d مستخدم" % len(r["failed"])) if r.get("failed") else "") + (("\n⚠️ %d اسم تالف على الجهاز" % len(r["bad_names"])) if r.get("bad_names") else "") + ("، تجاوز حد الترخيص: %d" % r["skipped"] if r["skipped"] else "")
         self._go("سحب الحضور", lambda d: zkdevice.collect(self.repo, d, self.lc.limits()[0], self.factory), show)
 
     def on_pull(self):
         self._go("سحب المستخدمين", lambda d: zkdevice.pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
-                 lambda r: "تم: %(total)d مستخدم (جدد %(new)d، محدّثون %(updated)d)" % r)
+                 lambda r: pull_summary(r))
 
     def on_fix_names(self):
         """إصلاح أسماء ظهرت علامات استفهام (????) أو حروف مشوّهة بدل العربي — سجلات قديمة اتسحبت قبل
@@ -1928,8 +1946,10 @@ class ManualPunchDialog(QDialog):
         f.addRow(dialog_header(T("إضافة بصمة يدوية"), "finger", "#0ea5e9", "#2563EB"))
         self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.employees()]
         self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd")
-        self.t = QTimeEdit(QTime.currentTime()); self.t.setDisplayFormat("HH:mm")
-        for l, w in (("الموظف", self.emp), ("التاريخ", self.d), ("الوقت", self.t)):
+        self.t = QTimeEdit(QTime.currentTime()); self.t.setDisplayFormat("HH:mm"); self.t.setLayoutDirection(Qt.LeftToRight)
+        from .. import punchkinds as _PK
+        self.kind = QComboBox(); [self.kind.addItem(T(n), v) for n, v in _PK.CHOICES]
+        for l, w in (("الموظف", self.emp), ("التاريخ", self.d), ("الوقت", self.t), ("نوع البصمة", self.kind)):
             f.addRow(l, w)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); f.addRow(bb)
 
@@ -1937,7 +1957,7 @@ class ManualPunchDialog(QDialog):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
         ts = self.d.date().toString("yyyy-MM-dd") + " " + self.t.time().toString("HH:mm") + ":00"
-        self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, 0)], "manual"); self.accept()
+        self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, self.kind.currentData())], "manual"); self.accept()
 
 
 class ReportsPage(Page):

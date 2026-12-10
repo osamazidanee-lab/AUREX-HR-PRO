@@ -40,6 +40,12 @@ class Reg:
     def line(self, k, ph=""):
         w = QLineEdit(str(self.val(k))); w.setPlaceholderText(ph); self.w[k] = w; self.kind[k] = "s"; return w
 
+    def hhmm(self, k):
+        from PySide6.QtCore import QRegularExpression
+        from PySide6.QtGui import QRegularExpressionValidator
+        w = self.line(k, "HH:MM"); w.setLayoutDirection(Qt.LeftToRight); w.setMaximumWidth(90); w.setAlignment(Qt.AlignCenter)
+        w.setValidator(QRegularExpressionValidator(QRegularExpression(r"^(|[0-2]?\d?(:[0-5]?\d?)?)$"))); return w
+
     def date(self, k):
         w = self.line(k, "YYYY-MM-DD"); w.setLayoutDirection(Qt.LeftToRight); return w
 
@@ -172,6 +178,14 @@ def tab_work(dlg, e, pg):
     s1 = section("طبيعة العمل وأيام الراحة", "shift")
     s1.form.addRow(_T("طبيعة العمل"), wide(Seg(dlg.work_nature, "blue")))
     s1.form.addRow(_T("مكان العمل"), dlg.work_loc); s1.form.addRow(_T("ساعات العمل يومياً"), R.float("daily_hours", 8, 0, 24, dec=1))
+    hw = QWidget(); hh = QHBoxLayout(hw); hh.setContentsMargins(0, 0, 0, 0); hh.setSpacing(8)
+    ws, we = R.hhmm("work_start"), R.hhmm("work_end")
+    for lb_, w_ in ((_T("من"), ws), (_T("إلى"), we)):
+        hh.addWidget(QLabel(lb_)); hh.addWidget(w_)
+    hh.addStretch(1)
+    if not getattr(dlg, "can_hours", True):
+        ws.setEnabled(False); we.setEnabled(False); ws.setToolTip(_T("ليس لديك صلاحية تعديل وقت الدوام"))
+    s1.form.addRow(_T("وقت دوام خاص بهذا الموظف (فارغ = حسب الوردية)"), wide(hw))
     days = QWidget(); dh = QHBoxLayout(days); dh.setContentsMargins(0, 0, 0, 0); dh.setSpacing(6)
     for c in dlg.rest:
         dh.addWidget(c, 1)
