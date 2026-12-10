@@ -230,7 +230,7 @@ else:
     try:
         w.open("dbsettings"); dbp = w.page("dbsettings"); app.processEvents()
         snap(w, "S01_dbsettings_locked", (1366, 760))
-        dbp.gate.hide(); dbp.box.show(); dbp.refresh(); app.processEvents(); snap(w, "S02_dbsettings_open", (1366, 900))
+        import time as _tt; dbp._until = _tt.time() + 300; dbp.gate.hide(); dbp.box.show(); dbp.refresh(); app.processEvents(); snap(w, "S02_dbsettings_open", (1366, 900))
     except Exception as ex_:
         print("dbsettings shot failed:", ex_)
     from zkdesk.gui import hr_pages as _hp

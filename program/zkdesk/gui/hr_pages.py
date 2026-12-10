@@ -349,7 +349,7 @@ class UserDialog(QDialog):
         f2.addRow(T("أقصى مبلغ لسلفة أو بند رواتب"), self.max_amt)
         self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QTimeEdit(), QTimeEdit()
         for tm in (self.t1, self.t2):
-            tm.setDisplayFormat("HH:mm")
+            tm.setDisplayFormat("HH:mm"); tm.setLayoutDirection(Qt.LeftToRight); tm.setMinimumWidth(90)
         spec = str(u.get("login_hours") or "")
         a1, a2 = (spec.split("-", 1) + ["18:00"])[:2] if "-" in spec else ("08:00", "18:00")
         self.t1.setTime(QTime.fromString(a1.strip(), "HH:mm")); self.t2.setTime(QTime.fromString(a2.strip(), "HH:mm")); self.hrs_on.setChecked(bool(spec))
