@@ -33,6 +33,8 @@ MSSQL = [
         status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(10) NOT NULL DEFAULT 'sync')""",
     """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ux_punch') CREATE UNIQUE INDEX ux_punch ON punches(device_id, code, ts)""",
     """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_punch_ts') CREATE INDEX ix_punch_ts ON punches(ts)""",
+    # 10.9.0: بحث البصمات برقم الموظف (ملف الموظف، آخر بصمة، الحذف، طرق التحقق) كان يمسح الجدول كله
+    """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_punch_code_ts') CREATE INDEX ix_punch_code_ts ON punches(code, ts)""",
     """IF OBJECT_ID('contracts') IS NULL CREATE TABLE contracts(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL, no NVARCHAR(40) NOT NULL DEFAULT '', kind NVARCHAR(40) NOT NULL DEFAULT '', start_d NVARCHAR(10) NOT NULL DEFAULT '', end_d NVARCHAR(10) NOT NULL DEFAULT '', salary NVARCHAR(200) NOT NULL DEFAULT '', body NVARCHAR(MAX) NOT NULL DEFAULT '', status NVARCHAR(20) NOT NULL DEFAULT 'active', created NVARCHAR(19) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('holidays') IS NULL CREATE TABLE holidays(id INT IDENTITY PRIMARY KEY, day NVARCHAR(10) NOT NULL UNIQUE, name NVARCHAR(120) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('patterns') IS NULL CREATE TABLE patterns(id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, cycle NVARCHAR(300) NOT NULL)""",
@@ -79,6 +81,7 @@ SQLITE = [
         status INTEGER NOT NULL DEFAULT 0, punch INTEGER NOT NULL DEFAULT 0, source TEXT NOT NULL DEFAULT 'sync')""",
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_punch ON punches(device_id, code, ts)",
     "CREATE INDEX IF NOT EXISTS ix_punch_ts ON punches(ts)",
+    "CREATE INDEX IF NOT EXISTS ix_punch_code_ts ON punches(code, ts)",
     """CREATE TABLE IF NOT EXISTS contracts(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL, no TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', start_d TEXT NOT NULL DEFAULT '', end_d TEXT NOT NULL DEFAULT '', salary TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS holidays(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS patterns(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, cycle TEXT NOT NULL)""",

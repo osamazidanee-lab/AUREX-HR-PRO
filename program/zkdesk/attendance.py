@@ -154,8 +154,22 @@ def payroll(emp, shift, s, x=None):
     ins = round(taxable_base * float(x["ins_pct"]) / 100, 2)
     tax = round(max(0.0, taxable_base + ot_auto + x["ot_amount"] + x["bonus"] - ins) * float(x["tax_pct"]) / 100, 2)
     net = round(gross - deduct_abs + allow + ot_auto + x["ot_amount"] + x["bonus"] - x["deduction"] - x["loan"] - ins - tax, 2)
-    return {"gross": round(gross, 2), "deduct": deduct_abs, "ot_pay": ot_auto, "ot_manual": round(x["ot_amount"], 2), "ot_manual_hours": x["ot_hours"], "allow": round(allow, 2),
+    return {"gross": round(gross, 2), "deduct": deduct_abs, "cola": cola_part(emp, allow), "ot_pay": ot_auto, "ot_manual": round(x["ot_amount"], 2), "ot_manual_hours": x["ot_hours"], "allow": round(allow, 2),
             "bonus": round(x["bonus"], 2), "other_deduct": round(x["deduction"], 2), "loan": round(x["loan"], 2), "ins": ins, "tax": tax, "net": net, "ot_rate": round(auto_rate, 2)}
+
+
+def cola_part(emp, allow):
+    """جزء «بدل غلاء المعيشة» من إجمالي البدلات (10.10.0). يُخزَّن ضمن allow_json بالمفتاح cola ويدخل بالبدلات أصلاً،
+    فهنا نفصله فقط ليظهر سطراً مستقلاً بالقسيمة — بالتناسب إن كانت البدلات مقسومة لمدى جزئي من الشهر."""
+    import json
+    try:
+        al = json.loads(emp.get("allow_json") or "{}")
+        cola, tot = float(al.get("cola") or 0), sum(float(v or 0) for v in al.values())
+    except (ValueError, TypeError, AttributeError):
+        return 0.0
+    if cola <= 0 or tot <= 0 or allow <= 0:
+        return 0.0
+    return round(min(allow, cola * allow / tot), 2)
 
 
 _HM = __import__("re").compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")

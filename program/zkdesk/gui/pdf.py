@@ -7,13 +7,15 @@ from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
 
 # قوالب التقارير (الإصدار 10.2): ملكي/زمرّدي/أونيكس/كلاسيكي/رسمي + مخصّص بلونين يختارهما الزبون
 THEMES = {
+    # 10.9.0: الافتراضي الجديد — فاتح بألوان البرنامج (بلا كتل غامقة: طباعة أسرع وحبر أقل)
+    "aurex": dict(name="AUREX — أزرق ملكي فاتح", ink="#0B1B3F", rule="#2563EB", band_bg="#EEF4FF", band_fg="#1E3A8A", head_bg="#E8F0FE", head_fg="#0B1B3F", zebra="#F8FAFF", total="#E6EEFC", line="#BFD3F6", soft="#F5F8FF", grey="#475569"),
     "royal": dict(name="ملكي — كحلي وذهبي", ink="#0B1F3A", rule="#B8892B", band_bg="#0B1F3A", band_fg="#E8C77A", head_bg="#0B1F3A", head_fg="#F3DFA6", zebra="#FBF8F1", total="#F3E8CC", line="#D9C9A0", soft="#FBF8F1", grey="#6B7280"),
     "emerald": dict(name="زمرّدي — أخضر وذهبي", ink="#064E3B", rule="#C9A227", band_bg="#064E3B", band_fg="#F2DC8B", head_bg="#065F46", head_fg="#FDF3C8", zebra="#F4FBF7", total="#E3F4EA", line="#B9DCC9", soft="#F4FBF7", grey="#5B6B64"),
     "onyx": dict(name="أونيكس — أسود وفضي", ink="#111827", rule="#9CA3AF", band_bg="#111827", band_fg="#F3F4F6", head_bg="#1F2937", head_fg="#F9FAFB", zebra="#F7F7F8", total="#E5E7EB", line="#D1D5DB", soft="#F7F7F8", grey="#6B7280"),
     "classic": dict(name="كلاسيكي — أزرق فاتح", ink="#1E40AF", rule="#BFD7FF", band_bg="#F0F6FF", band_fg="#1E40AF", head_bg="#E6F0FF", head_fg="#1E40AF", zebra="#FAFCFF", total="#EEF5FF", line="#DCE7F7", soft="#F5F9FF", grey="#64748B"),
     "mono": dict(name="رسمي مبسّط — أبيض وأسود", ink="#111111", rule="#111111", band_bg="#FFFFFF", band_fg="#111111", head_bg="#EEEEEE", head_fg="#111111", zebra="#FAFAFA", total="#E8E8E8", line="#999999", soft="#FFFFFF", grey="#555555"),
 }
-TH = dict(THEMES["royal"], font="Segoe UI", size=10, footer="", logo=True)
+TH = dict(THEMES["aurex"], font="Cairo", size=10, footer="", logo=True)
 
 
 def _mix(c, w, t):
@@ -32,7 +34,7 @@ def _refresh():
 
 def use_theme(repo=None):
     """يقرأ إعدادات تصميم التقارير من الإعدادات العامة ويطبّقها على كل مستند يُولَّد بعدها."""
-    key = (repo.setting("report_theme", "royal") if repo else "royal") or "royal"
+    key = (repo.setting("report_theme", "aurex") if repo else "aurex") or "aurex"
     if key == "custom" and repo:
         p, g = repo.setting("report_primary", "#0B1F3A") or "#0B1F3A", repo.setting("report_accent", "#B8892B") or "#B8892B"
         try:
@@ -41,8 +43,8 @@ def use_theme(repo=None):
         except ValueError:
             th = dict(THEMES["royal"])
     else:
-        th = dict(THEMES.get(key, THEMES["royal"]))
-    th["font"] = (repo.setting("report_font", "Segoe UI") if repo else "Segoe UI") or "Segoe UI"
+        th = dict(THEMES.get(key, THEMES["aurex"]))
+    th["font"] = (repo.setting("report_font", "Cairo") if repo else "Cairo") or "Cairo"
     try:
         th["size"] = int((repo.setting("report_size", "10") if repo else "10") or 10)
     except ValueError:

@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox
 from .. import backup, dbpass, selfupdate
 from . import glassui, guide
 from . import pages
-from . import theme
+from . import fonts, theme
 from .pages import Page, btn, dialog_header, fill, icon_btn, make_table, rtl_form, run_bg, say
 from ..i18n import T
 
@@ -763,7 +763,7 @@ class CircularConnectionDiagram(QWidget):
         p.setBrush(QBrush(cg)); p.setPen(QPen(QColor(255, 255, 255, 90), 2)); p.drawEllipse(QPointF(cx, cy), cr, cr)
         p.setPen(QColor("#ffffff")); f = QFont("Georgia", 20); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(cx - cr, cy - cr, cr * 2, cr * 2), Qt.AlignCenter, "A")
-        p.setPen(QColor("#1E293B")); f2 = QFont("Segoe UI", 9); f2.setBold(True); p.setFont(f2)
+        p.setPen(QColor("#1E293B")); f2 = QFont(fonts.family(), 9); f2.setBold(True); p.setFont(f2)
         p.drawText(QRectF(cx - 70, cy + cr + 6, 140, 18), Qt.AlignCenter, "AUREX HR PRO")
         # العقد المحيطة: شارة زجاجية + تسمية + حالة
         self._hit = []
@@ -773,9 +773,9 @@ class CircularConnectionDiagram(QWidget):
             dot_c = color(ok)
             p.setBrush(QBrush(dot_c)); p.setPen(QPen(QColor("#FFFFFF"), 2))
             p.drawEllipse(QPointF(x - node_r * .78, y + node_r * .78), 7, 7)
-            p.setPen(QColor("#1E293B")); f3 = QFont("Segoe UI", 8); f3.setBold(True); p.setFont(f3)
+            p.setPen(QColor("#1E293B")); f3 = QFont(fonts.family(), 8); f3.setBold(True); p.setFont(f3)
             p.drawText(QRectF(x - 70, y + node_r + 6, 140, 16), Qt.AlignCenter, T(label))
-            p.setPen(dot_c); f4 = QFont("Segoe UI", 7.5); p.setFont(f4)
+            p.setPen(dot_c); f4 = QFont(fonts.family(), 7.5); p.setFont(f4)
             p.drawText(QRectF(x - 90, y + node_r + 22, 180, 28), Qt.AlignCenter | Qt.TextWordWrap, detail[:46])
             self._hit.append((QRectF(x - node_r, y - node_r, node_r * 2, node_r * 2), label, detail))
         p.end()

@@ -440,9 +440,14 @@ QFrame#loading { background: #FFFFFF; border: 2px solid #93C5FD; border-radius: 
 QFrame#emphead { background: #F0F6FF; border: 1px solid #DBE4F5; border-radius: 14px; }
 QLabel#empname { color: #1E293B; font-size: 19px; font-weight: 800; }
 QLabel#empnet { background: #ECFDF5; color: #065F46; border-radius: 12px; padding: 9px; font-size: 17px; font-weight: 800; }
-QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0EAFF, stop:.5 #EDE9FE, stop:1 #E0F2FE); border: 1px solid #C7D7FE; border-radius: 16px; }
-QFrame#pagehead QLabel#pagetitle { color: #1E293B; font-size: 20px; font-weight: 800; }
-QFrame#pagehead QLabel#pagehint { color: #475569; font-size: 11px; }
+QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #1E3A8A, stop:.55 #2563EB, stop:1 #7C3AED); border: none; border-radius: 20px; }
+QFrame#pagehead QLabel#pagetitle { color: #FFFFFF; font-size: 22px; font-weight: 900; background: transparent; }
+QFrame#pagehead QLabel#pagehint { color: rgba(255,255,255,0.88); font-size: 12px; font-weight: 600; background: transparent; }
+QFrame#herostat { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.32); border-radius: 14px; }
+QFrame#herostat QLabel { background: transparent; color: #FFFFFF; }
+QFrame#glassbar { background: rgba(255,255,255,0.72); border: 1px solid #DCE6FA; border-radius: 16px; }
+QFrame#sidereport { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #F5F8FF, stop:1 #EEF2FF); border: 1px solid #DCE6FA; border-radius: 18px; }
+QFrame#sidereport QPlainTextEdit { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 6px; }
 QWidget#page QPushButton { background: #EFF6FF; color: #1D4ED8; border: 1px solid #93C5FD; border-radius: 10px; padding: 8px 16px; font-weight: 700; }
 QWidget#page QPushButton:hover { background: #DBEAFE; }
 QWidget#page QPushButton#primary { background: #2563EB; color: #ffffff; border-color: #2563EB; }
