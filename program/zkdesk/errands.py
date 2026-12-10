@@ -1,7 +1,7 @@
 """أذونات المشاوير: طلب من جوال الموظف ← موافقة المدير ← بدء المشوار ← الرجوع.
 مشوار العمل يُحسب من الدوام، والمشوار الخاص يُخصم من ساعاته (انظر attendance.day_row)."""
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 KINDS = {"work": "مشوار عمل", "private": "مشوار خاص"}
 OPEN = ("pending", "approved", "out")
@@ -103,7 +103,50 @@ def private_map(repo):
             continue
         out.setdefault(r["emp_id"], {}).setdefault(r["day"], []).append((a, b))
     _permit_intervals(repo, out)
+    _break_intervals(repo, out)
     return out
+
+
+def _break_intervals(repo, out):
+    """استراحات تطبيق الموظفين (بصمتا 2 و3 من الجوال، 10.9.0) تُخصم من ساعات اليوم:
+    كلها إن كانت الاستراحة غير مدفوعة، أو ما زاد على المسموح فقط (العدد × المدة) إن فُعّل «التجاوز يُخصم».
+    بصمات الاستراحة من أجهزة البصمة لا تتأثر (سلوكها كما كان)."""
+    from . import appctl, punchkinds as PK
+    c = appctl.cfg(repo)
+    if c["break_paid"] and not c["break_over_late"]:
+        return
+    try:
+        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (2,3) AND source IN ('mobile','mobile-offline') ORDER BY ts")
+    except Exception:
+        return
+    if not rows:
+        return
+    ids = {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+    by = {}
+    for r in rows:
+        by.setdefault((r["code"], str(r["ts"])[:10]), []).append((str(r["ts"])[:19], int(r["punch"])))
+    allow = c["break_count"] * c["break_min"] * 60
+    for (code, day), lst in by.items():
+        eid = ids.get(code)
+        if eid is None:
+            continue
+        spans = []
+        for a, b in PK.pairs(lst, PK.BREAK_OUT, PK.BREAK_IN):
+            try:
+                ta = datetime.strptime(a, "%Y-%m-%d %H:%M:%S")
+                tb = datetime.strptime(b, "%Y-%m-%d %H:%M:%S") if b else datetime.strptime(day + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                continue
+            spans.append((ta, tb))
+        if not c["break_paid"]:
+            out.setdefault(eid, {}).setdefault(day, []).extend(spans)
+            continue
+        left = allow                                  # مدفوعة: نخصم ما بعد استنفاد المسموح فقط
+        for ta, tb in spans:
+            d = (tb - ta).total_seconds()
+            if d <= left:
+                left -= d; continue
+            out.setdefault(eid, {}).setdefault(day, []).append((ta + timedelta(seconds=left), tb)); left = 0
 
 
 def _permit_intervals(repo, out):

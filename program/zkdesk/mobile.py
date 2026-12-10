@@ -13,7 +13,8 @@ from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 from . import attendance as A
-from . import errands, phonebox, summary
+from . import appctl, errands, phonebox, summary
+from . import punchkinds as PK
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
@@ -410,8 +411,7 @@ def checkin_apk_path():
 
 def checkin_status(repo, code):
     """آخر دخول/خروج اليوم لهذا الموظف — تُعرض بصفحة /checkin بعد كل تسجيل."""
-    today = date.today()
-    rows = sorted(p["ts"] for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+    rows = _day_punches(repo, code, date.today())
     return {"count": len(rows), "first": rows[0][11:16] if rows else "", "last": rows[-1][11:16] if rows else ""}
 
 
@@ -432,12 +432,80 @@ def event_time(t, now=None):
     return d
 
 
-def _day_punches(repo, code, day):
-    return sorted(str(p["ts"])[:19] for p in repo.punches(day.isoformat() + " 00:00:00", (day + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+BREAK_STATES = (PK.BREAK_OUT, PK.BREAK_IN)
+
+
+def _day_rows(repo, code, day):
+    """[(ts, punch, source)] لبصمات اليوم لهذا الموظف، مرتّبة. punch: حالة البصمة (0 عادي، 2/3 استراحة...)."""
+    rows = repo.db.q("SELECT ts,punch,source FROM punches WHERE code=? AND ts>=? AND ts<? ORDER BY ts",
+                     (str(code), day.isoformat() + " 00:00:00", (day + timedelta(days=1)).isoformat() + " 00:00:00"))
+    return [(str(r["ts"])[:19], int(r.get("punch") or 0), r.get("source") or "") for r in rows]
+
+
+def _day_punches(repo, code, day, io_only=True):
+    """أوقات بصمات الدخول/الخروج لليوم. بصمات الاستراحة (حالتا 2 و3) لا تُعدّ دخولاً ولا خروجاً."""
+    return [t for t, k, _ in _day_rows(repo, code, day) if not io_only or k not in BREAK_STATES]
 
 
 def _punch_exists(repo, code, ts):
-    return ts in _day_punches(repo, code, datetime.strptime(ts, A.FMT).date())
+    return ts in _day_punches(repo, code, datetime.strptime(ts, A.FMT).date(), io_only=False)
+
+
+def breaks_today(repo, code, day=None):
+    """[(بداية، نهاية|None)] لاستراحات اليوم."""
+    return PK.pairs([(t, k) for t, k, _ in _day_rows(repo, code, day or date.today()) if k in BREAK_STATES], PK.BREAK_OUT, PK.BREAK_IN)
+
+
+def break_info(repo, e, now=None):
+    """حالة الاستراحة لشاشة الجوال: المفتوحة الآن، والمستعمل، والمتبقي من العدد."""
+    now = now or datetime.now(); c = appctl.cfg(repo)
+    lst = breaks_today(repo, e["code"], now.date())
+    used = 0
+    for a, b in lst:
+        ta = datetime.strptime(a, A.FMT); tb = datetime.strptime(b, A.FMT) if b else now
+        used += max(0, int((tb - ta).total_seconds() // 60))
+    op = lst[-1][0] if lst and lst[-1][1] is None else ""
+    ends = (datetime.strptime(op, A.FMT) + timedelta(minutes=c["break_min"])).strftime("%H:%M") if op else ""
+    return {"open": op[11:16], "open_ts": op, "ends": ends, "count": len(lst), "max_count": c["break_count"], "minutes": c["break_min"],
+            "alert": c["break_alert"], "used_min": used, "left": max(0, c["break_count"] - len(lst))}
+
+
+def do_break(repo, eid, action, data=None):
+    """بدء استراحة (start) أو الرجوع منها (end) من جوال الموظف. تُحفظ كبصمة بحالة 2/3 مثل مفاتيح أجهزة ZKTeco."""
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    t = (data or {}).get("t")
+    when = event_time(t) if t else datetime.now()
+    if t and not appctl.can(repo, eid, "offline"):
+        raise ApiError(403, "التسجيل دون اتصال غير مفعّل لحسابك")
+    info = break_info(repo, e, when)
+    if action == "start":
+        if not appctl.can(repo, eid, "break"):
+            raise ApiError(403, "الاستراحة غير مفعّلة لحسابك")
+        if day_state(repo, e["code"], when.date()) != "in":
+            raise ApiError(409, "سجّل دخولك أولاً")
+        if info["open"]:
+            raise ApiError(409, "أنت في استراحة الآن")
+        er = errands.latest(repo, eid, when)
+        if er and er["status"] == "out":
+            raise ApiError(409, "أنت خارج بإذن — سجّل رجوعك أولاً")
+        if info["left"] <= 0:
+            raise ApiError(409, "استنفدت استراحات اليوم (%d)" % info["max_count"])
+        state, label = PK.BREAK_OUT, "بدء استراحة"
+    elif action == "end":
+        if not info["open"]:
+            raise ApiError(409, "لا توجد استراحة مفتوحة")
+        state, label = PK.BREAK_IN, "رجوع من الاستراحة"
+    else:
+        raise ApiError(400, "إجراء غير معروف")
+    taken = set(_day_punches(repo, e["code"], when.date(), io_only=False))
+    if taken:
+        when = max(when, datetime.strptime(max(taken), A.FMT) + timedelta(seconds=1))   # بعد آخر بصمة دائماً، بلا تصادم بالثانية نفسها
+    ts = when.strftime(A.FMT)
+    repo.add_punches(0, [(e["code"], ts, 0, state)], "mobile-offline" if t else "mobile")
+    repo.audit("mobile", "%s من جوال الموظف: %s" % (label, e["name"]))
+    return {"ok": True, "name": e["name"], "time": ts[11:16], **emp_day(repo, e)}
 
 
 def _once_a_day(repo, code, day, when):
@@ -461,6 +529,10 @@ def do_checkin(repo, eid, data=None):
     if why:
         repo.audit("mobile", "تنبيه موقع: %s — %s" % (e["name"], why))
     t = (data or {}).get("t")
+    if t and not appctl.can(repo, eid, "offline"):
+        raise ApiError(403, "التسجيل دون اتصال غير مفعّل لحسابك")
+    if break_info(repo, e)["open"] and not t:
+        raise ApiError(409, "أنت في استراحة — سجّل رجوعك من الاستراحة أولاً")
     if t:
         d = event_time(t)
         ts = d.strftime(A.FMT)
@@ -478,10 +550,10 @@ def do_checkin(repo, eid, data=None):
     return {"ok": True, "name": e["name"], "time": now[11:16], **emp_day(repo, e)}
 
 
-def day_state(repo, code):
-    """none: لم يحضر. in: على رأس عمله. out: سجّل خروجه (بصمتان بينهما دقيقة فأكثر، كما يحسبها محرك الحضور)."""
-    today = date.today()
-    ts = sorted(str(p["ts"])[:19] for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == code)
+def day_state(repo, code, day=None):
+    """none: لم يحضر. in: على رأس عمله. out: سجّل خروجه (بصمتان بينهما دقيقة فأكثر، كما يحسبها محرك الحضور).
+    بصمات الاستراحة لا تُحسب هنا."""
+    ts = _day_punches(repo, code, day or date.today())
     if not ts:
         return "none"
     gap = datetime.strptime(ts[-1], A.FMT) - datetime.strptime(ts[0], A.FMT)
@@ -491,9 +563,12 @@ def day_state(repo, code):
 def day_events(repo, e):
     """الخط الزمني لليوم لشاشة السجل: دخول، خروج بإذن، عودة، خروج. off=True للتسجيل الذي وصل دون اتصال."""
     today = date.today()
-    rows = [p for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
-    rows.sort(key=lambda p: str(p["ts"]))
+    rows = [{"ts": t, "source": src} for t, k, src in _day_rows(repo, e["code"], today) if k not in BREAK_STATES]
     ev = []
+    for a, b in breaks_today(repo, e["code"], today):
+        ev.append({"k": "break_out", "t": a[11:16], "label": "بدء استراحة", "off": False})
+        if b:
+            ev.append({"k": "break_in", "t": b[11:16], "label": "رجوع من الاستراحة", "off": False})
     if rows:
         ev.append({"k": "in", "t": str(rows[0]["ts"])[11:16], "label": "تسجيل دخول", "off": rows[0].get("source") == "mobile-offline"})
         last = rows[-1]
@@ -525,7 +600,8 @@ def emp_shift(repo, e):
 
 def emp_day(repo, e):
     """كل ما تحتاجه شاشة تطبيق الموظف."""
-    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e), **emp_shift(repo, e)}
+    return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e),
+            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "now": datetime.now().strftime(A.FMT)}
 
 
 def do_errand(repo, eid, action, data):
@@ -535,10 +611,28 @@ def do_errand(repo, eid, action, data):
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
     try:
         if action == "request":
+            if not appctl.can(repo, eid, "errand"):
+                raise ApiError(403, "الخروج بإذن غير مفعّل لحسابك")
             if day_state(repo, e["code"]) == "none":
                 raise ValueError("سجّل حضورك أولاً")
-            errands.request(repo, eid, data.get("kind", ""), data.get("place", ""), data.get("expected", ""), data.get("note", ""))
+            if break_info(repo, e)["open"]:
+                raise ValueError("أنت في استراحة — سجّل رجوعك أولاً")
+            c = appctl.cfg(repo); now = datetime.now()
+            exp = str(data.get("expected", "")).strip()
+            if c["errand_max_min"] and len(exp) == 5 and exp[2] == ":" and exp.replace(":", "").isdigit():
+                mins = int(exp[:2]) * 60 + int(exp[3:]) - (now.hour * 60 + now.minute)
+                if mins > c["errand_max_min"]:
+                    raise ValueError("أقصى مدة للإذن %d دقيقة" % c["errand_max_min"])
+            if c["errand_month_max"]:
+                n = repo.db.one("SELECT COUNT(*) AS n FROM errands WHERE emp_id=? AND day LIKE ? AND status IN ('pending','approved','out','done')", (eid, now.strftime("%Y-%m") + "%"))
+                if int((n or {}).get("n") or 0) >= c["errand_month_max"]:
+                    raise ValueError("وصلت الحد الشهري للأذونات (%d)" % c["errand_month_max"])
+            rid = errands.request(repo, eid, data.get("kind", ""), data.get("place", ""), data.get("expected", ""), data.get("note", ""))
+            if not c["errand_approval"]:
+                errands.decide(repo, rid, True, "تلقائي (لا يحتاج موافقة)")
         else:
+            if action == "start" and break_info(repo, e)["open"]:
+                raise ValueError("أنت في استراحة — سجّل رجوعك أولاً")
             errands.move(repo, eid, action, event_time(data["t"]) if data.get("t") and action in ("start", "back") else None)
     except ValueError as ex:
         raise ApiError(400, str(ex))
@@ -846,6 +940,31 @@ if(store.get("mh_secret")) screenMain(); else screenPair();
 </body></html>"""
 
 
+def need(repo, eid, svc):
+    """الخادم يرفض أي خدمة لم يسمح بها المدير، حتى لو أُرسل الطلب من خارج التطبيق."""
+    if not appctl.can(repo, eid, svc):
+        raise ApiError(403, "خدمة «%s» غير مفعّلة لحسابك — راجع الإدارة" % appctl.SVC_AR.get(svc, svc))
+
+
+def emp_team(repo, eid):
+    """«فريقي» للمشرف: حالة زملاء القسم اليوم."""
+    me = repo.employee(eid)
+    out = []
+    for x in repo.employees(False):
+        if not x["active"] or x["id"] == eid or (me.get("dept_id") and x.get("dept_id") != me.get("dept_id")):
+            continue
+        st_ = day_state(repo, x["code"]); er = errands.latest(repo, x["id"]); br = break_info(repo, x)
+        lab = {"none": "لم يحضر", "in": "على رأس عمله", "out": "انصرف"}[st_]
+        if br["open"]:
+            st_, lab = "break", "في استراحة منذ " + br["open"]
+        elif er and er["status"] == "out":
+            st_, lab = "errand", "خارج بإذن منذ " + er["out_ts"][11:16]
+        out.append({"name": x["name"], "state": st_, "label": lab, "first": checkin_status(repo, x["code"])["first"]})
+    order = {"in": 0, "break": 1, "errand": 2, "none": 3, "out": 4}
+    out.sort(key=lambda z: (order.get(z["state"], 9), z["name"]))
+    return {"items": out[:200], "in": sum(1 for z in out if z["state"] in ("in", "break", "errand")), "total": len(out)}
+
+
 def handle(st, method, raw_path, body, headers, ip):
     """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError."""
     st.firewall(ip)
@@ -881,21 +1000,35 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/checkin":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_checkin(st.repo, info["emp_id"], data))
+    if method == "POST" and path in (API + "/checkin/break/start", API + "/checkin/break/end"):
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        with st.lock:
+            return J(do_break(st.repo, info["emp_id"], path.rsplit("/", 1)[1], data))
+    if method == "POST" and path == API + "/checkin/team":
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        need(st.repo, info["emp_id"], "team")
+        return J(emp_team(st.repo, info["emp_id"]))
     if method == "POST" and path == API + "/checkin/leave":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        need(st.repo, info["emp_id"], "leave")
         return J(do_leave_request(st.repo, info["emp_id"], data))
     if method == "POST" and path in (API + "/checkin/ack", API + "/checkin/fix", API + "/checkin/swap", API + "/checkin/ask", API + "/checkin/fixes"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        what = path.rsplit("/", 1)[1]
+        if what in ("fix", "swap", "ask"):
+            need(st.repo, info["emp_id"], what)
         return J(do_phone_request(st.repo, info["emp_id"], path.rsplit("/", 1)[1], data))
     if method == "POST" and path == API + "/checkin/inbox":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(emp_inbox(st.repo, info["emp_id"], is_private(ip)))
     if method == "POST" and path in (API + "/checkin/month", API + "/checkin/leaves", API + "/checkin/payslip"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        need(st.repo, info["emp_id"], {"month": "month", "leaves": "leave", "payslip": "payslip"}[path.rsplit("/", 1)[1]])
         fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip}[path.rsplit("/", 1)[1]]
         return J(fn(st.repo, info["emp_id"], *([data.get("month")] if path.rsplit("/", 1)[1] in ("month", "payslip") else [])))
     if method == "POST" and path == API + "/checkin/loan":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        need(st.repo, info["emp_id"], "loan")
         return J(do_loan_request(st.repo, info["emp_id"], data))
     if method == "POST" and path == API + "/checkin_status":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
