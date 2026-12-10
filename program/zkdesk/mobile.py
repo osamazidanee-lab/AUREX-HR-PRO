@@ -965,6 +965,59 @@ def emp_team(repo, eid):
     return {"items": out[:200], "in": sum(1 for z in out if z["state"] in ("in", "break", "errand")), "total": len(out)}
 
 
+DASH_TTL = 12 * 3600
+
+
+def dash_allowed(u):
+    """لوحة المدير: مدير النظام، أو من يملك صلاحية تقارير الدوام."""
+    from zkapp import security
+    return (u.get("perms") or "") == "*" or "reports" in security.user_perms(u)
+
+
+def dash_route(st, method, path, body, headers, ip, J):
+    """لوحة المدير على الجوال (100.10.1): صفحة + دخول بحساب مستخدم البرنامج + بيانات اليوم."""
+    from . import dashdata
+    from zkapp import security
+    if method == "GET" and path in ("/dash", "/dash/"):
+        return 200, "text/html; charset=utf-8", dashdata.DASH_HTML.encode("utf-8")
+    if method == "POST" and path == "/dash/login":
+        try:
+            data = json.loads(body.decode("utf-8")) if body else {}
+        except ValueError:
+            raise ApiError(400, "JSON غير صالح")
+        u = str(data.get("u", "")).strip().lower()[:64]; pw = str(data.get("p", ""))[:256]
+        if security.locked("dash:" + u, "daship:" + ip):
+            raise ApiError(429, "محاولات كثيرة — حاول بعد دقائق")
+        r = st.repo.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
+        r = dict(r) if r else None
+        if not r or not security.check_pw(pw, r["pass_hash"]):
+            security.fail("dash:" + u, "daship:" + ip); st.fail(ip)
+            raise ApiError(401, "بيانات الدخول غير صحيحة")
+        if not dash_allowed(r):
+            raise ApiError(403, "هذا الحساب لا يملك صلاحية تقارير الدوام")
+        security.ok_login("dash:" + u, "daship:" + ip)
+        tok = secrets.token_urlsafe(32)
+        with st.lock:
+            t = st.now(); st.dash = {k: v for k, v in getattr(st, "dash", {}).items() if v["exp"] > t}
+            st.dash[tok] = {"uid": r["id"], "user": u, "exp": t + DASH_TTL}
+        try:
+            st.repo.audit("mobile", "دخول لوحة المدير على الجوال: %s من %s" % (u, ip))
+        except Exception:
+            pass
+        return J({"token": tok, "user": r.get("full_name") or u})
+    if method == "GET" and path == "/dash/data":
+        tok = headers.get("X-Dash", "")
+        with st.lock:
+            ses = getattr(st, "dash", {}).get(tok)
+        if not ses or ses["exp"] < st.now():
+            raise ApiError(401, "انتهت الجلسة — ادخل من جديد")
+        r = st.repo.db.one("SELECT * FROM users WHERE id=? AND active=1", (ses["uid"],))
+        if not r or not dash_allowed(dict(r)):
+            raise ApiError(401, "الحساب لم يعد مسموحاً")
+        return J(dashdata.today_summary(st.repo))
+    raise ApiError(404, "غير موجود")
+
+
 def handle(st, method, raw_path, body, headers, ip):
     """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError."""
     st.firewall(ip)
@@ -976,6 +1029,8 @@ def handle(st, method, raw_path, body, headers, ip):
         return J({"ok": True, "app": "OZ_HR"})
     if method == "GET" and path == "/checkin":
         return 200, "text/html; charset=utf-8", CHECKIN_PAGE.encode("utf-8")
+    if path.startswith("/dash"):
+        return dash_route(st, method, path, body, headers, ip, J)
     try:
         data = json.loads(body.decode("utf-8")) if body else {}
     except ValueError:

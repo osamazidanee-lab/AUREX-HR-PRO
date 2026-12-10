@@ -102,3 +102,38 @@ def check_on_start(win, repo, version):
         if found and found[0]:
             UpdatePrompt(win, repo, found[0], version).exec()
     timer.timeout.connect(poll); timer.start(500)
+
+
+class NetUpdatePrompt(UpdatePrompt):
+    """تحديث جهاز فرعي من الجهاز الرئيسي عبر الشبكة (100.10.1): المثبّت محفوظ في القاعدة المشتركة، فلا يحتاج
+    الفرعي إنترنت. «إلزامي» = لا يوجد زر «لاحقاً» ويبدأ التحديث تلقائياً بعد عدّ تنازلي."""
+    COUNT = 30
+
+    def __init__(self, parent, repo, info, version):
+        super().__init__(parent, repo, dict(info), version)
+        self.setWindowTitle(T("تحديث من الجهاز الرئيسي"))
+        self.forced = bool(info.get("forced"))
+        self.status.show(); self.status.setText(T("النسخة الجديدة منشورة على الجهاز الرئيسي — التنزيل من الشبكة الداخلية بدون إنترنت."))
+        if self.forced:
+            self.later.hide(); self.left = self.COUNT
+            self.cd = QTimer(self); self.cd.timeout.connect(self._tick); self.cd.start(1000); self._tick()
+
+    def _tick(self):
+        if self.busy:
+            return self.cd.stop()
+        self.now.setText("%s (%d)" % (T("تحديث إلزامي — يبدأ تلقائياً"), self.left)); self.left -= 1
+        if self.left < 0:
+            self.cd.stop(); self.start()
+
+    def reject(self):
+        if not self.forced:
+            super().reject()
+
+    def start(self):
+        from .. import netsys
+        try:
+            backup.auto_backup(self.repo)
+        except Exception:
+            pass
+        self._set_busy(True); self.status.setText(T("جارٍ أخذ التحديث من الجهاز الرئيسي..."))
+        pages.run_bg(self, lambda: netsys.fetch_update(self.repo.db), self._downloaded)

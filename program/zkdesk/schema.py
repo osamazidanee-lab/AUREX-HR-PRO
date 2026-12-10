@@ -242,7 +242,9 @@ DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DE
            ("punch_mode", "NVARCHAR(20) NOT NULL DEFAULT 'attendance'", "TEXT NOT NULL DEFAULT 'attendance'"),
            # لغة سحب اسم المستخدم من الجهاز (طلب المستخدم المباشر: خيار صريح بدل الاعتماد فقط على الكشف
            # التلقائي): 'auto' (افتراضي، يحتفظ بالسلوك الحالي)، أو 'ar'/'en' لإجبار سحب الاسم بلغة معيّنة.
-           ("name_lang", "NVARCHAR(10) NOT NULL DEFAULT 'auto'", "TEXT NOT NULL DEFAULT 'auto'")]
+           ("name_lang", "NVARCHAR(10) NOT NULL DEFAULT 'auto'", "TEXT NOT NULL DEFAULT 'auto'"),
+           # فترة سحب خاصة بهذا الجهاز بالدقائق (100.10.1): 0 = يتبع الفترة العامة في «التقارير الآلية»
+           ("sync_min", "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0")]
 
 
 USER_NEW = [

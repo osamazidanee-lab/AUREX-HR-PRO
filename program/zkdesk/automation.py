@@ -7,11 +7,11 @@ _alerted = {}          # اسم الجهاز -> وقت آخر تنبيه
 ALERT_EVERY = 6 * 3600
 
 
-def sync_all(repo, limit=0, factory=None, opener=None, now=None):
-    """يسحب بصمات كل الأجهزة النشطة. يرجع [(الجهاز، نجح؟، رسالة)] ويحفظ الحالة، ويرسل تنبيهاً عند الفشل."""
+def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None):
+    """يسحب بصمات كل الأجهزة النشطة (أو الأجهزة only فقط). يرجع [(الجهاز، نجح؟، رسالة)] ويحفظ الحالة، ويرسل تنبيهاً عند الفشل."""
     res = []
     for d in repo.devices():
-        if not d.get("active", 1):
+        if not d.get("active", 1) or (only is not None and d["id"] not in only):
             continue
         try:
             r = zkdevice.collect(repo, d, limit, factory)
@@ -50,13 +50,100 @@ def sync_due(repo, now=None):
         return True
 
 
+def _last_map(repo):
+    try:
+        return json.loads(repo.setting("sync_last_dev", "{}")) or {}
+    except ValueError:
+        return {}
+
+
+def device_interval(repo, d):
+    """فترة سحب الجهاز بالدقائق: فترته الخاصة إن وُجدت، وإلا الفترة العامة (0 = لا سحب تلقائي)."""
+    own = int(d.get("sync_min") or 0)
+    return own if own > 0 else int(repo.num_setting("sync_min", 0))
+
+
+def due_devices(repo, now=None):
+    """الأجهزة التي حان سحبها الآن — كل جهاز حسب فترته (100.10.1)."""
+    now = now or datetime.now(); last = _last_map(repo); out = []
+    for d in repo.devices():
+        if not d.get("active", 1):
+            continue
+        iv = device_interval(repo, d)
+        if iv <= 0:
+            continue
+        try:
+            if (now - datetime.strptime(last.get(str(d["id"]), ""), "%Y-%m-%d %H:%M:%S")).total_seconds() < iv * 60:
+                continue
+        except ValueError:
+            pass
+        out.append(d["id"])
+    return out
+
+
+def next_pull(repo, d, now=None):
+    """موعد السحب القادم لجهاز «HH:MM» أو «—»."""
+    from datetime import timedelta
+    iv = device_interval(repo, d); lt = _last_map(repo).get(str(d["id"]), "")
+    if iv <= 0:
+        return "—"
+    try:
+        return (datetime.strptime(lt, "%Y-%m-%d %H:%M:%S") + timedelta(minutes=iv)).strftime("%H:%M")
+    except ValueError:
+        return "الآن"
+
+
+def time_sync_due(repo, now=None):
+    """ضبط ساعة كل الأجهزة مرة يومياً بعد الوقت المحدد (100.10.1)."""
+    now = now or datetime.now()
+    if repo.setting("time_sync_on", "0") != "1":
+        return False
+    at = repo.setting("time_sync_at", "06:00") or "06:00"
+    return now.strftime("%H:%M") >= at and repo.setting("time_sync_last", "") != now.date().isoformat()
+
+
+def sync_clocks(repo, factory=None, opener=None, now=None):
+    """يضبط ساعة كل الأجهزة النشطة على ساعة هذا الكمبيوتر. يرجع [(الجهاز، نجح؟، رسالة)] ويرسل تنبيهاً بالفاشلة."""
+    now = now or datetime.now(); res = []
+    for d in repo.devices():
+        if not d.get("active", 1):
+            continue
+        try:
+            zkdevice.set_time(d, factory); res.append((d["name"], True, "ضُبطت"))
+        except Exception as e:
+            res.append((d["name"], False, str(e)[:120]))
+    ok = sum(1 for _, o, _ in res if o)
+    repo.set_setting("time_sync_last", now.date().isoformat())
+    repo.set_setting("time_sync_status", "%s — ضُبطت ساعة %d/%d جهاز" % (now.strftime("%Y-%m-%d %H:%M"), ok, len(res)) +
+                     ("" if ok == len(res) else " ⚠️ " + "، ".join(n for n, o, _ in res if not o)))
+    c = tgreport.conf(repo); bad = [n for n, o, _ in res if not o]
+    if bad and c["token"] and c["chat"]:
+        try:
+            tgreport.send(c["token"], c["chat"], "🕒 <b>تعذّر ضبط ساعة جهاز البصمة</b>: %s" % "، ".join(b.replace("<", "") for b in bad), opener)
+        except tgreport.SendError:
+            pass
+    return res
+
+
 def tick(repo, limit=0, factory=None, opener=None, now=None):
-    """يُستدعى كل دقيقة من النافذة الرئيسية (في خيط): يسحب إن حان الوقت ويرسل التقارير المستحقة."""
+    """يُستدعى كل دقيقة من النافذة الرئيسية (في خيط): يسحب ما حان من الأجهزة (كل جهاز بفترته)، يضبط الساعات يومياً،
+    يكشف التلاعب، ويرسل التقارير المستحقة."""
     out = {"sync": None, "reports": []}
     now = now or datetime.now()
-    if sync_due(repo, now):
-        repo.set_setting("sync_last", now.strftime("%Y-%m-%d %H:%M:%S"))
-        out["sync"] = sync_all(repo, limit, factory, opener, now)
+    due = due_devices(repo, now)
+    if due:
+        stamp = now.strftime("%Y-%m-%d %H:%M:%S"); last = _last_map(repo)
+        for i in due:
+            last[str(i)] = stamp
+        repo.set_setting("sync_last_dev", json.dumps(last)); repo.set_setting("sync_last", stamp)
+        out["sync"] = sync_all(repo, limit, factory, opener, now, only=set(due))
+        try:
+            from . import anomalies
+            out["tamper"] = anomalies.alert_new(repo, now, opener)
+        except Exception:
+            pass
+    if time_sync_due(repo, now):
+        out["clocks"] = sync_clocks(repo, factory, opener, now)
     out["reports"] = tgreport.run_due(repo, now, opener)
     try:
         out["alerts"] = attendance_alerts(repo, now, opener)
