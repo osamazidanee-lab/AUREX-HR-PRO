@@ -144,6 +144,8 @@ def payroll(emp, shift, s, x=None):
         gross = base
         deduct_abs = round(daily * (s["absent"] + s.get("unpaid_days", 0)), 2)
         deduct_abs = round(deduct_abs + daily / sched_h * s.get("errand_min", 0) / 60, 2)      # مشاوير خاصة
+        if '"_cola_abs"' in str(emp.get("allow_json") or ""):                                   # بدل الغلاء يُخصم منه بنسبة الغياب
+            deduct_abs = round(deduct_abs + cola_part(emp, allow) * (s["absent"] + s.get("unpaid_days", 0)) / wd, 2)
         auto_rate = ot_rate or (daily / sched_h) * mult
     else:
         gross = round(max(0.0, s["hours"] - s["ot"]) * rate, 2)
@@ -164,7 +166,7 @@ def cola_part(emp, allow):
     import json
     try:
         al = json.loads(emp.get("allow_json") or "{}")
-        cola, tot = float(al.get("cola") or 0), sum(float(v or 0) for v in al.values())
+        cola, tot = float(al.get("cola") or 0), sum(float(v or 0) for k, v in al.items() if not str(k).startswith("_"))
     except (ValueError, TypeError, AttributeError):
         return 0.0
     if cola <= 0 or tot <= 0 or allow <= 0:

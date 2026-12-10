@@ -433,7 +433,7 @@ QPushButton#alert_loanreq { background: #FFEDD5; color: #9A3412; border: 1px sol
 QPushButton#alert_occasions { background: #EDE9FE; color: #5B21B6; border: 1px solid #C4B5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#quick { background: #FFFFFF; color: #1D4ED8; border: 1px solid #93C5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#seg { background: #FFFFFF; color: #475569; border: 1px solid #DBE4F5; border-radius: 10px; padding: 6px 12px; font-weight: 800; }
-QPushButton#seg:checked { background: #E6F0FF; color: #1D4ED8; border: 2px solid #3B82F6; }
+QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563EB, stop:1 #6D28D9); color: #FFFFFF; border: 1px solid #2563EB; }
 QPushButton#bigtile { background: #FFFFFF; color: #1E293B; border: 2px solid #DBE4F5; border-radius: 16px; padding: 8px; font-size: 15px; font-weight: 800; }
 QPushButton#bigtile:checked { background: #2563EB; color: #FFFFFF; border-color: #2563EB; }
 QFrame#loading { background: #FFFFFF; border: 2px solid #93C5FD; border-radius: 16px; }

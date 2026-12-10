@@ -2,8 +2,8 @@
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QTime, Qt
 from PySide6.QtWidgets import (QCheckBox, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea, QSpinBox, QTimeEdit, QVBoxLayout, QWidget)
-from .. import attendance as A, perms
+                               QFrame, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea, QSpinBox, QTimeEdit, QVBoxLayout, QWidget)
+from .. import attendance as A, hrx, perms
 from .pages import Page, ar, ask, card, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
 from ..i18n import T
 
@@ -503,59 +503,187 @@ class AuditPage(Page):
 
 # ------------------------------------------------------------------ متابعة الموظفين
 class FollowUpPage(Page):
-    """لوحة "موظفون بحاجة متابعة": غياب/تأخير متكرر هذا الشهر (بالعتبات المحفوظة بإعدادات قواعد الرواتب)،
-    وتنبيه بقرب انتهاء الإقامة/الجواز/العقد (خلال 60 يوم) — طلب المستخدم المباشر."""
+    """متابعة الموظفين — تصميم 10.11.0: شريط أحمر/برتقالي بأرقام، عتبات قابلة للتعديل، وثلاثة أعمدة بطاقات:
+    غياب/تأخير متكرر (درجة الأهمية + عرض الحضور / إنذار / واتساب)، وثائق تقترب من الانتهاء (عدّاد أيام)، والعقود وفترات التجربة."""
     LATE_H = ["الرقم", "الموظف", "أيام الغياب", "أيام التأخير", "دقائق التأخير"]
     EXP_H = ["الرقم", "الموظف", "النوع", "تاريخ الانتهاء", "الأيام المتبقية"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "متابعة الموظفين", "غياب/تأخير متكرر هذا الشهر + اقتراب انتهاء إقامة/جواز/عقد")
-        top = QHBoxLayout(); top.addWidget(QLabel("عتبة أيام الغياب")); self.absth = QSpinBox(); self.absth.setRange(1, 31)
-        self.absth.setValue(int(self.repo.num_setting("follow_absent_th", 2)))
-        top.addWidget(self.absth); top.addWidget(QLabel("عتبة أيام التأخير")); self.lateth = QSpinBox(); self.lateth.setRange(1, 31)
-        self.lateth.setValue(int(self.repo.num_setting("follow_late_th", 3)))
-        top.addWidget(self.lateth); top.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#2563EB")); top.addStretch(); self.v.addLayout(top)
-        self.v.addWidget(QLabel("<b>⚠️ غياب أو تأخير متكرر هذا الشهر</b>"))
-        self.t1 = make_table(self.LATE_H); self.v.addWidget(self.t1, 1)
-        r1 = QHBoxLayout(); r1.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — غياب وتأخير", self.LATE_H, self._late_rows, "follow_late"), "download", "#10b981", "#0ea5e9", perm="export")); r1.addStretch(); self.v.addLayout(r1)
-        self.v.addWidget(QLabel("<b>⏳ وثائق قريبة من الانتهاء (خلال 60 يوم)</b>"))
-        self.t2 = make_table(self.EXP_H); self.v.addWidget(self.t2, 1)
-        r2 = QHBoxLayout(); r2.addWidget(icon_btn("تصدير", lambda: export_table(self, "متابعة — وثائق قريبة الانتهاء", self.EXP_H, self._exp_rows, "follow_exp"), "download", "#10b981", "#0ea5e9", perm="export")); r2.addStretch(); self.v.addLayout(r2)
-        self._late_rows, self._exp_rows = [], []
+        super().__init__(repo, lc, "متابعة الموظفين", "كل ما يحتاج انتباهك هذا الشهر: غياب وتأخير متكرر، وثائق تقترب من الانتهاء، عقود وفترات تجربة")
+        from . import uikit
+        self.uk = uikit
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #BE123C,stop:.55 #E11D48,stop:1 #F59E0B);border:none;border-radius:20px}")
+        from .pages import hero_stat
+        self.h1, self.h2, self.h3 = hero_stat(self, "حضور يحتاج متابعة"), hero_stat(self, "وثائق قريبة الانتهاء"), hero_stat(self, "عقود وتجربة")
+        bar = uikit.panel(); top = QHBoxLayout(); top.setSpacing(8)
+        lab = QLabel("نبّهني إذا تجاوز الموظف:"); lab.setStyleSheet("font-weight:800"); top.addWidget(lab)
+        self.absth = QSpinBox(); self.absth.setRange(1, 31); self.absth.setValue(int(self.repo.num_setting("follow_absent_th", 2)))
+        self.lateth = QSpinBox(); self.lateth.setRange(1, 31); self.lateth.setValue(int(self.repo.num_setting("follow_late_th", 3)))
+        self.docth = QSpinBox(); self.docth.setRange(7, 365); self.docth.setValue(int(self.repo.num_setting("follow_doc_days", 60)))
+        for w, t in ((self.absth, "أيام غياب"), (self.lateth, "مرات تأخير"), (self.docth, "يوماً قبل انتهاء الوثيقة")):
+            w.setMinimumHeight(36); w.setMinimumWidth(70); w.setAlignment(Qt.AlignCenter); w.setStyleSheet("font-weight:900;font-size:14px")
+            w.valueChanged.connect(lambda *_: self._t.start()); top.addWidget(w); l_ = QLabel(t); l_.setStyleSheet("font-weight:700;color:#334155"); top.addWidget(l_)
+        top.addStretch()
+        top.addWidget(icon_btn("تصدير الكل", self.export_all, "download", "", "", perm="export"))
+        bar.body.addLayout(top); self.v.addWidget(bar)
+        from PySide6.QtCore import QTimer
+        self._t = QTimer(self); self._t.setSingleShot(True); self._t.setInterval(400); self._t.timeout.connect(self.refresh)
+        cols = QHBoxLayout(); cols.setSpacing(14)
+        self.p1 = uikit.panel("غياب أو تأخير متكرر"); self.p1.title.setStyleSheet("font-size:15px;font-weight:900;color:#BE123C")
+        self.p2 = uikit.panel("وثائق تقترب من الانتهاء"); self.p2.title.setStyleSheet("font-size:15px;font-weight:900;color:#B45309")
+        self.p3 = uikit.panel("العقود وفترات التجربة"); self.p3.title.setStyleSheet("font-size:15px;font-weight:900;color:#1D4ED8")
+        self.l1, self.l2, self.l3 = QVBoxLayout(), QVBoxLayout(), QVBoxLayout()
+        for p_, l_ in ((self.p1, self.l1), (self.p2, self.l2), (self.p3, self.l3)):
+            l_.setSpacing(10); p_.body.addLayout(l_); p_.body.addStretch(); cols.addWidget(p_, 1)
+        host = QWidget(); host.setLayout(cols); sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(host); self.v.addWidget(sc, 1)
+        # جداول التوافق (الاختبارات والتصدير) — غير ظاهرة
+        self.t1 = make_table(self.LATE_H); self.t2 = make_table(self.EXP_H); self.t1.hide(); self.t2.hide()
+        self._late_rows, self._exp_rows, self._con_rows = [], [], []
+
+    def _clear(self, lay):
+        while lay.count():
+            it = lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
 
     def refresh(self):
         self.repo.set_setting("follow_absent_th", self.absth.value()); self.repo.set_setting("follow_late_th", self.lateth.value())
-        month = date.today().strftime("%Y-%m"); absth, lateth = self.absth.value(), self.lateth.value()
+        self.repo.set_setting("follow_doc_days", self.docth.value())
+        month = date.today().strftime("%Y-%m"); absth, lateth, docd = self.absth.value(), self.lateth.value(), self.docth.value()
         today = date.today()
+
+        def days_left(v):
+            try:
+                return (datetime.strptime(str(v).strip()[:10], "%Y-%m-%d").date() - today).days
+            except ValueError:
+                return None
 
         def work():
             out = A.month_all(self.repo, month)
-            late_rows, exp_rows = [], []
+            late_rows, exp_rows, con = [], [], []
             for x in out:
                 e, s = x["emp"], x["s"]
                 if s["absent"] >= absth or s["late_days"] >= lateth:
-                    late_rows.append((e["code"], e["name"], s["absent"], s["late_days"], s["late_min"]))
-                for lbl, k in (("الإقامة", "iqama_exp"), ("جواز السفر", "passport_exp"), ("العقد", "contract_end")):
-                    v = (e.get(k) or "").strip()
-                    if not v:
-                        continue
-                    try:
-                        d = datetime.strptime(v, "%Y-%m-%d").date()
-                    except ValueError:
-                        continue
-                    left = (d - today).days
-                    if 0 <= left <= 60:
-                        exp_rows.append((e["code"], e["name"], lbl, v, left))
-            late_rows.sort(key=lambda r: (-r[2], -r[3])); exp_rows.sort(key=lambda r: r[4])
-            return late_rows, exp_rows
+                    late_rows.append((e["code"], e["name"], s["absent"], s["late_days"], s["late_min"], e))
+                for lbl, k in (("الإقامة", "iqama_exp"), ("جواز السفر", "passport_exp"), ("تصريح العمل", "permit_exp")):
+                    left = days_left(e.get(k) or "")
+                    if left is not None and 0 <= left <= docd:
+                        exp_rows.append((e["code"], e["name"], lbl, str(e.get(k))[:10], left, e))
+                for lbl, k, start in (("انتهاء العقد", "contract_end", e.get("hire_date")), ("نهاية فترة التجربة", "probation_end", e.get("hire_date"))):
+                    left = days_left(e.get(k) or "")
+                    if left is not None and 0 <= left <= max(docd, 60):
+                        total = None
+                        try:
+                            total = (datetime.strptime(str(e.get(k))[:10], "%Y-%m-%d").date() - datetime.strptime(str(start)[:10], "%Y-%m-%d").date()).days
+                        except (ValueError, TypeError):
+                            pass
+                        con.append((e["code"], e["name"], lbl, str(e.get(k))[:10], left, e, total))
+                        if k == "contract_end":
+                            exp_rows.append((e["code"], e["name"], "العقد", str(e.get(k))[:10], left, e))
+            late_rows.sort(key=lambda r: (-r[2], -r[3])); exp_rows.sort(key=lambda r: r[4]); con.sort(key=lambda r: r[4])
+            return late_rows, exp_rows, con
 
         def done(res, err):
             if err:
                 return say(self, "تعذّر التحديث: %s" % str(err)[:200], True)
-            self._late_rows, self._exp_rows = res
+            late, exp, con = res
+            self._late_rows = [r[:5] for r in late]; self._exp_rows = [r[:5] for r in exp]; self._con_rows = [r[:5] for r in con]
             fill(self.t1, self._late_rows); fill(self.t2, self._exp_rows)
-
+            self.h1.big.setText(str(len(late))); self.h2.big.setText(str(len([r for r in exp if r[2] != "العقد"]))); self.h3.big.setText(str(len(con)))
+            self._render(late, [r for r in exp if r[2] != "العقد"], con)
         run_bg(self, work, done)
+
+    def _btn(self, text, fg, bd, fn):
+        b = QPushButton(text); b.setStyleSheet("QPushButton{background:#fff;color:%s;border:1px solid %s;border-radius:10px;padding:4px 12px;font-weight:800}" % (fg, bd))
+        b.clicked.connect(fn); return b
+
+    def _empty(self, lay, text):
+        l_ = QLabel(text); l_.setStyleSheet("color:#64748B;padding:10px"); l_.setWordWrap(True); lay.addWidget(l_)
+
+    def _render(self, late, exp, con):
+        for lay in (self.l1, self.l2, self.l3):
+            self._clear(lay)
+        for code, name, ab, ld, lm, e in late:
+            urgent = ab >= self.absth.value() + 1 or ld >= self.lateth.value() + 2
+            col = "#E11D48" if urgent else "#F59E0B"
+            f = QFrame(); f.setObjectName("fucard"); f.setStyleSheet("QFrame#fucard{background:#fff;border:1px solid #F1F5F9;border-right:4px solid %s;border-radius:14px}QLabel{background:transparent}" % col)
+            v = QVBoxLayout(f); v.setContentsMargins(12, 10, 12, 10); h = QHBoxLayout()
+            n_ = QLabel(name); n_.setStyleSheet("font-weight:900;font-size:14px;color:#0B1B3F"); h.addWidget(n_); h.addStretch()
+            bd = QLabel("عاجل" if urgent else "متوسط"); bd.setStyleSheet("background:%s;color:%s;border-radius:9px;padding:2px 10px;font-weight:800;font-size:11px" % (("#FFE4E6", "#BE123C") if urgent else ("#FEF3C7", "#B45309"))); h.addWidget(bd)
+            v.addLayout(h)
+            parts = (["غياب %d %s" % (ab, "يوم" if ab == 1 else "أيام")] if ab else []) + (["تأخير %d مرات (%d د)" % (ld, lm)] if ld else [])
+            d_ = QLabel(" · ".join(parts)); d_.setStyleSheet("color:#475569;font-size:12px"); v.addWidget(d_)
+            r = QHBoxLayout(); r.addStretch()
+            r.addWidget(self._btn("عرض الحضور", "#1E293B", "#CBD5E1", lambda _=False, x=e: self._show(x)))
+            r.addWidget(self._btn("إنذار", "#B45309", "#FCD34D", lambda _=False, x=e, t=" · ".join(parts): self._warn(x, t)))
+            r.addWidget(self._btn("واتساب", "#047857", "#6EE7B7", lambda _=False, x=e, t=" · ".join(parts): self._wa(x, t)))
+            v.addLayout(r); self.l1.addWidget(f)
+        if not late:
+            self._empty(self.l1, "لا يوجد غياب أو تأخير متكرر هذا الشهر ✓")
+        for code, name, kind, day, left, e in exp:
+            f = QFrame(); f.setObjectName("fucard"); f.setStyleSheet("QFrame#fucard{background:#fff;border:1px solid #F1F5F9;border-radius:14px}QLabel{background:transparent}")
+            h = QHBoxLayout(f); h.setContentsMargins(10, 8, 10, 8)
+            fg, bg = ("#BE123C", "#FFE4E6") if left <= 14 else (("#B45309", "#FEF3C7") if left <= 30 else ("#1D4ED8", "#DBEAFE"))
+            box = QLabel("<div style='font-size:20px;font-weight:900'>%d</div><div style='font-size:10px'>يوم</div>" % left); box.setAlignment(Qt.AlignCenter)
+            box.setFixedSize(56, 56); box.setStyleSheet("background:%s;color:%s;border-radius:14px" % (bg, fg)); h.addWidget(box)
+            col = QVBoxLayout(); col.setSpacing(0); a_ = QLabel(name); a_.setStyleSheet("font-weight:900;font-size:14px;color:#0B1B3F"); col.addWidget(a_)
+            b_ = QLabel("%s · ينتهي %s" % (kind, day)); b_.setStyleSheet("color:#475569;font-size:12px"); col.addWidget(b_); h.addLayout(col, 1)
+            h.addWidget(self._btn("تجديد", "#1E293B", "#CBD5E1", lambda _=False, x=e: self._edit(x))); self.l2.addWidget(f)
+        if not exp:
+            self._empty(self.l2, "لا توجد وثائق تقترب من الانتهاء ✓")
+        for code, name, kind, day, left, e, total in con:
+            f = QFrame(); f.setObjectName("fucard"); f.setStyleSheet("QFrame#fucard{background:#fff;border:1px solid #F1F5F9;border-radius:14px}QLabel{background:transparent}"
+                                                                   "QProgressBar{background:#E5E7EB;border:none;border-radius:3px;max-height:6px}QProgressBar::chunk{background:#3B82F6;border-radius:3px}")
+            v = QVBoxLayout(f); v.setContentsMargins(12, 10, 12, 10); h = QHBoxLayout()
+            n_ = QLabel(name); n_.setStyleSheet("font-weight:900;font-size:14px;color:#0B1B3F"); h.addWidget(n_); h.addStretch()
+            w_ = QLabel("بعد %d يوم" % left); w_.setStyleSheet("color:#1D4ED8;font-weight:900"); h.addWidget(w_); v.addLayout(h)
+            s_ = QLabel("%s · %s" % (kind, day)); s_.setStyleSheet("color:#475569;font-size:12px"); v.addWidget(s_)
+            from PySide6.QtWidgets import QProgressBar
+            pb = QProgressBar(); pb.setTextVisible(False); pb.setRange(0, 100); pb.setValue(int(100 * (1 - left / float(total))) if total and total > 0 else 90); v.addWidget(pb)
+            r = QHBoxLayout(); r.addStretch()
+            r.addWidget(self._btn("تثبيت / تجديد", "#047857", "#6EE7B7", lambda _=False, x=e: self._edit(x)))
+            r.addWidget(self._btn("تقييم أداء", "#1E293B", "#CBD5E1", lambda _=False: self._go("reviews")))
+            r.addWidget(self._btn("مخالصة", "#BE123C", "#FDA4AF", lambda _=False: self._go("eos")))
+            v.addLayout(r); self.l3.addWidget(f)
+        if not con:
+            self._empty(self.l3, "لا توجد عقود أو فترات تجربة تنتهي قريباً ✓")
+
+    def _show(self, e):
+        from . import hrplus
+        hrplus.open_employee_report(self, self.repo, e["id"], lc=self.lc, can=self.can)
+
+    def _edit(self, e):
+        from .pages import EmployeeDialog
+        if not self.need("employees.edit"):
+            return
+        if EmployeeDialog(self.repo, self.repo.employee(e["id"]), self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec():
+            self.refresh()
+
+    def _warn(self, e, why):
+        if not self.need("employees.edit"):
+            return
+        if ask(self, "تسجيل إنذار للموظف «%s» بسبب: %s؟" % (e["name"], why)):
+            hrx.add_record(self.repo, "warnings", e["id"], title="إنذار — غياب/تأخير متكرر", detail=why, state="مسجّل")
+            self.log("إنذار للموظف %s" % e["code"]); say(self, "سُجّل الإنذار في «الإنذارات والمخالفات».")
+
+    def _wa(self, e, why):
+        number = hrx.wa_number(e.get("phone"), self.repo.setting("wa_country_code", "970"))
+        if not number:
+            return say(self, "لا يوجد رقم هاتف صالح لهذا الموظف.", True)
+        from PySide6.QtCore import QUrl
+        from PySide6.QtGui import QDesktopServices
+        from urllib.parse import quote
+        QDesktopServices.openUrl(QUrl("https://wa.me/%s?text=%s" % (number, quote("مرحباً %s، نود التنبيه بخصوص: %s هذا الشهر." % (e["name"], why)))))
+
+    def _go(self, key):
+        w = self.window()
+        if hasattr(w, "open"):
+            w.open(key)
+
+    def export_all(self):
+        rows = [r + ("غياب/تأخير",) for r in [(c, n, "أيام غياب %s · تأخير %s" % (a, l), "", m) for c, n, a, l, m in self._late_rows]]
+        rows += [(c, n, k, d, l, "وثيقة") for c, n, k, d, l in self._exp_rows] + [(c, n, k, d, l, "عقد/تجربة") for c, n, k, d, l in self._con_rows]
+        export_table(self, "متابعة الموظفين", ["الرقم", "الموظف", "البند", "التاريخ", "أيام/دقائق", "القسم"], rows, "followup")
 
 
 # ------------------------------------------------------------------ قواعد الرواتب

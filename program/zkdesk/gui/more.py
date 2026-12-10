@@ -83,18 +83,43 @@ def daily_html(rows):
 
 # ------------------------------------------------------------------ القسيمة الأسبوعية
 def week_html(w, company_name=""):
+    """قسيمة أسبوعية — تصميم 10.11.0 (A5): سطر الموظف، جدول الأيام مع المجموع، البنود، والصافي."""
+    from .pages import _dept_name
     e, s, p = w["emp"], w["s"], w["pay"]
-    body = pdf.info([("الموظف", e["name"]), ("الرقم الوظيفي", e["code"]), ("المسمى", e.get("job_title") or ""),
-                     ("نوع الأجر", "بالساعة" if e["salary_type"] == "hourly" else "شهري (دوام كامل)"), ("من", w["start"]), ("إلى", w["end"])], 3)
-    body += pdf.table(["اليوم", "التاريخ", "دخول", "خروج", "الساعات", "تأخير (د)", "الحالة"],
-                      [(r["day"], r["date"], r["first"] or "—", r["last"] if r["last"] != r["first"] else "—", "%g" % r["hours"], r["late"], r["status"] or "—") for r in w["rows"]], pad=2)
-    items = [(k, "%.2f" % v) for k, v in (("الأساسي / أجر الساعات", p["gross"]), ("خصم الغياب والإجازة بدون راتب", -p["deduct"]), ("البدلات", p["allow"]), ("أجر الإضافي (%g س)" % s["ot"], p["ot_pay"])) if v]
-    body += "<p style='font-size:2pt'>&nbsp;</p>" + pdf.table(["البند", "المبلغ"], items, pad=3) + pdf.highlight("صافي أجر الأسبوع", "%.2f" % p["net"])
+    kind = "أجر الساعة %.2f" % float(e.get("hourly_rate") or 0) if e["salary_type"] == "hourly" else "شهري"
+    body = pdf.strip("<b>%s</b> · رقم %s" % (pdf.esc(e["name"]), pdf.esc(e["code"])), pdf.esc(" · ".join(v for v in (_dept_name(e), kind) if v)))
+    rows = []
+    for r in w["rows"]:
+        if not r["first"]:
+            rows.append((r["day"], r["date"][5:], "", r["status"] or "—", "", ""))
+            continue
+        late = r["late"] > 0
+        rows.append((r["day"], r["date"][5:], ("<b style='color:#B45309'>%s</b>" % r["first"]) if late else r["first"],
+                     r["last"] if r["last"] != r["first"] else "—", "%g" % r["hours"], ("<b style='color:#6D28D9'>%g</b>" % r["ot"]) if r.get("ot") else "—"))
+    rows.append(("المجموع", "", "", "%d أيام" % s["present"], "%g" % s["hours"], "%g" % s["ot"]))
+    body += _raw_table(["اليوم", "التاريخ", "دخول", "خروج", "ساعات", "إضافي"], rows)
+    items = [(k, "%.2f" % v) for k, v in (("الأساسي / ساعات عادية", p["gross"]), ("خصم الغياب", -p["deduct"]), ("بدل غلاء المعيشة", p.get("cola", 0)),
+                                         ("بدلات أخرى", p["allow"] - p.get("cola", 0)), ("عمل إضافي (%g س)" % s["ot"], p["ot_pay"])) if v]
+    body += "<br>" + pdf.ledger("بنود الأسبوع", items, "صافي الأسبوع", "%.2f" % p["net"], "blue", "غلاء")
+    body += "<br>" + pdf.net_box("صافي الأسبوع", "{:,.2f}".format(p["net"]), pdf.words(p["net"]))
     note = "لا تشمل القسيمة الأسبوعية السلف والتأمين والضريبة والمكافآت والخصومات اليدوية؛ تُحتسب في الكشف الشهري."
     if w["end"] >= date.today().isoformat():
         note += " تنبيه: هذا الأسبوع لم ينتهِ بعد."
-    body += "<p style='color:#64748B;font-size:8pt;margin:2px'>%s</p>" % note + pdf.signatures(["المحاسب", "المدير", "توقيع الموظف"])
-    return pdf.page("قسيمة راتب أسبوعية", body, "من %s إلى %s" % (w["start"], w["end"]), company_name)
+    body += "<p style='color:#64748B;font-size:7.5pt'>%s</p>" % note + pdf.sig_lines(["توقيع الموظف", "المحاسب"])
+    return pdf.page("قسيمة أسبوعية", body, "%s → %s" % (w["start"][5:], w["end"][5:]), company_name, "قسيمة سرية خاصة بالموظف")
+
+
+def _raw_table(headers, rows):
+    """جدول تصميم 10.11.0 تقبل خلاياه HTML جاهزاً (تلوين التأخير والإضافي والشارات). آخر صف = مجموع إن بدأ بـ «المجموع»."""
+    th = pdf.TH
+    out = "<table width='100%%' border='1' cellspacing='0' cellpadding='4' style='border-color:%s;border-style:solid'><tr>" % th["line"]
+    out += "".join("<th bgcolor='%s' style='color:%s;font-size:8.5pt'>%s</th>" % (th["head_bg"], th["head_fg"], pdf.esc(h)) for h in reversed(headers)) + "</tr>"
+    for i, r in enumerate(rows):
+        tot = str(r[0]) == "المجموع"
+        bg = th["total"] if tot else (th["zebra"] if i % 2 else "#FFFFFF")
+        out += "<tr>" + "".join("<td bgcolor='%s' align='center' style='font-size:8.5pt'>%s</td>" % (bg, ("<b>%s</b>" % c) if tot or j == 0 else c)
+                                 for j, c in reversed(list(enumerate(r)))) + "</tr>"
+    return out + "</table>"
 
 
 def week_dialog(parent, repo, emp, company_name="", log=lambda t: None):

@@ -10,7 +10,7 @@ from .. import backup, dbpass, selfupdate
 from . import glassui, guide
 from . import pages
 from . import fonts, theme
-from .pages import Page, btn, dialog_header, fill, icon_btn, make_table, rtl_form, run_bg, say
+from .pages import Page, btn, dialog_header, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
 from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -241,7 +241,35 @@ class AutoPage(Page):
         super().__init__(repo, lc, "التقارير الآلية والسحب التلقائي", "تقرير حضور بجدول على تيليجرام + سحب البصمات تلقائياً + تنبيه انقطاع الجهاز")
         from PySide6.QtWidgets import QComboBox, QTimeEdit
         from PySide6.QtCore import QTime
-        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
+        from . import uikit
+        self.uk = uikit
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #075985,stop:.55 #0EA5E9,stop:1 #16A34A);border:none;border-radius:20px}"
+                                 "QPushButton#herobtn2{background:#fff;color:#075985;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
+        self.h_next, self.h_devs, self.h_every = hero_stat(self, "للسحب التالي", "—"), hero_stat(self, "جهاز مربوط", "0"), hero_stat(self, "السحب كل", "—")
+        sv = QPushButton(T("حفظ كل الإعدادات")); sv.setObjectName("herobtn2"); sv.setMinimumHeight(38); sv.setProperty("perm", "automation"); sv.clicked.connect(self.save); self._head.layout().addWidget(sv)
+        tabs = uikit.panel(margins=(8, 8, 8, 8)); th, self._tabs = uikit.seg_row([(i, t) for i, t in enumerate(("السحب من الأجهزة", "التقارير المجدولة", "التنبيهات الفورية", "البوت والأوامر", "سجل الإرسال"))], 0, self._tab, self)
+        tabs.body.addLayout(th); self.v.addWidget(tabs)
+        for b_ in self._tabs.values():
+            b_.setMinimumHeight(44)
+        self.stack = QStackedWidget(); self.v.addWidget(self.stack, 1)
+        # ---- 1) السحب من الأجهزة
+        p1 = QWidget(); h1 = QHBoxLayout(p1); h1.setContentsMargins(0, 0, 0, 0); h1.setSpacing(14)
+        dv = uikit.panel("السحب لكل جهاز"); dv.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
+        self.dev_t = make_table(["الجهاز", "النوع", "آخر سحب", "التالي", "آخر نتيجة", ""]); self.dev_t.verticalHeader().setDefaultSectionSize(46); self.dev_t.setShowGrid(False)
+        dv.body.addWidget(self.dev_t, 1); h1.addWidget(dv, 3)
+        rules = uikit.panel("قواعد السحب"); rules.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
+        g2 = rtl_form(QFormLayout())
+        self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة"); self.sync.setMinimumHeight(38)
+        g2.addRow("سحب البصمات تلقائياً كل", self.sync); rules.body.addLayout(g2)
+        r3 = QHBoxLayout()
+        r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#2563EB", perm="automation"))
+        r3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); rules.body.addLayout(r3)
+        self.status = QLabel(""); self.status.setWordWrap(True); self.status.setStyleSheet("background:#F0F9FF;border-radius:10px;padding:8px;color:#075985"); rules.body.addWidget(self.status)
+        self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه")
+        self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة")
+        rules.body.addStretch(); h1.addWidget(rules, 2); self.stack.addWidget(p1)
+        # ---- 2) التقارير المجدولة
+        p2 = uikit.panel("التقارير المجدولة على تيليجرام"); g = rtl_form(QFormLayout())
         self.token, self.chat = QLineEdit(), QLineEdit(); self.token.setEchoMode(QLineEdit.Password); self.token.setLayoutDirection(Qt.LeftToRight); self.chat.setLayoutDirection(Qt.LeftToRight)
         self.token.setPlaceholderText("123456:ABC... (من @BotFather)"); self.chat.setPlaceholderText("رقم المحادثة أو المجموعة (مثل 123456789)")
         self.daily, self.weekly = QCheckBox("تقرير يومي"), QCheckBox("تقرير أسبوعي")
@@ -249,17 +277,12 @@ class AutoPage(Page):
         for te in (self.dt, self.wt):
             te.setDisplayFormat("HH:mm"); te.setLayoutDirection(Qt.LeftToRight)
         self.wd = QComboBox(); [self.wd.addItem(n, i) for i, n in enumerate(tgreport_days())]
-        g.addRow("توكن البوت", self.token); g.addRow("رقم المحادثة (Chat ID)", self.chat)
         r1 = QHBoxLayout(); r1.addWidget(self.daily); r1.addWidget(QLabel("الساعة")); r1.addWidget(self.dt); r1.addStretch(); g.addRow(r1)
         r2 = QHBoxLayout(); r2.addWidget(self.weekly); r2.addWidget(QLabel("يوم")); r2.addWidget(self.wd); r2.addWidget(QLabel("الساعة")); r2.addWidget(self.wt); r2.addStretch(); g.addRow(r2)
         self.monthly = QCheckBox("تقرير شهري (موظفين + رواتب)"); self.mt = QTimeEdit(QTime(9, 0)); self.mt.setDisplayFormat("HH:mm"); self.mt.setLayoutDirection(Qt.LeftToRight)
         self.md = QSpinBox(); self.md.setRange(1, 28); self.cmds = QCheckBox("تفعيل أوامر البوت (/now /absent /month /payroll)")
         r4 = QHBoxLayout(); r4.addWidget(self.monthly); r4.addWidget(QLabel("يوم")); r4.addWidget(self.md); r4.addWidget(QLabel("الساعة")); r4.addWidget(self.mt); r4.addStretch(); g.addRow(r4)
-        g.addRow(self.cmds)
-        self.emp_req = QCheckBox("السماح للموظفين بطلب إجازة / سلفة / مشوار عبر البوت (يربط الموظف محادثته برقمه ورمزه الشخصي)"); g.addRow(self.emp_req)
-        self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه"); self.noshow = QSpinBox(); self.noshow.setRange(0, 8); self.noshow.setSpecialValueText("معطّل"); self.noshow.setSuffix(" ساعة")
-        self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة"); g.addRow(self.forgot)
-        g.addRow(self.late); g.addRow("تنبيه إن لم يحضر بعد مرور", self.noshow)
+        p2.body.addLayout(g)
         row = QHBoxLayout()
         for text, fn, ic, c1, c2, primary in (
             ("حفظ", self.save, "save", "#2563EB", "#2563EB", True),
@@ -269,18 +292,28 @@ class AutoPage(Page):
             ("تجربة شهري", lambda: self.test("monthly"), "telegram", "#0ea5e9", "#2563EB", False),
         ):
             row.addWidget(icon_btn(text, fn, ic, c1, c2, perm="automation", primary=primary))
-        row.addStretch(); g.addRow(row); self.v.addWidget(f)
-        self.err = QLabel(""); self.err.setObjectName("hint"); self.err.setWordWrap(True); self.v.addWidget(self.err)
-        f2 = QFrame(); f2.setObjectName("card"); g2 = rtl_form(QFormLayout(f2))
-        self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة")
-        g2.addRow("سحب البصمات تلقائياً كل", self.sync)
-        r3 = QHBoxLayout()
-        r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#2563EB", perm="automation"))
-        r3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
-        r3.addStretch(); g2.addRow(r3)
-        self.status = QLabel(""); self.status.setWordWrap(True); g2.addRow("آخر حالة", self.status); self.v.addWidget(f2)
+        row.addStretch(); p2.body.addLayout(row); p2.body.addStretch(); self.stack.addWidget(p2)
+        # ---- 3) التنبيهات الفورية
+        p3 = uikit.panel("التنبيهات الفورية"); g3 = rtl_form(QFormLayout())
+        self.noshow = QSpinBox(); self.noshow.setRange(0, 8); self.noshow.setSpecialValueText("معطّل"); self.noshow.setSuffix(" ساعة")
+        for w_ in (self.late, self.forgot):
+            w_.setStyleSheet("QCheckBox{background:#fff;border:1px solid #E6ECFA;border-radius:12px;padding:10px;font-weight:700}"); g3.addRow(w_)
+        g3.addRow("تنبيه إن لم يحضر بعد مرور", self.noshow); p3.body.addLayout(g3)
+        b3 = QHBoxLayout(); b3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); b3.addStretch(); p3.body.addLayout(b3); p3.body.addStretch()
+        self.stack.addWidget(p3)
+        # ---- 4) البوت والأوامر
+        p4 = uikit.panel("البوت والأوامر"); g4 = rtl_form(QFormLayout())
+        g4.addRow("توكن البوت", self.token); g4.addRow("رقم المحادثة (Chat ID)", self.chat); g4.addRow(self.cmds)
+        self.emp_req = QCheckBox("السماح للموظفين بطلب إجازة / سلفة / مشوار عبر البوت (يربط الموظف محادثته برقمه ورمزه الشخصي)"); g4.addRow(self.emp_req)
+        p4.body.addLayout(g4)
         h = QLabel("<b>كيف تجهّز تيليجرام؟</b> 1) أنشئ بوتاً من @BotFather وانسخ التوكن.  2) أرسل /start للبوت من حسابك (أو أضفه لمجموعة).  3) رقم المحادثة: أرسل رسالة لـ @userinfobot فيعطيك رقمك.  "
-                   "<br>ملاحظة: التقارير تُرسل والبرنامج مفتوح (يمكن تصغيره) والكمبيوتر متصل بالإنترنت."); h.setWordWrap(True); h.setObjectName("hint"); self.v.addWidget(h); self.v.addStretch()
+                   "<br>ملاحظة: التقارير تُرسل والبرنامج مفتوح (يمكن تصغيره) والكمبيوتر متصل بالإنترنت."); h.setWordWrap(True); h.setObjectName("hint"); p4.body.addWidget(h)
+        b4 = QHBoxLayout(); b4.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); b4.addStretch(); p4.body.addLayout(b4); p4.body.addStretch()
+        self.stack.addWidget(p4)
+        # ---- 5) سجل الإرسال
+        p5 = uikit.panel("سجل الإرسال والسحب")
+        self.err = QLabel(""); self.err.setObjectName("hint"); self.err.setWordWrap(True); p5.body.addWidget(self.err)
+        self.log_t = make_table(["الوقت", "المستخدم", "العملية"]); p5.body.addWidget(self.log_t, 1); self.stack.addWidget(p5)
         self.win = None
 
     def refresh(self):
@@ -296,6 +329,43 @@ class AutoPage(Page):
         self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
         self.status.setText(self.repo.setting("sync_status", "لم يُنفّذ بعد"))
+        self._fill_devices()
+
+    def _tab(self, k):
+        self.stack.setCurrentIndex(k)
+
+    def _fill_devices(self):
+        from datetime import timedelta
+        devs = self.repo.devices(); mins = int(self.repo.num_setting("sync_min", 0)); last = self.repo.setting("sync_last", "")
+        nxt = "—"
+        if mins and last:
+            try:
+                nxt = (datetime.strptime(last[:19], "%Y-%m-%d %H:%M:%S") + timedelta(minutes=mins)).strftime("%H:%M")
+            except ValueError:
+                pass
+        st = self.repo.setting("sync_status", "")
+        rows = []
+        for d in devs:
+            res = ("✕ لا يرد" if d["name"] in st.split("⚠️")[-1] and "⚠️" in st else ("✓ تم" if st else "—"))
+            rows.append((d["name"], "فتح أبواب" if (d.get("punch_mode") or "") == "door" else "حضور", (d.get("last_sync") or "—")[:16], nxt, res, ""))
+        fill(self.dev_t, rows)
+        for i, d in enumerate(devs):
+            b_ = QPushButton(T("سحب الآن")); b_.setProperty("perm", "automation"); b_.clicked.connect(lambda _=False, x=d: self._pull_one(x)); self.dev_t.setCellWidget(i, 5, b_)
+        self.h_devs.big.setText(str(len(devs))); self.h_every.big.setText(("%d د" % mins) if mins else "معطّل"); self.h_next.big.setText(nxt)
+        try:
+            logs = [r for r in self.repo.audit_list(400) if any(k in str(r.get("what", "")) for k in ("سحب", "تقرير", "تيليجرام", "التقارير الآلية"))][:80]
+        except Exception:
+            logs = []
+        fill(self.log_t, [(str(r.get("ts", ""))[:16], r.get("usr", ""), r.get("what", "")) for r in logs])
+
+    def _pull_one(self, d):
+        from .. import zkdevice
+        if not self.need("automation"):
+            return
+
+        def done(res, err):
+            self.refresh(); say(self, ("❌ %s" % err) if err else "✅ %s: سُحبت %s بصمة جديدة" % (d["name"], (res or {}).get("new", (res or {}).get("count", 0))), bool(err), "السحب")
+        pages.run_bg(self, lambda: zkdevice.collect(self.repo, d, self.lc.limits()[0]), done)
 
     def save(self):
         if not self.need("automation"):
@@ -917,52 +987,140 @@ class DoorGatesDiagram(QWidget):
         p.end()
 
 
+class DoorIcon(QWidget):
+    """باب مرسوم: أخضر مفتوح (مع توهّج) أو رمادي مغلق — بطاقات بوابات الدخول 10.11.0."""
+    def __init__(self, is_open):
+        super().__init__(); self.open = is_open; self.setFixedSize(76, 86)
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        if self.open:
+            p.setPen(Qt.NoPen); p.setBrush(QColor("#D1FAE5")); p.drawRoundedRect(QRectF(0, 0, 76, 86), 16, 16)
+        p.setPen(QPen(QColor("#1E293B"), 3)); p.setBrush(QColor("#FFFFFF")); p.drawRoundedRect(QRectF(8, 6, 60, 74), 8, 8)
+        g = QLinearGradient(14, 12, 62, 74)
+        g.setColorAt(0, QColor("#6EE7B7" if self.open else "#94A3B8")); g.setColorAt(1, QColor("#10B981" if self.open else "#64748B"))
+        p.setPen(Qt.NoPen); p.setBrush(g)
+        if self.open:
+            path = QPainterPath(); path.moveTo(14, 12); path.lineTo(56, 18); path.lineTo(56, 70); path.lineTo(14, 76); path.closeSubpath(); p.drawPath(path)
+        else:
+            p.drawRoundedRect(QRectF(14, 12, 48, 62), 4, 4)
+        p.setBrush(QColor("#FBBF24")); p.drawEllipse(QRectF(22, 40, 6, 6)); p.end()
+
+
+class HourBars(QWidget):
+    def __init__(self, counts, color="#64748B"):
+        super().__init__(); self.counts, self.color = counts, QColor(color); self.setFixedHeight(70)
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w, h = self.width(), self.height(); n = len(self.counts); bw = w / n; base = h - 14
+        top = max(1, max(self.counts))
+        for i, c in enumerate(self.counts):
+            bh = (base - 4) * c / top; p.setPen(Qt.NoPen); p.setBrush(self.color if c else QColor("#E2E8F0"))
+            p.drawRect(QRectF(i * bw + 1, base - max(bh, 2), bw - 2, max(bh, 2)))
+        p.setPen(QColor("#64748B")); p.setFont(QFont(fonts.family(), 7))
+        for i in range(0, n, 3):
+            p.drawText(QRectF(i * bw - 6, base + 1, 24, 12), Qt.AlignCenter, "%02d" % (7 + i))
+        p.end()
+
+
 class DoorGatesPage(Page):
-    """بوابات الدخول: صفحة مستقلة تماماً عن الحضور والانصراف — لأجهزة البصمة المضبوطة كـ «فتح أبواب فقط»
-    فقط (punch_mode=door)، حتى يعرف المستخدم مين دخل الشركة اليوم من بوابة البصمة بلا أي ربط بحساب
-    دوام/رواتب. تُقرأ آخر حركة فتح من سجل التدقيق (audit) لأن بصمات هذا الوضع لا تُحفظ كحضور إطلاقاً."""
+    """بوابات الدخول — تصميم 10.11.0: شريط كحلي بأرقام اليوم، بطاقة لكل بوابة (باب مفتوح/مغلق، الحالة، فتحات اليوم،
+    آخر من فتح، ورسم فتحات كل ساعة)، وسجل الدخول المباشر. مستقلة تماماً عن الحضور والانصراف: تُقرأ من سجل التدقيق
+    لأن بصمات أجهزة «فتح أبواب فقط» لا تُحفظ كحضور إطلاقاً."""
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "بوابات الدخول", "أجهزة فتح الأبواب فقط — مين دخل الشركة اليوم، بلا ارتباط بالدوام")
-        row = QHBoxLayout()
-        b = QPushButton(T("🔄 تحديث")); b.clicked.connect(self.refresh); row.addWidget(b); row.addStretch(); self.v.addLayout(row)
-        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f)
-        self.hint = QLabel(""); self.hint.setWordWrap(True); self.hint.setObjectName("hint"); fv.addWidget(self.hint)
-        self.diagram = DoorGatesDiagram([])
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.diagram)
-        fv.addWidget(sc, 1); self.v.addWidget(f, 1)
+        super().__init__(repo, lc, "بوابات الدخول", "من دخل الشركة اليوم ومن أي باب — أجهزة فتح أبواب فقط، لا تدخل في حساب الدوام والرواتب")
+        from . import uikit
+        self.uk = uikit
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0B1B3F,stop:1 #334155);border:none;border-radius:20px}"
+                                 "QPushButton#herobtn2{background:#fff;color:#0B1B3F;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
+        self.h_g, self.h_o, self.h_p = hero_stat(self, "بوابات"), hero_stat(self, "مرة فتح اليوم"), hero_stat(self, "شخص مختلف")
+        b = QPushButton(T("تحديث الآن")); b.setObjectName("herobtn2"); b.setMinimumHeight(38); b.clicked.connect(self.refresh); self._head.layout().addWidget(b)
+        self.hint = QLabel(""); self.hint.setWordWrap(True); self.hint.setObjectName("hint"); self.v.addWidget(self.hint)
+        self.cards = QHBoxLayout(); self.cards.setSpacing(14); self.v.addLayout(self.cards)
+        self.logp = uikit.panel("سجل الدخول المباشر", "● يتحدّث كل دقيقة"); self.logp.sub.setStyleSheet("color:#047857;font-weight:800;font-size:11px")
+        self.logg = QGridLayout(); self.logg.setSpacing(8); self.logp.body.addLayout(self.logg); self.v.addWidget(self.logp); self.v.addStretch()
+        self.diagram = DoorGatesDiagram([]); self.diagram.hide()        # توافق
+        self._timer = QTimer(self); self._timer.timeout.connect(self.refresh); self._timer.start(60000)
         self.refresh()
 
+    def _clear(self, lay):
+        while lay.count():
+            it = lay.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+
     def refresh(self):
+        import re
         try:
             door_devs = [d for d in self.repo.devices() if (d.get("punch_mode") or "attendance") == "door"]
         except Exception:
             door_devs = []
+        self._clear(self.cards); self._clear(self.logg)
         if not door_devs:
             self.hint.setText(T("لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط»."))
-            self.diagram.set_gates([]); return
-        self.hint.setText(T("كل بوابة تحتها اسم آخر موظف فتحها ووقت وتاريخ آخر فتح. تُعتبر «مفتوحة» لو آخر فتح خلال آخر دقيقة."))
+            self.diagram.set_gates([]); self.h_g.big.setText("0"); self.h_o.big.setText("0"); self.h_p.big.setText("0"); self.logp.hide(); return
+        self.hint.setText(""); self.hint.setVisible(False); self.logp.show()
         try:
-            log = self.repo.audit_list(1000)
+            log = self.repo.audit_list(3000)
         except Exception:
             log = []
-        gates = []
+        names = {str(e["code"]): e["name"] for e in self.repo.employees(False)}
+        today = datetime.now().strftime("%Y-%m-%d"); rx = re.compile(r"رقم\s+(\S+)\s+الساعة\s+(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?)")
+        events, gates, people, total = [], [], set(), 0
         for d in door_devs:
-            who_key = "جهاز: %s" % (d.get("name") or d.get("ip") or "")
-            last_ts, last_who = "", ""
+            key = "جهاز: %s" % (d.get("name") or d.get("ip") or "")
+            mine = []
             for row in log:
-                if (row.get("usr") or "") == who_key:
-                    last_ts = row.get("ts") or ""
-                    what = row.get("what") or ""
-                    last_who = what.split("—", 1)[-1].strip() if "—" in what else what
-                    break
+                if (row.get("usr") or "") != key:
+                    continue
+                m = rx.search(row.get("what") or "")
+                code, ts = (m.group(1), m.group(2)) if m else ("", str(row.get("ts") or ""))
+                mine.append((ts[:19], code))
+            mine.sort(reverse=True)
+            todays = [x for x in mine if x[0].startswith(today)]; total += len(todays)
+            hours = [0] * 13
+            for ts, code in todays:
+                try:
+                    hh = int(ts[11:13])
+                except ValueError:
+                    continue
+                if 7 <= hh <= 19:
+                    hours[hh - 7] += 1
+                people.add(code)
+            last_ts, last_code = mine[0] if mine else ("", "")
             is_open = False
             if last_ts:
                 try:
                     is_open = (datetime.now() - datetime.strptime(last_ts[:19], "%Y-%m-%d %H:%M:%S")).total_seconds() < 60
-                except Exception:
-                    is_open = False
-            gates.append((d.get("name") or d.get("ip") or "", last_who, last_ts, is_open))
+                except ValueError:
+                    pass
+            gates.append((d.get("name") or d.get("ip") or "", names.get(last_code, last_code), last_ts, is_open))
+            for ts, code in todays[:8]:
+                events.append((ts, names.get(code, "رقم %s" % code), d.get("name") or d.get("ip") or ""))
+            card = self.uk.panel(margins=(16, 14, 16, 14)); top = QHBoxLayout()
+            top.addWidget(DoorIcon(is_open)); col = QVBoxLayout(); col.setSpacing(0)
+            n_ = QLabel(d.get("name") or d.get("ip")); n_.setStyleSheet("font-size:17px;font-weight:900;color:#0B1B3F"); col.addWidget(n_)
+            s_ = QLabel("%s · %s" % ("Hikvision" if (d.get("brand") or "") == "hikvision" else "ZKTeco", d.get("ip") or "")); s_.setStyleSheet("color:#475569;font-size:12px"); col.addWidget(s_)
+            st, fg, bg = ("مفتوح الآن", "#047857", "#D1FAE5") if is_open else ("مغلق", "#475569", "#F1F5F9")
+            b_ = QLabel(st); b_.setStyleSheet("background:%s;color:%s;border-radius:9px;padding:2px 10px;font-weight:800;font-size:11px" % (bg, fg)); b_.setMaximumWidth(110); col.addWidget(b_)
+            top.addLayout(col, 1)
+            num = QLabel("<div style='font-size:28px;font-weight:900;color:#0B1B3F'>%d</div><div style='font-size:10px;color:#64748B'>اليوم</div>" % len(todays)); top.addWidget(num)
+            card.body.addLayout(top)
+            lastl = QLabel("آخر من فتح: <b>%s</b> &nbsp;&nbsp; <span style='color:#64748B'>%s</span>" % (names.get(last_code, last_code) or "—", last_ts[11:16] if last_ts.startswith(today) else (last_ts[:16] or "—")))
+            lastl.setStyleSheet("background:#F8FAFC;border-radius:10px;padding:8px"); card.body.addWidget(lastl)
+            card.body.addWidget(HourBars(hours, "#10B981" if is_open else "#64748B")); self.cards.addWidget(card, 1)
         self.diagram.set_gates(gates)
+        events.sort(reverse=True)
+        for i, (ts, who, gate) in enumerate(events[:8]):
+            f = QFrame(); f.setStyleSheet("QFrame{background:#F8FAFC;border-radius:12px}QLabel{background:transparent}"); h = QHBoxLayout(f); h.setContentsMargins(10, 6, 10, 6)
+            av = QLabel(); av.setPixmap(self.uk.avatar(who, i, 14).pixmap(28, 28)); h.addWidget(av)
+            a_ = QLabel(who); a_.setStyleSheet("font-weight:800"); h.addWidget(a_); h.addStretch()
+            b_ = QLabel("%s   %s" % (gate, ts[11:16])); b_.setStyleSheet("color:#64748B"); h.addWidget(b_)
+            self.logg.addWidget(f, i // 2, i % 2)
+        if not events:
+            l_ = QLabel("لا توجد فتحات أبواب مسجّلة اليوم بعد."); l_.setStyleSheet("color:#64748B"); self.logg.addWidget(l_, 0, 0)
+        self.h_g.big.setText(str(len(door_devs))); self.h_o.big.setText(str(total))
+        self.h_p.big.setText(str(len(people)))
 
 
 class StatusList(QWidget):
@@ -1013,19 +1171,34 @@ class ConnectionStatusPage(Page):
     def __init__(self, repo, lc, win, version):
         super().__init__(repo, lc, "شجرة التربيط", "حالة اتصال كل جزء من البرنامج ببعضه، وكيف يعمل من الداخل بالتفصيل")
         self.win, self.version = win, version; self._head.hide()
-        halves = QHBoxLayout(); halves.setSpacing(10)
-        f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f); fv.setContentsMargins(6, 6, 6, 6)
-        fv.addWidget(QLabel("<b>%s</b>" % T("الوضع الحالي")))
-        self.circle = StatusList(); sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.circle); sc.setMinimumHeight(250); fv.addWidget(sc, 1)
-        row = QHBoxLayout()
-        row.addWidget(icon_btn("فحص الاتصال الآن", self.check_now, "refresh", "", "", primary=True))
-        row.addWidget(icon_btn("إصلاح ملفات النظام", self.repair, "settings", "", ""))
-        row.addStretch(); fv.addLayout(row); halves.addWidget(f, 1)
-        f2 = QFrame(); f2.setObjectName("card"); fv2 = QVBoxLayout(f2); fv2.setContentsMargins(6, 6, 6, 6)
-        fv2.addWidget(QLabel("<b>%s</b>" % T("التفصيل — اضغط أي جزء لتعرف عمله")))
-        self.diagram = ConnectionList(CONNECTION_TREE); fv2.addWidget(self.diagram, 1)
-        halves.addWidget(f2, 1); self.v.addLayout(halves, 1)
+        from . import galaxy
+        # تصميم 10.11.0: تبويبان — «الوضع الحالي» (بطاقات حالة متحركة) و«شجرة الترابط» (المجرّة + لوحة جانبية)
+        seg = QHBoxLayout(); seg.setSpacing(6); self._tabs = []
+        from PySide6.QtWidgets import QStackedWidget
+        self.stack = QStackedWidget()
+        for i, t in enumerate(("الوضع الحالي", "شجرة الترابط")):
+            b = QPushButton(T(t)); b.setObjectName("seg"); b.setCheckable(True); b.setMinimumHeight(38); b.setChecked(i == 0)
+            b.clicked.connect(lambda _=False, k=i: self._tab(k)); seg.addWidget(b); self._tabs.append(b)
+        seg.addStretch(); self.v.addLayout(seg)
+        self.live = galaxy.LiveStatus(self.check_now, self.repair)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.live); self.stack.addWidget(sc)
+        gw = QWidget(); gh = QHBoxLayout(gw); gh.setContentsMargins(0, 0, 0, 0); gh.setSpacing(16)
+        self.galaxy = galaxy.Galaxy(); self.info = galaxy.InfoPanel(); gh.addWidget(self.info); gh.addWidget(self.galaxy, 1)
+        self.galaxy.picked.connect(self._pick); self.stack.addWidget(gw)
+        self.v.addWidget(self.stack, 1)
+        # بيانات التوافق (اختبارات ونسخ سابقة): قائمة الحالة النصية والشجرة المفصّلة — غير ظاهرة
+        self.circle = StatusList(); self.diagram = ConnectionList(CONNECTION_TREE)
+        self._live = None; self._ok = {}
         self._render()
+
+    def _tab(self, k):
+        self.stack.setCurrentIndex(k)
+        for i, b in enumerate(self._tabs):
+            b.setChecked(i == k)
+
+    def _pick(self, key):
+        ok, txt = self._ok.get(key, (None, ""))
+        self.info.show_node(key, txt, ok)
 
     def repair(self):
         """إصلاح آمن: يعيد إنشاء أي جدول أو عمود ناقص بالقاعدة (بلا حذف أي بيانات)، يفحص سلامة ملف
@@ -1123,6 +1296,54 @@ class ConnectionStatusPage(Page):
             self._row(rows, "تقارير تيليجرام", "telegram", None, T("غير مضبوط"))
         self._row(rows, "نسخة البرنامج", "settings", True, self.version)
         self.circle.set_nodes(rows)
+        self._cards(rows, live)
+
+    def _cards(self, rows, live):
+        """بطاقات «الوضع الحالي» وحالة عقد المجرّة من نفس الفحص."""
+        from datetime import datetime
+        r = self.repo; devs = r.devices(); i = self.lc.info or {}
+        if live and "devices" in live:
+            on = sum(1 for _, ok, _m in live["devices"] if ok); dev_state = True if on == len(devs) and devs else ("warn" if on else False)
+            dev_detail = " · ".join("%s %s" % (n, "✓" if ok else "✕") for n, ok, _m in live["devices"])
+            dev_txt = "%d من %d متصلة" % (on, len(devs)); frac = on / max(1, len(devs))
+        else:
+            on = None; dev_state = None if not devs else "info"; frac = 1.0 if devs else 0
+            dev_txt = "%d جهاز — اضغط «فحص الاتصال»" % len(devs) if devs else "لا يوجد جهاز"
+            dev_detail = " · ".join("%s (%s)" % (d["name"], d["ip"]) for d in devs[:3]) or "أضف جهازاً من «أجهزة البصمة»"
+        db_ok = True if not live else live.get("db_ok", True)
+        kind = "SQL Server" if r.db.kind == "mssql" else "SQLite"
+        n_emp = len(r.employees())
+        mob = next((x for x in rows if x[0] == "ربط الجوال"), None); tg = next((x for x in rows if x[0] == "تقارير تيليجرام"), None)
+        try:
+            sync_min = int(float(r.setting("sync_min", "0") or 0))
+        except ValueError:
+            sync_min = 0
+        auto_on = sync_min > 0
+        last_bk = (r.setting("last_sched_backup", "") or "")[:16] or "—"
+        cards = [("قاعدة البيانات", "db", db_ok, "متصلة" if db_ok else "خلل", "%s · %d موظف" % (kind, n_emp), 1.0 if db_ok else 0.1),
+                 ("الترخيص", "key", bool(i), "فعّال" if i else "غير مفعّل", ("صالح حتى %s" % (i.get("exp") or "دائم")) if i else "فعّل البرنامج من «الترخيص»", 1.0 if i else 0.1),
+                 ("أجهزة البصمة", "finger", dev_state, dev_txt, dev_detail, frac),
+                 ("خادم الجوال", "phone", mob[2] if mob else None, "يعمل" if mob and mob[2] else ("متوقف" if mob and mob[2] is False else "غير مفعّل"), mob[3] if mob else "", 1.0 if mob and mob[2] else 0.15),
+                 ("بوت تيليجرام", "telegram", tg[2] if tg else None, "متصل" if tg and tg[2] else ("خطأ" if tg and tg[2] is False else "غير مضبوط"), tg[3] if tg else "", 1.0 if tg and tg[2] else 0.15),
+                 ("السحب التلقائي", "refresh", True if auto_on else None, ("كل %d دقائق" % sync_min) if auto_on else "متوقف", r.setting("sync_status", "") or "آخر سحب: %s" % (max((d.get("last_sync") or "" for d in devs), default="") or "—"), 0.6 if auto_on else 0.1),
+                 ("النسخ الاحتياطي", "save", True if last_bk != "—" else "warn", "آخر نسخة %s" % last_bk if last_bk != "—" else "لا توجد نسخة بعد", "نسخ مشفّرة بكلمة سر النسخ", 1.0 if last_bk != "—" else 0.3),
+                 ("التحديث", "upload", "info", "الإصدار %s" % self.version, "اضغط للتحقق من شاشة «التحديث»", 1.0)]
+        good = sum(1 for c in cards if c[2] is True)
+        sub = "%d من %d أجزاء تعمل بشكل سليم · آخر فحص %s" % (good, len(cards), datetime.now().strftime("%H:%M")) if live else "%d من %d أجزاء تعمل · اضغط «فحص الاتصال الآن» لفحص حيّ" % (good, len(cards))
+        events = []
+        try:
+            for a in r.audit_list(8):
+                events.append(("فشل" not in str(a.get("what", "")), str(a.get("what", "")), str(a.get("ts", ""))[11:16]))
+        except Exception:
+            pass
+        self.live.set_cards(cards, sub, events)
+        self._ok = {"devices": (cards[2][2] is True if cards[2][2] in (True, False) else None, cards[2][3]), "license": (cards[1][2], cards[1][3]),
+                    "mobsrv": (cards[3][2], cards[3][3]), "mobapp": (cards[3][2], cards[3][3]), "tgbot": (cards[4][2], cards[4][3]), "tgrep": (cards[4][2], cards[4][3]),
+                    "sync": (cards[5][2], cards[5][3]), "backup": (cards[6][2] is True, cards[6][3]), "update": (True, cards[7][3]), "crypto": (True, "مفعّل"),
+                    "audit": (True, "يسجّل"), "perms": (True, "مطبّقة"), "users": (True, "%d مستخدم" % len(r.db.q("SELECT id FROM users"))), "bfile": (cards[6][2] is True, cards[6][3]),
+                    "github": (None, "عند فحص التحديث")}
+        self.galaxy.set_state({k: v[0] for k, v in self._ok.items() if v[0] in (True, False)})
+        self._pick(self.galaxy.sel)
 
 
 class UpdatePage(Page):

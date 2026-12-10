@@ -9,25 +9,48 @@ from . import pages, theme
 
 
 class UpdatePrompt(QDialog):
+    """نافذة التحديث — تصميم 10.11.0: بطاقة زجاجية فاتحة بوسط الشاشة، أيقونة تنزيل متدرّجة، نسختك ← الجديدة،
+    قائمة «الجديد في هذا الإصدار»، ثلاث بطاقات طمأنة، وزر تحديث متدرّج."""
     def __init__(self, parent, repo, info, version):
         super().__init__(parent)
         self.repo, self.info, self.busy, self.done_bytes = repo, info, False, (0, 0)
-        self.setWindowTitle(T("تحديث البرنامج")); self.setModal(True); self.setFixedWidth(460)
-        v = QVBoxLayout(self); v.setContentsMargins(24, 20, 24, 18); v.setSpacing(10)
-        icon = QLabel(); icon.setPixmap(theme.lux("download", 64).pixmap(64, 64)); icon.setAlignment(Qt.AlignCenter); v.addWidget(icon)
-        title = QLabel(T("يوجد تحديث جديد للبرنامج")); title.setAlignment(Qt.AlignCenter); title.setStyleSheet("font-size:19px;font-weight:900"); v.addWidget(title)
-        ver = QLabel("%s <b>%s</b> &nbsp;•&nbsp; %s <b style='color:%s'>%s</b>" % (T("نسختك"), version, T("الجديدة"), theme.ink("#2563EB"), info.get("version", "")))
-        ver.setAlignment(Qt.AlignCenter); v.addWidget(ver)
+        self.setWindowTitle(T("تحديث البرنامج")); self.setModal(True); self.setFixedWidth(540)
+        self.setStyleSheet("QDialog{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #FFFFFF,stop:1 #EEF2FF)}QLabel{background:transparent}"
+                           "QPushButton#upnow{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #7C3AED);color:#fff;border:none;border-radius:14px;font-size:15px;font-weight:900}"
+                           "QPushButton#upnow:disabled{background:#94A3B8}"
+                           "QPushButton#uplater{background:#fff;color:#1E293B;border:1px solid #CBD5E1;border-radius:14px;font-size:14px;font-weight:800}"
+                           "QProgressBar{background:#E5ECFB;border:none;border-radius:6px}QProgressBar::chunk{border-radius:6px;background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #7C3AED)}")
+        v = QVBoxLayout(self); v.setContentsMargins(28, 24, 28, 22); v.setSpacing(12)
+        icon = QLabel(); icon.setPixmap(theme.lux("download", 76, ("#3B82F6", "#7C3AED")).pixmap(76, 76)); icon.setAlignment(Qt.AlignCenter); v.addWidget(icon)
+        title = QLabel(T("يوجد تحديث جديد للبرنامج")); title.setAlignment(Qt.AlignCenter); title.setStyleSheet("font-size:22px;font-weight:900;color:#0B1B3F"); v.addWidget(title)
+        vr = QHBoxLayout(); vr.addStretch()
+        mine = QLabel("%s <b>%s</b>" % (T("نسختك"), version)); mine.setStyleSheet("background:#F1F5F9;color:#334155;border-radius:11px;padding:3px 12px")
+        arrow = QLabel("←"); arrow.setStyleSheet("color:#2563EB;font-size:16px;font-weight:900")
+        new = QLabel("%s <b>%s</b>" % (T("الجديدة"), info.get("version", ""))); new.setStyleSheet("background:#2563EB;color:#fff;border-radius:11px;padding:3px 12px")
+        for w in (mine, arrow, new):
+            vr.addWidget(w)
+        vr.addStretch(); v.addLayout(vr)
         notes = (info.get("notes") or "").strip()
         if notes:
-            box = QFrame(); box.setObjectName("card"); bv = QVBoxLayout(box)
-            n = QLabel(notes[:400]); n.setTextFormat(Qt.PlainText); n.setWordWrap(True); bv.addWidget(n); v.addWidget(box)
-        self.status = QLabel(T("تُؤخذ نسخة احتياطية تلقائياً قبل التحديث، وبياناتك تبقى كما هي.")); self.status.setObjectName("hint")
-        self.status.setWordWrap(True); self.status.setAlignment(Qt.AlignCenter); v.addWidget(self.status)
+            box = QFrame(); box.setObjectName("upnotes"); box.setStyleSheet("QFrame#upnotes{background:#fff;border:1px solid #E0E7FF;border-radius:16px}")
+            bv = QVBoxLayout(box); bv.setContentsMargins(16, 12, 16, 12); bv.setSpacing(4)
+            h = QLabel(T("الجديد في هذا الإصدار")); h.setStyleSheet("color:#1E3A8A;font-weight:900"); bv.addWidget(h)
+            body = notes.split(":", 1)[-1] if notes.startswith("إصدار") else notes
+            items = [x.strip(" .؛") for x in body.replace("؛", "،").split("،") if x.strip()][:6]
+            for it in items:
+                l = QLabel("<span style='color:#2563EB'>●</span>&nbsp; %s" % it); l.setWordWrap(True); l.setStyleSheet("font-size:12.5px;color:#1E293B"); bv.addWidget(l)
+            v.addWidget(box)
+        cards = QHBoxLayout(); cards.setSpacing(8)
+        for txt, fg, bg in (("نسخة احتياطية تلقائية قبل التحديث", "#047857", "#ECFDF5"), ("بياناتك وإعداداتك تبقى كما هي", "#1D4ED8", "#EFF6FF"),
+                            (("الحجم %.0f ميغا تقريباً" % (float(info.get("size") or 0) / 1048576)) if info.get("size") else "دقيقة تقريباً", "#6D28D9", "#F5F3FF")):
+            c = QLabel(T(txt)); c.setWordWrap(True); c.setAlignment(Qt.AlignCenter); c.setMinimumHeight(46)
+            c.setStyleSheet("background:%s;color:%s;border-radius:12px;padding:6px;font-weight:800;font-size:11.5px" % (bg, fg)); cards.addWidget(c, 1)
+        v.addLayout(cards)
+        self.status = QLabel(""); self.status.setObjectName("hint"); self.status.setWordWrap(True); self.status.setAlignment(Qt.AlignCenter); self.status.hide(); v.addWidget(self.status)
         self.bar = QProgressBar(); self.bar.setRange(0, 0); self.bar.setFixedHeight(12); self.bar.setTextVisible(False); self.bar.hide(); v.addWidget(self.bar)
-        row = QHBoxLayout()
-        self.now = QPushButton(T("تحديث البرنامج الآن")); self.now.setObjectName("primary"); self.now.setMinimumHeight(40); self.now.clicked.connect(self.start)
-        self.later = QPushButton(T("تحديث لاحقاً")); self.later.setMinimumHeight(40); self.later.clicked.connect(self.reject)
+        row = QHBoxLayout(); row.setSpacing(10)
+        self.now = QPushButton(T("تحديث البرنامج الآن")); self.now.setObjectName("upnow"); self.now.setMinimumHeight(48); self.now.clicked.connect(self.start)
+        self.later = QPushButton(T("لاحقاً")); self.later.setObjectName("uplater"); self.later.setMinimumHeight(48); self.later.clicked.connect(self.reject)
         row.addWidget(self.now, 2); row.addWidget(self.later, 1); v.addLayout(row)
         self.timer = QTimer(self); self.timer.timeout.connect(self._progress)
 
@@ -54,12 +77,12 @@ class UpdatePrompt(QDialog):
             saved = None
         if not saved and not pages.ask(self, "تعذّر أخذ نسخة احتياطية تلقائية. هل تريد المتابعة بالتحديث دون نسخة؟"):
             return
-        self._set_busy(True); self.status.setText(T("جارٍ تنزيل التحديث..."))
+        self._set_busy(True); self.status.show(); self.status.setText(T("جارٍ تنزيل التحديث..."))
         pages.run_bg(self, lambda: selfupdate.download(self.info, lambda d, t: setattr(self, "done_bytes", (d, t))), self._downloaded)
 
     def _downloaded(self, path, err):
         if err:
-            self._set_busy(False); self.status.setText(T("تعذّر التحديث: ") + str(err)[:200]); return
+            self._set_busy(False); self.status.show(); self.status.setText(T("تعذّر التحديث: ") + str(err)[:200]); return
         self.status.setText(T("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث..."))
         selfupdate.install_and_restart(path)
 

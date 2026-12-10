@@ -131,15 +131,159 @@ def signatures(names):
     return "<br><table width='100%%' cellpadding='6'><tr>%s</tr></table>" % cells
 
 
-def page(title, body, sub="", fallback_name=""):
+def header2(c, title, sub="", fallback_name=""):
+    """رأس تصميم 10.11.0: شريط فاتح فيه شعار الشركة بشكله الأصلي (بلا دائرة) + اسمها وبياناتها، ومربع العنوان على اليسار،
+    ثم خط أزرق. يُستعمل لكل التقارير والقسائم والكشوف."""
     _refresh()
+    name = c["name"] or fallback_name or "AUREX HR PRO"
+    l1 = " · ".join(x for x in (c["address"], c["phone"], c["email"]) if x)
+    l2 = "الرقم الضريبي / السجل: %s" % c["tax_no"] if c["tax_no"] else ""
+    text = "<span style='font-size:18pt;font-weight:800;color:%s'>%s</span>" % (TH["band_fg"], esc(name))
+    text += "".join("<br><span style='font-size:8pt;color:%s'>%s</span>" % (TH["grey"], esc(x)) for x in (l1, l2) if x)
+    logo = "<img src='%s' height='62'>" % QUrl.fromLocalFile(c["logo"]).toString() if c["logo"] and TH["logo"] else ""
+    tbox = ("<table cellspacing='0' cellpadding='7' border='1' style='border-color:%s;border-style:solid'><tr><td bgcolor='#FFFFFF' align='center'>"
+            "<span style='font-size:8.5pt;font-weight:700;color:%s'>%s</span>%s</td></tr></table>"
+            % (TH["rule"], TH["rule"], esc(title), "<br><span style='font-size:12.5pt;font-weight:800;color:%s'>%s</span>" % (TH["ink"], esc(sub)) if sub else ""))
+    return ("<table width='100%%' cellspacing='0' cellpadding='10' bgcolor='%s'><tr>"
+            "<td width='30%%' align='left' valign='middle'>%s</td><td width='56%%' align='right' valign='middle'>%s</td>"
+            "<td width='14%%' align='center' valign='middle'>%s</td></tr></table>"
+            "<table width='100%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:2.5pt'>&nbsp;</td></tr></table><br>"
+            % (TH["band_bg"], tbox, text, logo, TH["rule"]))
+
+
+def footer2(note=""):
     stamp = ltr(datetime.now().strftime("%Y-%m-%d %H:%M"))
-    txt = esc(TH["footer"]) if TH["footer"] else "AUREX HR PRO — Osama Zidan IT &amp; Communication Technology"
-    foot = ("<br><table width='100%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:1pt'>&nbsp;</td></tr></table>"
-            "<table width='100%%' cellpadding='5'><tr><td bgcolor='%s' align='center'><span style='color:%s;font-size:8pt'>طُبع في %s — %s</span></td></tr></table>"
-            % (TH["rule"], TH["soft"], TH["grey"], stamp, txt))
-    return ("<html dir='rtl'><body style='font-family:%s;font-size:%dpt;color:#1E293B'>%s%s%s%s</body></html>"
-            % (TH["font"], TH["size"], header(company(), fallback_name), band(title, sub), body, foot))
+    txt = esc(TH["footer"]) if TH["footer"] else esc(note or "Osama Zidan IT & Communication Technology")
+    return ("<br><table width='100%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:1pt'>&nbsp;</td></tr></table>"
+            "<table width='100%%' cellpadding='5'><tr><td align='left'><span style='color:%s;font-size:7.5pt'>%s</span></td>"
+            "<td align='right'><span style='color:%s;font-size:7.5pt'>صادر من AUREX HR PRO · %s</span></td></tr></table>" % (TH["rule"], TH["grey"], txt, TH["grey"], stamp))
+
+
+def page(title, body, sub="", fallback_name="", note=""):
+    _refresh()
+    return ("<html dir='rtl'><body style='font-family:%s;font-size:%dpt;color:#1E293B'>%s%s%s</body></html>"
+            % (TH["font"], TH["size"], header2(company(), title, sub, fallback_name), body, footer2(note)))
+
+
+# ------------------------------------------------------------------ مكوّنات تصميم 10.11.0 (قسائم وكشوف)
+TONES = {"blue": ("#1E3A8A", "#EEF4FF"), "red": ("#BE123C", "#FFF1F2"), "amber": ("#B45309", "#FFFBEB"), "green": ("#047857", "#ECFDF5"),
+         "violet": ("#6D28D9", "#F5F3FF"), "teal": ("#0F766E", "#F0FDFA"), "grey": ("#475569", "#F1F5F9")}
+
+
+def grid(pairs, cols=3):
+    """بيانات الموظف في شبكة بإطار: (العنوان، القيمة)."""
+    _refresh()
+    out = "<table width='100%%' border='1' cellspacing='0' cellpadding='7' style='border-color:%s;border-style:solid'>" % TH["line"]
+    for i in range(0, len(pairs), cols):
+        out += "<tr>" + "".join("<td width='%d%%' align='right'><span style='color:%s;font-size:8pt'>%s</span><br><b style='font-size:10.5pt'>%s</b></td>"
+                                % (100 // cols, TH["rule"], esc(k), esc(v if v not in ("", None) else "—")) for k, v in reversed(pairs[i:i + cols])) + "</tr>"
+    return out + "</table><br>"
+
+
+def strip(right, left=""):
+    """سطر معلومات في إطار رفيع (اسم الموظف يميناً وتفاصيل يساراً)."""
+    return ("<table width='100%%' border='1' cellspacing='0' cellpadding='7' style='border-color:%s;border-style:solid'><tr>"
+            "<td align='left'><span style='color:%s;font-size:8.5pt'>%s</span></td><td align='right'>%s</td></tr></table><br>" % (TH["line"], TH["grey"], left, right))
+
+
+def tiles(items):
+    """بطاقات أرقام ملوّنة: [(القيمة، العنوان، اللون)] — اللون من TONES."""
+    cells = ""
+    for v, lbl, tone in reversed(items):
+        fg, bg = TONES.get(tone, TONES["blue"])
+        cells += ("<td bgcolor='%s' align='center' width='%d%%'><span style='font-size:15pt;font-weight:800;color:%s'>%s</span><br>"
+                  "<span style='font-size:8pt;color:#475569'>%s</span></td>" % (bg, 100 // max(1, len(items)), fg, esc(v), esc(lbl)))
+    return "<table width='100%%' cellspacing='5' cellpadding='7'><tr>%s</tr></table>" % cells
+
+
+def ledger(title, rows, total_label, total, tone="green", hi=None):
+    """جدول بندين (البند، المبلغ) بعنوان وإجمالي؛ hi: اسم بند يُظلَّل (مثل بدل الغلاء)."""
+    fg = TONES[tone][0]
+    out = ("<table width='100%%' border='1' cellspacing='0' cellpadding='6' style='border-color:%s;border-style:solid'>"
+           "<tr><td colspan='2' bgcolor='%s' align='right'><b style='color:%s'>%s</b></td></tr>" % (TH["line"], TH["head_bg"], TH["ink"], esc(title)))
+    for k, v in rows:
+        sp = hi and hi in k
+        bg = "#FFFBEB" if sp else "#FFFFFF"; col = "#B45309" if sp else "#1E293B"
+        out += "<tr><td bgcolor='%s' align='left' width='34%%' style='color:%s'><b>%s</b></td><td bgcolor='%s' align='right' style='color:%s'>%s%s%s</td></tr>" % (
+            bg, col, esc(v), bg, col, "<b>" if sp else "", esc(k), "</b>" if sp else "")
+    out += ("<tr><td bgcolor='%s' align='left'><b style='color:%s'>%s</b></td><td bgcolor='%s' align='right'><b>%s</b></td></tr></table>"
+            % (TH["total"], fg, esc(total), TH["total"], esc(total_label)))
+    return out
+
+
+def side_by_side(right, left):
+    return "<table width='100%%' cellspacing='0' cellpadding='0'><tr><td width='49%%' valign='top'>%s</td><td width='2%%'></td><td width='49%%' valign='top'>%s</td></tr></table><br>" % (left, right)
+
+
+def net_box(label, amount, words="", cur="₪"):
+    return ("<table width='100%%' border='2' cellspacing='0' cellpadding='12' style='border-color:%s;border-style:solid'><tr>"
+            "<td bgcolor='%s' align='left' width='40%%'><span style='font-size:22pt;font-weight:800;color:%s'>%s</span> <span style='color:%s'>%s</span></td>"
+            "<td bgcolor='%s' align='right'><b style='color:%s;font-size:11pt'>%s</b>%s</td></tr></table><br>"
+            % (TH["rule"], TH["soft"], TH["ink"], esc(amount), TH["band_fg"], esc(cur),
+               TH["soft"], TH["band_fg"], esc(label), "<br><span style='font-size:8pt;color:#475569'>%s</span>" % esc(words) if words else ""))
+
+
+def sig_lines(names):
+    cells = "".join("<td align='center' width='%d%%'><br><br><table width='88%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:1pt'>&nbsp;</td></tr></table>"
+                    "<b style='font-size:9pt'>%s</b></td>" % (100 // max(1, len(names)), TH["rule"], esc(n)) for n in reversed(names))
+    return "<table width='100%%' cellpadding='6'><tr>%s</tr></table>" % cells
+
+
+PILL = {"present": ("#047857", "#DCFCE7"), "late": ("#B45309", "#FEF3C7"), "absent": ("#BE123C", "#FFE4E6"), "ot": ("#6D28D9", "#EDE9FE"),
+        "leave": ("#0F766E", "#CCFBF1"), "off": ("#475569", "#F1F5F9"), "holiday": ("#3730A3", "#E0E7FF")}
+
+
+def pill(text, kind):
+    fg, bg = PILL.get(kind, PILL["off"])
+    return "<span style='background-color:%s;color:%s;font-weight:700;font-size:8pt'>&nbsp;%s&nbsp;</span>" % (bg, fg, esc(text))
+
+
+_ONES = ("", "واحد", "اثنان", "ثلاثة", "أربعة", "خمسة", "ستة", "سبعة", "ثمانية", "تسعة", "عشرة", "أحد عشر", "اثنا عشر", "ثلاثة عشر", "أربعة عشر",
+         "خمسة عشر", "ستة عشر", "سبعة عشر", "ثمانية عشر", "تسعة عشر")
+_TENS = ("", "", "عشرون", "ثلاثون", "أربعون", "خمسون", "ستون", "سبعون", "ثمانون", "تسعون")
+_HUND = ("", "مئة", "مئتان", "ثلاثمئة", "أربعمئة", "خمسمئة", "ستمئة", "سبعمئة", "ثمانمئة", "تسعمئة")
+
+
+def _under_1000(n):
+    h, r = divmod(n, 100); parts = [_HUND[h]] if h else []
+    if r < 20:
+        if r:
+            parts.append(_ONES[r])
+    else:
+        t, o = divmod(r, 10); parts.append(("%s و%s" % (_ONES[o], _TENS[t])) if o else _TENS[t])
+    return " و".join(parts)
+
+
+def words(amount, unit="شيكل", sub="أغورة"):
+    """تفقيط عربي مبسّط: «فقط ألفان وثمانية وثلاثون شيكلاً و91 أغورة لا غير»."""
+    try:
+        amount = round(float(amount), 2)
+    except (TypeError, ValueError):
+        return ""
+    if amount < 0:
+        return ""
+    n = int(amount); frac = int(round((amount - n) * 100))
+    if n == 0:
+        txt = "صفر"
+    else:
+        parts = []
+        for size, one, two, many, sing in ((10 ** 6, "مليون", "مليونان", "ملايين", "مليون"), (1000, "ألف", "ألفان", "آلاف", "ألف")):
+            k, n = divmod(n, size)
+            if k == 1:
+                parts.append(one)
+            elif k == 2:
+                parts.append(two)
+            elif 3 <= k <= 10:
+                parts.append("%s %s" % (_under_1000(k), many))
+            elif k > 10:
+                parts.append("%s %s" % (_under_1000(k), sing))
+        if n:
+            parts.append(_under_1000(n))
+        txt = " و".join(parts)
+    out = "فقط %s %s" % (txt, unit)
+    if frac:
+        out += " و%d %s" % (frac, sub)
+    return out + " لا غير"
 
 
 def document(html):

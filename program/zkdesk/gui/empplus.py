@@ -6,13 +6,13 @@ from datetime import date, datetime
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QPainter
-from PySide6.QtWidgets import (QAbstractSpinBox, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
+from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
                                QSpinBox, QVBoxLayout, QWidget)
 
 from . import theme
 from .empui import FormGrid, Seg, Toggle, section
 
-ALLOW_ROWS = (("cola", "بدل غلاء معيشة"), ("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل مخاطرة"), ("other", "بدلات أخرى"))
+ALLOW_ROWS = (("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل مخاطرة"), ("other", "بدلات أخرى"))
 ALLOW_TINT = {"cola": "#16A34A", "home": "#2563EB", "car": "#7C3AED", "food": "#64748B", "phone": "#0891B2", "risk": "#D97706", "other": "#475569"}
 DEDUCT_ROWS = (("health", "تأمين صحي"), ("social", "تأمين اجتماعي"), ("tax", "ضريبة دخل"))
 DEDUCT_TINT = {"health": "#16A34A", "social": "#0891B2", "tax": "#64748B"}
@@ -262,7 +262,7 @@ class SumCard(QFrame):
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 14); v.setSpacing(6)
         t = QLabel(_T("ملخص الراتب الشهري المتوقع")); t.setStyleSheet("font-size:15px;font-weight:800"); v.addWidget(t)
         self.vals = {}
-        for k, lbl in (("base", "الأساسي"), ("allow", "البدلات"), ("ded", "الاستقطاعات")):
+        for k, lbl in (("base", "الأساسي"), ("cola", "بدل غلاء المعيشة"), ("allow", "البدلات الأخرى"), ("ded", "الاستقطاعات")):
             h = QHBoxLayout(); a = QLabel(_T(lbl)); b = QLabel(); b.setLayoutDirection(Qt.LeftToRight); b.setAlignment(Qt.AlignLeft | Qt.AlignVCenter); h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals[k] = b
         h = QHBoxLayout(); a = QLabel(_T("الصافي التقديري")); a.setStyleSheet("font-size:16px;font-weight:800"); b = QLabel(); b.setLayoutDirection(Qt.LeftToRight); b.setStyleSheet("font-size:24px;font-weight:800")
         h.addWidget(a); h.addStretch(); h.addWidget(b); v.addLayout(h); self.vals["net"] = b
@@ -280,9 +280,25 @@ def tab_salary(dlg, e, pg):
     if not al and float(e.get("allowances") or 0) > 0:
         al = {"other": float(e.get("allowances"))}
     dlg._allow_rows = _toggle_row(dlg, ALLOW_ROWS, al, "", 10 ** 7, ALLOW_TINT)
+    # ---- بدل غلاء المعيشة (تصميم 10.11.0): بطاقة مستقلة بإطار ذهبي، يظهر سطراً مستقلاً بالقسيمة والكشوف
+    sc = section("بدل غلاء المعيشة", "chart", "يظهر سطراً مستقلاً في القسيمة والكشوف بجانب الراتب الأساسي")
+    sc.setObjectName("colacard"); sc.setStyleSheet("QFrame#colacard{background:#FFFDF5;border:2px solid #FBBF24;border-radius:18px}")
+    cola_on = Toggle(_T("مفعّل"), "#F59E0B"); cola_amt = QDoubleSpinBox(); cola_amt.setRange(0, 10 ** 7); cola_amt.setDecimals(2); cola_amt.setMinimumHeight(38)
+    cola_on.setChecked("cola" in al); cola_amt.setValue(float(al.get("cola") or 0)); cola_amt.setEnabled(cola_on.isChecked()); cola_on.toggled.connect(cola_amt.setEnabled)
+    cola_amt.setStyleSheet("QDoubleSpinBox{background:#FFFBEB;border:1px solid #FCD34D;border-radius:10px;font-weight:900;font-size:14px}")
+    dlg._allow_rows["cola"] = (cola_on, cola_amt)
+    dlg._cola_abs = QCheckBox(_T("يُخصم منه بنسبة أيام الغياب")); dlg._cola_abs.setChecked(bool(al.get("_cola_abs")))
+    sc.form.addRow(cola_on, cola_amt); sc.form.addRow(_T("المبلغ الشهري (₪)"), wide(QLabel(_T("يدخل ضمن البدلات ويظهر منفصلاً بالقسيمة"))))
+    sc.form.addRow(dlg._cola_abs)
+    ap = QFrame(); ap.setObjectName("colaap"); ap.setStyleSheet("QFrame#colaap{background:#FFFBEB;border:1px dashed #FCD34D;border-radius:12px}")
+    ah = QHBoxLayout(ap); ah.setContentsMargins(10, 6, 10, 6); al_ = QLabel(_T("تطبيق نفس البدل على آخرين:")); al_.setStyleSheet("color:#B45309;font-weight:800"); ah.addWidget(al_); ah.addStretch()
+    for txt, scope in (("كل الموظفين", "all"), ("نفس القسم", "dept")):
+        b = QPushButton(_T(txt)); b.clicked.connect(lambda _=False, k=scope: _apply_cola(dlg, k)); ah.addWidget(b)
+    sc.box.addWidget(ap)
     s2 = section("البدلات الثابتة", "wallet", "فعّل ما تحتاجه فقط")
     for k, label in ALLOW_ROWS:
         cb, sp = dlg._allow_rows[k]; s2.form.addRow(cb, sp)
+    dlg._cola_card = sc
     dlg.allow.setReadOnly(True); dlg.allow.setButtonSymbols(QAbstractSpinBox.NoButtons); dlg.allow.hide()
     dlg.lbl_allow = ro(); s2.form.addRow(_T("إجمالي البدلات (يدخل بكشف الراتب)"), wide(dlg.lbl_allow))
     de = _json(e.get("deduct_json"))
@@ -312,7 +328,31 @@ def tab_salary(dlg, e, pg):
     for k in ("daily_hours", "month_days"):
         if k in R.w:
             R.w[k].valueChanged.connect(lambda *_: refresh_salary(dlg))
-    pg.add(s0, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1); pg.add(s1, 1); pg.add(dlg.sum, 1)
+    pg.add(s0, 0); pg.add(sc, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1); pg.add(s1, 1); pg.add(dlg.sum, 1)
+
+
+def _apply_cola(dlg, scope):
+    """ينسخ مبلغ بدل الغلاء الحالي لكل الموظفين أو لموظفي نفس القسم (يُحدَّث allow_json والبدلات لكل منهم)."""
+    from .pages import ask, say
+    cb, sp = dlg._allow_rows["cola"]
+    amt = sp.value() if cb.isChecked() else 0.0
+    repo = dlg.repo; dept = dlg.dept.currentData() if hasattr(dlg, "dept") else None
+    emps = [e for e in repo.employees() if scope == "all" or e.get("dept_id") == dept]
+    if not emps:
+        return say(dlg, "لا يوجد موظفون في هذا النطاق.", True)
+    if not ask(dlg, "تطبيق بدل غلاء معيشة %.2f على %d موظف؟" % (amt, len(emps))):
+        return
+    for e in emps:
+        aj = _json(e.get("allow_json"))
+        if amt > 0:
+            aj["cola"] = amt
+        else:
+            aj.pop("cola", None)
+        if dlg._cola_abs.isChecked() and amt > 0:
+            aj["_cola_abs"] = 1
+        total = sum(float(v or 0) for k, v in aj.items() if not str(k).startswith("_"))
+        repo.update_employee(e["id"], allow_json=json.dumps(aj, ensure_ascii=False), allowances=total)
+    say(dlg, "تم تطبيق البدل على %d موظف." % len(emps))
 
 
 def refresh_salary(dlg):
@@ -327,7 +367,8 @@ def refresh_salary(dlg):
     pct = sum(sp.value() for cb, sp in dlg._deduct_rows.values() if cb.isChecked())
     ded = (base + al) * pct / 100.0
     v = dlg.sum.vals
-    v["base"].setText("%.2f" % base); v["allow"].setText("+ %.2f" % al); v["ded"].setText("− %.2f  (%.1f%%)" % (ded, pct)); v["net"].setText("%.2f" % (base + al - ded))
+    cola = dlg._allow_rows["cola"][1].value() if "cola" in dlg._allow_rows and dlg._allow_rows["cola"][0].isChecked() else 0.0
+    v["cola"].setText("+ %.2f" % cola); v["base"].setText("%.2f" % base); v["allow"].setText("+ %.2f" % (al - cola)); v["ded"].setText("− %.2f  (%.1f%%)" % (ded, pct)); v["net"].setText("%.2f" % (base + al - ded))
     dlg.sum.note.setText(note)
 
 
@@ -625,7 +666,10 @@ def collect(dlg):
     d["fp_fingers"] = ",".join(str(i) for i, b in enumerate(dlg._fing) if b.isChecked())
     d["fp_color"] = dlg._fpcol
     if dlg.can_salary:
-        d["allow_json"] = json.dumps({k: sp.value() for k, (cb, sp) in dlg._allow_rows.items() if cb.isChecked()}, ensure_ascii=False)
+        aj = {k: sp.value() for k, (cb, sp) in dlg._allow_rows.items() if cb.isChecked()}
+        if "cola" in aj and getattr(dlg, "_cola_abs", None) is not None and dlg._cola_abs.isChecked():
+            aj["_cola_abs"] = 1
+        d["allow_json"] = json.dumps(aj, ensure_ascii=False)
         d["deduct_json"] = json.dumps({k: sp.value() for k, (cb, sp) in dlg._deduct_rows.items() if cb.isChecked()}, ensure_ascii=False)
         d["bank_accounts"] = bank_data(dlg); d["bank_split"] = "pct"
     else:
