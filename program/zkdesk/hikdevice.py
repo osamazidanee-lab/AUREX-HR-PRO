@@ -164,11 +164,13 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
     return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
 
 
-def push_users(repo, dev, factory=None):
+def push_users(repo, dev, factory=None, codes=None):
     """يرسل الموظفين النشطين (رقم + اسم) إلى الجهاز عبر UserInfo/Record.
     البصمة/الوجه نفسه يُسجَّل على الجهاز مباشرة، تماماً كما هو الحال مع ZKTeco."""
     c = _conn(dev, factory)
     emps, sent, skipped = repo.employees(), 0, []
+    if codes is not None:
+        emps = [e for e in emps if e["code"] in {str(x) for x in codes}]
     for e in emps:
         code = str(e.get("code") or "").strip()
         if not code:

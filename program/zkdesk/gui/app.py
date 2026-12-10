@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBo
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
-from .. import backup, crypto, dbpass, schema, sqlsrv, vault
+from .. import backup, crypto, dbpass, dbsettings, schema, sqlsrv, vault
 from .. import hrx, i18n
 from ..i18n import T
 from ..licensing import Licensing
@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "10.6.0"
+VERSION = "10.7.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -106,15 +106,15 @@ class UnlockDialog(QDialog):
         self.first, self.fails = first, 0
         self.setWindowTitle("AUREX HR PRO - " + (T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات")))
         v = auth_card(self, T("إنشاء قاعدة البيانات") if first else T("فتح قاعدة البيانات"),
-                      "هذا أول تشغيل: اختر كلمة سر لقاعدة البيانات. ستُطلب عند كل فتح، ولا يمكن استرجاعها إن نُسيت." if first
+                      "هذا أول تشغيل: اختر كلمة سر لقاعدة البيانات. تُحفظ على هذا الجهاز فيفتح البرنامج بعدها تلقائياً، وتُطلب فقط عند تغيير إعدادات القاعدة. لا يمكن استرجاعها إن نُسيت." if first
                       else "أدخل كلمة سر قاعدة البيانات لفتح البرنامج.")
         self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(DEFAULT_SERVER)
         for w in (self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
         auth_field(v, "كلمة سر قاعدة البيانات", self.pw, "lock")
         if first:
-            auth_field(v, "تأكيد كلمة السر", self.pw2, "lock"); auth_field(v, "خادم SQL Server", self.server, "db")
-        self.remember_pw = QCheckBox("تذكّر كلمة السر على هذا الجهاز (لن تُطلب عند كل فتح)")
+            auth_field(v, "تأكيد كلمة السر", self.pw2, "lock")
+        self.remember_pw = QCheckBox("فتح تلقائي على هذا الجهاز (لا تُطلب كلمة السر عند كل تشغيل)")
         if vault.supported():
             # افتراضياً مفعّلة: أغلب الأجهزة التي يُنزَّل عليها البرنامج جهاز شخصي واحد لموظف واحد، فتذكّر كلمة
             # السر هو الخيار الأنسب لمعظم المستخدمين. تبقى اختيارية ويقدر أي مستخدم يلغي تفعيلها متى شاء.
@@ -245,8 +245,20 @@ class LoginDialog(QDialog):
             self.db.insert("users", {"username": u, "full_name": self.fn.text().strip(), "pass_hash": security.hash_pw(p), "role": "admin", "perms": "*",
                                      "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
         r = self.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
+        r = dict(r) if r else r
+        mins = perms.lock_minutes(r.get("locked_until")) if r else 0
+        if mins:
+            return msg(self, "الحساب مقفل", "الحساب مقفل مؤقتاً بسبب محاولات دخول خاطئة. حاول بعد %d دقيقة." % mins, True)
         if not r or not security.check_pw(p, r["pass_hash"]):
             self.fails += 1
+            if r:                                              # قفل الحساب يبقى بعد إغلاق النافذة: 5 محاولات خاطئة = 15 دقيقة
+                from datetime import timedelta
+                fc = int(r.get("fail_count") or 0) + 1
+                lock = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M") if fc >= self.MAX_FAILS else ""
+                try:
+                    self.db.x("UPDATE users SET fail_count=?, locked_until=? WHERE id=?", (0 if lock else fc, lock, r["id"]))
+                except Exception:
+                    pass
             try:
                 self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": u, "what": "محاولة دخول فاشلة"})
             except Exception:
@@ -254,7 +266,17 @@ class LoginDialog(QDialog):
             if self.fails >= self.MAX_FAILS:
                 msg(self, "تم القفل", "محاولات كثيرة خاطئة. أُغلق البرنامج.", True); return self.reject()
             return msg(self, "خطأ", "بيانات الدخول غير صحيحة (المحاولة %d من %d)" % (self.fails, self.MAX_FAILS), True)
+        if not perms.hours_ok(r.get("login_hours")):
+            try:
+                self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": u, "what": "محاولة دخول خارج ساعات المسموح"})
+            except Exception:
+                pass
+            return msg(self, "خارج ساعات الدخول", "حسابك مسموح له بالدخول فقط بين %s." % str(r.get("login_hours")).replace("-", " و "), True)
         self.user = r
+        try:
+            self.db.x("UPDATE users SET fail_count=0, locked_until='' WHERE id=?", (r["id"],))
+        except Exception:
+            pass
         try:
             now = datetime.now().strftime("%Y-%m-%d %H:%M")
             self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, r["id"])); self.db.insert("audit", {"ts": now + ":00", "usr": u, "what": "تسجيل دخول"})
@@ -328,6 +350,7 @@ SECTIONS = {
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "mobile": ("ربط الجوال", "device", "#2563EB", "#22c55e", "automation", "تطبيق AUREX HR PRO Mobile"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
+    "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة السر، النسخ والاسترجاع"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
     "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
@@ -338,7 +361,7 @@ GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "lette
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "doors", "mobile", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "audit", "backup", "license", "guide", "update", "help")),
+          ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("company", "reportdesign", "contactus"))]
 
 
@@ -425,7 +448,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.repo, self.lc, self.user = repo, lc, user
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
-        self.granted = perms.parse(user)
+        self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
         self.setWindowTitle("AUREX HR PRO %s - %s" % (VERSION, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
         # cap_max=False: المقاس الأولي فقط بيتحسب حسب الشاشة، وبعدها التحكم الكامل بالتكبير/التصغير يدوي
@@ -478,7 +501,7 @@ class MainWindow(QMainWindow):
                    "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
-                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self),
+                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
@@ -492,7 +515,7 @@ class MainWindow(QMainWindow):
             visible = []
             for key in keys:
                 title, ic, c1, c2, perm, sub = SECTIONS[key]
-                w = factory[key](); w.can = self.can; w.username = user["username"]; w.apply_perms()
+                w = factory[key](); w.can = self.can; w.username = user["username"]; w.max_amount = self.max_amount; w.apply_perms()
                 # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد) — بتغيير واحد هون
                 # كل الصفحات (~24) تاخد شارتها دفعة وحدة بدل تعديل كل صنف صفحة لحاله.
                 if hasattr(w, "set_icon"):
@@ -533,6 +556,7 @@ class MainWindow(QMainWindow):
         self._locked, self._closing_restore = False, False
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
+        self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
         self.cur = "home"; self.open("home")
 
     @staticmethod
@@ -620,6 +644,30 @@ class MainWindow(QMainWindow):
         self.dash.refresh()
 
     # ---- قفل عند عدم النشاط
+    def _sched_backup(self):
+        """نسخة تلقائية مجدولة (إعدادات القاعدة ← «نسخة تلقائية كل N ساعة»)، في خيط خلفي حتى لا تجمّد الواجهة."""
+        import threading, time
+        try:
+            h = float(self.repo.num_setting("backup_every_h", 0))
+            if h <= 0 or getattr(self, "_sched_running", False):
+                return
+            last = float(self.repo.num_setting("last_sched_backup", 0))
+            if time.time() - last < h * 3600:
+                return
+            keep = int(self.repo.num_setting("backup_keep", 10)); self._sched_running = True
+
+            def run():
+                try:
+                    backup.auto_backup(self.repo, keep=keep)
+                    self.repo.set_setting("last_sched_backup", str(time.time())); self.repo.audit("النظام", "نسخة احتياطية مجدولة")
+                except Exception:
+                    pass
+                finally:
+                    self._sched_running = False
+            threading.Thread(target=run, daemon=True).start()
+        except Exception:
+            pass
+
     def reset_idle(self):
         self._idle_at = __import__("time").time()
         self.idle_min = int(self.repo.num_setting("idle_min", 15))
@@ -690,7 +738,7 @@ class MainWindow(QMainWindow):
 
             def run(self):
                 try:
-                    backup.auto_backup(self.repo)
+                    backup.auto_backup(self.repo, keep=int(self.repo.num_setting("backup_keep", 10)))
                 except Exception as ex:
                     self.failed.emit(str(ex))
 
@@ -856,6 +904,14 @@ class MainWindow(QMainWindow):
 def start_db(app):
     """يفتح قاعدة البيانات بكلمة السر؛ أول مرة ينشئها. يرجع (db, master_key) أو None."""
     first = not (os.path.exists(CONN_FILE) and dbpass.exists(DBKEY_FILE))
+    if not first:
+        # الفتح التلقائي: الكلمة المحفوظة (DPAPI) تفتح القاعدة بلا أي نافذة؛ تظهر النافذة فقط إن لم تُحفظ أو تغيّرت.
+        key = dbsettings.silent_unlock(DBKEY_FILE)
+        if key is not None:
+            try:
+                return sqlsrv.open_db(CONN_FILE, key), key
+            except Exception:
+                pass
     fails = 0
     while True:
         dlg = UnlockDialog(first)
@@ -873,9 +929,7 @@ def start_db(app):
                 if sv:
                     sqlsrv.provision(sv, "ZKAttendancePro4", key, CONN_FILE)
                 else:
-                    ask = QMessageBox.question(None, "SQL Server", "لم يُعثر على SQL Server على هذا الجهاز أو لا تملك صلاحية عليه.\n\nهل تريد المتابعة بقاعدة بيانات محلية مدمجة؟ (تعمل فوراً دون تثبيت أي شيء، وحقول الرواتب والأسرار تبقى مشفّرة، ويمكنك النقل لاحقاً بالنسخ الاحتياطي).\n\nالسبب: %s" % str(err)[:200])
-                    if ask != QMessageBox.Yes:
-                        continue
+                    # لا سؤال: قاعدة محلية مدمجة تعمل فوراً (النوع والموضع يظهران بإعدادات قاعدة البيانات)
                     sqlsrv.provision_local(CONN_FILE)
                 db = sqlsrv.open_db(CONN_FILE, key)
                 dbpass.create(DBKEY_FILE, pw, key)

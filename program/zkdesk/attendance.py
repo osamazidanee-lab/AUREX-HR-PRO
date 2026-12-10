@@ -158,8 +158,39 @@ def payroll(emp, shift, s, x=None):
             "bonus": round(x["bonus"], 2), "other_deduct": round(x["deduction"], 2), "loan": round(x["loan"], 2), "ins": ins, "tax": tax, "net": net, "ot_rate": round(auto_rate, 2)}
 
 
+_HM = __import__("re").compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def custom_hours(emp):
+    """(بداية، نهاية) «HH:MM» لدوام خاص بالموظف، أو None إن لم يُضبط أو كان غير صالح."""
+    a, b = str(emp.get("work_start") or "").strip(), str(emp.get("work_end") or "").strip()
+    if _HM.match(a) and _HM.match(b) and a != b:
+        fmt = lambda x: "%02d:%s" % (int(x.split(":")[0]), x.split(":")[1])
+        return fmt(a), fmt(b)
+    return None
+
+
 def resolver(emp, shifts, patterns, dflt):
-    """دالة d→وردية اليوم (None = راحة) حسب نظام التناوب أو الوردية الثابتة."""
+    """دالة d→وردية اليوم (None = راحة) حسب نظام التناوب أو الوردية الثابتة، مع وقت الدوام الخاص بالموظف إن وُجد."""
+    base = _resolver(emp, shifts, patterns, dflt)
+    ch = custom_hours(emp)
+    if not ch:
+        return base
+
+    def fn(d):
+        sh = base(d)
+        if sh is None:                                  # يوم راحة بالتناوب يبقى راحة
+            return None
+        extra = {}
+        if emp.get("late_grace") not in (None, ""):
+            extra["grace_min"] = int(emp.get("late_grace") or 0)
+        if emp.get("break_min") not in (None, ""):
+            extra["break_min"] = int(emp.get("break_min") or 0)
+        return {**DEFAULT_SHIFT, **sh, "start_t": ch[0], "end_t": ch[1], **extra}
+    return fn
+
+
+def _resolver(emp, shifts, patterns, dflt):
     pat = patterns.get(emp.get("pattern_id")) if emp.get("pattern_id") else None
     if pat and emp.get("pattern_start") and pat["cyc"]:
         try:

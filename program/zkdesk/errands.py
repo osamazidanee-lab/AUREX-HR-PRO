@@ -102,4 +102,31 @@ def private_map(repo):
         except ValueError:
             continue
         out.setdefault(r["emp_id"], {}).setdefault(r["day"], []).append((a, b))
+    _permit_intervals(repo, out)
     return out
+
+
+def _permit_intervals(repo, out):
+    """«خروج بإذن» ثم «رجوع من إذن» بالبصمة (حالتا 4 و5) تُخصمان من ساعات اليوم كالمشوار الخاص."""
+    from . import punchkinds as PK
+    try:
+        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (4,5) ORDER BY ts")
+    except Exception:
+        return
+    if not rows:
+        return
+    ids = {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+    by = {}
+    for r in rows:
+        by.setdefault(r["code"], []).append((r["ts"], int(r["punch"])))
+    for code, lst in by.items():
+        eid = ids.get(code)
+        if eid is None:
+            continue
+        for a, b in PK.pairs(lst, PK.PERMIT_OUT, PK.PERMIT_IN):
+            try:
+                ta = datetime.strptime(a[:19], "%Y-%m-%d %H:%M:%S")
+                tb = datetime.strptime(b[:19], "%Y-%m-%d %H:%M:%S") if b else datetime.strptime(a[:10] + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+            except ValueError:
+                continue
+            out.setdefault(eid, {}).setdefault(a[:10], []).append((ta, tb))

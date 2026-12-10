@@ -256,6 +256,7 @@ class AutoPage(Page):
         self.md = QSpinBox(); self.md.setRange(1, 28); self.cmds = QCheckBox("تفعيل أوامر البوت (/now /absent /month /payroll)")
         r4 = QHBoxLayout(); r4.addWidget(self.monthly); r4.addWidget(QLabel("يوم")); r4.addWidget(self.md); r4.addWidget(QLabel("الساعة")); r4.addWidget(self.mt); r4.addStretch(); g.addRow(r4)
         g.addRow(self.cmds)
+        self.emp_req = QCheckBox("السماح للموظفين بطلب إجازة / سلفة / مشوار عبر البوت (يربط الموظف محادثته برقمه ورمزه الشخصي)"); g.addRow(self.emp_req)
         self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه"); self.noshow = QSpinBox(); self.noshow.setRange(0, 8); self.noshow.setSpecialValueText("معطّل"); self.noshow.setSuffix(" ساعة")
         self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة"); g.addRow(self.forgot)
         g.addRow(self.late); g.addRow("تنبيه إن لم يحضر بعد مرور", self.noshow)
@@ -290,7 +291,7 @@ class AutoPage(Page):
         self.wd.setCurrentIndex(max(0, self.wd.findData(c["weekly_day"])))
         from PySide6.QtCore import QTime
         self.dt.setTime(QTime.fromString(c["daily_time"], "HH:mm")); self.wt.setTime(QTime.fromString(c["weekly_time"], "HH:mm"))
-        self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"])
+        self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"]); self.emp_req.setChecked(self.repo.setting("tg_emp_requests", "0") == "1")
         self.late.setChecked(self.repo.setting("tg_late_alert", "0") == "1"); self.noshow.setValue(int(self.repo.num_setting("tg_noshow_h", 0))); self.forgot.setChecked(self.repo.setting("tg_forgot_alert", "0") == "1")
         self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
@@ -303,7 +304,7 @@ class AutoPage(Page):
         r.set_secret("tg_token", self.token.text().strip()); r.set_setting("tg_chat", self.chat.text().strip())
         r.set_setting("tg_daily", "1" if self.daily.isChecked() else "0"); r.set_setting("tg_weekly", "1" if self.weekly.isChecked() else "0")
         r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
-        r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0")
+        r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0"); r.set_setting("tg_emp_requests", "1" if self.emp_req.isChecked() else "0")
         r.set_setting("tg_late_alert", "1" if self.late.isChecked() else "0"); r.set_setting("tg_noshow_h", self.noshow.value()); r.set_setting("tg_forgot_alert", "1" if self.forgot.isChecked() else "0")
         r.set_setting("sync_min", self.sync.value()); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
 
@@ -1323,3 +1324,148 @@ class CompanyInfoPage(Page):
         self.repo.set_setting("company_details", self.details.toPlainText().strip())
         self.repo.set_setting("contact_us", self.contact.toPlainText().strip())
         self.log("تعديل بيانات الشركة"); say(self, "تم الحفظ")
+
+
+class DbSettingsPage(Page):
+    """إعدادات قاعدة البيانات: معلومات، الفتح التلقائي، كلمة السر، النسخ الاحتياطي وجدولته، الاسترجاع.
+    تُقفل بكلمة سر القاعدة (التي وُضعت أول مرة)؛ تغيير الكلمة والاسترجاع يطلبانها من جديد، وكل شيء يُسجَّل بسجل التدقيق."""
+    UNLOCK_MIN = 5
+
+    def __init__(self, repo, lc, win=None):
+        super().__init__(repo, lc, "إعدادات قاعدة البيانات", "🔒 لا يتغيّر شيء هنا إلا بكلمة سر القاعدة")
+        from .. import dbsettings
+        self.win, self.ds, self._until = win, dbsettings, 0
+        self.gate = QFrame(); self.gate.setObjectName("card"); gv = QVBoxLayout(self.gate); gv.setContentsMargins(24, 20, 24, 20); gv.setSpacing(10)
+        t = QLabel("🔒 " + T("أدخل كلمة سر قاعدة البيانات لفتح الإعدادات")); t.setStyleSheet("font-size:16px;font-weight:800"); gv.addWidget(t)
+        self.gpw = QLineEdit(); self.gpw.setEchoMode(QLineEdit.Password); self.gpw.setPlaceholderText(T("كلمة سر قاعدة البيانات")); self.gpw.returnPressed.connect(self.unlock); gv.addWidget(self.gpw)
+        gb = icon_btn("فتح الإعدادات", self.unlock, "lock", "#2563EB", "#2563EB", primary=True); gv.addWidget(gb); self.v.addWidget(self.gate)
+        self.box = QWidget(); bv = QVBoxLayout(self.box); bv.setContentsMargins(0, 0, 0, 0); bv.setSpacing(10); self.v.addWidget(self.box, 1)
+        # معلومات
+        self.card_info = QFrame(); self.card_info.setObjectName("card"); fi = rtl_form(QFormLayout(self.card_info))
+        self.l_kind, self.l_where, self.l_size, self.l_rows = QLabel(), QLabel(), QLabel(), QLabel()
+        for w in (self.l_kind, self.l_where, self.l_size, self.l_rows):
+            w.setStyleSheet("font-weight:700"); w.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        fi.addRow(T("نوع القاعدة"), self.l_kind); fi.addRow(T("الموضع"), self.l_where); fi.addRow(T("الحجم"), self.l_size); fi.addRow(T("المحتوى"), self.l_rows); bv.addWidget(self.card_info)
+        # الفتح
+        c2 = QFrame(); c2.setObjectName("card"); f2 = rtl_form(QFormLayout(c2))
+        self.ask = QCheckBox(T("اطلب كلمة سر القاعدة عند كل تشغيل (بدل الفتح التلقائي)")); f2.addRow(self.ask)
+        r2 = QHBoxLayout(); r2.addWidget(icon_btn("حفظ خيار الفتح", self.save_open, "save", "#2563EB", "#2563EB", primary=True)); r2.addWidget(icon_btn("تغيير كلمة سر القاعدة", self.change_pw, "key", "#f59e0b", "#2563EB")); r2.addStretch(); f2.addRow(r2); bv.addWidget(c2)
+        # النسخ
+        c3 = QFrame(); c3.setObjectName("card"); f3 = rtl_form(QFormLayout(c3))
+        self.dirlbl = QLabel(); self.dirlbl.setWordWrap(True); self.dirlbl.setObjectName("hint"); f3.addRow(T("مجلد النسخ"), self.dirlbl)
+        self.bk_close = QCheckBox(T("نسخة تلقائية كاملة عند إغلاق البرنامج")); f3.addRow(self.bk_close)
+        self.bk_every = QSpinBox(); self.bk_every.setRange(0, 168); self.bk_every.setSpecialValueText(T("معطّل")); self.bk_every.setSuffix(" " + T("ساعة")); f3.addRow(T("نسخة تلقائية كل"), self.bk_every)
+        self.bk_keep = QSpinBox(); self.bk_keep.setRange(3, 60); self.bk_keep.setSuffix(" " + T("نسخة")); f3.addRow(T("عدد النسخ المحفوظة"), self.bk_keep)
+        r3 = QHBoxLayout()
+        for text, fn, ic, c1, cc in (("حفظ إعدادات النسخ", self.save_bk, "save", "#2563EB", "#2563EB"), ("نسخة الآن", self.bk_now, "save", "#10b981", "#0ea5e9"),
+                                     ("تغيير المجلد", self.bk_dir, "edit", "#f59e0b", "#ca8a04"), ("استرجاع من ملف", self.bk_restore, "refresh", "#0ea5e9", "#2563EB")):
+            r3.addWidget(icon_btn(text, fn, ic, c1, cc, primary=(ic == "save" and c1 == "#2563EB")))
+        r3.addStretch(); f3.addRow(r3); bv.addWidget(c3)
+        self.lst = QListWidget(); self.lst.setMaximumHeight(150); self.lst.itemDoubleClicked.connect(self.bk_pick); bv.addWidget(QLabel(T("آخر النسخ (انقر مرتين للاسترجاع):"))); bv.addWidget(self.lst)
+        self.paths = []; self.box.hide()
+
+    # ---- القفل
+    def _open(self):
+        import time
+        return self.box.isVisible() and time.time() < self._until
+
+    def unlock(self):
+        import time
+        from .app import DBKEY_FILE
+        if not self.ds.verify(DBKEY_FILE, self.gpw.text()):
+            self.log("محاولة فاشلة لفتح إعدادات قاعدة البيانات"); return say(self, "كلمة سر قاعدة البيانات غير صحيحة.", True, "إعدادات القاعدة")
+        self.gpw.clear(); self._until = time.time() + self.UNLOCK_MIN * 60; self.gate.hide(); self.box.show(); self.log("فتح إعدادات قاعدة البيانات"); self.refresh()
+
+    def hideEvent(self, e):
+        self._until = 0; self.box.hide(); self.gate.show(); super().hideEvent(e)
+
+    def _guard(self, reconfirm=False):
+        """يتأكد أن الجلسة مفتوحة (وتنتهي بعد دقائق)؛ reconfirm يطلب الكلمة من جديد للإجراءات الحسّاسة."""
+        import time
+        from .app import DBKEY_FILE
+        if not self.need("dbsettings"):
+            return False
+        if time.time() >= self._until:
+            self.box.hide(); self.gate.show(); say(self, "انتهت جلسة الإعدادات، أدخل كلمة السر من جديد.", True, "إعدادات القاعدة"); return False
+        if reconfirm:
+            pw = ask_password(self, "تأكيد", "أدخل كلمة سر قاعدة البيانات لتأكيد هذا الإجراء:")
+            if pw is None or not self.ds.verify(DBKEY_FILE, pw):
+                if pw is not None:
+                    say(self, "كلمة سر القاعدة غير صحيحة.", True, "إعدادات القاعدة")
+                return False
+            self._pw = pw
+        self._until = time.time() + self.UNLOCK_MIN * 60
+        return True
+
+    # ---- العرض
+    def refresh(self):
+        from .app import CONN_FILE
+        if not self._open():
+            return
+        i = self.ds.info(self.repo, CONN_FILE)
+        self.l_kind.setText(i["kind"]); self.l_where.setText(i["where"] or "—"); self.l_size.setText("%.1f MB" % i["size_mb"])
+        self.l_rows.setText("%d %s  ·  %d %s" % (i["employees"], T("موظف"), i["punches"], T("بصمة")))
+        self.ask.setChecked(self.ds.ask_always()); self.bk_close.setChecked(self.repo.setting("auto_backup", "1") == "1")
+        self.bk_every.setValue(int(self.repo.num_setting("backup_every_h", 0))); self.bk_keep.setValue(int(self.repo.num_setting("backup_keep", 10)))
+        d = backup.backup_dir(); self.dirlbl.setText(d + ("   ☁️" if backup.is_cloud_synced(d) else ""))
+        self.lst.clear(); self.paths = []
+        for name, ts, kb, fp in backup.list_backups()[:15]:
+            self.lst.addItem("%s     %s     %d KB" % (name, ts, kb)); self.paths.append(fp)
+
+    # ---- الإجراءات
+    def save_open(self):
+        from .app import DBKEY_FILE
+        if not self._guard(True):
+            return
+        on = self.ask.isChecked()
+        ok = self.ds.set_ask_always(on, self._pw)
+        self.log("إعدادات القاعدة: %s" % ("طلب كلمة السر عند كل تشغيل" if on else "فتح تلقائي"))
+        say(self, "سيُطلب إدخال كلمة السر عند كل تشغيل." if on else ("تم تفعيل الفتح التلقائي." if ok else "تعذّر تفعيل الفتح التلقائي على هذا الجهاز (يعمل على ويندوز فقط)."), not (on or ok), "إعدادات القاعدة")
+
+    def change_pw(self):
+        from .app import DBKEY_FILE
+        if not self._guard(True):
+            return
+        new = ask_password(self, "قاعدة البيانات", "كلمة السر الجديدة (%d أحرف على الأقل):" % dbpass.MIN_LEN)
+        if not new:
+            return
+        again = ask_password(self, "قاعدة البيانات", "أعد كتابة كلمة السر الجديدة:")
+        if again != new:
+            return say(self, "الكلمتان غير متطابقتين.", True, "قاعدة البيانات")
+        try:
+            self.ds.change_password(DBKEY_FILE, self._pw, new)
+        except Exception as e:
+            return say(self, "تعذّر التغيير: %s" % (str(e) if isinstance(e, ValueError) else "خطأ"), True, "قاعدة البيانات")
+        self.log("تغيير كلمة سر قاعدة البيانات"); say(self, "تم تغيير كلمة سر القاعدة وتحديث الفتح التلقائي.", False, "قاعدة البيانات")
+
+    def save_bk(self):
+        if not self._guard(True):
+            return
+        self.repo.set_setting("auto_backup", "1" if self.bk_close.isChecked() else "0"); self.repo.set_setting("backup_every_h", self.bk_every.value()); self.repo.set_setting("backup_keep", self.bk_keep.value())
+        self.log("إعدادات القاعدة: النسخ التلقائي (عند الإغلاق=%s، كل %d ساعة، الاحتفاظ بـ %d)" % (self.bk_close.isChecked(), self.bk_every.value(), self.bk_keep.value()))
+        say(self, "تم حفظ إعدادات النسخ.", False, "إعدادات القاعدة")
+
+    def bk_now(self):
+        if self._guard():
+            do_backup(self, self.repo, None, "all", self.username); self.refresh()
+
+    def bk_dir(self):
+        if not self._guard(True):
+            return
+        d = QFileDialog.getExistingDirectory(self, "اختر مجلد النسخ الاحتياطي", backup.backup_dir())
+        if not d:
+            return
+        ok, err = backup.set_backup_dir(d)
+        if not ok:
+            return say(self, "تعذّر الكتابة في هذا المجلد:\n%s" % err, True, "مجلد النسخ")
+        self.log("إعدادات القاعدة: تغيير مجلد النسخ إلى %s" % d); self.refresh()
+
+    def bk_restore(self, path=None):
+        if not self._guard(True):
+            return
+        n = do_restore(self, self.repo, None, "الكل", self.username, path if isinstance(path, str) else None)
+        if n is not None and self.win:
+            self.win.after_restore(None)
+
+    def bk_pick(self, item):
+        self.bk_restore(self.paths[self.lst.row(item)])

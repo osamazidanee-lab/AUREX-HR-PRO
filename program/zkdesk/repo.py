@@ -17,7 +17,7 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # دوام وبيانات عمل (schema.EMP_NEW7)
             "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature",
             # توسعة 10.3 (schema.EMP_NEW8): أساسية/دوام/وظيفية/راتب/بنوك متعددة/بصمة
-            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv")
+            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv", "work_start", "work_end")
 
 
 def mobile_label(source):
@@ -129,13 +129,22 @@ class Repo:
             return None
         return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
 
-    def employees(self, active_only=True):
+    scope = None        # مجموعة أقسام المستخدم الحالي (None = الكل) — تُضبط عند الدخول من perms.scope()
+
+    def employees_unscoped(self, active_only=True):
+        """كل الموظفين بغض النظر عن نطاق أقسام المستخدم — للعمليات الداخلية (سحب الجهاز، ربط البصمات)."""
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
         return [self._dec(r) for r in self.db.q(sql)]
 
+    def employees(self, active_only=True):
+        sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
+        rows = [self._dec(r) for r in self.db.q(sql)]
+        return [r for r in rows if r.get("dept_id") in self.scope] if self.scope else rows
+
     def employee(self, eid):
         r = self.db.one("SELECT * FROM employees WHERE id=?", (eid,))
-        return self._dec(r) if r else None
+        e = self._dec(r) if r else None
+        return None if e and self.scope and e.get("dept_id") not in self.scope else e
 
 
     # ---------------- بصمة الموظف حسب الجهاز (10.3): تلوين الموظفين حسب جهاز البصمة وتفاصيل أجهزته
@@ -313,7 +322,7 @@ class Repo:
         المستخدم: تتبّع الخروج بإذن والرجوع عن طريق البصمة نفسها بلا أي إدخال يدوي إضافي). يرجع الأحدث
         أولاً، بحد أقصى limit. emp_id قد تكون رقماً مفرداً أو قائمة/مجموعة معرّفات (لتقرير عدة موظفين
         محدَّدين معاً — طلب المستخدم: اختيار موظفين محدَّدين بدل موظف واحد أو الكل)."""
-        sql = ("SELECT p.id,p.ts,p.code,p.device_id,p.source,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
+        sql = ("SELECT p.id,p.ts,p.punch,p.code,p.device_id,p.source,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
                "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
                "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
         params = [start, end_excl]
@@ -329,8 +338,11 @@ class Repo:
         out = []
         for grp in by_day.values():
             n = len(grp)
+            from . import punchkinds as PK
             for i, r in enumerate(grp):
-                if i == 0:
+                if int(r.get("punch") or 0) in PK.STATE_KIND:     # حالة صريحة من الجهاز/الإدخال اليدوي (استراحة، إذن، رجوع)
+                    kind = PK.STATE_KIND[int(r["punch"])]
+                elif i == 0:
                     kind = "in"
                 elif i == n - 1:
                     kind = "out"
@@ -506,9 +518,9 @@ class Repo:
 
     # ---------------- المستخدمون والتدقيق
     def users(self):
-        return self.db.q("SELECT id,username,full_name,role,perms,active,created,last_login FROM users ORDER BY username")
+        return self.db.q("SELECT id,username,full_name,role,perms,perms_x,dept_scope,max_amount,login_hours,active,created,last_login FROM users ORDER BY username")
 
-    def add_user(self, username, full_name, password, role, perms):
+    def add_user(self, username, full_name, password, role, perms, extra=None):
         from datetime import datetime
         from zkapp import security
         u = username.strip().lower()
@@ -519,13 +531,23 @@ class Repo:
         bad = security.strong_enough(password, u)
         if bad:
             raise ValueError(bad)
-        return self.db.insert("users", {"username": u, "full_name": full_name.strip(), "pass_hash": security.hash_pw(password), "role": role, "perms": perms,
-                                        "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        uid = self.db.insert("users", {"username": u, "full_name": full_name.strip(), "pass_hash": security.hash_pw(password), "role": role, "perms": perms,
+                                       "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        self.set_user_extra(uid, extra)
+        return uid
 
-    def update_user(self, uid, full_name, role, perms, active):
+    def update_user(self, uid, full_name, role, perms, active, extra=None):
+        """extra: perms_x, dept_scope, max_amount, login_hours (اختياري)."""
         if not (active and (role == "admin" or perms == "*")):
             self._guard_admin(uid)
         self.db.x("UPDATE users SET full_name=?, role=?, perms=?, active=? WHERE id=?", (full_name.strip(), role, perms, 1 if active else 0, uid))
+        self.set_user_extra(uid, extra)
+
+    def set_user_extra(self, uid, extra):
+        ex = extra or {}
+        keys = [k for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex]
+        if keys:
+            self.db.x("UPDATE users SET " + ",".join("%s=?" % k for k in keys) + " WHERE id=?", tuple(ex[k] for k in keys) + (uid,))
 
     def set_password(self, uid, password):
         from zkapp import security

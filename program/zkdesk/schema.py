@@ -167,6 +167,8 @@ EMP_NEW7 = [("rest_days", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEF
             ("insurance_no", "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
             ("work_nature", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+EMP_NEW9 = [("work_start", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),      # وقت دوام خاص بالموظف (فارغ = حسب الوردية)
+            ("work_end", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 EMP_NEW8 = [
     ('nickname', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
     ('mother_name', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -240,6 +242,16 @@ DEV_NEW = [("brand", "NVARCHAR(20) NOT NULL DEFAULT 'zkteco'", "TEXT NOT NULL DE
            ("name_lang", "NVARCHAR(10) NOT NULL DEFAULT 'auto'", "TEXT NOT NULL DEFAULT 'auto'")]
 
 
+USER_NEW = [
+    ('perms_x', "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),          # صلاحيات إضافية/مسحوبة (10.4)
+    ('dept_scope', "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),        # أقسام مسموحة (فارغ = الكل)
+    ('max_amount', "FLOAT NOT NULL DEFAULT 0", "REAL NOT NULL DEFAULT 0"),                  # أقصى مبلغ سلفة/تسوية بدون اعتماد (0 = بلا حد)
+    ('login_hours', "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),        # ساعات الدخول «08:00-18:00» (فارغ = دائماً)
+    ('fail_count', "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+    ('locked_until', "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+]
+
+
 def _upgrade(db, table, new_cols):
     if db.kind == "mssql":
         for col, m, _ in new_cols:
@@ -262,6 +274,8 @@ def create(db):
     _upgrade(db, "employees", EMP_NEW6)
     _upgrade(db, "employees", EMP_NEW7)
     _upgrade(db, "employees", EMP_NEW8)
+    _upgrade(db, "employees", EMP_NEW9)
+    _upgrade(db, "users", USER_NEW)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):

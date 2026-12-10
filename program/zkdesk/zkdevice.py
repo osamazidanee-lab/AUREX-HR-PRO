@@ -4,7 +4,8 @@
 import re, socket, time
 from datetime import datetime
 
-_AR = re.compile("[؀-ۿ]")
+_AR = re.compile("[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
+_JUNK = re.compile(r"[\x00-\x1f\ufffd]")
 
 
 def _is_hikvision(dev):
@@ -28,8 +29,20 @@ def _fix_mojibake(nm):
     عن ترميز الجهاز الفعلي — وبعض أجهزة ZKTeco الأحدث (خصوصاً أجهزة الوجه مثل SpeedFace) تخزّن الاسم
     UTF-8 فعلياً، فيطلع مشوّهاً (حروف لاتينية غريبة بدل عربي) لو فُكّ بـ cp1256. نجرّب هون إعادة تمثيل
     البايتات بالترميز الصحيح تلقائياً بدل ما يضل الاسم مشوّهاً بلا أي تدخل يدوي من المستخدم."""
-    if not nm or _AR.search(nm):
-        return nm  # فارغ أو فيه عربي سليم أصلاً — ما في داعي لأي تعديل
+    if not nm or nm.isascii():
+        return nm
+    # اسم UTF-8 فُكّ بـ cp1256 يظهر «عربياً» مشوّهاً (ط£ط­ظ…ط¯ بدل أحمد) لأن بايتات UTF-8 العربي (D8/D9) تقابل ط/ظ بـ cp1256،
+    # فلا يكفي وجود حرف عربي للحكم بسلامته. نجرّب إعادة التفسير كـ UTF-8 بصرامة: نجاحها مع ناتج عربي دليل شبه قاطع (اسم cp1256
+    # سليم لا يشكّل تسلسل UTF-8 صحيحاً).
+    for enc in ("cp1256", "latin1"):
+        try:
+            alt = nm.encode(enc, errors="strict").decode("utf-8", errors="strict")
+            if alt != nm and _AR.search(alt):
+                return alt
+        except Exception:
+            pass
+    if _AR.search(nm):
+        return nm
     for enc_out, enc_in in (("cp1256", "utf-8"), ("latin1", "utf-8"), ("utf-8", "cp1256")):
         try:
             alt = nm.encode(enc_out, errors="strict").decode(enc_in, errors="strict")
@@ -109,33 +122,67 @@ def device_name(dev, factory=None):
             _bye(c)
 
 
-def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto"):
-    """name_lang: 'auto' (افتراضي — يكشف اللغة تلقائياً حسب أحرف الاسم كما كان دائماً)، أو 'ar'/'en' لإجبار
-    حفظ الاسم القادم من الجهاز بحقل عربي أو إنجليزي معيّن دائماً بغض النظر عن محتواه — خيار صريح طلبه
-    المستخدم بدل الاعتماد فقط على الكشف التلقائي (مفيد لو جهاز معيّن يخزّن أسماءه دائماً بلغة واحدة)."""
+def clean_name(raw):
+    """اسم المستخدم كما وصل من الجهاز بعد التنظيف. يرجع (الاسم، سليم؟): الاسم المكوّن كله من علامات استفهام أو رموز
+    تالفة يعني أن الجهاز نفسه خزّنه تالفاً (الجهاز لا يدعم العربي)، فلا يُحفظ ولا يستبدل اسماً سليماً موجوداً."""
+    nm = _JUNK.sub("", _fix_mojibake((raw or "").strip())).strip()
+    if nm and not re.sub(r"[?؟\s._-]", "", nm):
+        return "", False
+    return nm, True
+
+
+def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto", report=None):
+    """name_lang: 'auto' (يكشف اللغة حسب أحرف الاسم)، أو 'ar'/'en' لفرض حقل الاسم. report: قاموس اختياري يُملأ بتفاصيل
+    ما لم يُسحب (failed: [(رقم، سبب)]، bad_names: [رقم]) حتى لا يضيع موظف بصمت."""
     new = upd = skipped = 0
-    have = {e["code"]: e for e in repo.employees(active_only=False)}
+    rep = report if report is not None else {}
+    rep.setdefault("failed", []); rep.setdefault("bad_names", [])
+    have = {e["code"]: e for e in repo.employees_unscoped(False)}
     for u in users:
         code = str(u.user_id).strip()
         if not code:
             continue
-        nm = _fix_mojibake((u.name or "").strip())
-        col = {"ar": "name_ar", "en": "name_en"}.get(name_lang) or ("name_ar" if _AR.search(nm) else "name_en")
-        card = str(u.card) if getattr(u, "card", 0) else ""
-        e = have.get(code)
-        if e is None:
-            if max_emp and len(have) >= max_emp:
-                skipped += 1; continue
-            eid = repo.add_employee(code=code, **{col: nm}, card_no=card, device_uid=int(u.uid or 0))
-            have[code] = {"id": eid, "code": code}; new += 1
-        else:
-            kw = {"device_uid": int(u.uid or 0)}
-            if nm and (overwrite or not e.get(col)):
-                kw[col] = nm
-            if card and (overwrite or not e.get("card_no")):
-                kw["card_no"] = card
-            repo.update_employee(e["id"], **kw); upd += 1
+        try:
+            nm, ok = clean_name(u.name)
+            if not ok:
+                rep["bad_names"].append(code)
+            col = {"ar": "name_ar", "en": "name_en"}.get(name_lang) or ("name_ar" if _AR.search(nm) else "name_en")
+            card = str(u.card) if getattr(u, "card", 0) else ""
+            e = have.get(code)
+            if e is None:
+                if max_emp and len(have) >= max_emp:
+                    skipped += 1; continue
+                kw = {col: nm} if nm else {}
+                eid = repo.add_employee(code=code, **kw, card_no=card, device_uid=int(u.uid or 0))
+                have[code] = {"id": eid, "code": code}; new += 1
+            else:
+                kw = {"device_uid": int(u.uid or 0)}
+                if nm and (overwrite or not (e.get("name_ar") or e.get("name_en"))):
+                    kw[col] = nm
+                if card and (overwrite or not e.get("card_no")):
+                    kw["card_no"] = card
+                repo.update_employee(e["id"], **kw); upd += 1
+        except Exception as ex:                       # موظف واحد فاشل لا يوقف الباقين
+            rep["failed"].append((code, str(ex)[:80]))
     return new, upd, skipped
+
+
+def ensure_from_punches(repo, rows, max_emp=0):
+    """أي رقم ظهر بالبصمات ولا موظف له (الجهاز لم يُرجع قائمة المستخدمين أو أرجعها ناقصة) يُنشأ له موظف باسم «موظف رقم X»
+    حتى يظهر بصفحة الموظفين وتُحتسب بصماته، ويُعدَّل اسمه لاحقاً. يرجع (المنشأ، المتجاوَز بسبب حد الترخيص)."""
+    have = {e["code"] for e in repo.employees_unscoped(False)}
+    made = skipped = 0
+    for code in sorted({str(r[0]).strip() for r in rows if str(r[0]).strip()}):
+        if code in have:
+            continue
+        if max_emp and len(have) >= max_emp:
+            skipped += 1; continue
+        try:
+            repo.add_employee(code=code, name_ar="موظف رقم %s" % code, device_uid=int(code) if code.isdigit() else 0)
+            have.add(code); made += 1
+        except Exception:
+            pass
+    return made, skipped
 
 
 def store_punches(repo, dev, rows):
@@ -170,12 +217,16 @@ def collect(repo, dev, max_emp=0, factory=None):
             _bye(c)
     rows = [(str(a.user_id), a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch) for a in atts if getattr(a, "timestamp", None)]
     pr = store_punches(repo, dev, rows)
-    nu, uu, sk = upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto")
+    rep = {}
+    nu, uu, sk = upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto", rep)
+    made, sk2 = ensure_from_punches(repo, rows, max_emp)
+    nu += made; sk += sk2
     repo.mark_synced(dev["id"], serial)
     secs = round(time.time() - t0, 1)
     if pr["door"]:
         return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
-    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs,
+            "failed": rep["failed"], "bad_names": rep["bad_names"], "from_punches": made}
 
 
 def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None, name_lang=None):
@@ -191,19 +242,22 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None, name_lang=No
     finally:
         if c:
             _bye(c)
-    new, upd, sk = upsert_users(repo, users, overwrite, max_emp, name_lang or (dev.get("name_lang") or "auto"))
-    return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
+    rep = {}
+    new, upd, sk = upsert_users(repo, users, overwrite, max_emp, name_lang or (dev.get("name_lang") or "auto"), rep)
+    return {"total": len(users), "new": new, "updated": upd, "skipped": sk, "failed": rep["failed"], "bad_names": rep["bad_names"]}
 
 
 NAME_MAX = 24  # أقصى عدد أحرف يقبله حقل الاسم على جهاز البصمة (بترميز cp1256 بايت واحد لكل حرف)
 
 
-def push_users(repo, dev, factory=None):
-    """يرسل الموظفين النشطين (رقم+اسم+بطاقة). البصمات نفسها تُسجَّل على الجهاز مباشرة."""
+def push_users(repo, dev, factory=None, codes=None):
+    """يرسل الموظفين النشطين (رقم+اسم+بطاقة)، أو المحدَّدين فقط إن مُرِّرت codes (قائمة أرقام موظفين). البصمات نفسها تُسجَّل على الجهاز."""
     if _is_hikvision(dev):
         from . import hikdevice
-        return hikdevice.push_users(repo, dev, factory)
+        return hikdevice.push_users(repo, dev, factory, codes)
     emps, sent, skipped, truncated, c = repo.employees(), 0, [], [], None
+    if codes is not None:
+        keep = {str(x) for x in codes}; emps = [e for e in emps if e["code"] in keep]
     try:
         c = _conn(dev, factory)
         for e in emps:
@@ -242,6 +296,43 @@ def enroll_user(dev, uid, factory=None):
     finally:
         if c:
             _bye(c)
+
+
+def enroll_employee(repo, dev, emp, finger=0, factory=None):
+    """تسجيل بصمة إصبع محدد لموظف بعينه من ملفه: يتأكد أن الموظف موجود على الجهاز (وإلا يُضيفه بالرقم والاسم)، ثم يضع الجهاز
+    بوضع التسجيل لهذا الإصبع (0-4 اليمنى إبهام→خنصر، 5-9 اليسرى). يحظر حتى يُنهي الموظف التسجيل على الجهاز أو تنتهي المهلة،
+    فتُستدعى من خيط خلفية. يرجع {ok, msg}."""
+    if _is_hikvision(dev):
+        return {"ok": False, "msg": "تسجيل البصمة عن بعد غير مدعوم لأجهزة Hikvision — سجّلها من لوحة الجهاز ثم اسحب المستخدمين."}
+    finger = int(finger)
+    if not 0 <= finger <= 9:
+        return {"ok": False, "msg": "رقم الإصبع غير صالح"}
+    code = str(emp["code"])
+    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() else 0)
+    if not 0 < uid <= 65535:
+        return {"ok": False, "msg": "رقم الموظف لا يصلح لجهاز البصمة: لازم رقم صحيح بين 1 و65535 (أو اضبط «رقم الجهاز» بملفه)."}
+    c = None
+    try:
+        c = _conn(dev, factory)
+        have = {int(u.uid): u for u in (c.get_users() or [])}
+        if uid not in have:
+            full = emp.get("name_ar") or emp.get("name_en") or code
+            card = int(emp["card_no"]) if str(emp.get("card_no", "")).isdigit() else 0
+            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=code, card=card)
+        elif str(have[uid].user_id) != code:
+            return {"ok": False, "msg": "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, have[uid].user_id)}
+        ok = bool(c.enroll_user(uid=uid, temp_id=finger, user_id=code))
+    except Exception as e:
+        return {"ok": False, "msg": str(e)}
+    finally:
+        if c:
+            _bye(c)
+    if ok:
+        try:
+            repo.update_employee(emp["id"], device_uid=uid)
+        except Exception:
+            pass
+    return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد بصمة خلال المهلة أو أُلغي التسجيل على الجهاز."}
 
 
 def set_time(dev, factory=None):
