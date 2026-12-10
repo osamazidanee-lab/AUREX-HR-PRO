@@ -3,14 +3,14 @@ import json, os
 from datetime import date, datetime
 from PySide6.QtWidgets import QAbstractItemView
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
-from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
+from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
+                               QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import glassui, guide
 from . import pages
 from . import fonts, theme
-from .pages import Page, btn, dialog_header, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
+from .pages import Page, btn, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
 from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -206,7 +206,7 @@ class BackupPage(Page):
     def change_db(self):
         if not self.need("backup"):
             return
-        from .app import CONN_FILE, DBKEY_FILE
+        from .app import DBKEY_FILE
         old = ask_password(self, "قاعدة البيانات", "كلمة سر قاعدة البيانات الحالية:")
         if not old:
             return
@@ -325,7 +325,6 @@ class AutoPage(Page):
         self.win = None
 
     def refresh(self):
-        from . import pages
         from .. import tgreport
         c = tgreport.conf(self.repo)
         self.token.setText(c["token"]); self.chat.setText(c["chat"]); self.daily.setChecked(c["daily"]); self.weekly.setChecked(c["weekly"])
@@ -623,7 +622,6 @@ class MobilePage(Page):
             return
         if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
             say(self, "فعّل الربط واحفظ أولاً.", True, "ربط الجوال"); return
-        from .. import mobile
         if mode == "ext" and self.repo.setting("mobile_public", "0") != "1":
             say(self, "الربط الخارجي مغلق: افتح «خيارات متقدمة»، اكتب العنوان الخارجي، فعّل السماح بالاتصال من خارج الشبكة واحفظ.", True, "ربط الجوال"); return
         s = self.srv()
@@ -1676,7 +1674,6 @@ class DbSettingsPage(Page):
 
     # ---- الإجراءات
     def save_open(self):
-        from .app import DBKEY_FILE
         if not self._guard(True):
             return
         on = self.ask.isChecked()

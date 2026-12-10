@@ -9,7 +9,8 @@ from collections import defaultdict
 from datetime import datetime
 
 KINDS = {"buddy": "بصمة عن زميل", "teleport": "تنقّل مستحيل بين جهازين", "excessive": "بصمات كثيرة غير منطقية"}
-DEFAULTS = {"buddy_sec": 15, "teleport_min": 3, "max_per_day": 6, "pair_repeat": 2}
+MIN_RATIO, HIGH_RATIO = 0.25, 0.5          # نسبة أيام التزامن إلى أيام الحضور المشترك
+DEFAULTS = {"buddy_sec": 15, "teleport_min": 3, "max_per_day": 6, "pair_repeat": 3}
 
 
 def _ts(v):
@@ -29,7 +30,7 @@ def conf(repo):
     return out
 
 
-def detect(punches, names=None, devices=None, buddy_sec=15, teleport_min=3, max_per_day=6, pair_repeat=2, door_ids=()):
+def detect(punches, names=None, devices=None, buddy_sec=15, teleport_min=3, max_per_day=6, pair_repeat=3, door_ids=()):
     """punches: [{code, ts, device_id}]. يرجع (الحالات، ملخص الأزواج).
     الحالة: {kind, level, ts, codes, names, device, detail}. level = high أو medium."""
     names, devices = names or {}, devices or {}
@@ -49,16 +50,30 @@ def detect(punches, names=None, devices=None, buddy_sec=15, teleport_min=3, max_
                 if c1 != c2 and 0 <= gap <= buddy_sec:
                     key = tuple(sorted((c1, c2)))
                     pairs[key].append((t2, dev, gap))
-    pair_summary = []
+    # الأيام التي حضر فيها كل موظف على كل جهاز — لحساب «نسبة التزامن»: زوج يبصم معاً بالصدفة في طابور مزدحم
+    # يتزامن في أيام قليلة من أيام حضوره، أما من يبصم عن زميله فيتزامن معه في أغلب الأيام.
+    present = defaultdict(set)
+    for code, t, dev in rows:
+        present[(code, dev)].add(t.date())
+    pair_summary, noise = [], 0
     for key, hits in pairs.items():
         days = sorted({h[0].date().isoformat() for h in hits})
-        level = "high" if len(days) >= max(1, pair_repeat) else "medium"
-        pair_summary.append({"codes": key, "names": [names.get(c, c) for c in key], "times": len(hits), "days": len(days), "level": level})
+        both = set()
+        for dev in {h[1] for h in hits}:
+            both |= present[(key[0], dev)] & present[(key[1], dev)]
+        ratio = len(days) / float(max(1, len(both)))
+        # عيّنة صغيرة (تزامن يومين من 4 مثلاً) تحدث بالصدفة بين عشرات الأزواج — لا نعرض إلا ما تكرر pair_repeat أيام (3 افتراضياً)
+        if len(days) < pair_repeat or ratio < MIN_RATIO:
+            noise += len(hits); continue                      # تزامن عابر (طابور): لا يُعرض
+        level = "high" if ratio >= HIGH_RATIO else "medium"
+        pair_summary.append({"codes": key, "names": [names.get(c, c) for c in key], "times": len(hits), "days": len(days),
+                             "both": len(both), "ratio": round(ratio, 2), "level": level})
         for t, dev, gap in hits:
             cases.append({"kind": "buddy", "level": level, "ts": t.strftime("%Y-%m-%d %H:%M:%S"), "codes": list(key),
                           "names": [names.get(c, c) for c in key], "device": devices.get(dev, str(dev)),
-                          "detail": "فارق %d ثانية على نفس الجهاز · تكرر هذا الزوج %d مرة في %d يوم" % (gap, len(hits), len(days))})
-    pair_summary.sort(key=lambda x: (-x["days"], -x["times"]))
+                          "detail": "فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)" % (gap, len(days), len(both), ratio * 100)})
+    pair_summary.sort(key=lambda x: (x["level"] != "high", -x["ratio"], -x["days"]))
+    detect.noise = noise
     # 2) تنقّل مستحيل + 3) بصمات كثيرة
     by_emp = defaultdict(list)
     for code, t, dev in rows:

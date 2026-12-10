@@ -1,8 +1,8 @@
 """نوافذ: الأكثر التزاماً، المناسبات، طلبات السلف، رسالة واتساب للمتأخر/الغائب، تقرير اليوم، القسيمة الأسبوعية، لافتة QR."""
-from datetime import date, timedelta
+from datetime import date
 from PySide6.QtCore import QDate, QUrl, Qt
 from PySide6.QtGui import QColor, QDesktopServices, QImage, QPainter
-from PySide6.QtWidgets import QApplication, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QVBoxLayout
+from PySide6.QtWidgets import QApplication, QDateEdit, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QVBoxLayout
 from .. import attendance as A, hrx
 from . import pdf
 from .pages import ar, ask, dialog_header, fill, fit_window, icon_btn, make_table, rtl_form, say

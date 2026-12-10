@@ -1,10 +1,10 @@
 """الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
-from datetime import date, datetime, timedelta
-from PySide6.QtCore import QDate, QTime, Qt
-from PySide6.QtWidgets import (QCheckBox, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QFrame, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea, QSpinBox, QTimeEdit, QVBoxLayout, QWidget)
+from datetime import date, datetime
+from PySide6.QtCore import QDate, Qt
+from PySide6.QtWidgets import (QCheckBox, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+                               QFrame, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, hrx, perms
-from .pages import Page, ar, ask, card, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
+from .pages import Page, ar, ask, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
 from ..i18n import T
 
 KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
@@ -600,9 +600,19 @@ class FollowUpPage(Page):
     def _empty(self, lay, text):
         l_ = QLabel(text); l_.setStyleSheet("color:#64748B;padding:10px"); l_.setWordWrap(True); lay.addWidget(l_)
 
+    CARD_MAX = 60          # 100.10.2: أعلى 60 حالة لكل عمود (البطاقات ثقيلة بالمئات) — الباقي في «تصدير الكل»
+
+    def _more(self, lay, n):
+        if n > 0:
+            l_ = QLabel("+ %d حالة أخرى — اضغط «تصدير الكل» لعرضها كاملة" % n); l_.setAlignment(Qt.AlignCenter)
+            l_.setStyleSheet("color:#64748B;font-weight:800;padding:6px"); lay.addWidget(l_)
+
     def _render(self, late, exp, con):
         for lay in (self.l1, self.l2, self.l3):
             self._clear(lay)
+        M = self.CARD_MAX
+        more = (len(late) - M, len(exp) - M, len(con) - M)
+        late, exp, con = late[:M], exp[:M], con[:M]
         for code, name, ab, ld, lm, e in late:
             urgent = ab >= self.absth.value() + 1 or ld >= self.lateth.value() + 2
             col = "#E11D48" if urgent else "#F59E0B"
@@ -618,6 +628,7 @@ class FollowUpPage(Page):
             r.addWidget(self._btn("إنذار", "#B45309", "#FCD34D", lambda _=False, x=e, t=" · ".join(parts): self._warn(x, t)))
             r.addWidget(self._btn("واتساب", "#047857", "#6EE7B7", lambda _=False, x=e, t=" · ".join(parts): self._wa(x, t)))
             v.addLayout(r); self.l1.addWidget(f)
+        self._more(self.l1, more[0])
         if not late:
             self._empty(self.l1, "لا يوجد غياب أو تأخير متكرر هذا الشهر ✓")
         for code, name, kind, day, left, e in exp:
@@ -629,6 +640,7 @@ class FollowUpPage(Page):
             col = QVBoxLayout(); col.setSpacing(0); a_ = QLabel(name); a_.setStyleSheet("font-weight:900;font-size:14px;color:#0B1B3F"); col.addWidget(a_)
             b_ = QLabel("%s · ينتهي %s" % (kind, day)); b_.setStyleSheet("color:#475569;font-size:12px"); col.addWidget(b_); h.addLayout(col, 1)
             h.addWidget(self._btn("تجديد", "#1E293B", "#CBD5E1", lambda _=False, x=e: self._edit(x))); self.l2.addWidget(f)
+        self._more(self.l2, more[1])
         if not exp:
             self._empty(self.l2, "لا توجد وثائق تقترب من الانتهاء ✓")
         for code, name, kind, day, left, e, total in con:
@@ -645,6 +657,7 @@ class FollowUpPage(Page):
             r.addWidget(self._btn("تقييم أداء", "#1E293B", "#CBD5E1", lambda _=False: self._go("reviews")))
             r.addWidget(self._btn("مخالصة", "#BE123C", "#FDA4AF", lambda _=False: self._go("eos")))
             v.addLayout(r); self.l3.addWidget(f)
+        self._more(self.l3, more[2])
         if not con:
             self._empty(self.l3, "لا توجد عقود أو فترات تجربة تنتهي قريباً ✓")
 

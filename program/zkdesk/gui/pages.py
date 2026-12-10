@@ -2,7 +2,7 @@
 import base64, os
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen, QPixmap, QTextDocument
+from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
@@ -1931,7 +1931,7 @@ class ReportsPage(Page):
         self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
         top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export"))
-        from . import uikit, analytics
+        from . import uikit
         self._uk = uikit
         filt = uikit.panel(); filt.body.addLayout(top); self.v.addWidget(filt)
         # بطاقات المؤشرات (تصميم 10.11.0): رقم كبير ملوّن وسطر توضيحي

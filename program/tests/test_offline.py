@@ -9,11 +9,18 @@ def emp(repo):
     return repo.add_employee(code="7", name_ar="سارة")
 
 
+def same_day_or_skip(minutes):
+    """الاختبار يسجّل بصمات قبل ساعتين: بعد منتصف الليل مباشرة تقع في يوم أمس فيفقد الاختبار معناه."""
+    if (datetime.now() - timedelta(minutes=minutes)).date() != datetime.now().date():
+        pytest.skip("يُشغَّل بعد الساعة 02:00 (البصمات المصطنعة تقع في اليوم السابق)")
+
+
 def stamp(minutes_ago):
     return (datetime.now() - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%d %H:%M:%S")
 
 
 def test_offline_punch_is_recorded_once_with_phone_time():
+    same_day_or_skip(31)
     repo = mk(); eid = emp(repo)
     t = stamp(30)
     r = mobile.do_checkin(repo, eid, {"t": t})
@@ -34,6 +41,7 @@ def test_offline_time_limits():
 
 
 def test_events_timeline_and_mobile_label():
+    same_day_or_skip(121)
     repo = mk(); eid = emp(repo)
     mobile.do_checkin(repo, eid, {"t": stamp(120)})
     mobile.do_checkin(repo, eid, {"t": stamp(5)})
@@ -53,6 +61,7 @@ def test_punch_log_marks_mobile():
 
 
 def test_one_in_and_one_out_per_day():
+    same_day_or_skip(121)
     repo = mk(); eid = emp(repo)
     mobile.do_checkin(repo, eid, {"t": stamp(120)})
     with pytest.raises(mobile.ApiError):                          # الخروج خلال أقل من دقيقة

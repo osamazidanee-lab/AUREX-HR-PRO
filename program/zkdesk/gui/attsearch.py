@@ -1,11 +1,11 @@
 """فهرس الحضور والبحث: بحث، نطاق (موظف/مجموعة/الكل)، نوع التقرير، وأزرار طباعة وPDF وExcel موحّدة لما يظهر على الشاشة."""
-from datetime import date, timedelta
+from datetime import date
 from PySide6.QtCore import QDate, QSize, QTimer, Qt
-from PySide6.QtWidgets import QButtonGroup, QDateEdit, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QDateEdit, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QWidget
 from .. import attreport, hrx
 from ..i18n import T
 from . import theme
-from .pages import STATUS_COL, Loading, Page, chip, export_pdf, export_xlsx, fill, icon_btn, make_table, print_table, run_bg, say
+from .pages import STATUS_COL, Loading, Page, export_pdf, export_xlsx, fill, icon_btn, make_table, print_table, run_bg, say
 
 SCOPES = (("one", "موظف واحد", "emp"), ("group", "مجموعة", "list"), ("all", "كل الموظفين", "dept"))
 KINDS = (("summary", "ملخص", "chart"), ("detail", "يوم بيوم", "cal"), ("matrix", "مصفوفة الساعات", "shift"), ("log", "سجل البصمات", "finger"))

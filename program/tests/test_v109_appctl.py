@@ -3,7 +3,7 @@ import json
 from datetime import date, datetime, timedelta
 import pytest
 from test_mobile import mk, emp_pair_call, emp_call
-from zkdesk import appctl, attendance as A, errands, mobile
+from zkdesk import appctl, attendance as A, mobile
 
 
 def setup():

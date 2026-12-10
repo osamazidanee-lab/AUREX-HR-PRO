@@ -1,4 +1,3 @@
-import os
 import pytest
 from zkdesk import crypto, dbpass, dbsettings, sqlsrv, schema, vault, perms
 

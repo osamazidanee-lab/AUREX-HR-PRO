@@ -31,6 +31,7 @@ def mobile_label(source):
 class Repo:
     def __init__(self, db, master_key):
         self.db, self.f = db, crypto.Fields(master_key)
+        self._dec_cache = {}
 
     # ---------------- أقسام
     # ألوان افتراضية مريحة للعين تُسند تلقائياً للأقسام الجديدة التي لا تحدد لوناً (دورية).
@@ -70,6 +71,19 @@ class Repo:
         return out
 
     def _dec(self, r):
+        # ذاكرة مؤقتة لفك التشفير: نفس الصف الخام بالضبط يعطي نفس الناتج، فلا نفك تشفيره مرة ثانية.
+        # أي تعديل على الموظف يغيّر الصف الخام فيُفك من جديد تلقائياً — لا خطر عرض بيانات قديمة.
+        try:
+            key = tuple(dict(r).items()); hit = self._dec_cache.get(key)
+        except TypeError:                                   # قيمة غير قابلة للتجزئة: بلا ذاكرة
+            return self._dec_raw(r)
+        if hit is None:
+            if len(self._dec_cache) > 20000:
+                self._dec_cache.clear()
+            hit = self._dec_cache[key] = self._dec_raw(r)
+        return dict(hit)
+
+    def _dec_raw(self, r):
         r = dict(r)
         for k in SENSITIVE_TEXT:
             r[k] = self.f.dec(k, r.get(k, ""))
