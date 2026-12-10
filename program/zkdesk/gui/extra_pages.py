@@ -2,8 +2,8 @@
 import os
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QTextDocument
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextDocument
+from PySide6.QtWidgets import (QStyledItemDelegate, QAbstractItemView, QHeaderView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
 from .. import attendance as A, hrx
 from . import pages
@@ -327,44 +327,122 @@ class BarChart(QWidget):
 
 
 class ChartsPage(Page):
+    """لوحة التحليلات — تصميم 10.11.0: مؤشرات السنة، منحنى شهري (حضور/تأخير/إضافي)، الأقسام، خريطة الشهر، ومؤشر الالتزام."""
+    METRICS = (("نسبة الحضور", "att", "%"), ("التأخير", "late", " س"), ("العمل الإضافي", "ot", " س"))
+
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "الرسوم البيانية", "نظرة شهرية على الحضور والتأخير")
-        top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
-        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
-        self.daily = BarChart("عدد الحاضرين في كل يوم", "#2563EB"); self.dept = BarChart("أيام التأخير حسب القسم", "#F59E0B")
-        self.top = BarChart("أكثر 10 موظفين تأخيراً (دقائق)", "#B42318")
-        host = QWidget(); hv = QVBoxLayout(host)
-        for c in (self.daily, self.dept, self.top):
-            hv.addWidget(c)
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(host); self.v.addWidget(sc, 1)
+        super().__init__(repo, lc, "لوحة التحليلات", "مرّر الماوس على أي نقطة لترى قيمتها")
+        from . import analytics as an
+        self.an = an
+        top = QHBoxLayout(); top.setSpacing(8)
+        self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
+        top.addWidget(QLabel("الشهر")); top.addWidget(self.m); top.addStretch()
+        self._seg = []
+        for i, (t, k, u) in enumerate(self.METRICS):
+            b = QPushButton(t); b.setObjectName("seg"); b.setCheckable(True); b.setChecked(i == 0); b.setMinimumHeight(36)
+            b.clicked.connect(lambda _=False, j=i: self._metric(j)); top.addWidget(b); self._seg.append(b)
+        top.addWidget(action_tile("تصدير PDF", self.on_pdf, "print", perm="export"))
+        self.v.addLayout(top)
+        host = QWidget(); hv = QVBoxLayout(host); hv.setContentsMargins(0, 0, 0, 0); hv.setSpacing(14)
+        krow = QHBoxLayout(); krow.setSpacing(12)
+        self.k_att, self.k_late, self.k_ot, self.k_abs = (an.Kpi("نسبة الحضور", an.VIOLET), an.Kpi("ساعات التأخير", an.VIOLET),
+                                                          an.Kpi("العمل الإضافي", an.VIOLET), an.Kpi("أيام الغياب", an.VIOLET))
+        for k in (self.k_att, self.k_late, self.k_ot, self.k_abs):
+            krow.addWidget(k)
+        hv.addLayout(krow)
+        self.c_line = an.card("نسبة الحضور شهرياً"); self.area = an.AreaChart(); self.c_line.body.addWidget(self.area); hv.addWidget(self.c_line)
+        brow = QHBoxLayout(); brow.setSpacing(12)
+        self.c_heat = an.card("خريطة حضور الشهر", "كل مربع يوم. كلما كان أغمق كان الحضور أعلى."); self.heat = an.Heatmap(); self.c_heat.body.addWidget(self.heat)
+        self.c_dept = an.card("الحضور حسب القسم", "■ الشهر الماضي  ■ هذا الشهر"); self.deptb = an.DeptBars(); self.c_dept.body.addWidget(self.deptb); self.c_dept.body.addStretch()
+        self.c_g = an.card("مؤشر الالتزام العام"); self.gauge = an.Gauge(); self.c_g.body.addWidget(self.gauge)
+        self.g_txt = QLabel(); self.g_txt.setAlignment(Qt.AlignCenter); self.g_txt.setWordWrap(True); self.g_txt.setStyleSheet("font-size:11.5px;color:#475569"); self.c_g.body.addWidget(self.g_txt)
+        self.c_g.body.addStretch()
+        brow.addWidget(self.c_heat, 5); brow.addWidget(self.c_dept, 4); brow.addWidget(self.c_g, 3); hv.addLayout(brow)
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(host); self.v.addWidget(sc, 1)
+        # توافق: رسم الأيام القديم (بيانات daily تستعملها الاختبارات وتصدير PDF)
+        self.daily = BarChart("عدد الحاضرين في كل يوم", "#2563EB"); self.daily.hide()
+        self.series = {}
+
+    def _metric(self, j):
+        for i, b in enumerate(self._seg):
+            b.setChecked(i == j)
+        t, k, u = self.METRICS[j]
+        if self.series:
+            self.area.set(self.series["labels"], self.series[k], u)
+        self.c_line.findChild(QLabel).setText("%s شهرياً" % t)
 
     def refresh(self):
-        """يُحسب عند فتح الصفحة فقط (حساب شهر كامل ثقيل) وبخيط خلفية."""
+        """يُحسب عند فتح الصفحة فقط (حساب سنة كاملة ثقيل) وبخيط خلفية."""
         if not self.m.count() or getattr(self, "_loading", False):
             return
         self._loading = True; self.m.setEnabled(False); month = self.m.currentText()
+        repo = self.repo
+
+        def stats(res):
+            # الأيام التي مضت وكان فيها دوام فقط (بلا عطل ولا أيام قادمة) — حتى لا تنخفض النسبة بالشهر الجاري
+            sched = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
+            pres = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
+            return {"att": 100.0 * pres / sched if sched else 0.0, "late": sum(x["s"]["late_min"] for x in res) / 60.0, "ot": sum(x["s"]["ot"] for x in res),
+                    "abs": sum(x["s"]["absent"] for x in res), "late_days": sum(x["s"]["late_days"] for x in res), "present": pres}
 
         def work():
             y, mo = int(month[:4]), int(month[5:7])
-            end = date(y + (mo == 12), mo % 12 + 1, 1)
-            days = {}
-            for p in self.repo.punches(month + "-01 00:00:00", end.isoformat() + " 00:00:00"):
-                days.setdefault(p["ts"][8:10], set()).add(p["code"])
-            res = A.month_all(self.repo, month, None)
-            names = {d["id"]: d["name_ar"] for d in self.repo.departments()}
-            by_dept = {}
-            for x in res:
-                n = names.get(x["emp"].get("dept_id"), "بلا قسم"); by_dept[n] = by_dept.get(n, 0) + x["s"]["late_days"]
-            late = sorted(((x["emp"]["name"], x["s"]["late_min"]) for x in res if x["s"]["late_min"]), key=lambda t: -t[1])[:10]
-            return [(k, len(v)) for k, v in sorted(days.items())], sorted(by_dept.items(), key=lambda t: -t[1])[:12], late
+            per, allres = [], []
+            for k in range(1, mo + 1):
+                res = A.month_all(repo, "%04d-%02d" % (y, k), None); allres.append(res); per.append(stats(res))
+            cur = allres[-1]
+            prev_res = allres[-2] if mo > 1 else A.month_all(repo, "%04d-12" % (y - 1), None)
+            names = {d["id"]: d["name_ar"] for d in repo.departments()}
+
+            def by_dept(res):
+                out = {}
+                for x in res or []:
+                    n = names.get(x["emp"].get("dept_id"), "بلا قسم"); a = out.setdefault(n, [0, 0])
+                    for r in x["rows"]:
+                        if r["kind"] in ("present", "late", "absent", "incomplete"):
+                            a[1] += 1; a[0] += r["kind"] != "absent"
+                return {k: 100.0 * v[0] / v[1] if v[1] else 0 for k, v in out.items()}
+            dn, dp = by_dept(cur), by_dept(prev_res)
+            depts = sorted(((k, v, dp.get(k, 0)) for k, v in dn.items()), key=lambda t: -t[1])
+            ndays = len(cur[0]["rows"]) if cur else 0; heat = []; daily = []
+            for i in range(ndays):
+                sched = [x["rows"][i] for x in cur if x["rows"][i]["kind"] not in ("off", "future")]
+                here = sum(1 for r in sched if r["kind"] in ("present", "late", "offwork", "incomplete"))
+                heat.append(100.0 * here / len(sched) if sched else None); daily.append((str(i + 1), here))
+            first = date(y, mo, 1).weekday()          # الاثنين=0 … نحوّلها لبداية الأسبوع السبت
+            return per, depts, heat, (first + 2) % 7, daily
 
         def done(res, err):
             self._loading = False; self.m.setEnabled(True)
             if err:
-                return say(self, "تعذّر حساب الرسوم: %s" % err, True)
-            for chart, data in zip((self.daily, self.dept, self.top), res):
-                chart.set_data(data)
+                return say(self, "تعذّر حساب التحليلات: %s" % err, True)
+            per, depts, heat, first, daily = res
+            an = self.an; labels = [an.MONTHS[i] for i in range(len(per))]
+            self.series = {"labels": labels, "att": [x["att"] for x in per], "late": [x["late"] for x in per], "ot": [x["ot"] for x in per]}
+            cur, prv = per[-1], (per[-2] if len(per) > 1 else per[-1])
+            self.k_att.set("%.1f%%" % cur["att"], "%s %.1f عن الشهر الماضي" % ("▲" if cur["att"] >= prv["att"] else "▼", abs(cur["att"] - prv["att"])), cur["att"] >= prv["att"], self.series["att"])
+            self.k_late.set("%.1f" % cur["late"], "%s %.1f س" % ("▼" if cur["late"] <= prv["late"] else "▲", abs(cur["late"] - prv["late"])), cur["late"] <= prv["late"], self.series["late"])
+            self.k_ot.set("%g س" % round(cur["ot"]), "%s %.0f س عن الشهر الماضي" % ("▲" if cur["ot"] >= prv["ot"] else "▼", abs(cur["ot"] - prv["ot"])), cur["ot"] <= prv["ot"], self.series["ot"])
+            self.k_abs.set(str(cur["abs"]), "%s %d أيام" % ("▼" if cur["abs"] <= prv["abs"] else "▲", abs(cur["abs"] - prv["abs"])), cur["abs"] <= prv["abs"], [x["abs"] for x in per])
+            j = next((i for i, b in enumerate(self._seg) if b.isChecked()), 0); self._metric(j)
+            avg = sum(self.series["att"]) / len(per)
+            best = max(range(len(per)), key=lambda i: per[i]["att"])
+            self.c_line.sub.setText("المتوسط %.1f%% · أفضل شهر: %s" % (avg, an.MONTHS[best]))
+            self.deptb.set(depts); self.heat.set(first, heat); self.daily.set_data(daily)
+            self.c_heat.findChild(QLabel).setText("خريطة حضور %s" % pages._month_title(self.m.currentText()))
+            late_pen = 100.0 * cur["late_days"] / cur["present"] if cur["present"] else 0
+            score = 0.7 * cur["att"] + 0.3 * max(0, 100 - late_pen)
+            ps = 0.7 * prv["att"] + 0.3 * max(0, 100 - (100.0 * prv["late_days"] / prv["present"] if prv["present"] else 0))
+            self.gauge.set(score)
+            self.g_txt.setText("%s — %s من الشهر الماضي بـ %d نقاط\nيُحسب من الحضور والتأخير والغياب معاً" % (an.grade(score), "أعلى" if score >= ps else "أقل", abs(round(score - ps))))
         pages.run_bg(self, work, done)
+
+    def on_pdf(self):
+        if not self.series or not self.need("export"):
+            return
+        heads = ["الشهر", "نسبة الحضور", "ساعات التأخير", "العمل الإضافي"]
+        rows = [(m, "%.1f%%" % a, "%.1f" % l, "%.0f" % o) for m, a, l, o in zip(self.series["labels"], self.series["att"], self.series["late"], self.series["ot"])]
+        pages.export_table(self, "لوحة التحليلات %s" % self.m.currentText()[:4], heads, rows, "analytics")
 
 
 def _reload_emps(combo, repo):
@@ -485,40 +563,115 @@ class LettersPage(Page):
 
 
 # ------------------------------------------------------------------ جدول الدوام الأسبوعي
+SHIFT_TONES = (("#DBEAFE", "#1D4ED8", "#93C5FD"), ("#EDE9FE", "#6D28D9", "#C4B5FD"), ("#1E293B", "#FFFFFF", "#1E293B"),
+               ("#CCFBF1", "#0F766E", "#5EEAD4"), ("#FEF3C7", "#B45309", "#FCD34D"), ("#FCE7F3", "#BE185D", "#F9A8D4"))
+REST_T, LEAVE_T, HOL_T = ("#F8FAFC", "#64748B", "#CBD5E1"), ("#CCFBF1", "#0F766E", "#5EEAD4"), ("#EEF2FF", "#3730A3", "#A5B4FC")
+
+
+class ScheduleCell(QStyledItemDelegate):
+    """يرسم خانة الجدول كبطاقة ملوّنة: اسم الوردية ووقتها، أو راحة/إجازة/عطلة — تصميم 10.11.0."""
+    def paint(self, p, opt, idx):
+        d = idx.data(Qt.UserRole)
+        if not isinstance(d, dict):
+            return super().paint(p, opt, idx)
+        from . import uikit
+        p.save(); p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(opt.rect).adjusted(4, 4, -4, -4)
+        f = QFont(opt.font)
+        if d.get("emp"):
+            av = uikit.avatar(d["title"], d.get("i", 0), 17).pixmap(34, 34)
+            p.drawPixmap(int(r.right() - 36), int(r.center().y() - 17), av)
+            p.setPen(QColor("#0B1B3F")); f.setBold(True); f.setPointSizeF(9.5); p.setFont(f)
+            p.drawText(QRectF(r.left(), r.top() + 6, r.width() - 44, 22), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d["title"])
+            p.setPen(QColor("#64748B")); f.setBold(False); f.setPointSizeF(8); p.setFont(f)
+            p.drawText(QRectF(r.left(), r.top() + 28, r.width() - 44, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d.get("sub", ""))
+            p.restore(); return
+        bg, fg, bd = d["tone"]
+        pen = QPen(QColor(bd), 1, Qt.DashLine if d.get("dash") else Qt.SolidLine)
+        if d.get("today"):
+            pen = QPen(QColor("#2563EB"), 2.5)
+        p.setPen(pen); p.setBrush(QColor(bg)); p.drawRoundedRect(r, 10, 10)
+        f.setBold(True); f.setPointSizeF(9); p.setFont(f); p.setPen(QColor(fg))
+        p.drawText(QRectF(r.left() + 8, r.top() + 6, r.width() - 16, 20), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d["title"])
+        f.setBold(False); f.setPointSizeF(8); p.setFont(f); c = QColor(fg); c.setAlpha(190); p.setPen(c)
+        p.drawText(QRectF(r.left() + 8, r.top() + 26, r.width() - 16, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d.get("sub", ""))
+        p.restore()
+
+
 class SchedulePage(Page):
+    """جدول الدوام الأسبوعي — تصميم 10.11.0: بطاقة ملوّنة لكل يوم (لون لكل وردية)، اليوم الحالي مُبرز، تنقّل بين الأسابيع، وعدد المجدولين لكل يوم."""
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "جدول الدوام الأسبوعي", "وردية كل موظف في كل يوم، مع العطل والإجازات المعتمدة")
-        top = QHBoxLayout(); self.day = _date(); self.day.dateChanged.connect(self.refresh)
-        top.addWidget(QLabel("أسبوع تاريخ")); top.addWidget(self.day); top.addStretch()
+        super().__init__(repo, lc, "جدول الدوام الأسبوعي", "وردية كل موظف في كل يوم، مع الراحة والإجازات والعطل الرسمية")
+        from . import uikit
+        self.day = _date(); self.day.dateChanged.connect(self.refresh)
+        prev = QPushButton("› السابق"); nxt = QPushButton("التالي ‹")
+        self.week_lbl = QLabel(); self.week_lbl.setObjectName("herowk"); self.week_lbl.setAlignment(Qt.AlignCenter); self.week_lbl.setMinimumWidth(200)
+        for b_, dlt in ((prev, -7), (nxt, 7)):
+            b_.setObjectName("herobtn"); b_.setMinimumHeight(38); b_.clicked.connect(lambda _=False, k=dlt: self.day.setDate(self.day.date().addDays(k)))
+        for w_ in (prev, self.week_lbl, nxt):
+            self._head.layout().addWidget(w_)
+        self._head.setStyleSheet("QPushButton#herobtn{background:rgba(255,255,255,.16);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:12px;padding:0 14px;font-weight:800}"
+                                 "QLabel#herowk{background:#fff;color:#0B1B3F;border-radius:14px;padding:6px 14px;font-weight:900;font-size:14px}")
+        filt = uikit.panel(); top = QHBoxLayout(); top.setSpacing(8)
+        self.legend = QHBoxLayout(); self.legend.setSpacing(6); top.addLayout(self.legend); top.addStretch()
+        top.addWidget(QLabel("أسبوع تاريخ")); top.addWidget(self.day)
         top.addWidget(pages.btn("🖨 طباعة", lambda: pages.print_table(self, "جدول الدوام", self.head, self.data), perm="export"))
         top.addWidget(pages.btn("📊 Excel", lambda: pages.export_xlsx(self, "جدول الدوام", self.head, self.data, "schedule"), perm="export"))
-        self.v.addLayout(top); self.head, self.data = [], []
-        self.t = make_table(["الموظف"] + [""] * 7); self.v.addWidget(self.t, 1)
+        filt.body.addLayout(top); self.v.addWidget(filt); self.head, self.data = [], []
+        tp = uikit.panel(margins=(10, 10, 10, 10))
+        self.t = make_table(["الموظف"] + [""] * 7); tp.body.addWidget(self.t, 1); self.v.addWidget(tp, 1)
+        self.t.setShowGrid(False); self.t.verticalHeader().setDefaultSectionSize(62); self.t.verticalHeader().hide()
+        self.t.setItemDelegate(ScheduleCell(self.t)); self.t.setSelectionMode(QAbstractItemView.NoSelection)
+        self.t.setStyleSheet("QTableWidget{background:transparent;border:none;alternate-background-color:transparent}QTableWidget::item{background:transparent}")
+        self.t.setAlternatingRowColors(False)
+        self.foot = QLabel(); self.foot.setStyleSheet("font-weight:800;color:#1D4ED8;font-size:12px"); tp.body.addWidget(self.foot)
 
     def refresh(self, *_):
         d = self.day.date().toPython()
         start = d - timedelta(days=(d.weekday() + 2) % 7)          # الأسبوع يبدأ السبت
         days = [start + timedelta(days=i) for i in range(7)]
+        self.week_lbl.setText("الأسبوع  %s → %s" % (days[0].strftime("%d-%m"), days[-1].strftime("%d-%m-%Y")))
         shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
+        tone = {sid: SHIFT_TONES[i % len(SHIFT_TONES)] for i, sid in enumerate(sorted(shifts))}
         pats = {p["id"]: p for p in self.repo.patterns()}; hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map()
+        depts = {x["id"]: x["name_ar"] for x in self.repo.departments()}
         self.head = ["الموظف"] + ["%s %s" % (A.DAYS_AR[x.weekday()], x.strftime("%m-%d")) for x in days]
-        self.data, colors = [], []
-        for e in self.repo.employees():
+        self.data, cells = [], []
+        count = [0] * 7; today = date.today()
+        for k, e in enumerate(self.repo.employees()):
             shift_of = A.resolver(e, shifts, pats, dflt); row = [e["name"]]
-            for x in days:
+            own = shifts.get(e.get("shift_id")) or dflt or {}
+            crow = [{"emp": True, "title": e["name"], "i": k, "sub": " · ".join(x for x in (depts.get(e.get("dept_id"), ""), "تناوب" if e.get("pattern_id") else own.get("name", "")) if x)}]
+            for j, x in enumerate(days):
                 iso, sh = x.isoformat(), shift_of(x)
                 if iso in hol:
-                    row.append("عطلة رسمية")
+                    row.append("عطلة رسمية"); c = {"title": "عطلة رسمية", "sub": hol[iso], "tone": HOL_T}
                 elif iso in lm.get(e["id"], {}):
-                    row.append("إجازة")
+                    lv = lm[e["id"]][iso]; row.append("إجازة"); c = {"title": "إجازة", "sub": str(lv[0]) if isinstance(lv, (tuple, list)) else "معتمدة", "tone": LEAVE_T}
                 elif sh is None or A.is_weekend(x, sh):
-                    row.append("راحة")
+                    row.append("راحة"); c = {"title": "عطلة أسبوعية" if sh is not None else "راحة", "sub": A.DAYS_AR[x.weekday()] if sh is not None else "تناوب", "tone": REST_T, "dash": True}
                 else:
-                    row.append(sh["name"])
-            self.data.append(row); colors.append(None)
-        self.t.setHorizontalHeaderLabels(self.head); fill(self.t, self.data, colors)
-        tint = {"راحة": "#E5E9EE", "إجازة": "#D1FAE5", "عطلة رسمية": "#FEF3C7"}
-        for i, row in enumerate(self.data):
-            for j, v in enumerate(row[1:], 1):
-                if v in tint:
-                    self.t.item(i, j).setBackground(QColor(theme.c(tint[v])))
+                    row.append(sh["name"]); count[j] += 1
+                    c = {"title": sh["name"], "sub": "\u200e%s – %s\u200e" % (sh.get("start_t", ""), sh.get("end_t", "")), "tone": tone.get(sh.get("id"), SHIFT_TONES[0])}
+                c["today"] = x == today; crow.append(c)
+            self.data.append(row); cells.append(crow)
+        self.t.setHorizontalHeaderLabels(["الموظف"] + ["%s\n%s" % (A.DAYS_AR[x.weekday()], x.strftime("%d-%m")) for x in days])
+        fill(self.t, self.data, [None] * len(self.data))
+        for i, crow in enumerate(cells):
+            for j, c in enumerate(crow):
+                it = self.t.item(i, j)
+                if it:
+                    it.setData(Qt.UserRole, c); it.setText("")
+        hh = self.t.horizontalHeader(); hh.setMinimumHeight(50)
+        for j in range(1, 8):
+            hh.setSectionResizeMode(j, QHeaderView.Stretch)
+        hh.setSectionResizeMode(0, QHeaderView.Fixed); self.t.setColumnWidth(0, 230)
+        self.foot.setText("المجدولون للعمل:   " + "   |   ".join("%s %d موظف" % (A.DAYS_AR[x.weekday()], n) for x, n in zip(days, count)))
+        while self.legend.count():
+            w_ = self.legend.takeAt(0).widget()
+            if w_:
+                w_.deleteLater()
+        for sid, sh in sorted(shifts.items()):
+            bg, fg, bd = tone[sid]; l_ = QLabel(sh["name"]); l_.setStyleSheet("background:%s;color:%s;border:1px solid %s;border-radius:11px;padding:3px 12px;font-weight:800" % (bg, fg, bd)); self.legend.addWidget(l_)
+        for t_, (bg, fg, bd) in (("راحة", REST_T), ("إجازة", LEAVE_T), ("عطلة رسمية", HOL_T)):
+            l_ = QLabel(t_); l_.setStyleSheet("background:%s;color:%s;border:1px dashed %s;border-radius:11px;padding:3px 12px;font-weight:800" % (bg, fg, bd)); self.legend.addWidget(l_)

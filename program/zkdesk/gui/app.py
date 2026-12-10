@@ -14,12 +14,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
+from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, shiftspage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "10.10.0"
+VERSION = "10.11.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -500,7 +500,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, {}
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
-        factory = {"employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: pages.shifts_page(repo, lc),
+        factory = {"employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
                    "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
@@ -875,7 +875,7 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getSaveFileName(self, "تقرير اليوم", "daily_%s.pdf" % __import__("datetime").date.today().isoformat(), "PDF (*.pdf)")
         if path:
             try:
-                pdf.write(path, more.daily_html(self.dash.rows))
+                pdf.write(path, hrplus.daily_sheet_html(self.repo), True)
             except OSError as ex:
                 return pages.say(self, "تعذّر الحفظ: %s" % ex, True)
             self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)

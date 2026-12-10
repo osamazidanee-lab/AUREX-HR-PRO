@@ -1,6 +1,6 @@
 """فهرس الحضور والبحث: بحث، نطاق (موظف/مجموعة/الكل)، نوع التقرير، وأزرار طباعة وPDF وExcel موحّدة لما يظهر على الشاشة."""
 from datetime import date, timedelta
-from PySide6.QtCore import QDate, QTimer, Qt
+from PySide6.QtCore import QDate, QSize, QTimer, Qt
 from PySide6.QtWidgets import QButtonGroup, QDateEdit, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QVBoxLayout, QWidget
 from .. import attreport, hrx
 from ..i18n import T
@@ -13,8 +13,10 @@ KINDS = (("summary", "ملخص", "chart"), ("detail", "يوم بيوم", "cal"),
 
 class AttendanceSearchPage(Page):
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "فهرس الحضور والبحث", "ابحث، حدّد من تريد، اختر نوع التقرير — ثم اطبع أو صدّر ما تراه")
-        self._head.hide(); self.v.setSpacing(6)
+        super().__init__(repo, lc, "فهرس الحضور", "ابحث عن أي موظف، اعرف متى حضر وانصرف، حدّد من تريد واطبع التقرير الذي تختاره")
+        self.v.setSpacing(12)
+        from . import uikit
+        self.uikit = uikit
         self.emps, self.checked, self.one = [], set(), None
         self.scope, self.kind, self.data = "all", "summary", None
         self._loading = self._pending = False
@@ -30,23 +32,24 @@ class AttendanceSearchPage(Page):
             top.addWidget(QLabel(T(label))); top.addWidget(d)
         for label, key in (("اليوم", "day"), ("الأسبوع", "week"), ("الشهر", "month")):
             b = QPushButton(T(label)); b.setObjectName("seg"); b.clicked.connect(lambda _=False, k=key: self.period(k)); top.addWidget(b)
-        self.v.addLayout(top)
+        filt = uikit.panel(); filt.body.addLayout(top); self.v.addWidget(filt)
+        self.search.setMinimumHeight(44); self.search.setStyleSheet("QLineEdit{border:2px solid #3B82F6;border-radius:14px;padding:0 12px;font-size:13px}")
 
         bar = QHBoxLayout()
         self.scope_btns = self._segment(bar, SCOPES, self.scope, self.set_scope); bar.addStretch()
         for text, fn, ic in (("طباعة", self.print_, "print"), ("PDF", self.pdf, "download"), ("Excel", self.xlsx, "list")):
             bar.addWidget(icon_btn(text, fn, ic, "", "", perm="export", primary=True))
-        self.v.addLayout(bar)
-        kinds = QHBoxLayout(); self.kind_btns = self._segment(kinds, KINDS, self.kind, self.set_kind); kinds.addStretch()
-        self.info = QLabel(""); self.info.setObjectName("hint"); kinds.addWidget(self.info); self.v.addLayout(kinds)
+        filt.body.addLayout(bar)
+        kinds = QHBoxLayout(); kl = QLabel(T("نوع التقرير:")); kl.setStyleSheet("font-weight:800;color:#334155"); kinds.addWidget(kl)
+        self.kind_btns = self._segment(kinds, KINDS, self.kind, self.set_kind); kinds.addStretch()
+        self.info = QLabel(""); self.info.setObjectName("hint"); kinds.addWidget(self.info); filt.body.addLayout(kinds)
 
-        cards = QHBoxLayout(); cards.setSpacing(6)
-        self.c = [chip(t, col, ic) for t, col, ic in (("أيام حضور", "#16a34a", "present"), ("أيام غياب", "#dc2626", "pending"), ("أيام تأخير", "#ca8a04", "late"),
-                                                      ("ساعات العمل", "#2563EB", "active"), ("ساعات إضافية", "#7c3aed", "checkout"))]
-        [cards.addWidget(c) for c in self.c]; self.v.addLayout(cards)
+        # الأرقام داخل الشريط العلوي (تصميم 10.11.0)
+        from .pages import hero_stat
+        self.c = [hero_stat(self, t) for t in ("أيام حضور", "أيام غياب", "أيام تأخير", "ساعات العمل", "ساعات إضافية")]
 
         body = QHBoxLayout()
-        side = QFrame(); side.setObjectName("card"); side.setFixedWidth(215); sv = QVBoxLayout(side); sv.setContentsMargins(6, 6, 6, 6)
+        side = uikit.panel(); side.setFixedWidth(270); sv = side.body
         self.side_title = QLabel(""); sv.addWidget(self.side_title)
         marks = QWidget(); mh = QHBoxLayout(marks); mh.setContentsMargins(0, 0, 0, 0)
         for label, on in (("تحديد الكل", True), ("مسح", False)):
@@ -55,11 +58,19 @@ class AttendanceSearchPage(Page):
         nb.clicked.connect(self.mark_first_n); mh.addWidget(self.nspin); mh.addWidget(nb)
         inv = QPushButton(T("عكس")); inv.setObjectName("seg"); inv.clicked.connect(self.invert_marks); mh.addWidget(inv)
         self.marks = marks; sv.addWidget(marks)
-        self.list = QListWidget(); self.list.itemChanged.connect(self._item_changed); self.list.currentItemChanged.connect(self._current_changed); sv.addWidget(self.list, 1)
+        self.list = QListWidget(); self.list.setIconSize(QSize(30, 30)); self.list.setSpacing(3)
+        self.list.setStyleSheet("QListWidget{border:none;background:transparent;font-size:13px;font-weight:700}QListWidget::item{padding:6px;border-radius:12px}"
+                                "QListWidget::item:selected{background:#EEF4FF;color:#0B1B3F}"); self.list.itemChanged.connect(self._item_changed); self.list.currentItemChanged.connect(self._current_changed); sv.addWidget(self.list, 1)
         body.addWidget(side)
-        self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(180); body.addWidget(self.t, 1); self.t.cellDoubleClicked.connect(self._open_emp)
-        self.legend = QLabel(""); self.legend.setObjectName("hint"); self.legend.setTextFormat(Qt.RichText)
-        self.v.addLayout(body, 1); self.v.addWidget(self.legend)
+        tp = uikit.panel(margins=(8, 8, 8, 8))
+        self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(180); tp.body.addWidget(self.t, 1); self.t.cellDoubleClicked.connect(self._open_emp)
+        self.t.setShowGrid(False); self.t.verticalHeader().setDefaultSectionSize(36)
+        self.legend = QLabel(""); self.legend.setObjectName("hint"); self.legend.setTextFormat(Qt.RichText); tp.body.addWidget(self.legend)
+        body.addWidget(tp, 1); body.setSpacing(12)
+        self.v.addLayout(body, 1)
+        self._bar = uikit.BarDelegate(self.t)
+        from PySide6.QtWidgets import QStyledItemDelegate
+        self._plain = QStyledItemDelegate(self.t)
         self.loading = Loading(self)
 
     def _segment(self, layout, items, current, fn):
@@ -85,14 +96,14 @@ class AttendanceSearchPage(Page):
             self.one = found[0]["id"]
         self.list.blockSignals(True); self.list.clear()
         for e in found:
-            it = QListWidgetItem("%s — %s" % (e["code"], e["name"])); it.setData(Qt.UserRole, e["id"])
+            it = QListWidgetItem(self.uikit.avatar(e["name"], int(e["id"] or 0)), "%s   %s" % (e["name"], e["code"])); it.setData(Qt.UserRole, e["id"])
             if self.scope == "group":
                 it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if e["id"] in self.checked else Qt.Unchecked)
             self.list.addItem(it)
             if self.scope == "one" and e["id"] == self.one:
                 self.list.setCurrentItem(it)
         self.list.blockSignals(False)
-        self.list.setEnabled(self.scope != "all"); self.marks.setVisible(self.scope == "group")
+        self.list.setEnabled(True); self.marks.setVisible(self.scope == "group")
         self._title()
 
     def _title(self):
@@ -198,7 +209,23 @@ class AttendanceSearchPage(Page):
         else:
             colors = attreport.KIND_COL if kind == "log" else {**STATUS_COL, **attreport.MAN_COL}
             cl = [colors.get(k) for k in res["kinds"]] if res["kinds"] else None
-        fill(self.t, res["rows"], cl)
+        rows = res["rows"]
+        if kind == "summary" and rows:
+            # عمود «الالتزام» (تصميم 10.11.0): نسبة الحضور من أيام الدوام ناقص أثر التأخير، كشريط ملوّن
+            heads = list(res["headers"]) + ["الالتزام"]; self.t.setColumnCount(len(heads)); self.t.setHorizontalHeaderLabels([T(h) for h in heads])
+            out = []
+            for r in rows:
+                pres, absn, latd = float(r[2] or 0), float(r[3] or 0), float(r[4] or 0)
+                base = 100.0 * pres / (pres + absn) if pres + absn else 100.0
+                out.append(tuple(r) + ("%d" % max(0, round(base - (100.0 * latd / pres * 0.25 if pres else 0))),))
+            rows = out; self.t.setItemDelegateForColumn(len(heads) - 1, self._bar)
+            self.t.horizontalHeader().setSectionResizeMode(len(heads) - 1, QHeaderView.Fixed); self.t.setColumnWidth(len(heads) - 1, 190)
+        else:
+            for c in range(self.t.columnCount()):
+                self.t.setItemDelegateForColumn(c, self._plain)
+        fill(self.t, rows, cl)
+        if "الموظف" in [self.t.horizontalHeaderItem(c).text() for c in range(self.t.columnCount())]:
+            self.t.horizontalHeader().setSectionResizeMode([self.t.horizontalHeaderItem(c).text() for c in range(self.t.columnCount())].index("الموظف"), QHeaderView.ResizeToContents)
         if kind == "log" and res.get("legend"):
             self.legend.setText(" &nbsp; ".join("<span style='color:%s'>■</span> %s" % (c, n) for n, c in res["legend"]))
         elif kind == "detail":

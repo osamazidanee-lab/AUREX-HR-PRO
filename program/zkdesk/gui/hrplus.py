@@ -209,10 +209,20 @@ class EmployeeReportDialog(QDialog):
         return "%s (%s) — حضور من %s إلى %s" % (self.emp["name"], self.emp["code"], a, b), self.data["headers"], self.data["rows"]
 
     def print_(self):
-        o = self._out(); o and pages.print_table(self, *o)
+        if not self._out():
+            return
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        doc = QTextDocument(); doc.setHtml(sheet_html(self.repo, self.emp, *self.range())); pr = QPrinter(QPrinter.HighResolution)
+        if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
+            doc.print_(pr)
 
     def pdf(self):
-        o = self._out(); o and pages.export_pdf(self, *o, "employee_%s" % self.emp["code"])
+        if not self._out():
+            return
+        path, _ = QFileDialog.getSaveFileName(self, T("كشف الدوام"), "attendance_%s.pdf" % self.emp["code"], "PDF (*.pdf)")
+        if path:
+            from . import pdf
+            pdf.write(path, sheet_html(self.repo, self.emp, *self.range())); pages.say(self, "تم الحفظ:\n" + path)
 
     def xlsx(self):
         o = self._out(); o and pages.export_xlsx(self, *o, "employee_%s" % self.emp["code"])
@@ -225,6 +235,102 @@ class EmployeeReportDialog(QDialog):
     def manual(self):
         if pages.ManualPunchDialog(self.repo).exec() == QDialog.Accepted:
             self.load()
+
+
+KIND_PILL = {"present": "present", "late": "late", "absent": "absent", "leave": "leave", "unpaid": "leave", "off": "off", "offwork": "ot",
+             "incomplete": "late", "pending": "off", "future": "off"}
+
+
+def sheet_html(repo, emp, a, b):
+    """كشف الدوام — تصميم 10.11.0: سطر الموظف والوردية، بطاقات (حضور، غياب، تأخير، إجازات، إضافي، ساعات)، جدول الأيام بشارات الحالة."""
+    from . import pdf
+    shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x["active"]), None)
+    pats = {x["id"]: x for x in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}
+    devs = {d["id"]: d["name"] for d in repo.devices()}
+    ps = repo.punches(a.isoformat() + " 00:00:00", A.extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00"))
+    mine = [p for p in ps if p["code"] == emp["code"]]
+    src = {}
+    for p in mine:
+        src.setdefault(str(p["ts"])[:10], "يدوي" if p.get("source") == "manual" else ("جوال" if p.get("source") == "mobile" else devs.get(p.get("device_id"), "")))
+    rows, st = A.range_rows(A.resolver(emp, shifts, pats, dflt), [p["ts"] for p in mine], a, b, hol, None, repo.leave_map().get(emp["id"]))
+    sh = shifts.get(emp.get("shift_id")) or dflt or {}
+    shift_txt = "%s \u200e%s – %s\u200e" % (sh.get("name", ""), sh.get("start_t", ""), sh.get("end_t", "")) if sh else ""
+    try:
+        dept = next((d["name_ar"] for d in repo.departments() if d["id"] == emp.get("dept_id")), "")
+    except Exception:
+        dept = ""
+    body = pdf.strip("<b>%s</b> · رقم %s · بصمة %s" % (pdf.esc(emp["name"]), pdf.esc(emp["code"]), pdf.esc(emp.get("device_uid") or emp["code"])),
+                     pdf.esc(" · ".join(x for x in (dept, shift_txt) if x)))
+    body += pdf.tiles([("%d/%d" % (st["present"], st["work_days"]), "أيام الحضور", "green"), (st["absent"], "غياب", "red"),
+                       ("%d د" % st["late_min"], "تأخير · %d مرات" % st["late_days"], "amber"), (st["leave_days"] + st["unpaid_days"], "إجازات", "teal"),
+                       ("%g س" % st["ot"], "عمل إضافي", "violet"), ("%g" % st["hours"], "ساعات العمل", "blue")]) + "<br>"
+    out = []
+    for r in rows:
+        k = r["kind"]; status = r["status"] or "—"
+        if k in ("present", "late") and r["ot"]:
+            kp, status = "ot", status + " + إضافي"
+        else:
+            kp = KIND_PILL.get(k, "off")
+        if k == "off" and "رسمية" in status:
+            kp = "holiday"
+        first = ("<b style='color:#B45309'>%s</b>" % r["first"]) if r["late"] else r["first"]
+        out.append((r["day"], r["date"][5:], first, r["last"] if r["last"] != r["first"] else "", "%.2f" % r["hours"] if r["hours"] else "",
+                    ("<b style='color:#B45309'>%d د</b>" % r["late"]) if r["late"] else "", ("<b style='color:#6D28D9'>%g س</b>" % r["ot"]) if r["ot"] else "",
+                    src.get(r["date"], "") if r["first"] else "", pdf.pill(status, kp)))
+    from .more import _raw_table
+    body += _raw_table(["اليوم", "التاريخ", "دخول", "خروج", "ساعات", "تأخير", "إضافي", "الجهاز", "الحالة"], out)
+    body += "<br>" + pdf.sig_lines(["توقيع الموظف", "الموارد البشرية"])
+    title = "كشف الدوام الشهري" if a.day == 1 and (b + timedelta(days=1)).day == 1 else "كشف الدوام"
+    from .pages import _month_title
+    sub = _month_title(a.strftime("%Y-%m")) if title == "كشف الدوام الشهري" else "%s → %s" % (a.isoformat(), b.isoformat())
+    return pdf.page(title, body, sub, "", "الأوقات من أجهزة البصمة والجوال")
+
+
+def daily_sheet_html(repo, day=None):
+    """تقرير الحضور اليومي لكل الموظفين — تصميم 10.11.0: بطاقات (النشطون، حضروا، متأخرون، غياب، إجازة، بالجوال، النسبة)،
+    جدول الموظفين بشارات الحالة، وملخص حسب القسم."""
+    from . import pdf
+    from .more import _raw_table
+    from .pages import _month_title
+    day = day or date.today()
+    shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x["active"]), None)
+    pats = {x["id"]: x for x in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}; lm = repo.leave_map()
+    devs = {d["id"]: d["name"] for d in repo.devices()}; depts = {d["id"]: d["name_ar"] for d in repo.departments()}
+    ps = repo.punches(day.isoformat() + " 00:00:00", A.extend_end((day + timedelta(days=1)).isoformat() + " 00:00:00"))
+    by = {}
+    for p in ps:
+        by.setdefault(p["code"], []).append(p)
+    rows, cnt, dep = [], dict(present=0, late=0, absent=0, leave=0, mobile=0), {}
+    emps = repo.employees()
+    for i, e in enumerate(emps, 1):
+        mine = by.get(e["code"], [])
+        r = A.range_rows(A.resolver(e, shifts, pats, dflt), [p["ts"] for p in mine], day, day, hol, None, lm.get(e["id"]))[0][0]
+        k = r["kind"]; src = ""
+        if mine:
+            p0 = sorted(mine, key=lambda x: str(x["ts"]))[0]
+            src = "جوال" if p0.get("source") == "mobile" else ("يدوي" if p0.get("source") == "manual" else devs.get(p0.get("device_id"), ""))
+            cnt["mobile"] += src == "جوال"
+        status = r["status"] or "—"; kp = KIND_PILL.get(k, "off")
+        if k in ("present", "late") and r["ot"]:
+            kp, status = "ot", status + " + إضافي"
+        if k in ("present", "late") and r["first"] and r["last"] == r["first"]:
+            kp, status = "holiday", "لم يخرج بعد"
+        cnt["present"] += k in ("present", "late", "incomplete", "offwork"); cnt["late"] += k == "late"
+        cnt["absent"] += k == "absent"; cnt["leave"] += k in ("leave", "unpaid")
+        dn = depts.get(e.get("dept_id"), "بلا قسم"); a_ = dep.setdefault(dn, [0, 0]); a_[1] += k not in ("off", "future")
+        a_[0] += k in ("present", "late", "incomplete", "offwork")
+        first = ("<b style='color:#B45309'>%s</b>" % r["first"]) if r["late"] else (r["first"] or "—")
+        rows.append((str(i), "<b>%s</b>" % pdf.esc(e["name"]), dn, r.get("shift", ""), first, (r["last"] if r["last"] != r["first"] else "—") if r["first"] else "—",
+                     "%.2f" % r["hours"] if r["hours"] else "", ("<b style='color:#B45309'>%d د</b>" % r["late"]) if r["late"] else "",
+                     ("<b style='color:#6D28D9'>%g س</b>" % r["ot"]) if r["ot"] else "", src, pdf.pill(status, kp)))
+    sched = cnt["present"] + cnt["absent"]
+    body = pdf.tiles([(len(emps), "الموظفون النشطون", "blue"), (cnt["present"], "حضروا", "green"), (cnt["late"], "متأخرون", "amber"), (cnt["absent"], "غياب", "red"),
+                      (cnt["leave"], "في إجازة", "teal"), (cnt["mobile"], "سجّلوا بالجوال", "blue"), ("%d%%" % round(100.0 * cnt["present"] / sched) if sched else "—", "نسبة الحضور", "violet")]) + "<br>"
+    body += _raw_table(["الرقم", "الاسم", "القسم", "الوردية", "دخول", "خروج", "ساعات", "تأخير", "إضافي", "الجهاز", "الحالة"], rows)
+    if dep:
+        body += "<p style='font-size:8.5pt'><b style='color:#1E3A8A'>حسب القسم:</b> &nbsp; %s</p>" % " &nbsp;·&nbsp; ".join("%s %d/%d" % (pdf.esc(k), v[0], v[1]) for k, v in dep.items())
+    sub = "%s %d %s" % (A.DAYS_AR[day.weekday()], day.day, _month_title(day.strftime("%Y-%m")))
+    return pdf.page("تقرير الحضور اليومي", body, sub, "", "الأوقات من أجهزة البصمة والجوال")
 
 
 def open_employee_report(parent, repo, emp_id, a=None, b=None, lc=None, can=None):

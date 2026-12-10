@@ -3,7 +3,7 @@ import base64, os
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen, QPixmap, QTextDocument
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, errands, export, hrx, repo as repo_mod, zkdevice
@@ -1892,6 +1892,30 @@ class ManualPunchDialog(QDialog):
         self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, self.kind.currentData())], "manual"); self.accept()
 
 
+class DailyBars(QWidget):
+    """أعمدة الحضور يوماً بيوم (أزرق، وبرتقالي لأيام التأخير الكثير) — صفحة الحضور والتقارير 10.11.0."""
+    def __init__(self):
+        super().__init__(); self.data = []; self.setMinimumHeight(150)
+
+    def set(self, data):
+        self.data = data; self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w, h = self.width(), self.height()
+        if not self.data:
+            return
+        top = max(1, max(v for _, v, _ in self.data)); n = len(self.data); bw = w / n; base = h - 18
+        f = QFont(self.font()); f.setPointSizeF(6.5); p.setFont(f)
+        for i, (day, v, warn) in enumerate(self.data):
+            x = w - (i + 1) * bw; bh = (base - 4) * v / top
+            from PySide6.QtGui import QLinearGradient
+            g = QLinearGradient(0, base - bh, 0, base); g.setColorAt(0, QColor("#FBBF24" if warn else "#60A5FA")); g.setColorAt(1, QColor("#F59E0B" if warn else "#2563EB"))
+            p.setPen(Qt.NoPen); p.setBrush(g if v else QColor("#E2E8F0")); p.drawRoundedRect(QRectF(x + bw * 0.12, base - max(bh, 2), bw * 0.76, max(bh, 2)), 3, 3)
+            if n <= 16 or day % 5 == 0 or day == 1:
+                p.setPen(QColor("#64748B")); p.drawText(QRectF(x, base + 2, bw, 14), Qt.AlignCenter, str(day))
+        p.end()
+
+
 class ReportsPage(Page):
     _own_sel = True
     SUM_H = ["الرقم", "الموظف", "أيام الحضور", "الغياب", "أيام التأخير", "دقائق التأخير", "الساعات", "الإضافي", "إجازات", "بصمات ناقصة"]
@@ -1906,15 +1930,36 @@ class ReportsPage(Page):
         top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
         self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
         top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
-        top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
-        g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563EB"), ("ساعات إضافية", "#2563EB"))]
-        [g.addWidget(c) for c in self.c]; self.v.addLayout(g)
-        self.t = make_table(self.SUM_H); self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellDoubleClicked.connect(self._open_emp); self.v.addWidget(self.t, 1)
-        self.v.addWidget(QLabel(T("انقر مرتين على موظف لعرض حضوره بمدى تواريخ تختاره — حدّد عدة صفوف (Ctrl/Shift) لطباعة/تصدير المحدد فقط.")))
+        top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export"))
+        from . import uikit, analytics
+        self._uk = uikit
+        filt = uikit.panel(); filt.body.addLayout(top); self.v.addWidget(filt)
+        # بطاقات المؤشرات (تصميم 10.11.0): رقم كبير ملوّن وسطر توضيحي
+        g = QHBoxLayout(); g.setSpacing(12); self.c = []
+        for t, col in (("نسبة الحضور", "#047857"), ("أيام الغياب", "#BE123C"), ("التأخير", "#B45309"), ("ساعات العمل", "#1D4ED8"), ("العمل الإضافي", "#6D28D9")):
+            f = uikit.panel(margins=(16, 10, 16, 10)); a = QLabel(T(t)); a.setStyleSheet("font-size:11.5px;color:#475569;font-weight:700"); f.body.addWidget(a)
+            b = QLabel("0"); b.setStyleSheet("font-size:26px;font-weight:900;color:%s" % col); f.body.addWidget(b)
+            c = QLabel(""); c.setStyleSheet("font-size:11px;color:#64748B"); f.body.addWidget(c); f.big, f.sub = b, c; g.addWidget(f); self.c.append(f)
+        self.v.addLayout(g)
+        body = QHBoxLayout(); body.setSpacing(12)
+        tp = uikit.panel(margins=(8, 8, 8, 8))
+        self.t = make_table(self.SUM_H); self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellDoubleClicked.connect(self._open_emp); tp.body.addWidget(self.t, 1)
+        self.t.setShowGrid(False); self.t.verticalHeader().setDefaultSectionSize(36)
+        hint = QLabel(T("انقر مرتين على موظف لعرض حضوره بمدى تواريخ تختاره — حدّد عدة صفوف (Ctrl/Shift) لطباعة/تصدير المحدد فقط.")); hint.setObjectName("hint"); tp.body.addWidget(hint)
+        body.addWidget(tp, 1)
+        side = QVBoxLayout(); side.setSpacing(12)
+        self.p_daily = uikit.panel("الحضور يوماً بيوم"); self.daily = DailyBars(); self.p_daily.body.addWidget(self.daily)
+        lg = QLabel("<span style='color:#2563EB'>■</span> حاضرون &nbsp; <span style='color:#F59E0B'>■</span> يوم فيه تأخير كثير"); lg.setStyleSheet("font-size:11px;color:#475569"); self.p_daily.body.addWidget(lg)
+        self.p_late = uikit.panel("الأكثر تأخيراً هذا الشهر"); self.p_late.title.setStyleSheet("font-size:15px;font-weight:900;color:#B45309")
+        self.late_box = QVBoxLayout(); self.late_box.setSpacing(6); self.p_late.body.addLayout(self.late_box); self.p_late.body.addStretch()
+        side.addWidget(self.p_daily); side.addWidget(self.p_late, 1)
+        sw = QWidget(); sw.setLayout(side); sw.setFixedWidth(340); body.addWidget(sw)
+        self.v.addLayout(body, 1)
+        self._bar = uikit.BarDelegate(self.t); self._plain = QStyledItemDelegate(self.t)
         self.cur_rows = ([], []); self._fill_emps()
 
     def _summary_mode(self):
-        return self.t.columnCount() == len(self.SUM_H)
+        return self.t.columnCount() in (len(self.SUM_H), len(self.SUM_H) + 1) and self.t.horizontalHeaderItem(0) is not None and self.t.horizontalHeaderItem(0).text() == T("الرقم")
 
     def _filter(self, *_):
         if not self._summary_mode():
@@ -1970,18 +2015,50 @@ class ReportsPage(Page):
                 for c in self.c:
                     c.big.setText("0")
                 return say(self, "تعذّر تحميل التقرير: %s" % err, True)
-            tot = {k: sum(r["s"][k] for r in res) for k in ("present", "absent", "late_days", "hours", "ot")}
-            for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
-                c.big.setText("%g" % round(tot[k], 1))
+            tot = {k: sum(r["s"][k] for r in res) for k in ("present", "absent", "late_days", "hours", "ot", "late_min")}
+            sched = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
+            here = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
+            pdays = max(1, tot["present"]); n_abs = sum(1 for x in res if x["s"]["absent"])
+            vals = (("%.1f%%" % (100.0 * here / sched if sched else 0), "%d يوم حضور" % tot["present"]), ("%d" % tot["absent"], "موزعة على %d موظفاً" % n_abs),
+                    ("%d مرة" % tot["late_days"], "بمجموع %.1f ساعة" % (tot["late_min"] / 60.0)), ("{:,.0f}".format(tot["hours"]), "متوسط %.1f س يومياً" % (tot["hours"] / pdays)),
+                    ("%g س" % round(tot["ot"]), "%d موظف" % sum(1 for x in res if x["s"]["ot"])))
+            for c, (big, sub) in zip(self.c, vals):
+                c.big.setText(big); c.sub.setText(sub)
+            ndays = len(res[0]["rows"]) if res else 0; daily = []
+            for i in range(ndays):
+                rr = [x["rows"][i] for x in res if i < len(x["rows"])]
+                pres = sum(1 for r in rr if r["kind"] in ("present", "late", "incomplete", "offwork")); late = sum(1 for r in rr if r["late"])
+                daily.append((i + 1, pres, late >= max(2, len(rr) * 0.25)))
+            self.daily.set(daily)
+            while self.late_box.count():
+                w = self.late_box.takeAt(0).widget()
+                if w:
+                    w.deleteLater()
+            for x in sorted((x for x in res if x["s"]["late_min"]), key=lambda x: -x["s"]["late_min"])[:5]:
+                f = QFrame(); f.setStyleSheet("QFrame{background:#FFFBEB;border-radius:10px}QLabel{background:transparent}"); h = QHBoxLayout(f); h.setContentsMargins(10, 6, 10, 6)
+                a = QLabel(x["emp"]["name"]); a.setStyleSheet("font-weight:800;color:#0B1B3F"); h.addWidget(a); h.addStretch()
+                b = QLabel("%d مرات · %d د" % (x["s"]["late_days"], x["s"]["late_min"])); b.setStyleSheet("font-weight:800;color:#B45309"); h.addWidget(b)
+                self.late_box.addWidget(f)
             if eid and res:
                 from .. import attreport
                 det = attreport.build(self.repo, "detail", [eid], *(rg or A.month_range(month)))
+                for c in range(self.t.columnCount() + 1):
+                    self.t.setItemDelegateForColumn(c, self._plain)
                 self.t.setColumnCount(len(det["headers"])); self.t.setHorizontalHeaderLabels([T(x) for x in det["headers"]])
                 fill(self.t, det["rows"], [STATUS_COL.get(k) for k in det["kinds"]]); self.cur_rows = (det["headers"], det["rows"])
             else:
                 self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels(self.SUM_H)
                 data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
                 fill(self.t, data); self.cur_rows = (self.SUM_H, data); self._filter()
+                # عمود «الالتزام» كشريط (للعرض فقط؛ الطباعة والتصدير بنفس الأعمدة السابقة)
+                n = len(self.SUM_H); self.t.setColumnCount(n + 1); self.t.setHorizontalHeaderItem(n, QTableWidgetItem(T("الالتزام")))
+                for i, x in enumerate(res):
+                    pr, ab, ld = x["s"]["present"], x["s"]["absent"], x["s"]["late_days"]
+                    v = max(0, round((100.0 * pr / (pr + ab) if pr + ab else 100.0) - (25.0 * ld / pr if pr else 0)))
+                    self.t.setItem(i, n, QTableWidgetItem(str(v)))
+                self.t.setItemDelegateForColumn(n, self._bar)
+                hh = self.t.horizontalHeader(); hh.setSectionResizeMode(n, QHeaderView.Fixed); self.t.setColumnWidth(n, 180)
+                hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
             if getattr(self, "_pending_refresh", False):
                 self._pending_refresh = False; self.refresh()
         rg = self.rng.get()
@@ -2226,18 +2303,44 @@ def _slip_rows(x):
             ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])]
 
 
+def _dept_name(e):
+    try:
+        return next((d["name_ar"] for d in _ACTIVE_REPO.departments() if d["id"] == e.get("dept_id")), "") if _ACTIVE_REPO else ""
+    except Exception:
+        return ""
+
+
+def _month_title(month):
+    names = ("كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
+    try:
+        y, m = month.split("-")[:2]; return "%s %s" % (names[int(m) - 1], y)
+    except (ValueError, IndexError):
+        return month
+
+
 def slip_html(month, x, company=""):
+    """قسيمة الراتب الشهرية — تصميم 10.11.0: رأس الشركة بالشعار، بيانات الموظف بشبكة، بطاقات الدوام، المستحقات
+    والاستقطاعات جنباً إلى جنب (بدل الغلاء مظلَّل)، الصافي كبيراً مع التفقيط، ثم البنك والتوقيعات."""
     from . import pdf
     e, s, p = x["emp"], x["s"], x["pay"]
-    body = pdf.info([("الموظف", e["name"]), ("الرقم الوظيفي", e["code"]), ("المسمى", e["job_title"]),
-                     ("نوع الأجر", "بالساعة" if e.get("salary_type") == "hourly" else "شهري (دوام كامل)")], 4)
-    body += pdf.info([("أيام الحضور", s["present"]), ("الغياب", s["absent"]), ("الإجازات", s["leave_days"] + s["unpaid_days"]),
-                      ("التأخير (دقيقة)", s["late_min"]), ("الساعات", "%g" % s["hours"]), ("الإضافي", "%g" % s["ot"])], 6)
-    items = [(k, "%.2f" % v if v > 0 else "", "%.2f" % -v if v < 0 else "") for k, v in _slip_rows(x) if v]
-    items.append(("الإجمالي", "%.2f" % sum(v for _, v in _slip_rows(x) if v > 0), "%.2f" % -sum(v for _, v in _slip_rows(x) if v < 0)))
-    body += pdf.table(["البند", "استحقاق", "استقطاع"], items, True) + pdf.highlight("صافي الراتب", "%.2f" % p["net"])
-    body += pdf.signatures(["المحاسب", "المدير", "توقيع الموظف"])
-    return pdf.page("قسيمة راتب شهرية", body, "عن شهر %s" % month, company)
+    body = pdf.grid([("اسم الموظف", e["name"]), ("رقم الموظف / البصمة", "%s / %s" % (e["code"], e.get("device_uid") or e["code"])),
+                     ("القسم / المسمى", " / ".join(v for v in (_dept_name(e), e.get("job_title") or "") if v)),
+                     ("تاريخ التعيين", e.get("hire_date") or ""), ("نوع الراتب", "شهري · %d يوم" % s.get("work_days", 0) if e.get("salary_type") == "monthly" else "بالساعة"),
+                     ("طريقة الصرف", {"bank": "تحويل بنكي", "cash": "نقداً", "cheque": "شيك"}.get(e.get("pay_method") or "bank", "تحويل بنكي"))])
+    body += pdf.tiles([("%d/%d" % (s["present"], s.get("work_days", 0)), "أيام الدوام", "blue"), (s["absent"], "غياب", "red"),
+                       ("%d د" % s["late_min"], "تأخير (%d مرات)" % s.get("late_days", 0), "amber"), (s["leave_days"], "إجازة", "green"),
+                       ("%g س" % s["ot"], "عمل إضافي", "violet")]) + "<br>"
+    due = [(k, "%.2f" % v) for k, v in _slip_rows(x) if v > 0]
+    ded = [(k, "%.2f" % -v) for k, v in _slip_rows(x) if v < 0] or [("لا يوجد", "0.00")]
+    tdue = sum(v for _, v in _slip_rows(x) if v > 0); tded = -sum(v for _, v in _slip_rows(x) if v < 0)
+    body += pdf.side_by_side(pdf.ledger("المستحقات", due, "إجمالي المستحقات", "%.2f" % tdue, "green", "غلاء"),
+                             pdf.ledger("الاستقطاعات", ded, "إجمالي الاستقطاعات", "%.2f" % tded, "red"))
+    body += pdf.net_box("صافي الراتب المستحق", "{:,.2f}".format(p["net"]), pdf.words(p["net"]))
+    bank = " · ".join(v for v in (("البنك: %s" % e["bank_name"]) if e.get("bank_name") else "", ("الحساب: •••• %s" % str(e["bank_account"])[-4:]) if e.get("bank_account") else "") if v)
+    if bank:
+        body += pdf.strip("<span style='font-size:8.5pt'>%s</span>" % pdf.esc(bank))
+    body += "<br><br>" + pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
+    return pdf.page("قسيمة راتب شهرية", body, _month_title(month), company, "هذه القسيمة سرية وخاصة بالموظف")
 
 
 def annual_slip_html(repo, year, emp, company=""):
@@ -2255,10 +2358,12 @@ def annual_slip_html(repo, year, emp, company=""):
         tot = [a + b for a, b in zip(tot, vals)]
         rows.append((month,) + tuple("%.2f" % v for v in vals))
     rows.append(("الإجمالي",) + tuple("%.2f" % v for v in tot))
-    body = pdf.info([("الموظف", emp["name"]), ("الرقم الوظيفي", emp["code"]), ("المسمى", emp.get("job_title", "")), ("السنة", year)], 4)
-    body += pdf.table(["الشهر", "الأساسي", "البدلات", "إضافي ومكافآت", "الاستقطاعات", "منها غلاء معيشة", "الصافي"], rows, True)
-    body += pdf.highlight("صافي السنة", "%.2f" % tot[5]) + pdf.signatures(["المحاسب", "المدير", "توقيع الموظف"])
-    return pdf.page("قسيمة راتب سنوية", body, "عن سنة %s" % year, company)
+    body = pdf.strip("<b>%s</b> · رقم %s" % (pdf.esc(emp["name"]), pdf.esc(emp["code"])), pdf.esc(" · ".join(v for v in (_dept_name(emp), emp.get("job_title") or "") if v)))
+    body += pdf.tiles([("{:,.0f}".format(tot[0]), "الأساسي", "blue"), ("{:,.0f}".format(tot[1]), "البدلات", "green"), ("{:,.0f}".format(tot[2]), "إضافي ومكافآت", "violet"),
+                       ("{:,.0f}".format(tot[3]), "الاستقطاعات", "red"), (len(rows) - 1, "شهر", "grey")]) + "<br>"
+    body += pdf.table(["الشهر", "الأساسي", "البدلات", "إضافي ومكافآت", "الاستقطاعات", "منها غلاء معيشة", "الصافي"], rows, True, pad=4)
+    body += "<br>" + pdf.net_box("صافي رواتب السنة", "{:,.2f}".format(tot[5]), pdf.words(tot[5])) + pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
+    return pdf.page("قسيمة راتب سنوية", body, "سنة %s" % year, company, "هذه القسيمة سرية وخاصة بالموظف")
 
 
 def save_slip(path, month, x, company=""):
