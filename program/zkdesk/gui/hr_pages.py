@@ -1,8 +1,8 @@
 """الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
 from datetime import date, datetime, timedelta
-from PySide6.QtCore import QDate, Qt
+from PySide6.QtCore import QDate, QTime, Qt
 from PySide6.QtWidgets import (QCheckBox, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGridLayout, QGroupBox, QHBoxLayout, QLabel,
-                               QLineEdit, QPlainTextEdit, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
+                               QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QScrollArea, QSpinBox, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, perms
 from .pages import Page, ar, ask, card, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
 from ..i18n import T
@@ -135,8 +135,8 @@ class LeavesPage(Page):
 
 # ------------------------------------------------------------------ السلف
 class LoanDialog(QDialog):
-    def __init__(self, repo, emp_id=None):
-        super().__init__(); self.repo = repo; self.setWindowTitle(T("سلفة / قرض")); fit_window(self, 400, 320, margin=24, min_w=0, min_h=0)
+    def __init__(self, repo, emp_id=None, limit=0.0):
+        super().__init__(); self.repo, self.limit = repo, limit; self.setWindowTitle(T("سلفة / قرض")); fit_window(self, 400, 320, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
         v.addWidget(dialog_header(T("سلفة / قرض"), "wallet", "#f59e0b", "#ef4444"))
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
@@ -169,6 +169,8 @@ class LoanDialog(QDialog):
     def save(self):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
+        if self.limit and self.amount.value() > self.limit:
+            return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
         try:
             self.repo.add_loan(self.emp.currentData(), self.amount.value(), self.inst.value(), self.m.currentText(), self.note.text().strip())
         except ValueError as e:
@@ -212,7 +214,7 @@ class LoansPage(Page):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
 
     def add(self):
-        if self.need("loans") and LoanDialog(self.repo).exec() == QDialog.Accepted:
+        if self.need("loans") and LoanDialog(self.repo, limit=self.max_amount).exec() == QDialog.Accepted:
             self.log("إضافة سلفة"); self.refresh()
 
     def toggle(self):
@@ -231,8 +233,8 @@ KIND_ADJ = {"bonus": "مكافأة", "deduction": "خصم", "overtime": "ساع�
 
 
 class AdjustDialog(QDialog):
-    def __init__(self, repo, month):
-        super().__init__(); self.repo = repo; self.setWindowTitle(T("مكافأة / خصم / ساعات إضافية")); fit_window(self, 440, 380, margin=24, min_w=0, min_h=0)
+    def __init__(self, repo, month, limit=0.0):
+        super().__init__(); self.repo, self.limit = repo, limit; self.setWindowTitle(T("مكافأة / خصم / ساعات إضافية")); fit_window(self, 440, 380, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
         v.addWidget(dialog_header(T("مكافأة / خصم / ساعات إضافية"), "gift", "#2563EB", "#f97316"))
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1)
@@ -275,6 +277,8 @@ class AdjustDialog(QDialog):
         amt = self.hours.value() * self.rate.value() if ot else self.amount.value()
         if amt <= 0:
             return say(self, "المبلغ يجب أن يكون أكبر من صفر", True)
+        if self.limit and amt > self.limit:
+            return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
         try:
             for eid in (self.multi or [self.emp.currentData()]):
                 self.repo.add_adjustment(eid, self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
@@ -303,7 +307,7 @@ class AdjustPage(Page):
         fill(self.t, self._disp, ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
 
     def add(self):
-        if self.need("adjust") and AdjustDialog(self.repo, self.m.currentText()).exec() == QDialog.Accepted:
+        if self.need("adjust") and AdjustDialog(self.repo, self.m.currentText(), limit=self.max_amount).exec() == QDialog.Accepted:
             self.log("إضافة بند رواتب"); self.refresh()
 
     def rm(self):
@@ -314,35 +318,67 @@ class AdjustPage(Page):
 
 # ------------------------------------------------------------------ المستخدمون والصلاحيات
 class UserDialog(QDialog):
+    """مستخدم + صلاحيات موسّعة: أدوار وقوالب، صلاحيات تفصيلية، نطاق الأقسام، حد المبالغ، ساعات الدخول."""
     def __init__(self, repo, user=None):
-        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 620, 680, margin=24, min_w=0, min_h=0)
+        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 720, 780, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
         v.addWidget(dialog_header(T("مستخدم") if user else T("مستخدم جديد"), "shield", "#2563EB", "#2563EB", T("الصلاحيات")))
         body = QWidget(); v0 = QVBoxLayout(body); v0.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1); v = v0
-        f = rtl_form(QFormLayout()); self.u, self.fn, self.pw = QLineEdit(user["username"] if user else ""), QLineEdit(user["full_name"] if user else ""), QLineEdit()
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.viewport().setAutoFillBackground(False); sc.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        box = QWidget(); box.setAutoFillBackground(False); gl = QVBoxLayout(box); gl.setSpacing(10); sc.setWidget(box); v.addWidget(sc, 1)
+        u = user or {}
+        # --- الحساب
+        c1 = QGroupBox(T("الحساب")); f = rtl_form(QFormLayout(c1)); self.u, self.fn, self.pw = QLineEdit(u.get("username", "")), QLineEdit(u.get("full_name", "")), QLineEdit()
         self.u.setEnabled(user is None); self.pw.setEchoMode(QLineEdit.Password); self.pw.setPlaceholderText("12 حرفاً فأكثر مع أحرف وأرقام" if not user else "اتركها فارغة للإبقاء")
         self.role = QComboBox(); [self.role.addItem(t, k) for k, (t, _) in perms.ROLES.items()]
-        self.active = QCheckBox("حساب نشط"); self.active.setChecked(bool(user["active"]) if user else True)
-        f.addRow("اسم المستخدم", self.u); f.addRow("الاسم الكامل", self.fn); f.addRow("كلمة السر" if not user else "كلمة سر جديدة", self.pw); f.addRow("الدور", self.role); f.addRow("", self.active); v.addLayout(f)
-        box = QWidget(); gl = QVBoxLayout(box); self.cb = {}
+        self.tpls = perms.templates(repo)
+        for n in sorted(self.tpls):
+            self.role.addItem("📌 " + T("قالب") + ": " + n, "tpl:" + n)
+        self.active = QCheckBox(T("حساب نشط")); self.active.setChecked(bool(u.get("active", 1)))
+        f.addRow(T("اسم المستخدم"), self.u); f.addRow(T("الاسم الكامل"), self.fn); f.addRow(T("كلمة السر") if not user else T("كلمة سر جديدة"), self.pw); f.addRow(T("الدور"), self.role); f.addRow("", self.active)
+        gl.addWidget(c1)
+        # --- القيود
+        c2 = QGroupBox(T("قيود الحساب")); f2 = rtl_form(QFormLayout(c2))
+        self.dept_all = QCheckBox(T("كل الأقسام")); self.dept_list = QListWidget(); self.dept_list.setMaximumHeight(110)
+        scope = perms.scope(u) or set()
+        for d in repo.departments():
+            it = QListWidgetItem(d["name_ar"]); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if d["id"] in scope else Qt.Unchecked); it.setData(Qt.UserRole, d["id"]); self.dept_list.addItem(it)
+        self.dept_all.toggled.connect(lambda on: self.dept_list.setEnabled(not on)); self.dept_all.setChecked(not scope)
+        f2.addRow(T("نطاق الأقسام"), self.dept_all); f2.addRow("", self.dept_list)
+        self.max_amt = QDoubleSpinBox(); self.max_amt.setRange(0, 10 ** 8); self.max_amt.setDecimals(2); self.max_amt.setSpecialValueText(T("بلا حد")); self.max_amt.setValue(float(u.get("max_amount") or 0))
+        f2.addRow(T("أقصى مبلغ لسلفة أو بند رواتب"), self.max_amt)
+        self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QTimeEdit(), QTimeEdit()
+        for tm in (self.t1, self.t2):
+            tm.setDisplayFormat("HH:mm")
+        spec = str(u.get("login_hours") or "")
+        a1, a2 = (spec.split("-", 1) + ["18:00"])[:2] if "-" in spec else ("08:00", "18:00")
+        self.t1.setTime(QTime.fromString(a1.strip(), "HH:mm")); self.t2.setTime(QTime.fromString(a2.strip(), "HH:mm")); self.hrs_on.setChecked(bool(spec))
+        hr = QHBoxLayout(); hr.addWidget(self.hrs_on); hr.addWidget(QLabel(T("من"))); hr.addWidget(self.t1); hr.addWidget(QLabel(T("إلى"))); hr.addWidget(self.t2); hr.addStretch(); f2.addRow(hr)
+        gl.addWidget(c2)
+        # --- الصلاحيات
+        self.cb = {}
         for gname, items in perms.GROUPS:
             g = QGroupBox(gname); gg = QVBoxLayout(g)
             for k, t in items:
                 c = QCheckBox(t); self.cb[k] = c; gg.addWidget(c)
             gl.addWidget(g)
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(box); sc.viewport().setAutoFillBackground(False); box.setAutoFillBackground(False); sc.setStyleSheet("QScrollArea{background:transparent}"); v.addWidget(sc, 1)
         have = perms.parse(user) if user else set()
-        self.role.setCurrentIndex(max(0, self.role.findData(user["role"] if user else "viewer")))
+        key = (user or {}).get("role", "viewer")
+        self.role.setCurrentIndex(max(0, self.role.findData(key)))
         self.role.currentIndexChanged.connect(self.apply_role)
         if user:
             self.set_checks(have)
         else:
             self.apply_role()
+        tr = QHBoxLayout()
+        b1 = QPushButton(T("💾 حفظ الصلاحيات كقالب دور")); b1.clicked.connect(self.save_tpl); b2 = QPushButton(T("🗑 حذف القالب المحدد")); b2.clicked.connect(self.del_tpl)
+        tr.addWidget(b1); tr.addWidget(b2); tr.addStretch(); v.addLayout(tr)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.accepted.connect(self.save); bb.rejected.connect(self.reject); v.addWidget(bb)
 
     def set_checks(self, have):
+        eff = perms.effective(have)
         for k, c in self.cb.items():
-            c.setChecked("*" in have or k in have); c.setEnabled("*" not in have)
+            c.setChecked("*" in have or k in eff); c.setEnabled("*" not in have)
 
     def apply_role(self):
         r = self.role.currentData()
@@ -350,23 +386,50 @@ class UserDialog(QDialog):
             for c in self.cb.values():
                 c.setEnabled(True)
             return
-        self.set_checks({"*"} if perms.ROLES[r][1] == ["*"] else set(perms.ROLES[r][1]))
-        if perms.ROLES[r][1] != ["*"]:
+        if str(r).startswith("tpl:"):
+            self.set_checks(set(self.tpls.get(str(r)[4:], [])))
+        else:
+            self.set_checks({"*"} if perms.ROLES[r][1] == ["*"] else set(perms.ROLES[r][1]))
+        if r != "admin":
             for c in self.cb.values():
                 c.setEnabled(True)
 
+    def checked(self):
+        return {k for k, c in self.cb.items() if c.isChecked()}
+
+    def save_tpl(self):
+        name, ok = QInputDialog.getText(self, T("قالب دور"), T("اسم القالب (مثال: مشرف الفرع الشمالي):"))
+        if ok:
+            try:
+                perms.save_template(self.repo, name, self.checked())
+            except ValueError as e:
+                return say(self, str(e), True)
+            say(self, "تم حفظ القالب «%s». يظهر بقائمة الأدوار عند فتح النافذة من جديد." % name.strip(), False)
+
+    def del_tpl(self):
+        r = str(self.role.currentData())
+        if not r.startswith("tpl:"):
+            return say(self, "اختر قالباً من قائمة الدور أولاً.", True)
+        perms.delete_template(self.repo, r[4:]); say(self, "تم حذف القالب. أعد فتح النافذة لتحديث القائمة.", False)
+
     def save(self):
-        role = self.role.currentData(); allp = perms.ROLES.get(role, ("", []))[1] == ["*"]
-        pstr = "*" if allp else ",".join(k for k, c in self.cb.items() if c.isChecked())
-        if role != "admin" and not allp and role != "custom":
-            role = "custom" if pstr != perms.role_perms(role) else role
+        role = self.role.currentData(); allp = role in perms.ROLES and perms.ROLES[role][1] == ["*"]
+        checked = {"*"} if allp else self.checked()
+        pstr, xstr = perms.encode(checked)
+        if role != "admin" and not allp:
+            role = "custom" if (str(role).startswith("tpl:") or checked != perms.effective(set(perms.ROLES.get(role, ("", []))[1]))) else role
+        scope = "" if self.dept_all.isChecked() else ",".join(str(self.dept_list.item(i).data(Qt.UserRole)) for i in range(self.dept_list.count()) if self.dept_list.item(i).checkState() == Qt.Checked)
+        if not self.dept_all.isChecked() and not scope:
+            return say(self, "اختر قسماً واحداً على الأقل أو فعّل «كل الأقسام».", True)
+        hours = "%s-%s" % (self.t1.time().toString("HH:mm"), self.t2.time().toString("HH:mm")) if self.hrs_on.isChecked() else ""
+        extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours}
         try:
             if self.user:
-                self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, self.active.isChecked())
+                self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, self.active.isChecked(), extra)
                 if self.pw.text():
                     self.repo.set_password(self.user["id"], self.pw.text())
             else:
-                self.repo.add_user(self.u.text(), self.fn.text(), self.pw.text(), role, pstr)
+                self.repo.add_user(self.u.text(), self.fn.text(), self.pw.text(), role, pstr, extra)
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()

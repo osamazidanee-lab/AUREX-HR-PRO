@@ -129,13 +129,17 @@ class Repo:
             return None
         return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
 
+    scope = None        # مجموعة أقسام المستخدم الحالي (None = الكل) — تُضبط عند الدخول من perms.scope()
+
     def employees(self, active_only=True):
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
-        return [self._dec(r) for r in self.db.q(sql)]
+        rows = [self._dec(r) for r in self.db.q(sql)]
+        return [r for r in rows if r.get("dept_id") in self.scope] if self.scope else rows
 
     def employee(self, eid):
         r = self.db.one("SELECT * FROM employees WHERE id=?", (eid,))
-        return self._dec(r) if r else None
+        e = self._dec(r) if r else None
+        return None if e and self.scope and e.get("dept_id") not in self.scope else e
 
 
     # ---------------- بصمة الموظف حسب الجهاز (10.3): تلوين الموظفين حسب جهاز البصمة وتفاصيل أجهزته
@@ -506,9 +510,9 @@ class Repo:
 
     # ---------------- المستخدمون والتدقيق
     def users(self):
-        return self.db.q("SELECT id,username,full_name,role,perms,active,created,last_login FROM users ORDER BY username")
+        return self.db.q("SELECT id,username,full_name,role,perms,perms_x,dept_scope,max_amount,login_hours,active,created,last_login FROM users ORDER BY username")
 
-    def add_user(self, username, full_name, password, role, perms):
+    def add_user(self, username, full_name, password, role, perms, extra=None):
         from datetime import datetime
         from zkapp import security
         u = username.strip().lower()
@@ -519,13 +523,23 @@ class Repo:
         bad = security.strong_enough(password, u)
         if bad:
             raise ValueError(bad)
-        return self.db.insert("users", {"username": u, "full_name": full_name.strip(), "pass_hash": security.hash_pw(password), "role": role, "perms": perms,
-                                        "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        uid = self.db.insert("users", {"username": u, "full_name": full_name.strip(), "pass_hash": security.hash_pw(password), "role": role, "perms": perms,
+                                       "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        self.set_user_extra(uid, extra)
+        return uid
 
-    def update_user(self, uid, full_name, role, perms, active):
+    def update_user(self, uid, full_name, role, perms, active, extra=None):
+        """extra: perms_x, dept_scope, max_amount, login_hours (اختياري)."""
         if not (active and (role == "admin" or perms == "*")):
             self._guard_admin(uid)
         self.db.x("UPDATE users SET full_name=?, role=?, perms=?, active=? WHERE id=?", (full_name.strip(), role, perms, 1 if active else 0, uid))
+        self.set_user_extra(uid, extra)
+
+    def set_user_extra(self, uid, extra):
+        ex = extra or {}
+        keys = [k for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex]
+        if keys:
+            self.db.x("UPDATE users SET " + ",".join("%s=?" % k for k in keys) + " WHERE id=?", tuple(ex[k] for k in keys) + (uid,))
 
     def set_password(self, uid, password):
         from zkapp import security

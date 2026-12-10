@@ -226,6 +226,15 @@ else:
     for _ in range(60):
         app.processEvents(); _t.sleep(0.05)
     snap(w, "R20_employees_compact", (1366, 760))
+    # --- 10.4: إعدادات قاعدة البيانات + نافذة المستخدم الموسّعة
+    try:
+        w.open("dbsettings"); dbp = w.page("dbsettings"); app.processEvents()
+        snap(w, "S01_dbsettings_locked", (1366, 760))
+        dbp.gate.hide(); dbp.box.show(); dbp.refresh(); app.processEvents(); snap(w, "S02_dbsettings_open", (1366, 900))
+    except Exception as ex_:
+        print("dbsettings shot failed:", ex_)
+    from zkdesk.gui import hr_pages as _hp
+    ud = _hp.UserDialog(repo); snap(ud, "S03_user_dialog", (760, 900))
     mo = today.replace(day=1)
     snap(hrplus.EmployeeReportDialog(w, repo, repo.employees()[0], mo, today), "P05_employee_report", (1100, 720))
     rp_ = w.page("reports"); w.open("reports"); rp_.e.setCurrentIndex(1); snap(w, "P06_reports_colors", (1366, 720))

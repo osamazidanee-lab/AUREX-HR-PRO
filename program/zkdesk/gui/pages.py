@@ -476,7 +476,7 @@ class Page(QWidget):
     def __init__(self, repo, lc, title, hint=""):
         super().__init__()
         self.repo, self.lc = repo, lc
-        self.can = lambda key: True; self.username = ""; self.setObjectName("page")
+        self.can = lambda key: True; self.username = ""; self.max_amount = 0.0; self.setObjectName("page")
         self.v = QVBoxLayout(self); self.v.setSpacing(10); self._head = head(title, hint); self.v.addWidget(self._head)
         QTimer.singleShot(0, self._img_buttons)
 
@@ -633,10 +633,10 @@ class EmployeeDialog(QDialog):
         nums = [int(e["code"]) for e in repo.employees() if str(e["code"]).isdigit()]
         return str(max(nums) + 1 if nums else 1)
 
-    def __init__(self, repo, emp=None, can_salary=True):
+    def __init__(self, repo, emp=None, can_salary=True, can_sens=True):
         super().__init__()
         from . import empplus, empui
-        self.repo, self.emp, self.can_salary = repo, emp, can_salary
+        self.repo, self.emp, self.can_salary, self.can_sens = repo, emp, can_salary, can_sens
         self.setObjectName("empdlg"); self.setStyleSheet(empui.QSS)
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 1240, 780, margin=24, min_w=0, min_h=0)
         e = emp or {}
@@ -708,6 +708,12 @@ class EmployeeDialog(QDialog):
         empplus.refresh_summary(self); empplus.refresh_salary(self)
         if emp is not None:
             self._mobile_page(newpage("جوال الحضور"), e)
+        if not can_sens:                                  # بلا صلاحية «الهوية والتواصل»: تُعرض مخفية ولا تُعدَّل ولا تُمحى عند الحفظ
+            self._sens = {"national_id": self.nid, "phone": self.phone, "email": self.email, "address": self.addr, "emergency_phone": self.em_phone, "passport_no": self.passport,
+                          "phone2": self.rx.w.get("phone2"), "whatsapp": self.rx.w.get("whatsapp")}
+            for w in self._sens.values():
+                if w is not None:
+                    w.setText("••••••"); w.setReadOnly(True); w.setToolTip(T("ليس لديك صلاحية رؤية هذا الحقل"))
         for cb_ in self.findChildren(QComboBox):          # قوائم طويلة النص لا تفرض عرضاً أدنى كبيراً على الصفحة
             cb_.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cb_.setMinimumContentsLength(6)
         self._sidebar(bv, [(lbl, pg) for lbl, pg, sal in pages_ if can_salary or not sal])
@@ -836,6 +842,9 @@ class EmployeeDialog(QDialog):
                  work_location=self.work_loc.text().strip(), probation_end=self.probation_end.text().strip(), insurance_no=self.ins_no.text().strip(),
                  work_nature=self.work_nature.currentData())
         d.update(empplus_collect(self))
+        if not self.can_sens:
+            for k in self._sens:
+                d.pop(k, None)
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
             for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type", "bank_name", "bank_account", "bank_iban", "bank_address"):
                 d.pop(k, None)
@@ -1114,9 +1123,9 @@ class EmployeesPage(Page):
         # كل الأزرار + البحث بسطر واحد بأيقونات صغيرة (10.3)
         row = QHBoxLayout(); row.setSpacing(6)
         for text, fn, ic, pm, primary, only in (
-                ("إضافة", self.on_add, "new", "employees.edit", True, False),
+                ("إضافة", self.on_add, "new", "employees.add", True, False),
                 ("تعديل", self.on_edit, "edit", "employees.edit", False, False),
-                ("حذف", self.on_del, "trash", "employees.edit", False, False),
+                ("حذف", self.on_del, "trash", "employees.delete", False, False),
                 ("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit", False, True),
                 ("بطاقة الموظف", self.on_card, "print", None, False, True),
                 ("تصدير", self.on_export, "download", "export", False, True),
@@ -1172,7 +1181,7 @@ class EmployeesPage(Page):
                      if (show_inactive or e["active"]) and (not did or e["dept_id"] == did)
                      and (not q or q in (e["code"] + e["name_ar"] + e["name_en"] + e["phone"] + e["job_title"]).lower())
                      and (self._devf is None or self._dev_of(e) == self._devf)]
-        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", self._pmeth.get(e["code"], "—"), self._dn.get(e["dept_id"], ""), e["job_title"], self._sn.get(e["shift_id"], ""), e["phone"],
+        data = [(e["code"], e["name_ar"], e["name_en"], str(e.get("device_uid") or "") or "—", self._pmeth.get(e["code"], "—"), self._dn.get(e["dept_id"], ""), e["job_title"], self._sn.get(e["shift_id"], ""), e["phone"] if self.can("employees.sensitive") else "••••••",
                  ("—" if not self.can("employees.salary") else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))), "نشط" if e["active"] else "معطّل") for e in self.rows]
         # تلوين كل صف بلون قسم الموظف (طلب المستخدم: "نظام الأقسام ملونين") — غير النشط يبقى رمادياً بصرف
         # النظر عن لون قسمه حتى يبقى التعطيل واضحاً بصرياً.
@@ -1230,17 +1239,17 @@ class EmployeesPage(Page):
             EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=i).exec()
 
     def on_add(self):
-        if not self.need("employees.edit"):
+        if not self.need("employees.add"):
             return
         mx = self.lc.limits()[0]
         if mx and len(self.repo.employees(False)) >= mx:
             return say(self, "بلغت حد الموظفين في ترخيصك (%d)" % mx, True)
-        if EmployeeDialog(self.repo, None, self.can("employees.salary")).exec() == QDialog.Accepted:
+        if EmployeeDialog(self.repo, None, self.can("employees.salary"), self.can("employees.sensitive")).exec() == QDialog.Accepted:
             self.log("إضافة موظف"); self.refresh()
 
     def on_edit(self, *_):
         e = self.cur()
-        if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary")).exec() == QDialog.Accepted:
+        if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive")).exec() == QDialog.Accepted:
             self.log("تعديل الموظف %s" % e["code"]); self.refresh()
 
     def on_toggle(self):
@@ -1250,7 +1259,7 @@ class EmployeesPage(Page):
 
     def on_del(self):
         e = self.cur()
-        if e and self.need("employees.edit") and ask(self, "حذف الموظف «%s» نهائياً؟ (بصماته القديمة تبقى في السجل). يمكنك تعطيله بدل الحذف." % e["name"]):
+        if e and self.need("employees.delete") and ask(self, "حذف الموظف «%s» نهائياً؟ (بصماته القديمة تبقى في السجل). يمكنك تعطيله بدل الحذف." % e["name"]):
             self.repo.delete_employee(e["id"]); self.log("حذف الموظف %s" % e["code"]); self.refresh()
 
     def on_export(self):
@@ -1259,7 +1268,7 @@ class EmployeesPage(Page):
     def on_export_full(self):
         """تصدير Excel لكامل بيانات كل الموظفين (نشطين ومعطَّلين) — أعمدة كاملة (بنك، هوية، ...) تصلح
         للاستيراد لاحقاً بنفس الصيغة، وليس فقط الأعمدة الظاهرة بالجدول — طلب المستخدم المباشر."""
-        if not self.need("export"):
+        if not self.need("export") or not self.need("employees.sensitive"):
             return
         dn = {d["id"]: d["name_ar"] for d in self.repo.departments()}; sn = {s["id"]: s["name"] for s in self.repo.shifts()}
         heads = [h for _, h in EMP_XLSX_FIELDS]
