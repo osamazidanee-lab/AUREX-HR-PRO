@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "10.7.3"
+VERSION = "10.7.4"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -546,6 +546,10 @@ class MainWindow(QMainWindow):
         self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
         self.gsearch.setFixedWidth(220); self.gsearch.returnPressed.connect(self._global_search)
         bl.insertWidget(bl.count() - 3, self.gsearch)
+        self.gsearch_btn = QPushButton("🔎"); self.gsearch_btn.setObjectName("iconbtn"); self.gsearch_btn.setFixedWidth(34)
+        self.gsearch_btn.setCursor(Qt.PointingHandCursor); self.gsearch_btn.setToolTip(T("بحث"))
+        self.gsearch_btn.clicked.connect(self._global_search)
+        bl.insertWidget(bl.count() - 3, self.gsearch_btn)
         self.dark_on = self.repo.setting("dark_mode", "0") == "1"
         self.theme_btn = QPushButton("☀️" if self.dark_on else "🌙")
         self.theme_btn.setObjectName("iconbtn"); self.theme_btn.setFixedWidth(34)
@@ -595,7 +599,7 @@ class MainWindow(QMainWindow):
 
         def done(res, err):
             self._gs_busy = False; self.gsearch.setEnabled(True)
-            emp_hit, dept_hit = res or (True, False)
+            emp_hit, dept_hit = res if (res and not err) else (True, False)
             if not emp_hit and dept_hit and "departments" in self.pages:
                 return self.open("departments")
             if "employees" not in self.pages:
