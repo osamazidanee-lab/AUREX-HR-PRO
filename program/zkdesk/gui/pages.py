@@ -356,7 +356,12 @@ class _Worker(QThread):
 
     @Slot(object, object)
     def _deliver(self, result, error):
-        QApplication_restore(); self.cb(result, error)
+        try:
+            QApplication_restore(); self.cb(result, error)
+        finally:
+            lst = getattr(self, "_live", None)             # يُحرَّر الخيط فقط بعد تسليم نتيجته (كان يُحذف عند انتهاء التشغيل فتضيع النتيجة المنتظرة)
+            if lst is not None and self in lst:
+                lst.remove(self)
 
 
 def run_bg(owner, fn, cb):
@@ -368,8 +373,7 @@ def run_bg(owner, fn, cb):
             r, e = None, ex
         return cb(r, e)
     live = owner.__dict__.setdefault("_ws", [])
-    live[:] = [w for w in live if not w.isFinished()]
-    w = _Worker(fn, cb); live.append(w)
+    w = _Worker(fn, cb); w._live = live; live.append(w)
     QApplication_busy(); w.start()
 
 
