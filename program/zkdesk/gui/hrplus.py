@@ -219,7 +219,7 @@ class EmployeeReportDialog(QDialog):
 
     def edit(self):
         e = self.repo.employee(self.emp["id"]) if hasattr(self.repo, "employee") else self.emp
-        if pages.EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours")).exec() == QDialog.Accepted:
+        if pages.EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
             self.emp = next((x for x in self.repo.employees() if x["id"] == self.emp["id"]), self.emp); self.load()
 
     def manual(self):

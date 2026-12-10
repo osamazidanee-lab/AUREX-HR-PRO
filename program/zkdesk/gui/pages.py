@@ -633,10 +633,10 @@ class EmployeeDialog(QDialog):
         nums = [int(e["code"]) for e in repo.employees() if str(e["code"]).isdigit()]
         return str(max(nums) + 1 if nums else 1)
 
-    def __init__(self, repo, emp=None, can_salary=True, can_sens=True, can_hours=True):
+    def __init__(self, repo, emp=None, can_salary=True, can_sens=True, can_hours=True, can_enroll=True):
         super().__init__()
         from . import empplus, empui
-        self.repo, self.emp, self.can_salary, self.can_sens, self.can_hours = repo, emp, can_salary, can_sens, can_hours
+        self.repo, self.emp, self.can_salary, self.can_sens, self.can_hours, self.can_enroll = repo, emp, can_salary, can_sens, can_hours, can_enroll
         self.setObjectName("empdlg"); self.setStyleSheet(empui.QSS)
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 1240, 780, margin=24, min_w=0, min_h=0)
         e = emp or {}
@@ -1248,12 +1248,12 @@ class EmployeesPage(Page):
         mx = self.lc.limits()[0]
         if mx and len(self.repo.employees(False)) >= mx:
             return say(self, "بلغت حد الموظفين في ترخيصك (%d)" % mx, True)
-        if EmployeeDialog(self.repo, None, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours")).exec() == QDialog.Accepted:
+        if EmployeeDialog(self.repo, None, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
             self.log("إضافة موظف"); self.refresh()
 
     def on_edit(self, *_):
         e = self.cur()
-        if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours")).exec() == QDialog.Accepted:
+        if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
             self.log("تعديل الموظف %s" % e["code"]); self.refresh()
 
     def on_toggle(self):

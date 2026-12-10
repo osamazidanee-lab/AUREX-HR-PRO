@@ -443,6 +443,32 @@ def bank_data(dlg):
 METH_TINT = {"finger": "#7C3AED", "palm": "#7C3AED", "card": "#2563EB", "face": "#64748B", "password": "#D97706"}
 
 
+def _enroll_now(dlg, e):
+    """يضع الجهاز بوضع تسجيل الإصبع المختار؛ الموظف يضع إصبعه على الجهاز (عادة 3 مرات) ثم تُعلَّم البصمة بالملف."""
+    from .. import zkdevice
+    from . import pages as P
+    dev, fing = dlg._en_dev.currentData(), dlg._en_fing.currentData()
+    emp = dlg.repo.employee(e["id"])
+    if not dev or not emp:
+        return
+    dlg._en_btn.setEnabled(False)
+    dlg._en_lbl.setText("⏳ " + _T("الجهاز الآن بوضع التسجيل. اطلب من الموظف وضع إصبعه على الجهاز عدة مرات حسب توجيه الجهاز..."))
+
+    def done(res, err):
+        dlg._en_btn.setEnabled(True)
+        if err or not (res or {}).get("ok"):
+            dlg._en_lbl.setText("❌ " + str(err or (res or {}).get("msg") or _T("فشل التسجيل")))
+            return
+        dlg._en_lbl.setText("✅ " + _T("تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج."))
+        if dlg._fing and 0 <= fing < len(dlg._fing):
+            dlg._fing[fing].setChecked(True)
+        try:
+            dlg.repo.audit("برنامج", "تسجيل بصمة (إصبع %d) للموظف %s على الجهاز %s" % (fing, emp["code"], dev["name"]))
+        except Exception:
+            pass
+    P.run_bg(dlg, lambda: zkdevice.enroll_employee(dlg.repo, dev, emp, fing), done)
+
+
 def tab_finger(dlg, e, pg):
     R = dlg.rx; repo = dlg.repo
     s1 = section("طرق التحقق المسموحة", "lock")
@@ -467,7 +493,25 @@ def tab_finger(dlg, e, pg):
                             "QPushButton:checked{background:#7C3AED;color:#fff;border-color:#7C3AED}")
             dlg._fing.append(b); row.addWidget(b, 1)
         w = QWidget(); w.setLayout(row); s2.form.addRow(_T(hand), wide(w))
-    s2.box.addWidget(_hint("البصمات نفسها تُسجَّل على الجهاز مباشرة؛ هذه علامات للمتابعة فقط."))
+    s2.box.addWidget(_hint("العلامات للمتابعة. ولتسجيل بصمة فعلية من البرنامج استعمل القسم التالي."))
+    s_en = section("تسجيل بصمة جديدة من البرنامج", "finger")
+    devs = [d for d in repo.devices() if (d.get("brand") or "zkteco").lower() != "hikvision"]
+    dlg._en_dev = QComboBox(); [dlg._en_dev.addItem(d["name"], d) for d in devs]
+    dlg._en_fing = QComboBox()
+    for hand, base in (("اليمنى", 0), ("اليسرى", 5)):
+        for i, nm in enumerate(FINGERS):
+            dlg._en_fing.addItem("%s — %s" % (_T(nm), _T(hand)), base + i)
+    dlg._en_btn = QPushButton("👆 " + _T("تسجيل البصمة الآن")); dlg._en_btn.setCursor(Qt.PointingHandCursor)
+    dlg._en_lbl = QLabel(""); dlg._en_lbl.setWordWrap(True)
+    s_en.form.addRow(_T("الجهاز"), dlg._en_dev); s_en.form.addRow(_T("الإصبع"), dlg._en_fing); s_en.form.addRow("", dlg._en_btn); s_en.box.addWidget(dlg._en_lbl)
+    if not e.get("id"):
+        dlg._en_btn.setEnabled(False); dlg._en_lbl.setText(_T("احفظ الموظف أولاً ثم سجّل بصمته."))
+    elif not devs:
+        dlg._en_btn.setEnabled(False); dlg._en_lbl.setText(_T("لا يوجد جهاز بصمة مضاف."))
+    elif not getattr(dlg, "can_enroll", True):
+        dlg._en_btn.setEnabled(False); dlg._en_lbl.setText(_T("ليس لديك صلاحية عمليات الأجهزة."))
+    else:
+        dlg._en_btn.clicked.connect(lambda: _enroll_now(dlg, e))
     s3 = section("الصلاحية على الجهاز", "shield")
     s3.form.addRow(_T("نوع المستخدم"), wide(R.combo("device_priv", (("مستخدم عادي", "0"), ("مدير الجهاز", "14")), "0")))
     s4 = section("اللون والتمييز", "chart")
@@ -478,7 +522,7 @@ def tab_finger(dlg, e, pg):
         b.clicked.connect(lambda _=False, c=c: _pick_color(dlg, c)); dlg._sw.append((c, b)); row.addWidget(b)
     row.addStretch(); w = QWidget(); w.setLayout(row); s4.form.addRow(_T("لون الموظف بالجداول (حسب الجهاز أو يدوي)"), wide(w))
     s4.form.addRow("", wide(R.check("fp_auto", "لوّن تلقائياً حسب جهاز البصمة الرئيسي", 1)))
-    left, right = [s1, s3, s4], [s2]
+    left, right = [s1, s3, s4], [s_en, s2]
     if e.get("id"):
         pal = repo.device_palette(); s5 = section("الأجهزة المسجَّل عليها", "device"); rows = repo.employee_devices(e["code"])
         if not rows:

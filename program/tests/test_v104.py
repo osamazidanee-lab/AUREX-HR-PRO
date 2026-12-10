@@ -227,3 +227,31 @@ def test_telegram_requests_disabled_and_link_lockout(monkeypatch):
         _say(fk, 8, "/link 12 1111")
     tgreport.poll_commands(r, fk)
     assert "محاولات كثيرة" in fk.sent[-1][1]
+
+
+class FakeZK:
+    def __init__(self, users=()):
+        from types import SimpleNamespace as NS
+        self.users = list(users); self.calls = []; self.NS = NS
+
+    def get_users(self): return self.users
+    def set_user(self, **kw): self.calls.append(("set", kw)); self.users.append(self.NS(uid=kw["uid"], user_id=kw["user_id"], name=kw["name"], card=0))
+    def enroll_user(self, uid, temp_id, user_id): self.calls.append(("enroll", uid, temp_id, user_id)); return True
+
+
+def test_enroll_employee_from_profile(monkeypatch):
+    from types import SimpleNamespace as NS
+    from zkdesk import schema, zkdevice
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    eid = r.add_employee(code="21", name_ar="ليلى"); emp = r.employee(eid)
+    monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
+    monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
+    fk = FakeZK(); res = zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 6, fk)
+    assert res["ok"] and fk.calls[0][0] == "set" and fk.calls[1] == ("enroll", 21, 6, "21") and r.employee(eid)["device_uid"] == 21
+    # الرقم محجوز لموظف آخر
+    fk2 = FakeZK([NS(uid=21, user_id="999", name="x", card=0)])
+    assert not zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 0, fk2)["ok"] and not fk2.calls
+    assert not zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 12, FakeZK())["ok"]
+    assert not zkdevice.enroll_employee(r, {"brand": "hikvision"}, emp, 0, FakeZK())["ok"]

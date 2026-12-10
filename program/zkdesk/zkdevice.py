@@ -296,6 +296,43 @@ def enroll_user(dev, uid, factory=None):
             _bye(c)
 
 
+def enroll_employee(repo, dev, emp, finger=0, factory=None):
+    """تسجيل بصمة إصبع محدد لموظف بعينه من ملفه: يتأكد أن الموظف موجود على الجهاز (وإلا يُضيفه بالرقم والاسم)، ثم يضع الجهاز
+    بوضع التسجيل لهذا الإصبع (0-4 اليمنى إبهام→خنصر، 5-9 اليسرى). يحظر حتى يُنهي الموظف التسجيل على الجهاز أو تنتهي المهلة،
+    فتُستدعى من خيط خلفية. يرجع {ok, msg}."""
+    if _is_hikvision(dev):
+        return {"ok": False, "msg": "تسجيل البصمة عن بعد غير مدعوم لأجهزة Hikvision — سجّلها من لوحة الجهاز ثم اسحب المستخدمين."}
+    finger = int(finger)
+    if not 0 <= finger <= 9:
+        return {"ok": False, "msg": "رقم الإصبع غير صالح"}
+    code = str(emp["code"])
+    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() else 0)
+    if not 0 < uid <= 65535:
+        return {"ok": False, "msg": "رقم الموظف لا يصلح لجهاز البصمة: لازم رقم صحيح بين 1 و65535 (أو اضبط «رقم الجهاز» بملفه)."}
+    c = None
+    try:
+        c = _conn(dev, factory)
+        have = {int(u.uid): u for u in (c.get_users() or [])}
+        if uid not in have:
+            full = emp.get("name_ar") or emp.get("name_en") or code
+            card = int(emp["card_no"]) if str(emp.get("card_no", "")).isdigit() else 0
+            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=code, card=card)
+        elif str(have[uid].user_id) != code:
+            return {"ok": False, "msg": "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, have[uid].user_id)}
+        ok = bool(c.enroll_user(uid=uid, temp_id=finger, user_id=code))
+    except Exception as e:
+        return {"ok": False, "msg": str(e)}
+    finally:
+        if c:
+            _bye(c)
+    if ok:
+        try:
+            repo.update_employee(emp["id"], device_uid=uid)
+        except Exception:
+            pass
+    return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد بصمة خلال المهلة أو أُلغي التسجيل على الجهاز."}
+
+
 def set_time(dev, factory=None):
     if _is_hikvision(dev):
         from . import hikdevice
