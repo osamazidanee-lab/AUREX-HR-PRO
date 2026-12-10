@@ -14,12 +14,14 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
+from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "10.12.0"
+VERSION = "100.10.1"
+BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
+VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -83,6 +85,9 @@ def auth_card(dlg, title, sub):
     for text, name in (("AUREX HR PRO", "authsub"), (title, "authtitle"), (sub, "authsub")):
         if text:
             l = QLabel(text); l.setObjectName(name); l.setAlignment(Qt.AlignCenter); l.setWordWrap(True); v.addWidget(l)
+    tag = QLabel(VERSION_TAG); tag.setAlignment(Qt.AlignCenter); tag.setLayoutDirection(Qt.LeftToRight)
+    tag.setStyleSheet("color:#7C3AED;font-size:11px;font-weight:800;letter-spacing:.5px;background:#F5F3FF;border-radius:9px;padding:2px 10px")
+    v.addWidget(tag, 0, Qt.AlignCenter)
     return v
 
 
@@ -360,10 +365,11 @@ SECTIONS = {
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
+    "tamper": ("كشف التلاعب", "shield", "#B91C1C", "#7C2D12", "reports", "بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
 }
 GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
-          ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "charts")),
+          ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "network", "doors", "mobile", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
@@ -457,7 +463,7 @@ class MainWindow(QMainWindow):
         self.repo, self.lc, self.user = repo, lc, user
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
         self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
-        self.setWindowTitle("AUREX HR PRO %s - %s" % (VERSION, user.get("full_name") or user["username"]))
+        self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
         # cap_max=False: المقاس الأولي فقط بيتحسب حسب الشاشة، وبعدها التحكم الكامل بالتكبير/التصغير يدوي
         # بالكامل (زر التكبير + سحب الحواف) بلا أي سقف لاحق يفرضه البرنامج — قبل هيك كان setMaximumSize يقفل
@@ -518,7 +524,8 @@ class MainWindow(QMainWindow):
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
-                   "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION)}
+                   "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION),
+                   "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
         self.nav_menu_btns = []
@@ -814,7 +821,9 @@ class MainWindow(QMainWindow):
         # شريط الترحيب: الشعار ← أرقام حضور اليوم ← التحية
         hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(12, 8, 12, 8); hl.setSpacing(10)
         hl.addWidget(brand_label(32))
-        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); hl.addWidget(t1)
+        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); t1.setToolTip(VERSION_TAG); hl.addWidget(t1)
+        t2 = QLabel(VERSION_TAG); t2.setLayoutDirection(Qt.LeftToRight)
+        t2.setStyleSheet("color:#fff;background:rgba(255,255,255,.16);border-radius:9px;padding:2px 8px;font-size:10.5px;font-weight:800"); hl.addWidget(t2)
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); hl.addWidget(self.dash, 1)
         self.dash.setVisible(self.can("reports"))
         if not self.can("reports"):
@@ -854,7 +863,8 @@ class MainWindow(QMainWindow):
         if gs["company"]:
             v.addWidget(gs["company"])
         footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
-        fl.addWidget(QLabel(T("AUREX HR PRO — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch(); fl.addWidget(QLabel("v%s" % VERSION))
+        fl.addWidget(QLabel(T("AUREX HR PRO — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch()
+        vt = QLabel(VERSION_TAG); vt.setLayoutDirection(Qt.LeftToRight); vt.setStyleSheet("color:#7C3AED;font-weight:800"); fl.addWidget(vt)
         v.addWidget(footer)
         v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -922,9 +932,37 @@ class MainWindow(QMainWindow):
         import threading
 
         def work():
-            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION)
+            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
             QTimer.singleShot(0, lambda: self._paint_net(ok))
+            upd = None
+            try:
+                if self.net_role == "branch":
+                    upd = netsys.branch_needs_update(self.repo.db, VERSION)      # 100.10.1: تحديث الفروع من الرئيسي
+                elif self.net_role == "main" and self.repo.setting("net_autopub", "1") == "1":
+                    from datetime import date as _d
+                    today = _d.today().isoformat()
+                    if self.repo.setting("net_pub_try", "") != today:
+                        self.repo.set_setting("net_pub_try", today)
+                        v = netsys.auto_publish(self.repo.db, VERSION, forced=self.repo.setting("net_forced", "0") == "1")
+                        if v:
+                            self.repo.audit("network", "نشر التحديث %s للأجهزة الفرعية تلقائياً" % v)
+            except Exception:
+                upd = None
+            if upd:
+                QTimer.singleShot(0, lambda: self._net_update_prompt(upd))
         threading.Thread(target=work, daemon=True).start()
+
+    def _net_update_prompt(self, info):
+        """جهاز فرعي: نسخة أحدث منشورة على الرئيسي — نعرضها مرة لكل نسخة في الجلسة (والإلزامي في كل مرة)."""
+        if getattr(self, "_locked", False) or getattr(self, "_net_upd_open", False):
+            return
+        if not info.get("forced") and getattr(self, "_net_upd_seen", "") == info["version"]:
+            return
+        self._net_upd_seen = info["version"]; self._net_upd_open = True
+        try:
+            updateprompt.NetUpdatePrompt(self, self.repo, info, VERSION).exec()
+        finally:
+            self._net_upd_open = False
 
     def restart_app(self):
         """إعادة تشغيل البرنامج (بعد تحويل الجهاز لسيرفر أو ربطه بسيرفر)."""

@@ -393,6 +393,10 @@ class Repo:
     def device(self, did):
         return self.db.one("SELECT * FROM devices WHERE id=?", (did,))
 
+    def set_device_interval(self, did, minutes):
+        """فترة سحب خاصة لجهاز (دقائق؛ 0 = الفترة العامة)."""
+        self.db.x("UPDATE devices SET sync_min=? WHERE id=?", (max(0, int(minutes)), did))
+
     def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance", name_lang="auto"):
         name, ip = name.strip(), ip.strip()
         brand = (brand or "zkteco").strip().lower()

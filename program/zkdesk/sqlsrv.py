@@ -30,7 +30,7 @@ def conn_string(server, database, login=None, password=None, trusted=False):
     d = pick_driver()
     s = "DRIVER={%s};SERVER=%s;DATABASE=%s;" % (d, server, database)
     s += "Trusted_Connection=yes;" if trusted else "UID=%s;PWD=%s;" % (login, password)
-    if "18" in d:
+    if "18" in d or "17" in d:                          # اتصال مشفّر (ضروري للفروع البعيدة عبر الإنترنت)
         s += "Encrypt=yes;TrustServerCertificate=yes;"
     import socket
     return s + "APP=AUREX HR PRO;WSID=%s;" % socket.gethostname()[:60]

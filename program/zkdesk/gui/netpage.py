@@ -159,6 +159,11 @@ class PairDialog(QDialog):
         r = QHBoxLayout(); r.addWidget(QLabel(T("الرقم السري للربط")))
         self.pin = QLineEdit(); self.pin.setEchoMode(QLineEdit.Password); self.pin.setPlaceholderText(T("4 خانات على الأقل")); r.addWidget(self.pin, 1)
         b = QPushButton(T("إنشاء الرمز")); b.setObjectName("primary"); b.clicked.connect(self.make); r.addWidget(b); v.addLayout(r)
+        conn_file, _ = _paths()
+        rp = QHBoxLayout(); rp.addWidget(QLabel(T("عنوان خارجي / VPN (لفرع في مدينة أخرى)")))
+        self.pub = QLineEdit(netsys.read_conf(conn_file).get("public", "")); self.pub.setLayoutDirection(Qt.LeftToRight)
+        self.pub.setPlaceholderText("myco.ddns.net,1433  أو  100.64.10.5"); self.pub.setToolTip(T("اختياري: عنوان يصل له الفرع البعيد عبر الإنترنت أو VPN. افصل بين أكثر من عنوان بفاصلة منقوطة ;"))
+        rp.addWidget(self.pub, 1); v.addLayout(rp)
         self.addr = QLabel(""); self.addr.setWordWrap(True); self.addr.setStyleSheet("color:#1D4ED8;font-weight:700"); v.addWidget(self.addr)
         self.code = QPlainTextEdit(); self.code.setReadOnly(True); self.code.setMinimumHeight(120); v.addWidget(self.code)
         r2 = QHBoxLayout()
@@ -173,11 +178,13 @@ class PairDialog(QDialog):
     def make(self):
         conn_file, _ = _paths()
         try:
-            code = netsys.make_join_code(conn_file, self.key, self.pin.text().strip())
+            pub = [x.strip() for x in self.pub.text().replace("،", ";").split(";") if x.strip()]
+            cfg = netsys.read_conf(conn_file); cfg["public"] = "; ".join(pub); netsys.write_conf(conn_file, cfg)
+            code = netsys.make_join_code(conn_file, self.key, self.pin.text().strip(), public=pub or None)
         except ValueError as e:
             return say(self, str(e), True)
         self.code.setPlainText(code); self.cp.setEnabled(True); self.sv.setEnabled(True)
-        self.addr.setText(T("عناوين السيرفر داخل الرمز: ") + "  ·  ".join(netsys.server_addresses()))
+        self.addr.setText(T("عناوين السيرفر داخل الرمز: ") + "  ·  ".join(netsys.server_addresses() + pub))
 
     def save(self):
         p, _ = QFileDialog.getSaveFileName(self, T("حفظ رمز الربط"), "AUREX-%s.aurexnet" % netsys.hostname(), "AUREX (*.aurexnet)")
@@ -258,7 +265,7 @@ class NetworkPage(Page):
         self.act = uikit.panel("ماذا تريد أن تفعل؟"); self.act_box = QVBoxLayout(); self.act_box.setSpacing(8); self.act.body.addLayout(self.act_box); self.act.body.addStretch()
         self.act.setFixedWidth(400); body.addWidget(self.act)
         lst = uikit.panel("الأجهزة المتصلة بالسيرفر", "تُحدَّث كل دقيقة")
-        self.t = make_table(["الجهاز", "الدور", "المستخدم", "الإصدار", "العنوان", "آخر اتصال", "الحالة"]); self.t.setShowGrid(False); self.t.verticalHeader().setDefaultSectionSize(38)
+        self.t = make_table(["الجهاز", "الموقع/الفرع", "الدور", "المستخدم", "الإصدار", "العنوان", "آخر اتصال", "الحالة"]); self.t.setShowGrid(False); self.t.verticalHeader().setDefaultSectionSize(38)
         lst.body.addWidget(self.t, 1)
         self.note = QLabel(""); self.note.setWordWrap(True); self.note.setStyleSheet("color:#475569;font-size:11.5px"); lst.body.addWidget(self.note)
         body.addWidget(lst, 1); self.v.addLayout(body, 1)
@@ -293,11 +300,20 @@ class NetworkPage(Page):
         elif r == "main":
             self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses())), "#1D4ED8")
             self._btn("إنشاء رمز ربط لجهاز فرعي", self.pair, True)
+            self._btn("نشر التحديث للأجهزة الفرعية", self.publish, tip="يضع مثبّت نسختك الحالية في القاعدة فتتحدث كل الأجهزة الفرعية منه بدون إنترنت")
+            self._upd_line()
+            self._btn("اسم هذا الموقع / الفرع", self.site)
+            self._btn("فروع في مدن أخرى (إنترنت / VPN)", self.remote_help)
             self._btn("فحص منفذ الشبكة 1433", self.check_port)
             self._btn("تثبيت/إصلاح SQL Server وتعريف ODBC", self.repair_sql)
+            self._dash_line()
         else:
             self._info("مرتبط بالسيرفر: %s\nالجهاز الرئيسي: %s\nالأعمال الآلية (السحب التلقائي، تيليجرام، خادم الجوال، النسخ المجدول) يقوم بها الرئيسي فقط." % (cfg.get("server", ""), cfg.get("main", "")), "#047857")
             self._btn("فحص الاتصال بالسيرفر", self.check_conn, True)
+            info = netsys.branch_needs_update(self.repo.db, self.version) if self.repo.db.kind == "mssql" else None
+            if info:
+                self._btn("⬆ تحديث من الجهاز الرئيسي إلى %s" % info["version"], lambda: self.update_from_main(info), True)
+            self._btn("اسم هذا الموقع / الفرع", self.site)
             self._btn("تغيير عنوان السيرفر", self.change_server)
             self._btn("تثبيت تعريف ODBC 18 (أسرع وأكثر أماناً)", self.install_odbc)
         self.apply_perms(); self.refresh_clients()
@@ -307,12 +323,95 @@ class NetworkPage(Page):
             fill(self.t, []); self.h_on.big.setText("—")
             self.note.setText(T("تظهر هنا الأجهزة المتصلة عند تشغيل البرنامج على SQL Server.")); return
         rows = netsys.clients(self.repo.db)
-        data = [(r["host"], T({"main": "رئيسي", "branch": "فرعي"}.get(r["role"], r["role"])), r["usr"], r["version"], r["ip"], str(r["last_seen"])[11:16] or "—",
+        data = [(r["host"], r.get("site") or "—", T({"main": "رئيسي", "branch": "فرعي"}.get(r["role"], r["role"])), r["usr"], r["version"], r["ip"], str(r["last_seen"])[11:16] or "—",
                  T("● متصل") if r["online"] else T("○ غير متصل")) for r in rows]
         fill(self.t, data, ["#047857" if r["online"] else "#94A3B8" for r in rows])
         self.h_on.big.setText(str(sum(1 for r in rows if r["online"])))
         old = sorted({r["version"] for r in rows if r["online"] and r["version"] and r["version"] != self.version})
         self.note.setText(T("⚠️ أجهزة تعمل بإصدار مختلف (%s) — حدّثها حتى تعمل كل الأجهزة بنفس النسخة.") % "، ".join(old) if old else T("كل الأجهزة المتصلة على نفس الإصدار ✓"))
+
+    def _upd_line(self):
+        from PySide6.QtWidgets import QCheckBox
+        info = netsys.update_info(self.repo.db) if self.repo.db.kind == "mssql" else None
+        self._info(("التحديث المنشور للفروع: %s (%.0f ميغا) — %s" % (info["version"], float(info["size"] or 0) / 1048576, str(info["published"])[:16]))
+                   if info else "لم يُنشر تحديث للفروع بعد.", "#6D28D9")
+        a = QCheckBox(T("نشر تلقائي عند تحديث هذا الجهاز")); a.setChecked(self.repo.setting("net_autopub", "1") == "1")
+        a.toggled.connect(lambda x: self.repo.set_setting("net_autopub", "1" if x else "0")); self.act_box.addWidget(a)
+        f = QCheckBox(T("التحديث إلزامي على الأجهزة الفرعية")); f.setChecked(self.repo.setting("net_forced", "0") == "1"); f.toggled.connect(self._forced)
+        self.act_box.addWidget(f)
+
+    def _forced(self, on):
+        self.repo.set_setting("net_forced", "1" if on else "0")
+        try:
+            netsys.set_forced(self.repo.db, on)
+        except Exception:
+            pass
+
+    def _dash_line(self):
+        from .. import mobile
+        on = self.repo.setting("mobile_enabled", "0") == "1"
+        url = "https://%s:%d/dash" % (mobile.lan_ip(), int(self.repo.num_setting("mobile_port", 8787)))
+        self._info(("📱 لوحة المدير على الجوال: %s\nافتحها من جوال على نفس الشبكة وادخل بحساب البرنامج (صلاحية التقارير)." % url) if on else
+                   "📱 لوحة المدير على الجوال: فعّل «تطبيق الجوال» من صفحة الجوال أولاً، ثم افتح https://IP:8787/dash", "#0F766E")
+
+    def site(self):
+        from PySide6.QtWidgets import QInputDialog
+        conn_file, _ = _paths()
+        t, ok = QInputDialog.getText(self, T("اسم الموقع"), T("اسم هذا الموقع أو الفرع (يظهر في قائمة الأجهزة المتصلة):"), text=netsys.site_name(conn_file))
+        if ok:
+            netsys.set_site(conn_file, t)
+            if self.repo.db.kind == "mssql":
+                netsys.heartbeat(self.repo.db, netsys.role(conn_file), "", self.version, site=t.strip())
+            self.refresh()
+
+    def remote_help(self):
+        say(self, T("ربط فرع في مدينة أخرى بالجهاز الرئيسي — طريقتان:\n\n"
+                    "1) الأفضل والأكثر أماناً: شبكة VPN بين المقرين (مثل Tailscale أو ZeroTier أو VPN الراوتر). بعدها يحصل الجهاز الرئيسي على عنوان VPN "
+                    "(مثل 100.x.x.x) — اكتبه في «عنوان خارجي / VPN» عند إنشاء رمز الربط.\n\n"
+                    "2) عبر الإنترنت مباشرة: عنوان ثابت أو اسم DDNS للراوتر في المقر الرئيسي، مع تحويل المنفذ 1433 إلى الجهاز الرئيسي. "
+                    "الاتصال مشفّر (TLS) وبحساب SQL خاص بالبرنامج، لكن يُفضّل VPN دائماً.\n\n"
+                    "الفرع يجرّب عناوين الشبكة المحلية أولاً ثم العناوين الخارجية تلقائياً. تأكد أن سرعة الإنترنت مناسبة — كل الشاشات تعمل على القاعدة المركزية."),
+            False, "فروع بعيدة")
+
+    def publish(self):
+        """نشر المثبّت للفروع: من صفحة التحديثات (نسخة هذا الجهاز) أو من ملف مثبّت على الجهاز."""
+        if not self.need("dbsettings"):
+            return
+        from .. import selfupdate
+        import hashlib, re as _re
+        if ask(self, T("جلب مثبّت نسختك الحالية (%s) من الإنترنت ونشره للأجهزة الفرعية؟\n(لا — لاختيار ملف مثبّت من جهازك)") % self.version):
+            def work():
+                v = netsys.auto_publish(self.repo.db, "0.0.0", forced=self.repo.setting("net_forced", "0") == "1")
+                if not v:
+                    latest = selfupdate.check("0")
+                    if latest and selfupdate.is_newer(latest["version"], self.version):
+                        raise ValueError("النسخة على الإنترنت (%s) أحدث من هذا الجهاز — حدّث الجهاز الرئيسي أولاً ثم انشر." % latest["version"])
+                    raise ValueError(selfupdate.LAST_ERROR or "تعذّر جلب المثبّت من الإنترنت")
+                return v
+        else:
+            p, _ = QFileDialog.getOpenFileName(self, T("اختر مثبّت البرنامج"), "", "AUREX Setup (*.exe)")
+            if not p:
+                return
+            m = _re.search(r"(\d+\.\d+\.\d+)", p.rsplit("/", 1)[-1].rsplit("\\", 1)[-1])
+            if not m:
+                return say(self, "اسم الملف يجب أن يحتوي رقم النسخة مثل AUREX_HR_PRO_Setup_100.10.1.exe", True)
+
+            def work():
+                sha = hashlib.sha256(open(p, "rb").read()).hexdigest()
+                netsys.publish_update(self.repo.db, p, m.group(1), sha, "", self.repo.setting("net_forced", "0") == "1")
+                return m.group(1)
+
+        def done(v, err):
+            if err:
+                return say(self, "تعذّر النشر: %s" % str(err)[:300], True)
+            self.log("نشر التحديث %s للأجهزة الفرعية" % v)
+            say(self, "✅ نُشرت النسخة %s — ستظهر رسالة التحديث على الأجهزة الفرعية خلال دقيقة." % v, False, "التحديث"); self.refresh()
+        from .pages import run_bg
+        run_bg(self, work, done)
+
+    def update_from_main(self, info):
+        from .updateprompt import NetUpdatePrompt
+        NetUpdatePrompt(self, self.repo, info, self.version).exec()
 
     # ---- الأفعال
     def promote(self):

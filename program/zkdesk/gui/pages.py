@@ -2077,6 +2077,61 @@ class ReportsPage(Page):
         h, d = self._out_rows(); export_xlsx(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
 
 
+class BankFileDialog(QDialog):
+    def __init__(self, parent, repo, res, month):
+        from .. import bankfile
+        super().__init__(parent); self.repo, self.res, self.month, self.bf = repo, res, month, bankfile
+        self.setWindowTitle(T("ملف تحويل الرواتب للبنك")); self.setLayoutDirection(Qt.RightToLeft); self.setMinimumWidth(560)
+        v = QVBoxLayout(self); v.addWidget(dialog_header("ملف تحويل الرواتب للبنك", "money", "#059669", "#047857", "شهر %s — جاهز للرفع على نظام البنك" % month))
+        f = rtl_form(QFormLayout())
+        self.fmt = QComboBox(); self.fmt.addItem("Excel (.xlsx)", "xlsx"); self.fmt.addItem("CSV (UTF-8)", "csv")
+        self.cur = QComboBox(); self.cur.addItems(bankfile.CURRENCIES); self.cur.setCurrentText(repo.setting("bank_currency", "ILS") or "ILS")
+        self.acc = QLineEdit(repo.setting("bank_from_account", "")); self.acc.setPlaceholderText("رقم حساب الشركة المحوِّل"); self.acc.setLayoutDirection(Qt.LeftToRight)
+        self.vd = QDateEdit(QDate.currentDate()); self.vd.setCalendarPopup(True); self.vd.setDisplayFormat("yyyy-MM-dd")
+        self.ref = QLineEdit(repo.setting("bank_ref", "") or "راتب شهر {month}"); self.ref.setToolTip("يمكن استخدام {month} و {name} و {code}")
+        self.only = QCheckBox("الموظفون الذين طريقة صرفهم «تحويل بنكي» فقط"); self.only.setChecked(True)
+        for lab, w in (("صيغة الملف", self.fmt), ("العملة", self.cur), ("الحساب المحوِّل", self.acc), ("تاريخ القيمة", self.vd), ("البيان", self.ref)):
+            f.addRow(lab, w)
+        f.addRow(self.only); v.addLayout(f)
+        self.info = QLabel(""); self.info.setWordWrap(True); self.info.setObjectName("hint"); v.addWidget(self.info)
+        self.only.toggled.connect(self._preview); self.cur.currentTextChanged.connect(self._preview); self._preview()
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); bb.button(QDialogButtonBox.Save).setText(T("حفظ ملف البنك")); bb.button(QDialogButtonBox.Save).setObjectName("primary")
+        bb.accepted.connect(self.save); bb.rejected.connect(self.reject); v.addWidget(bb)
+
+    def _rows(self):
+        return self.bf.rows_from_payroll(self.res, self.month, self.cur.currentText(), self.only.isChecked(), self.ref.text() or "راتب شهر {month}")
+
+    def _preview(self, *_):
+        rows, skipped = self._rows()
+        t = "<b>%d موظف</b> — الإجمالي <b>%s %s</b>" % (len(rows), "{:,.2f}".format(self.bf.total(rows)), self.cur.currentText())
+        if skipped:
+            t += "<br>مستبعد (%d): " % len(skipped) + "، ".join("%s (%s)" % (n, why) for n, why in skipped[:12]) + (" …" if len(skipped) > 12 else "")
+        self.info.setText(t)
+
+    def save(self):
+        rows, _ = self._rows()
+        if not rows:
+            return say(self, "لا يوجد موظفون بحسابات بنكية وصافي موجب.", True)
+        kind = self.fmt.currentData()
+        path, _x = QFileDialog.getSaveFileName(self, T("حفظ ملف البنك"), "bank_salaries_%s.%s" % (self.month, kind), "*.%s" % kind)
+        if not path:
+            return
+        r = self.repo
+        r.set_setting("bank_currency", self.cur.currentText()); r.set_setting("bank_from_account", self.acc.text().strip()); r.set_setting("bank_ref", self.ref.text())
+        try:
+            if kind == "csv":
+                self.bf.write_csv(path, rows)
+            else:
+                self.bf.write_xlsx(path, rows, self.month, r.setting("company", "") or r.setting("company_name", ""), self.acc.text().strip(), self.vd.date().toPython())
+        except Exception as e:
+            return say(self, "تعذّر الحفظ: %s" % e, True)
+        try:
+            r.audit("payroll", "إنشاء ملف تحويل البنك لشهر %s (%d موظف، %.2f)" % (self.month, len(rows), self.bf.total(rows)))
+        except Exception:
+            pass
+        say(self, "✅ حُفظ ملف البنك: %d موظف بإجمالي %.2f" % (len(rows), self.bf.total(rows)), False, "ملف البنك"); self.accept()
+
+
 class PayrollPage(Page):
     _own_sel = True
     HEAD = ["الرقم", "الموظف", "النوع", "الساعات", "إضافي آلي (س)", "غياب+بدون راتب", "الأساسي", "خصم الغياب", "أجر الإضافي", "إضافي يدوي", "بدلات", "مكافآت", "خصومات", "قسط السلفة", "تأمين", "ضريبة", "الصافي"]
@@ -2101,6 +2156,7 @@ class PayrollPage(Page):
                                    ("قسيمة سنوية", self.annual, "chart", "export"), ("مقارنة شهرية", self.compare, "chart", None), ("واتساب", self.whatsapp, "telegram", "export")):
             acts.addWidget(icon_btn(text, fn, ic, "", "", perm=perm))
         acts.addWidget(icon_btn("تقرير الموظف الكامل", self.emp_report, "emp", "", ""))
+        acts.addWidget(icon_btn("ملف تحويل البنك", self.bank_file, "money", "#059669", "#047857", perm="payroll_approve"))
         acts.addStretch(); self.v.addLayout(acts)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260); self.v.addWidget(self.t, 1)
         self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellClicked.connect(self._clicked); self.t.itemSelectionChanged.connect(self._sel_count)
@@ -2129,6 +2185,14 @@ class PayrollPage(Page):
             fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data)); self._filter()
         rg = self.rng.get()
         run_bg(self, lambda: A.month_all(self.repo, month, d_from=rg[0] if rg else None, d_to=rg[1] if rg else None), done)
+
+    def bank_file(self):
+        """ملف تحويل الرواتب للبنك (100.10.1): Excel أو CSV بأعمدة البنوك القياسية من نتائج الكشف الحالي."""
+        if not self.need("payroll_approve"):
+            return
+        if not self.res:
+            return say(self, "احسب كشف الرواتب أولاً.", True)
+        BankFileDialog(self, self.repo, self.res, self.m.currentText()).exec()
 
     def _filter(self, *_):
         q, dep = self.q.text().strip().lower(), self.dep.currentData()

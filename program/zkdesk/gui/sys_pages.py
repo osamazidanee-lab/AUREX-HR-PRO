@@ -255,7 +255,7 @@ class AutoPage(Page):
         # ---- 1) السحب من الأجهزة
         p1 = QWidget(); h1 = QHBoxLayout(p1); h1.setContentsMargins(0, 0, 0, 0); h1.setSpacing(14)
         dv = uikit.panel("السحب لكل جهاز"); dv.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
-        self.dev_t = make_table(["الجهاز", "النوع", "آخر سحب", "التالي", "آخر نتيجة", ""]); self.dev_t.verticalHeader().setDefaultSectionSize(46); self.dev_t.setShowGrid(False)
+        self.dev_t = make_table(["الجهاز", "النوع", "يُسحب كل", "آخر سحب", "التالي", "آخر نتيجة", ""]); self.dev_t.verticalHeader().setDefaultSectionSize(46); self.dev_t.setShowGrid(False)
         dv.body.addWidget(self.dev_t, 1); h1.addWidget(dv, 3)
         rules = uikit.panel("قواعد السحب"); rules.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
         g2 = rtl_form(QFormLayout())
@@ -265,6 +265,14 @@ class AutoPage(Page):
         r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#2563EB", perm="automation"))
         r3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); rules.body.addLayout(r3)
         self.status = QLabel(""); self.status.setWordWrap(True); self.status.setStyleSheet("background:#F0F9FF;border-radius:10px;padding:8px;color:#075985"); rules.body.addWidget(self.status)
+        hint = QLabel("كل جهاز يمكن أن يُسحب بفترة خاصة من عمود «يُسحب كل» (مثلاً جهاز المدخل كل 5 دقائق والمخزن كل ساعة). "
+                      "«عام» = يتبع الفترة أعلاه."); hint.setWordWrap(True); hint.setObjectName("hint"); rules.body.addWidget(hint)
+        # ضبط ساعة الأجهزة يومياً (100.10.1)
+        ck = QLabel("🕒 ضبط ساعة الأجهزة"); ck.setStyleSheet("font-size:14px;font-weight:900;color:#075985;margin-top:8px"); rules.body.addWidget(ck)
+        rc = QHBoxLayout(); self.ts_on = QCheckBox("ضبط ساعة كل الأجهزة يومياً الساعة"); self.ts_at = QTimeEdit(QTime(6, 0)); self.ts_at.setDisplayFormat("HH:mm"); self.ts_at.setLayoutDirection(Qt.LeftToRight)
+        rc.addWidget(self.ts_on); rc.addWidget(self.ts_at); rc.addStretch(); rules.body.addLayout(rc)
+        rc2 = QHBoxLayout(); rc2.addWidget(icon_btn("ضبط الساعة الآن", self.clocks_now, "late", "#0ea5e9", "#2563EB", perm="automation")); rc2.addStretch(); rules.body.addLayout(rc2)
+        self.ts_status = QLabel(""); self.ts_status.setWordWrap(True); self.ts_status.setObjectName("hint"); rules.body.addWidget(self.ts_status)
         self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه")
         self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة")
         rules.body.addStretch(); h1.addWidget(rules, 2); self.stack.addWidget(p1)
@@ -327,6 +335,8 @@ class AutoPage(Page):
         self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"]); self.emp_req.setChecked(self.repo.setting("tg_emp_requests", "0") == "1")
         self.late.setChecked(self.repo.setting("tg_late_alert", "0") == "1"); self.noshow.setValue(int(self.repo.num_setting("tg_noshow_h", 0))); self.forgot.setChecked(self.repo.setting("tg_forgot_alert", "0") == "1")
         self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
+        self.ts_on.setChecked(self.repo.setting("time_sync_on", "0") == "1"); self.ts_at.setTime(QTime.fromString(self.repo.setting("time_sync_at", "06:00") or "06:00", "HH:mm"))
+        self.ts_status.setText(self.repo.setting("time_sync_status", "") or "يمنع انحراف ساعة جهاز البصمة الذي يسبب تأخيراً وهمياً أو حضوراً مبكراً خاطئاً.")
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
         self.status.setText(self.repo.setting("sync_status", "لم يُنفّذ بعد"))
         self._fill_devices()
@@ -335,28 +345,40 @@ class AutoPage(Page):
         self.stack.setCurrentIndex(k)
 
     def _fill_devices(self):
-        from datetime import timedelta
-        devs = self.repo.devices(); mins = int(self.repo.num_setting("sync_min", 0)); last = self.repo.setting("sync_last", "")
-        nxt = "—"
-        if mins and last:
-            try:
-                nxt = (datetime.strptime(last[:19], "%Y-%m-%d %H:%M:%S") + timedelta(minutes=mins)).strftime("%H:%M")
-            except ValueError:
-                pass
+        from .. import automation
+        devs = self.repo.devices(); mins = int(self.repo.num_setting("sync_min", 0))
         st = self.repo.setting("sync_status", "")
-        rows = []
+        rows, nxts = [], []
         for d in devs:
             res = ("✕ لا يرد" if d["name"] in st.split("⚠️")[-1] and "⚠️" in st else ("✓ تم" if st else "—"))
-            rows.append((d["name"], "فتح أبواب" if (d.get("punch_mode") or "") == "door" else "حضور", (d.get("last_sync") or "—")[:16], nxt, res, ""))
+            nx = automation.next_pull(self.repo, d); nxts.append(nx)
+            rows.append((d["name"], "فتح أبواب" if (d.get("punch_mode") or "") == "door" else "حضور", "", (d.get("last_sync") or "—")[:16], nx, res, ""))
         fill(self.dev_t, rows)
         for i, d in enumerate(devs):
-            b_ = QPushButton(T("سحب الآن")); b_.setProperty("perm", "automation"); b_.clicked.connect(lambda _=False, x=d: self._pull_one(x)); self.dev_t.setCellWidget(i, 5, b_)
-        self.h_devs.big.setText(str(len(devs))); self.h_every.big.setText(("%d د" % mins) if mins else "معطّل"); self.h_next.big.setText(nxt)
+            sp = QSpinBox(); sp.setRange(0, 1440); sp.setSpecialValueText("عام"); sp.setSuffix(" د"); sp.setValue(int(d.get("sync_min") or 0))
+            sp.setProperty("perm", "automation"); sp.setToolTip("فترة سحب خاصة بهذا الجهاز — «عام» يتبع الفترة العامة")
+            sp.valueChanged.connect(lambda v, x=d["id"]: self.repo.set_device_interval(x, v)); self.dev_t.setCellWidget(i, 2, sp)
+            b_ = QPushButton(T("سحب الآن")); b_.setProperty("perm", "automation"); b_.clicked.connect(lambda _=False, x=d: self._pull_one(x)); self.dev_t.setCellWidget(i, 6, b_)
+        own = sum(1 for d in devs if int(d.get("sync_min") or 0) > 0)
+        soon = sorted(x for x in nxts if ":" in x)
+        self.h_devs.big.setText(str(len(devs))); self.h_every.big.setText(("%d د" % mins if mins else "معطّل") + (" +%d خاص" % own if own else ""))
+        self.h_next.big.setText(soon[0] if soon else ("الآن" if "الآن" in nxts else "—"))
         try:
-            logs = [r for r in self.repo.audit_list(400) if any(k in str(r.get("what", "")) for k in ("سحب", "تقرير", "تيليجرام", "التقارير الآلية"))][:80]
+            logs = [r for r in self.repo.audit_list(400) if any(k in str(r.get("what", "")) for k in ("سحب", "تقرير", "تيليجرام", "التقارير الآلية", "ساعة"))][:80]
         except Exception:
             logs = []
         fill(self.log_t, [(str(r.get("ts", ""))[:16], r.get("usr", ""), r.get("what", "")) for r in logs])
+
+    def clocks_now(self):
+        from .. import automation
+        if not self.need("automation"):
+            return
+
+        def done(res, err):
+            self.refresh()
+            say(self, ("❌ %s" % err) if err else "\n".join("%s %s: %s" % ("✅" if o else "❌", n, m) for n, o, m in res) or "لا توجد أجهزة", bool(err), "ضبط الساعة")
+        self.log("ضبط ساعة الأجهزة يدوياً")
+        pages.run_bg(self, lambda: automation.sync_clocks(self.repo), done)
 
     def _pull_one(self, d):
         from .. import zkdevice
@@ -376,7 +398,8 @@ class AutoPage(Page):
         r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
         r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0"); r.set_setting("tg_emp_requests", "1" if self.emp_req.isChecked() else "0")
         r.set_setting("tg_late_alert", "1" if self.late.isChecked() else "0"); r.set_setting("tg_noshow_h", self.noshow.value()); r.set_setting("tg_forgot_alert", "1" if self.forgot.isChecked() else "0")
-        r.set_setting("sync_min", self.sync.value()); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
+        r.set_setting("sync_min", self.sync.value())
+        r.set_setting("time_sync_on", "1" if self.ts_on.isChecked() else "0"); r.set_setting("time_sync_at", self.ts_at.time().toString("HH:mm")); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
 
     def test(self, kind):
         from .. import tgreport
@@ -478,6 +501,13 @@ class MobilePage(Page):
         qb.addWidget(icon_btn("إظهار QR", self.show_checkin_qr, "phone", "", "", perm="automation", primary=True))
         qb.addWidget(icon_btn("لافتة للطباعة", self.save_checkin_poster, "print", "", "", perm="automation")); qb.addStretch(); right.addLayout(qb)
         self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); right.addWidget(self.checkin_qr)
+        # لوحة المدير على الجوال (100.10.1)
+        dh = QLabel("📊 <b>لوحة المدير على الجوال</b> — حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً. الدخول بحساب مستخدم البرنامج (مدير أو صلاحية التقارير).")
+        dh.setWordWrap(True); dh.setObjectName("hint"); right.addWidget(dh)
+        self.dash_url = QLabel(""); self.dash_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.dash_url.setLayoutDirection(Qt.LeftToRight)
+        self.dash_url.setStyleSheet("color:#0F766E;font-weight:800"); right.addWidget(self.dash_url)
+        db_ = QHBoxLayout(); db_.addWidget(icon_btn("QR لوحة المدير", self.show_dash_qr, "chart", "", "", perm="automation")); db_.addStretch(); right.addLayout(db_)
+        self.dash_qr = QLabel(""); self.dash_qr.setAlignment(Qt.AlignCenter); self.dash_qr.hide(); right.addWidget(self.dash_qr)
         ck_hint = QLabel("أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.")
         ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); right.addWidget(ck_hint); right.addStretch()
         left.addWidget(QLabel(T("<b>تطبيق الحضور (APK)</b>")))
@@ -544,6 +574,7 @@ class MobilePage(Page):
         self.addr.setText("%s:%d" % (mobile.lan_ip(), self.port.value()))
         v = r.setting("mobile_apk_version", ""); self.apkv.setText("نسخة التطبيق المنشورة للتحديث: %s" % (v or "لا يوجد"))
         self.checkin_url.setText("https://%s:%d/checkin" % (mobile.lan_ip(), self.port.value()))
+        self.dash_url.setText("https://%s:%d/dash" % (mobile.lan_ip(), self.port.value()))
         v2 = r.setting("mobile_checkin_apk_version", ""); self.checkin_apkv.setText("نسخة تطبيق الحضور المنشورة للتحديث: %s" % (v2 or "لا يوجد"))
         cur = self.emp_pick.currentData(); self.emp_pick.clear()
         for e in r.employees():
@@ -665,6 +696,16 @@ class MobilePage(Page):
             say(self, "فعّل «تفعيل الربط مع الجوال» واضغط «حفظ وتطبيق» أولاً.", True, "ربط الجوال"); return ""
         from .. import mobile
         return "https://%s:%d/checkin" % (mobile.lan_ip(), self.srv().port)
+
+    def show_dash_qr(self):
+        if self.repo.setting("mobile_enabled", "0") != "1":
+            return say(self, "فعّل خادم الجوال أولاً (الخيار أعلى الصفحة) ثم احفظ.", True, "لوحة المدير")
+        from . import more
+        try:
+            self.dash_qr.setPixmap(QPixmap.fromImage(more.qr_image(self.dash_url.text(), 200))); self.dash_qr.show()
+        except ImportError:
+            say(self, "مكتبة QR غير متوفرة؛ استخدم الرابط المكتوب.", True, "لوحة المدير")
+        say(self, "افتح الرابط من جوال على نفس الشبكة. سيظهر تحذير شهادة أمان (لأن الشهادة ذاتية لهذا الجهاز) — اختر «متابعة».", False, "لوحة المدير")
 
     def show_checkin_qr(self):
         url = self._checkin_ready()
@@ -1352,7 +1393,7 @@ class UpdatePage(Page):
         super().__init__(repo, lc, "التحديث", "فحص نسخة جديدة من AUREX HR PRO وتثبيتها")
         self.win, self.version, self.info = win, version, None
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        v.addWidget(QLabel("النسخة الحالية: <b>%s</b>" % version))
+        v.addWidget(QLabel("النسخة الحالية: <b>%s</b> · <span style='color:#7C3AED'><b>IT-OSAMA ZIDAN</b></span>" % version))
         self.status = QLabel("اضغط «فحص التحديثات» للتأكد من وجود نسخة أحدث."); self.status.setWordWrap(True); self.status.setObjectName("hint")
         self.notes = QLabel(""); self.notes.setWordWrap(True)
         self.bar = pages.QProgressBar() if hasattr(pages, "QProgressBar") else None

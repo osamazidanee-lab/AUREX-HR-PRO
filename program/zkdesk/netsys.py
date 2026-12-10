@@ -13,7 +13,7 @@
 
 تثبيت SQL Server 2025 Express (مجاني، حتى 50 جيجا لكل قاعدة) يتم من روابط مايكروسوفت الرسمية: المُنزّل الصغير
 SQL2025-SSEI-Expr.exe ينزّل حزمة التثبيت، ثم تثبيت صامت بنسخة SQLEXPRESS على المنفذ 1433 مع فتح الجدار الناري."""
-import base64, hashlib, json, os, secrets, socket, subprocess, sys, tempfile, time
+import base64, hashlib, json, os, re, secrets, socket, subprocess, sys, tempfile, time
 from datetime import datetime
 
 ROLES = {"single": "جهاز منفرد (قاعدة محلية)", "main": "الجهاز الرئيسي (السيرفر)", "branch": "جهاز فرعي"}
@@ -28,6 +28,11 @@ ONLINE_SEC = 180                      # جهاز يُعتبر متصلاً إن 
 NET_MSSQL = ("IF OBJECT_ID('net_clients') IS NULL CREATE TABLE net_clients(host NVARCHAR(100) NOT NULL PRIMARY KEY, role NVARCHAR(10) NOT NULL DEFAULT '', "
              "usr NVARCHAR(60) NOT NULL DEFAULT '', version NVARCHAR(20) NOT NULL DEFAULT '', ip NVARCHAR(60) NOT NULL DEFAULT '', last_seen NVARCHAR(19) NOT NULL DEFAULT '', "
              "first_seen NVARCHAR(19) NOT NULL DEFAULT '')")
+UPD_MSSQL = ("IF OBJECT_ID('net_update') IS NULL CREATE TABLE net_update(id INT NOT NULL PRIMARY KEY, version NVARCHAR(20) NOT NULL, sha256 NVARCHAR(64) NOT NULL, "
+             "notes NVARCHAR(MAX) NOT NULL DEFAULT '', size INT NOT NULL DEFAULT 0, published NVARCHAR(19) NOT NULL DEFAULT '', forced INT NOT NULL DEFAULT 0, "
+             "data VARBINARY(MAX) NULL)")
+UPD_SQLITE = ("CREATE TABLE IF NOT EXISTS net_update(id INTEGER PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', "
+              "size INTEGER NOT NULL DEFAULT 0, published TEXT NOT NULL DEFAULT '', forced INTEGER NOT NULL DEFAULT 0, data BLOB)")
 NET_SQLITE = ("CREATE TABLE IF NOT EXISTS net_clients(host TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT '', usr TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '', "
               "ip TEXT NOT NULL DEFAULT '', last_seen TEXT NOT NULL DEFAULT '', first_seen TEXT NOT NULL DEFAULT '')")
 
@@ -98,17 +103,36 @@ def server_addresses(port=SQL_PORT):
 
 # ------------------------------------------------------------------ نبض الأجهزة المتصلة
 def ensure_table(db):
-    db.x(NET_MSSQL if db.kind == "mssql" else NET_SQLITE)
+    ms = db.kind == "mssql"
+    db.x(NET_MSSQL if ms else NET_SQLITE)
+    db.x(UPD_MSSQL if ms else UPD_SQLITE)
+    try:                                                   # عمود «الفرع/الموقع» (100.10.1) لقواعد أقدم
+        if ms:
+            db.x("IF COL_LENGTH('net_clients','site') IS NULL ALTER TABLE net_clients ADD site NVARCHAR(60) NOT NULL DEFAULT ''")
+        elif "site" not in [r["name"] for r in db.q("PRAGMA table_info(net_clients)")]:
+            db.x("ALTER TABLE net_clients ADD COLUMN site TEXT NOT NULL DEFAULT ''")
+    except Exception:
+        pass
 
 
-def heartbeat(db, my_role, user, version, host=None):
+def site_name(conn_file):
+    """اسم الفرع/الموقع لهذا الجهاز (مثل «المقر الرئيسي» أو «فرع نابلس»)، يُحفظ محلياً."""
+    return read_conf(conn_file).get("site", "")
+
+
+def set_site(conn_file, name):
+    cfg = read_conf(conn_file); cfg["site"] = (name or "").strip()[:60]; write_conf(conn_file, cfg)
+
+
+def heartbeat(db, my_role, user, version, host=None, site=""):
     """يسجّل أن هذا الجهاز متصل الآن (كل دقيقة). يرجع True عند النجاح."""
     host = (host or hostname())[:100]; now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    ip = (lan_ips() or [""])[0]
+    ip = (lan_ips() or [""])[0]; site = (site or "")[:60]
     try:
-        n = db.x("UPDATE net_clients SET role=?, usr=?, version=?, ip=?, last_seen=? WHERE host=?", (my_role, user or "", version or "", ip, now, host))
+        n = db.x("UPDATE net_clients SET role=?, usr=?, version=?, ip=?, last_seen=?, site=? WHERE host=?", (my_role, user or "", version or "", ip, now, site, host))
         if not n:
-            db.x("INSERT INTO net_clients(host, role, usr, version, ip, last_seen, first_seen) VALUES(?,?,?,?,?,?,?)", (host, my_role, user or "", version or "", ip, now, now))
+            db.x("INSERT INTO net_clients(host, role, usr, version, ip, last_seen, first_seen, site) VALUES(?,?,?,?,?,?,?,?)",
+                 (host, my_role, user or "", version or "", ip, now, now, site))
         return True
     except Exception:
         return False
@@ -118,7 +142,7 @@ def clients(db, now=None):
     """الأجهزة التي اتصلت بالقاعدة، مع حالة «متصل الآن» (نبضة خلال آخر 3 دقائق)."""
     now = now or datetime.now()
     try:
-        rows = db.q("SELECT host, role, usr, version, ip, last_seen, first_seen FROM net_clients ORDER BY last_seen DESC")
+        rows = db.q("SELECT host, role, usr, version, ip, last_seen, first_seen, site FROM net_clients ORDER BY last_seen DESC")
     except Exception:
         return []
     for r in rows:
@@ -133,12 +157,71 @@ def forget_client(db, host):
     db.x("DELETE FROM net_clients WHERE host=?", (host,))
 
 
+# ------------------------------------------------------------------ تحديث كل الأجهزة من الرئيسي
+def is_private(addr):
+    """هل العنوان داخل الشبكة المحلية (10.x، 172.16-31.x، 192.168.x، اسم جهاز بلا نقاط)؟"""
+    h = str(addr).split(",")[0].split("\\")[0].strip().lower()
+    if h in (".", "(local)", "localhost") or ("." not in h and ":" not in h):
+        return True
+    parts = h.split(".")
+    if len(parts) == 4 and all(x.isdigit() for x in parts):
+        a, b = int(parts[0]), int(parts[1])
+        return a == 10 or a == 127 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168) or (a == 100 and 64 <= b <= 127)
+    return False
+
+
+def publish_update(db, path, version, sha256, notes="", forced=False):
+    """الرئيسي يحفظ مثبّت النسخة الجديدة داخل القاعدة المشتركة، فتأخذه الأجهزة الفرعية منه مباشرة عبر الشبكة
+    (لا تحتاج إنترنت). يتحقق من بصمة SHA-256 قبل الحفظ."""
+    data = open(path, "rb").read()
+    if hashlib.sha256(data).hexdigest().lower() != (sha256 or "").lower():
+        raise ValueError("بصمة ملف التحديث غير مطابقة — لن يُنشر")
+    now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    db.x("DELETE FROM net_update WHERE id=1")
+    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data) VALUES(1,?,?,?,?,?,?,?)",
+         (version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data))
+    return len(data)
+
+
+def update_info(db):
+    """معلومات التحديث المنشور من الرئيسي (بدون الملف نفسه)، أو None."""
+    try:
+        return db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=1")
+    except Exception:
+        return None
+
+
+def set_forced(db, forced):
+    db.x("UPDATE net_update SET forced=? WHERE id=1", (1 if forced else 0,))
+
+
+def fetch_update(db, dest_dir=None):
+    """الجهاز الفرعي يأخذ المثبّت من القاعدة، يتحقق من بصمته، ويحفظه بملف مؤقت. يرجع المسار."""
+    r = db.one("SELECT version, sha256, data FROM net_update WHERE id=1")
+    if not r or not r["data"]:
+        raise ValueError("لا يوجد تحديث منشور من الجهاز الرئيسي")
+    data = bytes(r["data"])
+    if hashlib.sha256(data).hexdigest().lower() != str(r["sha256"]).lower():
+        raise ValueError("ملف التحديث تالف (البصمة غير مطابقة)")
+    dest_dir = dest_dir or tempfile.gettempdir(); os.makedirs(dest_dir, exist_ok=True)
+    path = os.path.join(dest_dir, "OZ_HR_Update_%s.exe" % re.sub(r"[^0-9A-Za-z._-]", "", str(r["version"])))
+    open(path, "wb").write(data)
+    return path
+
+
+def branch_needs_update(db, my_version):
+    """يرجع معلومات التحديث إن كان الرئيسي نشر نسخة أحدث من نسخة هذا الجهاز."""
+    from .selfupdate import is_newer
+    info = update_info(db)
+    return info if info and is_newer(info["version"], my_version) else None
+
+
 # ------------------------------------------------------------------ رمز ربط الجهاز الفرعي
 def _kdf(pin, salt):
     return hashlib.scrypt(str(pin).encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, dklen=32, maxmem=2 ** 27)
 
 
-def make_join_code(conn_file, master_key, pin, addresses=None):
+def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
     """رمز نصّي (يُنسخ أو يُحفظ كملف .aurexnet) يحمل عنوان السيرفر وحساب الاتصال ومفتاح البيانات، مشفّراً بالـ PIN."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from . import crypto
@@ -148,7 +231,12 @@ def make_join_code(conn_file, master_key, pin, addresses=None):
     if cfg.get("kind") == "sqlite" or "cred" not in cfg:
         raise ValueError("هذا الجهاز ليس سيرفراً بعد — حوّله إلى «جهاز رئيسي» أولاً")
     cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
-    payload = {"v": 1, "servers": addresses or server_addresses(), "database": cfg.get("database", DB_NAME), "login": cred["login"], "pwd": cred["pwd"],
+    servers = list(addresses or server_addresses())
+    for p in public or []:                                  # عنوان خارجي/VPN للفروع البعيدة — يُجرَّب بعد العناوين المحلية
+        p = (p or "").strip()
+        if p and p not in servers:
+            servers.append(p if ("," in p or "\\" in p) else "%s,%d" % (p, SQL_PORT))
+    payload = {"v": 1, "servers": servers, "database": cfg.get("database", DB_NAME), "login": cred["login"], "pwd": cred["pwd"],
                "key": base64.b64encode(master_key).decode(), "main": hostname(), "created": datetime.now().strftime("%Y-%m-%d %H:%M")}
     salt, nonce = os.urandom(16), os.urandom(12)
     blob = AESGCM(_kdf(pin, salt)).encrypt(nonce, json.dumps(payload).encode("utf-8"), JOIN_MAGIC.encode())
@@ -470,3 +558,19 @@ def run_quiet(cmd):
         return p.returncode, (p.stdout or "") + (p.stderr or "")
     except Exception as e:
         return -1, str(e)
+
+
+def auto_publish(db, my_version, check=None, download=None, forced=False):
+    """الجهاز الرئيسي: بعد تحديثه لنسخة جديدة، يجلب مثبّت نسخته نفسها من صفحة التحديثات وينشره للأجهزة الفرعية
+    (مرة واحدة لكل نسخة). يرجع رقم النسخة المنشورة أو None."""
+    from . import selfupdate
+    from .selfupdate import is_newer
+    info = update_info(db)
+    if info and not is_newer(my_version, info["version"]):
+        return None                                           # المنشور = نسختي أو أحدث
+    latest = (check or selfupdate.check)("0")
+    if not latest or str(latest.get("version")) != str(my_version):
+        return None                                           # لا نوزّع إلا نسخة الرئيسي نفسها
+    path = (download or selfupdate.download)(latest)
+    publish_update(db, path, latest["version"], latest["sha256"], latest.get("notes", ""), forced)
+    return latest["version"]
