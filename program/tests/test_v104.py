@@ -277,3 +277,47 @@ def test_push_selected_and_pull_roundtrip_visible(monkeypatch):
     assert out["new"] == 2 and out["bad_names"] == ["80"]
     r.scope = None
     assert {"70", "80"} <= {e["code"] for e in r.employees(False)}
+
+
+def test_sequential_codes_and_device_numbers():
+    from zkdesk import schema
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    assert r.next_code() == "1" and r.next_device_uid() == 1
+    a = r.add_employee(code=r.next_code(), name_ar="أ")
+    b = r.add_employee(code=r.next_code(), name_ar="ب")
+    assert [r.employee(x)["device_uid"] for x in (a, b)] == [1, 2]
+    c = r.add_employee(code="900000", name_ar="ج")                # رقم موظف لا يصلح للجهاز → تسلسلي تالٍ
+    assert r.employee(c)["device_uid"] == 3
+    d = r.add_employee(code="EMP-X", name_ar="د")
+    assert r.employee(d)["device_uid"] == 4 and r.next_code() == "900001"
+    r.set_employee_active(a, False) if hasattr(r, "set_employee_active") else None
+    assert r.next_code() == "900001"                               # المعطَّل لا يُعاد استعمال رقمه
+
+
+def test_push_assigns_sequential_uid_instead_of_skipping(monkeypatch):
+    from zkdesk import schema, zkdevice
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    r.add_employee(code="5", name_ar="أ"); eid = r.add_employee(code="A-77", name_ar="ب")
+    monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
+    monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
+    fk = FakeZK(); res = zkdevice.push_users(r, {"brand": "zkteco"}, fk)
+    assert res["sent"] == 2 and not res["skipped"] and r.employee(eid)["device_uid"] == 6
+
+
+def test_face_and_device_password(monkeypatch):
+    from zkdesk import schema, zkdevice
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    eid = r.add_employee(code="8", name_ar="سعد"); emp = r.employee(eid)
+    monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
+    monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
+    fk = FakeZK(); assert zkdevice.enroll_employee(r, {}, emp, zkdevice.FACE_ID, fk)["ok"] and ("enroll", 8, 50, "8") in fk.calls
+    fk = FakeZK(); res = zkdevice.set_device_password(r, {}, emp, "123456", fk)
+    assert res["ok"] and fk.calls[0][1]["password"] == "123456" and fk.calls[0][1]["user_id"] == "8"
+    assert not zkdevice.set_device_password(r, {}, emp, "12ab", FakeZK())["ok"] and not zkdevice.set_device_password(r, {}, emp, "123456789", FakeZK())["ok"]
+    fk = FakeZK(); assert zkdevice.set_device_password(r, {}, emp, "", fk)["cleared"] and fk.calls[0][1]["password"] == ""

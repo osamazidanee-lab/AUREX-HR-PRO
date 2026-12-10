@@ -233,6 +233,32 @@ else:
         import time as _tt; dbp._until = _tt.time() + 300; dbp.gate.hide(); dbp.box.show(); dbp.refresh(); app.processEvents(); snap(w, "S02_dbsettings_open", (1366, 900))
     except Exception as ex_:
         print("dbsettings shot failed:", ex_)
+
+    # --- فحص أداء البحث مع 2500 موظف (طلب: البرنامج يعلق عند البحث)
+    try:
+        import time as _bt
+        for i_ in range(100, 2600):
+            repo.add_employee(code=str(i_), name_ar="موظف رقم %d" % i_, phone="059%07d" % i_, job_title="محاسب")
+        w.open("employees"); ep_ = w.page("employees")
+        for _ in range(80):
+            app.processEvents(); _bt.sleep(0.05)
+        for txt in ("1", "12", "موظف رقم 2", "zzz", ""):
+            ep_.q.blockSignals(True); ep_.q.setText(txt); ep_.q.blockSignals(False)
+            t0 = _bt.time(); ep_._apply_filter(); app.processEvents()
+            print("BENCH employees filter %-12s rows=%d  %.0f ms" % (ascii(txt), len(ep_.rows), (_bt.time() - t0) * 1000))
+        w.open("payroll"); pp_ = w.page("payroll")
+        for _ in range(80):
+            app.processEvents(); _bt.sleep(0.05)
+        for txt in ("1", "موظف رقم 2", ""):
+            pp_.q.blockSignals(True); pp_.q.setText(txt); pp_.q.blockSignals(False)
+            t0 = _bt.time(); pp_._filter(); app.processEvents()
+            print("BENCH payroll filter %-12s %.0f ms" % (ascii(txt), (_bt.time() - t0) * 1000))
+        t0 = _bt.time(); w.gsearch.setText("موظف رقم 77"); w._global_search()
+        for _ in range(60):
+            app.processEvents(); _bt.sleep(0.03)
+        print("BENCH global search %.0f ms (non-blocking path)" % ((_bt.time() - t0) * 1000))
+    except Exception as ex_:
+        import traceback; traceback.print_exc(); print("BENCH failed:", ex_)
     from zkdesk.gui import hr_pages as _hp
     ud = _hp.UserDialog(repo); snap(ud, "S03_user_dialog", (760, 900))
     mo = today.replace(day=1)

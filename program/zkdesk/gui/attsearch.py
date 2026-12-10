@@ -22,7 +22,7 @@ class AttendanceSearchPage(Page):
 
         top = QHBoxLayout()
         self.search = QLineEdit(); self.search.setPlaceholderText(T("🔍 اكتب اسم الموظف أو رقمه ...")); self.search.setClearButtonEnabled(True)
-        self.search.textChanged.connect(self._searched); top.addWidget(self.search, 1)
+        self._stimer = None; self.search.textChanged.connect(lambda t: self._searched_later(t)); top.addWidget(self.search, 1)
         today = date.today()
         self.d1, self.d2 = QDateEdit(QDate(today.year, today.month, 1)), QDateEdit(QDate(today.year, today.month, today.day))
         for label, d in (("من", self.d1), ("إلى", self.d2)):
@@ -98,6 +98,15 @@ class AttendanceSearchPage(Page):
     def _title(self):
         text = {"one": "اختر موظفاً", "group": "ضع علامة على من تريد (%d)" % len(self.checked), "all": "كل الموظفين (%d)" % len(self.emps)}[self.scope]
         self.side_title.setText("<b>%s</b>" % T(text))
+
+    def _searched_later(self, text):
+        """يؤجّل تحديث القائمة حتى يتوقف المستخدم عن الكتابة (مع آلاف الموظفين كان كل حرف يعيد بناء القائمة)."""
+        if len(self.emps) <= 300:                 # قائمة صغيرة: فوري بلا تأخير
+            return self._searched(text)
+        if self._stimer is None:
+            self._stimer = QTimer(self); self._stimer.setSingleShot(True); self._stimer.setInterval(250)
+            self._stimer.timeout.connect(lambda: self._searched(self.search.text()))
+        self._stimer.start()
 
     def _searched(self, text):
         if text.strip() and self.scope == "all":          # البحث يعني أن المطلوب موظف بعينه

@@ -261,9 +261,12 @@ def push_users(repo, dev, factory=None, codes=None):
     try:
         c = _conn(dev, factory)
         for e in emps:
-            uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() else 0)
-            if not (0 < uid <= 65535):
-                skipped.append(e["code"]); continue
+            uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() and int(e["code"]) <= 65535 else 0)
+            if not (0 < uid <= 65535):                     # رقم الموظف لا يصلح للجهاز: يُعطى رقم بصمة تسلسلي ويُحفظ بملفه
+                uid = repo.next_device_uid()
+                if not uid:
+                    skipped.append(e["code"]); continue
+                repo.update_employee(e["id"], device_uid=uid)
             card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() else 0
             # الاسم العربي هو الأساس بهالبرنامج (موظفونا كلهم بالعربي) — نفضّله دائماً على الإنجليزي لو
             # موجودين الاثنين معاً بملف الموظف، بدل العكس كما كان سابقاً.
@@ -305,12 +308,12 @@ def enroll_employee(repo, dev, emp, finger=0, factory=None):
     if _is_hikvision(dev):
         return {"ok": False, "msg": "تسجيل البصمة عن بعد غير مدعوم لأجهزة Hikvision — سجّلها من لوحة الجهاز ثم اسحب المستخدمين."}
     finger = int(finger)
-    if not 0 <= finger <= 9:
+    if not (0 <= finger <= 9 or finger == FACE_ID):
         return {"ok": False, "msg": "رقم الإصبع غير صالح"}
     code = str(emp["code"])
-    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() else 0)
+    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() and int(code) <= 65535 else 0) or repo.next_device_uid()
     if not 0 < uid <= 65535:
-        return {"ok": False, "msg": "رقم الموظف لا يصلح لجهاز البصمة: لازم رقم صحيح بين 1 و65535 (أو اضبط «رقم الجهاز» بملفه)."}
+        return {"ok": False, "msg": "لا يوجد رقم بصمة حر على الجهاز (امتلأ المدى 1-65535)."}
     c = None
     try:
         c = _conn(dev, factory)
@@ -332,7 +335,46 @@ def enroll_employee(repo, dev, emp, finger=0, factory=None):
             repo.update_employee(emp["id"], device_uid=uid)
         except Exception:
             pass
-    return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد بصمة خلال المهلة أو أُلغي التسجيل على الجهاز."}
+    hint = " (تأكد أن الجهاز يدعم بصمة الوجه)" if finger == FACE_ID else ""
+    return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد البصمة خلال المهلة أو أُلغي التسجيل على الجهاز." + hint}
+
+
+FACE_ID = 50          # رقم «الإصبع» الذي تستعمله أجهزة ZKTeco لتسجيل الوجه (StartEnroll FingerID=50)
+
+
+def set_device_password(repo, dev, emp, password, factory=None):
+    """تعيين (أو إزالة بإرسال فارغ) كلمة مرور الموظف على الجهاز ليدخل بها بدل البصمة. أجهزة ZKTeco تقبل أرقاماً فقط حتى 8 خانات.
+    تُنشأ المستخدم على الجهاز إن لم يكن موجوداً، وتُحفظ بقية بياناته كما هي. لا تُخزَّن الكلمة بالبرنامج ولا تُسجَّل بالتدقيق."""
+    if _is_hikvision(dev):
+        return {"ok": False, "msg": "تعيين كلمة المرور من البرنامج غير مدعوم لأجهزة Hikvision."}
+    pw = str(password or "").strip()
+    if pw and not (pw.isdigit() and len(pw) <= 8):
+        return {"ok": False, "msg": "كلمة مرور الجهاز أرقام فقط وبحد أقصى 8 خانات."}
+    code = str(emp["code"])
+    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() and int(code) <= 65535 else 0) or repo.next_device_uid()
+    if not 0 < uid <= 65535:
+        return {"ok": False, "msg": "لا يوجد رقم بصمة حر على الجهاز."}
+    c = None
+    try:
+        c = _conn(dev, factory)
+        have = {int(u.uid): u for u in (c.get_users() or [])}
+        old = have.get(uid)
+        if old is not None and str(old.user_id) != code:
+            return {"ok": False, "msg": "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, old.user_id)}
+        full = emp.get("name_ar") or emp.get("name_en") or code
+        card = int(emp["card_no"]) if str(emp.get("card_no", "")).isdigit() else 0
+        c.set_user(uid=uid, name=full[:NAME_MAX], privilege=int(getattr(old, "privilege", 0) or 0), password=pw,
+                   group_id=getattr(old, "group_id", "") or "", user_id=code, card=card)
+    except Exception as e:
+        return {"ok": False, "msg": str(e)}
+    finally:
+        if c:
+            _bye(c)
+    try:
+        repo.update_employee(emp["id"], device_uid=uid)
+    except Exception:
+        pass
+    return {"ok": True, "uid": uid, "cleared": not pw}
 
 
 def set_time(dev, factory=None):

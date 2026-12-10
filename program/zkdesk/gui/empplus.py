@@ -443,27 +443,58 @@ def bank_data(dlg):
 METH_TINT = {"finger": "#7C3AED", "palm": "#7C3AED", "card": "#2563EB", "face": "#64748B", "password": "#D97706"}
 
 
-def _enroll_now(dlg, e):
+def _busy(dlg, on):
+    for b in (dlg._en_btn, dlg._face_btn, dlg._pw_btn, dlg._pw_clr):
+        b.setEnabled(not on)
+
+
+def _password_now(dlg, e, clear):
+    """يعيّن كلمة مرور الموظف على جهاز البصمة (أرقام فقط)، أو يزيلها."""
+    from .. import zkdevice
+    from . import pages as P
+    dev, emp = dlg._en_dev.currentData(), dlg.repo.employee(e["id"])
+    pw = "" if clear else dlg._pw.text().strip()
+    if not dev or not emp:
+        return
+    if not clear and not pw:
+        dlg._en_lbl.setText("⚠️ " + _T("اكتب كلمة المرور (أرقام) أولاً.")); return
+    _busy(dlg, True); dlg._en_lbl.setText("⏳ " + _T("جارٍ الإرسال إلى الجهاز..."))
+
+    def done(res, err):
+        _busy(dlg, False)
+        if err or not (res or {}).get("ok"):
+            dlg._en_lbl.setText("❌ " + str(err or (res or {}).get("msg") or _T("فشل"))); return
+        dlg._pw.clear()
+        dlg._en_lbl.setText("✅ " + (_T("أُزيلت كلمة المرور من الجهاز.") if clear else _T("تم تعيين كلمة المرور على الجهاز.")))
+        try:
+            dlg.repo.audit("برنامج", "%s كلمة مرور الجهاز للموظف %s على %s" % ("إزالة" if clear else "تعيين", emp["code"], dev["name"]))
+        except Exception:
+            pass
+    P.run_bg(dlg, lambda: zkdevice.set_device_password(dlg.repo, dev, emp, pw), done)
+
+
+def _enroll_now(dlg, e, face=False):
     """يضع الجهاز بوضع تسجيل الإصبع المختار؛ الموظف يضع إصبعه على الجهاز (عادة 3 مرات) ثم تُعلَّم البصمة بالملف."""
     from .. import zkdevice
     from . import pages as P
-    dev, fing = dlg._en_dev.currentData(), dlg._en_fing.currentData()
+    dev, fing = dlg._en_dev.currentData(), (zkdevice.FACE_ID if face else dlg._en_fing.currentData())
     emp = dlg.repo.employee(e["id"])
     if not dev or not emp:
         return
-    dlg._en_btn.setEnabled(False)
-    dlg._en_lbl.setText("⏳ " + _T("الجهاز الآن بوضع التسجيل. اطلب من الموظف وضع إصبعه على الجهاز عدة مرات حسب توجيه الجهاز..."))
+    _busy(dlg, True)
+    dlg._en_lbl.setText("⏳ " + (_T("الجهاز الآن بوضع تسجيل الوجه. اطلب من الموظف النظر إلى الجهاز حسب توجيهه...") if face else
+                                  _T("الجهاز الآن بوضع التسجيل. اطلب من الموظف وضع إصبعه على الجهاز عدة مرات حسب توجيه الجهاز...")))
 
     def done(res, err):
-        dlg._en_btn.setEnabled(True)
+        _busy(dlg, False)
         if err or not (res or {}).get("ok"):
             dlg._en_lbl.setText("❌ " + str(err or (res or {}).get("msg") or _T("فشل التسجيل")))
             return
         dlg._en_lbl.setText("✅ " + _T("تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج."))
-        if dlg._fing and 0 <= fing < len(dlg._fing):
+        if not face and dlg._fing and 0 <= fing < len(dlg._fing):
             dlg._fing[fing].setChecked(True)
         try:
-            dlg.repo.audit("برنامج", "تسجيل بصمة (إصبع %d) للموظف %s على الجهاز %s" % (fing, emp["code"], dev["name"]))
+            dlg.repo.audit("برنامج", ("تسجيل بصمة وجه للموظف %s على الجهاز %s" % (emp["code"], dev["name"])) if face else ("تسجيل بصمة (إصبع %d) للموظف %s على الجهاز %s" % (fing, emp["code"], dev["name"])))
         except Exception:
             pass
     P.run_bg(dlg, lambda: zkdevice.enroll_employee(dlg.repo, dev, emp, fing), done)
@@ -506,16 +537,29 @@ def tab_finger(dlg, e, pg):
     sp.valueChanged.connect(dlg.uid.setValue); dlg.uid.valueChanged.connect(sp.setValue)
     s_en.form.addRow(_T("رقم البصمة على الجهاز"), sp)
     dlg._en_btn = QPushButton("👆 " + _T("تسجيل البصمة الآن")); dlg._en_btn.setCursor(Qt.PointingHandCursor)
+    dlg._face_btn = QPushButton("🙂 " + _T("تسجيل بصمة الوجه")); dlg._face_btn.setCursor(Qt.PointingHandCursor)
+    dlg._pw = QLineEdit(); dlg._pw.setEchoMode(QLineEdit.Password); dlg._pw.setMaxLength(8); dlg._pw.setPlaceholderText(_T("أرقام فقط، حتى 8 خانات")); dlg._pw.setLayoutDirection(Qt.LeftToRight)
+    from PySide6.QtCore import QRegularExpression as _RE
+    from PySide6.QtGui import QRegularExpressionValidator as _RV
+    dlg._pw.setValidator(_RV(_RE(r"^\d{0,8}$")))
+    dlg._pw_btn = QPushButton("🔑 " + _T("تعيين كلمة المرور على الجهاز")); dlg._pw_clr = QPushButton(_T("إزالة كلمة المرور"))
+    for _b in (dlg._pw_btn, dlg._pw_clr):
+        _b.setCursor(Qt.PointingHandCursor)
     dlg._en_lbl = QLabel(""); dlg._en_lbl.setWordWrap(True)
-    s_en.form.addRow(_T("الجهاز"), dlg._en_dev); s_en.form.addRow(_T("الإصبع"), dlg._en_fing); s_en.form.addRow("", dlg._en_btn); s_en.box.addWidget(dlg._en_lbl)
+    s_en.form.addRow(_T("الجهاز"), dlg._en_dev); s_en.form.addRow(_T("الإصبع"), dlg._en_fing); s_en.form.addRow("", dlg._en_btn); s_en.form.addRow("", dlg._face_btn)
+    s_en.form.addRow(_T("كلمة مرور الجهاز"), dlg._pw); s_en.form.addRow("", dlg._pw_btn); s_en.form.addRow("", dlg._pw_clr); s_en.box.addWidget(dlg._en_lbl)
+    _acts = (dlg._en_btn, dlg._face_btn, dlg._pw_btn, dlg._pw_clr)
     if not e.get("id"):
-        dlg._en_btn.setEnabled(False); dlg._en_lbl.setText(_T("احفظ الموظف أولاً ثم سجّل بصمته."))
+        [b.setEnabled(False) for b in _acts]; dlg._en_lbl.setText(_T("احفظ الموظف أولاً ثم سجّل بصمته."))
     elif not devs:
-        dlg._en_btn.setEnabled(False); dlg._en_lbl.setText(_T("لا يوجد جهاز بصمة مضاف."))
+        [b.setEnabled(False) for b in _acts]; dlg._en_lbl.setText(_T("لا يوجد جهاز بصمة مضاف."))
     elif not getattr(dlg, "can_enroll", True):
-        dlg._en_btn.setEnabled(False); dlg._en_lbl.setText(_T("ليس لديك صلاحية عمليات الأجهزة."))
+        [b.setEnabled(False) for b in _acts]; dlg._en_lbl.setText(_T("ليس لديك صلاحية عمليات الأجهزة."))
     else:
         dlg._en_btn.clicked.connect(lambda: _enroll_now(dlg, e))
+        dlg._face_btn.clicked.connect(lambda: _enroll_now(dlg, e, face=True))
+        dlg._pw_btn.clicked.connect(lambda: _password_now(dlg, e, False))
+        dlg._pw_clr.clicked.connect(lambda: _password_now(dlg, e, True))
     s3 = section("الصلاحية على الجهاز", "shield")
     s3.form.addRow(_T("نوع المستخدم"), wide(R.combo("device_priv", (("مستخدم عادي", "0"), ("مدير الجهاز", "14")), "0")))
     s4 = section("اللون والتمييز", "chart")

@@ -329,7 +329,7 @@ class ContractsPage(pages.Page):
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "عقد العمل", "عقود الموظفين: تبدأ باسم الشركة وبياناتها وتُملأ من ملف الموظف — طباعة وPDF وصورة")
-        r = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث باسم الموظف أو رقمه أو رقم العقد ...")); self.q.textChanged.connect(self.refresh); r.addWidget(self.q, 1)
+        r = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث باسم الموظف أو رقمه أو رقم العقد ...")); pages.debounce(self.q, self.refresh, 300); r.addWidget(self.q, 1)
         for text, fn, ic, perm in (("عقد جديد", self.add, "new", "employees.edit"), ("تعديل", self.edit, "emp", "employees.edit"), ("حذف", self.rm, "ban", "employees.edit"),
                                    ("طباعة", self.print_, "print", "export"), ("PDF", self.pdf, "download", "export")):
             r.addWidget(pages.icon_btn(text, fn, ic, "", "", perm=perm))
@@ -458,17 +458,23 @@ class EmployeePickerDialog(QDialog):
         return [self.lst.item(i) for i in range(self.lst.count()) if not self.lst.item(i).isHidden()]
 
     def _all(self, on):
+        self.lst.blockSignals(True)
         for it in self._vis():
             it.setCheckState(Qt.Checked if on else Qt.Unchecked)
+        self.lst.blockSignals(False); self._count()
 
     def _inv(self):
+        self.lst.blockSignals(True)
         for it in self._vis():
             it.setCheckState(Qt.Unchecked if it.checkState() == Qt.Checked else Qt.Checked)
+        self.lst.blockSignals(False); self._count()
 
     def _filter(self, t):
         t = t.strip().lower()
+        self.lst.setUpdatesEnabled(False)
         for i in range(self.lst.count()):
             it = self.lst.item(i); it.setHidden(bool(t) and t not in it.text().lower())
+        self.lst.setUpdatesEnabled(True)
 
     def _count(self, *_):
         self.cnt.setText(T("المحدد: %d") % len(self.ids()))
