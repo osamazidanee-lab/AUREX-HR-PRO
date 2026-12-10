@@ -1,5 +1,5 @@
 """ألوان الوضع الليلي: نص فاتح على أسطح داكنة بتباين مقروء."""
-import importlib.util, os, re
+import importlib.util, os
 
 spec = importlib.util.spec_from_file_location("darkmap", os.path.join(os.path.dirname(__file__), "..", "zkdesk", "gui", "darkmap.py"))
 D = importlib.util.module_from_spec(spec); spec.loader.exec_module(D)

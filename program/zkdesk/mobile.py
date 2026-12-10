@@ -799,6 +799,7 @@ const API="/api/v1";
 const store={get:k=>localStorage.getItem(k),set:(k,v)=>localStorage.setItem(k,v),del:k=>localStorage.removeItem(k)};
 const $ = sel => document.querySelector(sel);
 function render(html){ $("#card").innerHTML = html; }
+function esc(v){ return String(v==null?"":v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function buf2hex(b){return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
 async function hmac(secret, msg){
   const enc = new TextEncoder();
@@ -855,7 +856,7 @@ function screenPair(err){
     <input id="code" placeholder="رقم الموظف" inputmode="numeric">
     <input id="pin" placeholder="الرمز الشخصي" inputmode="numeric" type="password" maxlength="8">
     <button class="primary" onclick="doPair()">ربط هذا الجوال</button>
-    <div class="msg ${err?'err':''}">${err||''}</div>`);
+    <div class="msg ${err?'err':''}">${esc(err)}</div>`);
 }
 window.doPair = async function(){
   const code = $("#code").value.trim(), pin = $("#pin").value.trim();
@@ -874,13 +875,13 @@ window.doPair = async function(){
 function screenMain(msg, ok){
   render(`
     <h1>AUREX HR PRO</h1>
-    <div class="name">👋 ${store.get("mh_name")||''}</div>
+    <div class="name">👋 ${esc(store.get("mh_name"))}</div>
     <div class="times" id="times">جاري التحميل...</div>
     <button class="in" onclick="punch()">✅ تسجيل حضور</button>
     <button class="out" onclick="punch()">⏹ تسجيل انصراف</button>
     <button class="primary" onclick="screenLeave()">📅 طلب إجازة</button>
     <button class="loan" onclick="screenLoan()">💰 طلب سلفة</button>
-    <div class="msg ${ok===false?'err':ok===true?'ok':''}">${msg||''}</div>
+    <div class="msg ${ok===false?'err':ok===true?'ok':''}">${esc(msg)}</div>
     <a class="reset" onclick="doReset()">فصل هذا الجوال</a>`);
   refreshTimes();
 }
@@ -1188,7 +1189,8 @@ class _H(BaseHTTPRequestHandler):
         except Exception:
             code, ctype, out = 500, "application/json", b'{"error":"internal"}'
         self.send_response(code)
-        for k, v in (("Content-Type", ctype), ("Content-Length", str(len(out))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("Connection", "close")):
+        for k, v in (("Content-Type", ctype), ("Content-Length", str(len(out))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
+                     ("Referrer-Policy", "no-referrer"), ("Connection", "close")):
             self.send_header(k, v)
         self.end_headers(); self.wfile.write(out)
 

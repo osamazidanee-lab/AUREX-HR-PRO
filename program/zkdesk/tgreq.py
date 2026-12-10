@@ -9,7 +9,7 @@ import json
 import re
 import time
 import urllib.request
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 
 from . import errands, hrx
 

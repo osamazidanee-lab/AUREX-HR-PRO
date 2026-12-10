@@ -89,6 +89,15 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
 LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 
 
+def _parse_ts(ts):
+    """تحويل نص البصمة لوقت — fromisoformat أسرع بنحو 10 مرات من strptime (مهم مع مئات آلاف البصمات)."""
+    s = str(ts)[:19]
+    try:
+        return datetime.fromisoformat(s)
+    except ValueError:
+        return datetime.strptime(s, FMT)
+
+
 def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, errands=None):
     """متل month_rows بالضبط لكن بمدى تواريخ حر (a..b ضمناً) بدل حصره بشهر كامل — يسمح ببحث/تقرير حضور
     موظف لأي مدى (أسبوع، مدى مخصص، أو حتى يوم واحد) بلا تكرار منطق day_row."""
@@ -99,7 +108,7 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
         sh = shift(day) if callable(shift) else shift
         return bool(sh) and _m(sh.get("end_t", "16:00")) <= _m(sh.get("start_t", "08:00")) if sh and sh.get("end_t") and sh.get("start_t") else False
     for ts in punches:
-        t = ts if isinstance(ts, datetime) else datetime.strptime(str(ts)[:19], FMT)
+        t = ts if isinstance(ts, datetime) else _parse_ts(ts)
         k = t.date()
         if t.hour < 12:                               # صباح بعد وردية ليلية الأمس → يُنسب للأمس
             pk = k - timedelta(days=1)

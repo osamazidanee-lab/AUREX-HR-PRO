@@ -11,7 +11,7 @@ LEVEL = {"high": "عالية", "medium": "متوسطة"}
 
 class TamperPage(Page):
     H = ["الخطورة", "النوع", "الوقت", "الموظف/الموظفون", "الجهاز", "التفاصيل"]
-    PH = ["الموظفان", "عدد المرات", "عدد الأيام", "الخطورة"]
+    PH = ["الموظفان", "مرات", "أيام التزامن", "نسبة التزامن", "الخطورة"]
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "كشف التلاعب بالبصمة", "أنماط مشبوهة من سجل البصمات: بصمة عن زميل، تنقّل مستحيل بين جهازين، وبصمات كثيرة غير منطقية — للمراجعة لا للحكم")
@@ -42,7 +42,7 @@ class TamperPage(Page):
         p2 = uikit.panel("أزواج متكررة (بصمة عن زميل)"); p2.title.setStyleSheet("font-size:15px;font-weight:900;color:#7C2D12")
         self.pt = make_table(self.PH); p2.body.addWidget(self.pt, 1)
         hint = QLabel("<b>كيف تقرأ النتائج؟</b><br>• <b>بصمة عن زميل</b>: موظفان يبصمان على نفس الجهاز بفارق ثوانٍ. مرة واحدة قد تكون طابوراً؛ "
-                      "تكرار نفس الزوج عدة أيام مؤشر قوي على أن أحدهما يبصم عن الآخر.<br>• <b>تنقّل مستحيل</b>: نفس الموظف على جهازين بفارق دقائق — "
+                      "المهم «نسبة التزامن»: إذا تزامنا في أغلب الأيام التي حضرا فيها معاً فهو مؤشر قوي (التزامن العابر في الطوابير لا يُعرض).<br>• <b>تنقّل مستحيل</b>: نفس الموظف على جهازين بفارق دقائق — "
                       "قد يعني مشاركة الرمز أو البطاقة.<br>• <b>بصمات كثيرة</b>: عبث بالجهاز أو خلل فيه.<br>أجهزة «فتح الأبواب» والبصمات اليدوية لا تُفحص.")
         hint.setWordWrap(True); hint.setObjectName("hint"); p2.body.addWidget(hint); cols.addWidget(p2, 2)
         self.v.addLayout(cols, 1)
@@ -83,7 +83,7 @@ class TamperPage(Page):
             it = self.t.item(i, 0)
             if it:
                 it.setForeground(QColor("#B91C1C" if c["level"] == "high" else "#B45309"))
-        fill(self.pt, [(" و ".join(p["names"]), p["times"], p["days"], LEVEL[p["level"]]) for p in self._pairs])
+        fill(self.pt, [(" و ".join(p["names"]), p["times"], "%d من %d" % (p["days"], p["both"]), "%d%%" % (p["ratio"] * 100), LEVEL[p["level"]]) for p in self._pairs])
         self.h_all.big.setText(str(len(cs))); self.h_high.big.setText(str(sum(1 for c in cs if c["level"] == "high")))
         self.h_buddy.big.setText(str(len(self._pairs))); self.h_tele.big.setText(str(sum(1 for c in cs if c["kind"] == "teleport")))
 

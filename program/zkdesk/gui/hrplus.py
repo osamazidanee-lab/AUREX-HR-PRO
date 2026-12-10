@@ -3,8 +3,8 @@ import html as _html
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPixmap, QTextDocument
-from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QComboBox, QDateEdit, QDialog, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit,
-                               QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QDoubleSpinBox, QVBoxLayout, QWidget, QLayout)
+from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QComboBox, QDateEdit, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QMenu, QPlainTextEdit, QPushButton, QScrollArea, QDoubleSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, attreport, hrx
 from ..i18n import T
 from . import pages, theme

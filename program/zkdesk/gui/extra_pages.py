@@ -574,19 +574,21 @@ class ScheduleCell(QStyledItemDelegate):
         d = idx.data(Qt.UserRole)
         if not isinstance(d, dict):
             return super().paint(p, opt, idx)
-        from . import uikit
+        from . import uikit, theme as _th
         p.save(); p.setRenderHint(QPainter.Antialiasing)
         r = QRectF(opt.rect).adjusted(4, 4, -4, -4)
         f = QFont(opt.font)
         if d.get("emp"):
             av = uikit.avatar(d["title"], d.get("i", 0), 17).pixmap(34, 34)
             p.drawPixmap(int(r.right() - 36), int(r.center().y() - 17), av)
-            p.setPen(QColor("#0B1B3F")); f.setBold(True); f.setPointSizeF(9.5); p.setFont(f)
+            p.setPen(QColor("#E2E8F0" if _th.DARK else "#0B1B3F")); f.setBold(True); f.setPointSizeF(9.5); p.setFont(f)
             p.drawText(QRectF(r.left(), r.top() + 6, r.width() - 44, 22), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d["title"])
-            p.setPen(QColor("#64748B")); f.setBold(False); f.setPointSizeF(8); p.setFont(f)
+            p.setPen(QColor("#94A3B8" if _th.DARK else "#64748B")); f.setBold(False); f.setPointSizeF(8); p.setFont(f)
             p.drawText(QRectF(r.left(), r.top() + 28, r.width() - 44, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d.get("sub", ""))
             p.restore(); return
         bg, fg, bd = d["tone"]
+        if _th.DARK and d["tone"] is REST_T:            # 100.10.2: خلية «راحة» كانت بيضاء ساطعة بالوضع الليلي
+            bg, fg, bd = "#1E293B", "#94A3B8", "#475569"
         pen = QPen(QColor(bd), 1, Qt.DashLine if d.get("dash") else Qt.SolidLine)
         if d.get("today"):
             pen = QPen(QColor("#2563EB"), 2.5)

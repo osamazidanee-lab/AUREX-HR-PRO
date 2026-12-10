@@ -64,7 +64,7 @@ def test_detect_patterns():
           P("3", "01 10:00:00"), P("4", "01 10:05:00"),         # 5 دقائق: طبيعي
           P("5", "01 09:00:00", 1), P("5", "01 09:00:40", 2),   # تنقّل مستحيل
           ] + [P("6", "03 %02d:00:00" % h) for h in range(8, 16)]   # 8 بصمات
-    cases, pairs = anomalies.detect(ps, {"1": "أحمد", "2": "سامي"}, {1: "الرئيسي", 2: "المخزن"}, max_per_day=6)
+    cases, pairs = anomalies.detect(ps, {"1": "أحمد", "2": "سامي"}, {1: "الرئيسي", 2: "المخزن"}, max_per_day=6, pair_repeat=2)
     kinds = {}
     for c in cases:
         kinds.setdefault(c["kind"], []).append(c)
@@ -188,6 +188,7 @@ def test_new_screens_render(tmp_path, monkeypatch):
     r.add_employee(code="1", name_ar="أحمد"); r.add_employee(code="2", name_ar="سامي")
     today = datetime.now().strftime("%Y-%m-%d")
     r.add_punches(d, [("1", today + " 00:00:01", 0, 0), ("2", today + " 00:00:04", 0, 0)])
+    r.set_setting("tamper_pair_repeat", "1")
 
     class L:
         info = {"features": ["hr"], "name": "x", "exp": None}
@@ -200,4 +201,16 @@ def test_new_screens_render(tmp_path, monkeypatch):
     ap.dev_t.cellWidget(0, 2).setValue(7); assert int(r.device(d)["sync_min"]) == 7
     res = [{"emp": {**r.employees()[0], "bank_account": "123"}, "pay": {"net": 1000.0}}]
     dlg = pages.BankFileDialog(None, r, res, "2026-12"); assert "1 موظف" in dlg.info.text()
-    assert gui.VERSION == "100.10.1" and "IT-OSAMA ZIDAN" in gui.VERSION_TAG
+    assert gui.VERSION.startswith("100.10.") and "IT-OSAMA ZIDAN" in gui.VERSION_TAG
+
+
+def test_busy_queue_is_not_buddy_but_habit_is():
+    """طابور مزدحم: تزامن عابر لا يُعرض؛ زوج يتزامن في أغلب أيامه = خطورة عالية."""
+    P = lambda c, t: {"code": c, "ts": t, "device_id": 1}
+    ps = []
+    for day in range(1, 21):
+        d = "2026-11-%02d" % day
+        ps += [P("1", d + " 08:00:00"), P("2", d + " 08:00:05")] if day % 4 else [P("1", d + " 08:00:00"), P("2", d + " 08:30:00")]
+        ps += [P("3", d + " 07:50:00"), P("4", d + " 07:%02d:00" % (50 if day in (3, 11) else 20))]   # صدفة يومين من 20
+    cases, pairs = anomalies.detect(ps)
+    assert [p["codes"] for p in pairs] == [("1", "2")] and pairs[0]["level"] == "high" and pairs[0]["both"] == 20

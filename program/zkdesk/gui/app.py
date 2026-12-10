@@ -1,13 +1,11 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
-import os, sys, json, urllib.parse
-from PySide6.QtCore import QEasingCurve, QEvent, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QPainterPath, QColor, QPen, QBrush,
-                            QLinearGradient, QRadialGradient, QConicalGradient)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QListWidget, QListWidgetItem,
-                               QGraphicsOpacityEffect, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
+import os, sys
+from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QColor, QPen, QBrush,
+                            QLinearGradient)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
-from zkapp.config import DATA_DIR
 from .. import backup, crypto, dbpass, dbsettings, netsys, schema, sqlsrv, vault
 from .. import hrx, i18n
 from ..i18n import T
@@ -17,9 +15,9 @@ from .. import perms
 from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
-from .pages import EmployeeDialog, fit_window, rtl_form
+from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.10.1"
+VERSION = "100.10.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -100,6 +98,38 @@ def auth_buttons(v, ok_text, on_ok, on_cancel):
     bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel))
     ok = bb.button(QDialogButtonBox.Ok); ok.setText(ok_text); ok.setObjectName("primary"); ok.setMinimumWidth(180)
     bb.accepted.connect(on_ok); bb.rejected.connect(on_cancel); v.addSpacing(4); v.addWidget(bb)
+
+
+class _LazyPages(dict):
+    """صفحات تُبنى عند أول طلب: «in» و len والتكرار تشمل كل الأقسام المسجّلة، و items() الصفحات المبنية فقط."""
+    def __init__(self, build):
+        super().__init__(); self._build, self._make = build, {}
+
+    def register(self, key, make):
+        self._make[key] = make
+
+    def __missing__(self, key):
+        if key not in self._make:
+            raise KeyError(key)
+        w = self._build(key, self._make[key]); dict.__setitem__(self, key, w); return w
+
+    def __contains__(self, key):
+        return key in self._make
+
+    def __len__(self):
+        return len(self._make)
+
+    def __iter__(self):
+        return iter(list(self._make))
+
+    def keys(self):
+        return list(self._make)
+
+    def get(self, key, default=None):
+        return self[key] if key in self._make else default
+
+    def built(self, key):
+        return dict.__contains__(self, key)
 
 
 class UnlockDialog(QDialog):
@@ -511,7 +541,7 @@ class MainWindow(QMainWindow):
         self.nav_tabs, self.nav_group_of = [], {}
         root.addWidget(self.navrow)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
-        self.sections, self.index, self.pages = {}, {}, {}
+        self.sections, self.index, self.pages = {}, {}, _LazyPages(self._build_page)
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
@@ -533,12 +563,8 @@ class MainWindow(QMainWindow):
             visible = []
             for key in keys:
                 title, ic, c1, c2, perm, sub = SECTIONS[key]
-                w = factory[key](); w.can = self.can; w.username = user["username"]; w.max_amount = self.max_amount; w.apply_perms()
-                # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد) — بتغيير واحد هون
-                # كل الصفحات (~24) تاخد شارتها دفعة وحدة بدل تعديل كل صنف صفحة لحاله.
-                if hasattr(w, "set_icon"):
-                    w.set_icon(ic, c1, c2)
-                self.pages[key] = w; self.index[key] = self.stack.addWidget(self._scrollable(w))
+                # 100.10.2: الصفحة تُبنى عند أول فتح لها فقط (كانت تُبنى كل الـ 40 عند الدخول) — مكانها محجوز بعنصر فارغ.
+                self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
                 if self.can(perm):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
@@ -581,6 +607,19 @@ class MainWindow(QMainWindow):
         self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
+
+    def _build_page(self, key, make):
+        """يبني صفحة عند أول طلب لها ويضعها مكان العنصر المحجوز بنفس الترتيب."""
+        title, ic, c1, c2, perm, sub = SECTIONS[key]
+        w = make(); w.can = self.can; w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
+        # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
+        if hasattr(w, "set_icon"):
+            w.set_icon(ic, c1, c2)
+        i = self.index[key]; ph = self.stack.widget(i)
+        self.stack.insertWidget(i, self._scrollable(w))
+        if ph is not None:
+            self.stack.removeWidget(ph); ph.deleteLater()
+        return w
 
     @staticmethod
     def _scrollable(page):
@@ -908,6 +947,8 @@ class MainWindow(QMainWindow):
         self.cur = key; self.bg.set_theme(key)
         if key in getattr(self, "nav_group_of", {}):
             self._show_group(self.nav_group_of[key])
+        if key != "home":
+            self.pages[key]                                 # يبنيها إن لم تُبنَ بعد
         self.stack.setCurrentIndex(self.index[key])
         w = self.pages.get(key) or self.stack.currentWidget()
         if key == "home":

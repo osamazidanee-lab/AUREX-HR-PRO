@@ -1,9 +1,9 @@
 """التعاميم والإشعارات: رسالة لجوالات الموظفين، وطلبات تصحيح البصمة وتبديل الوردية، وحدود الموقع."""
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtWidgets import QPushButton, QCheckBox, QComboBox, QDoubleSpinBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QPushButton, QCheckBox, QComboBox, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QSpinBox, QTabWidget, QVBoxLayout, QWidget
 from .. import phonebox
 from ..i18n import T
-from . import glassui, pages, theme
+from . import glassui, theme
 from .pages import Page, fill, icon_btn, make_table, say
 
 

@@ -1,7 +1,6 @@
 """5.0.1: بطاقة الموظف، تقارير تيليجرام (جدول)، الجدولة، السحب التلقائي وتنبيه الانقطاع."""
 import os, sys, json
 from datetime import date, datetime
-from types import SimpleNamespace as NS
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import pytest
 from zkdesk import automation, schema, summary, tgreport

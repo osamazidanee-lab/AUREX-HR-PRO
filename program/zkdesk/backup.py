@@ -1,7 +1,7 @@
 """نسخ احتياطي مشفّر بكلمة سر (يضعها المستخدم أول تسجيل دخول) واسترجاع كامل أو لقسم واحد.
 الحقول الحساسة تُفكّ داخل النسخة (المحمية بكلمة السر) وتُعاد تشفيرها بمفتاح القاعدة الحالي عند الاسترجاع،
 فتعمل النسخة حتى على جهاز/قاعدة بمفتاح مختلف."""
-import base64, gzip, hashlib, json, os
+import gzip, hashlib, json, os
 from datetime import datetime
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM

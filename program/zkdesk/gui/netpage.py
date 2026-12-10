@@ -445,11 +445,22 @@ class NetworkPage(Page):
         if not ask(self, "ربط هذا الجهاز بسيرفر يعني أنه سيعمل على بيانات الجهاز الرئيسي بدل قاعدته المحلية الحالية (تبقى محفوظة كما هي). متابعة؟"):
             return
         conn_file, key_file = _paths()
-        backup = (open(conn_file, encoding="utf-8").read(), open(key_file, encoding="utf-8").read())
+        import os
+
+        def _read(p):        # 100.10.2: جهاز منفرد قد لا يملك ملف إعدادات اتصال بعد — كان الزر ينهار هنا
+            try:
+                return open(p, encoding="utf-8").read() if os.path.exists(p) else ""
+            except OSError:
+                return ""
+        backup = (_read(conn_file), _read(key_file))
         d = JoinDialog(self)
         if d.exec() == QDialog.Accepted and d.db is not None:
-            cfg = netsys.read_conf(conn_file); cfg["previous_local"] = backup[0]; netsys.write_conf(conn_file, cfg)
-            open(key_file + ".local.bak", "w", encoding="utf-8").write(backup[1])
+            cfg = netsys.read_conf(conn_file)
+            if backup[0]:
+                cfg["previous_local"] = backup[0]
+            netsys.write_conf(conn_file, cfg)
+            if backup[1]:
+                open(key_file + ".local.bak", "w", encoding="utf-8").write(backup[1])
             say(self, "تم. سيُعاد تشغيل البرنامج على السيرفر.")
             if self.win and hasattr(self.win, "restart_app"):
                 self.win.restart_app()

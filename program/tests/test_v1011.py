@@ -48,7 +48,7 @@ def test_all_designed_pages_render():
 
 def test_designed_documents():
     _app()
-    from zkdesk.gui import hrplus, more, pages, pdf
+    from zkdesk.gui import hrplus, pages, pdf
     r = _repo(); pages.set_active_repo(r); e = r.employees()[0]
     x = A.month_all(r, date.today().strftime("%Y-%m"), emp_id=e["id"])[0]
     h = pages.slip_html(date.today().strftime("%Y-%m"), x)
