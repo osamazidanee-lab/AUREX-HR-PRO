@@ -250,12 +250,14 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None, name_lang=No
 NAME_MAX = 24  # أقصى عدد أحرف يقبله حقل الاسم على جهاز البصمة (بترميز cp1256 بايت واحد لكل حرف)
 
 
-def push_users(repo, dev, factory=None):
-    """يرسل الموظفين النشطين (رقم+اسم+بطاقة). البصمات نفسها تُسجَّل على الجهاز مباشرة."""
+def push_users(repo, dev, factory=None, codes=None):
+    """يرسل الموظفين النشطين (رقم+اسم+بطاقة)، أو المحدَّدين فقط إن مُرِّرت codes (قائمة أرقام موظفين). البصمات نفسها تُسجَّل على الجهاز."""
     if _is_hikvision(dev):
         from . import hikdevice
-        return hikdevice.push_users(repo, dev, factory)
+        return hikdevice.push_users(repo, dev, factory, codes)
     emps, sent, skipped, truncated, c = repo.employees(), 0, [], [], None
+    if codes is not None:
+        keep = {str(x) for x in codes}; emps = [e for e in emps if e["code"] in keep]
     try:
         c = _conn(dev, factory)
         for e in emps:

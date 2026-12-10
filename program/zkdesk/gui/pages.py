@@ -1878,13 +1878,22 @@ class DevicesPage(Page):
                      lambda r: "تم: %(total)d مستخدم — أُعيد كتابة اسم %(updated)d موظف من الجهاز" % r)
 
     def on_push(self):
-        if self.cur() and ask(self, "إرسال الموظفين النشطين (الرقم والاسم والبطاقة) إلى الجهاز؟"):
-            def show(r):
-                msg = "أُرسل %d موظف%s" % (r["sent"], ("، وتخطّى %d بلا رقم جهاز صالح" % len(r["skipped"])) if r["skipped"] else "")
-                if r.get("truncated"):
-                    msg += "\n⚠️ الاسم طويل وانقصّ على الجهاز (حد %d حرفاً) لهؤلاء:\n   " % zkdevice.NAME_MAX + "\n   ".join(r["truncated"])
-                return msg
-            self._go("إرسال الموظفين", lambda d: zkdevice.push_users(self.repo, d, self.factory), show)
+        """إرسال الموظفين للجهاز: الكل أو المحدَّدين فقط (قائمة مع بحث وتحديد الكل)."""
+        if not self.cur():
+            return
+        dlg = PushUsersDialog(self.repo)
+        if dlg.exec() != QDialog.Accepted:
+            return
+        codes = dlg.codes()
+        if not codes:
+            return say(self, "لم تحدّد أي موظف.", True)
+
+        def show(r):
+            msg = "أُرسل %d موظف%s" % (r["sent"], ("، وتخطّى %d بلا رقم جهاز صالح (%s)" % (len(r["skipped"]), "، ".join(map(str, r["skipped"][:8])))) if r["skipped"] else "")
+            if r.get("truncated"):
+                msg += "\n⚠️ الاسم طويل وانقصّ على الجهاز (حد %d حرفاً) لهؤلاء:\n   " % zkdevice.NAME_MAX + "\n   ".join(r["truncated"])
+            return msg
+        self._go("إرسال الموظفين", lambda d: zkdevice.push_users(self.repo, d, self.factory, codes), show)
 
     def on_time(self):
         self._go("ضبط وقت الجهاز", lambda d: zkdevice.set_time(d, self.factory), lambda r: "تم ضبط وقت الجهاز على وقت هذا الكمبيوتر")
@@ -1914,6 +1923,38 @@ class DevicesPage(Page):
                 self.log_box.appendPlainText("✅ تم تسجيل بصمة الموظف «%s» بنجاح — جاهز يبصم دخول/خروج من الآن" % e["name"])
             self.refresh()
         run_bg(self, lambda: zkdevice.enroll_user(d, uid, self.factory), done)
+
+
+class PushUsersDialog(QDialog):
+    """اختيار الموظفين المراد إرسالهم للجهاز: الكل (الافتراضي) أو تحديد بعضهم، مع بحث."""
+    def __init__(self, repo):
+        super().__init__(); self.setWindowTitle(T("إرسال الموظفين إلى الجهاز")); fit_window(self, 460, 560, margin=24, min_w=0, min_h=0)
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        v.addWidget(dialog_header(T("إرسال الموظفين إلى الجهاز"), "upload", "#2563EB", "#DBEAFE"))
+        body = QWidget(); b = QVBoxLayout(body); b.setContentsMargins(14, 12, 14, 12); v.addWidget(body, 1)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.textChanged.connect(self._filter); b.addWidget(self.q)
+        self.all = QCheckBox(T("تحديد الكل")); self.all.setChecked(True); self.all.toggled.connect(self._toggle_all); b.addWidget(self.all)
+        self.lst = QListWidget(); b.addWidget(self.lst, 1)
+        for e in repo.employees():
+            it = QListWidgetItem("%s — %s" % (e["code"], e["name"])); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked); it.setData(Qt.UserRole, e["code"]); self.lst.addItem(it)
+        self.cnt = QLabel(""); b.addWidget(self.cnt); self.lst.itemChanged.connect(lambda *_: self._count()); self._count()
+        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); b.addWidget(bb)
+
+    def _toggle_all(self, on):
+        for i in range(self.lst.count()):
+            if not self.lst.item(i).isHidden():
+                self.lst.item(i).setCheckState(Qt.Checked if on else Qt.Unchecked)
+
+    def _filter(self, t):
+        t = t.strip().lower()
+        for i in range(self.lst.count()):
+            self.lst.item(i).setHidden(bool(t) and t not in self.lst.item(i).text().lower())
+
+    def _count(self):
+        self.cnt.setText("%d / %d %s" % (len(self.codes()), self.lst.count(), T("موظف محدَّد")))
+
+    def codes(self):
+        return [self.lst.item(i).data(Qt.UserRole) for i in range(self.lst.count()) if self.lst.item(i).checkState() == Qt.Checked]
 
 
 class EnrollDialog(QDialog):

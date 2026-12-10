@@ -501,6 +501,10 @@ def tab_finger(dlg, e, pg):
     for hand, base in (("اليمنى", 0), ("اليسرى", 5)):
         for i, nm in enumerate(FINGERS):
             dlg._en_fing.addItem("%s — %s" % (_T(nm), _T(hand)), base + i)
+    from PySide6.QtWidgets import QSpinBox as _SB
+    sp = _SB(); sp.setRange(0, 65535); sp.setValue(dlg.uid.value()); sp.setToolTip(_T("رقم المستخدم على جهاز البصمة (0 = نفس رقم الموظف)"))
+    sp.valueChanged.connect(dlg.uid.setValue); dlg.uid.valueChanged.connect(sp.setValue)
+    s_en.form.addRow(_T("رقم البصمة على الجهاز"), sp)
     dlg._en_btn = QPushButton("👆 " + _T("تسجيل البصمة الآن")); dlg._en_btn.setCursor(Qt.PointingHandCursor)
     dlg._en_lbl = QLabel(""); dlg._en_lbl.setWordWrap(True)
     s_en.form.addRow(_T("الجهاز"), dlg._en_dev); s_en.form.addRow(_T("الإصبع"), dlg._en_fing); s_en.form.addRow("", dlg._en_btn); s_en.box.addWidget(dlg._en_lbl)

@@ -255,3 +255,25 @@ def test_enroll_employee_from_profile(monkeypatch):
     assert not zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 0, fk2)["ok"] and not fk2.calls
     assert not zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 12, FakeZK())["ok"]
     assert not zkdevice.enroll_employee(r, {"brand": "hikvision"}, emp, 0, FakeZK())["ok"]
+
+
+def test_push_selected_and_pull_roundtrip_visible(monkeypatch):
+    from types import SimpleNamespace as NS
+    from zkdesk import schema, zkdevice
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    for c, n in (("1", "أ"), ("2", "ب"), ("3", "ج")):
+        r.add_employee(code=c, name_ar=n)
+    monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
+    monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
+    fk = FakeZK(); res = zkdevice.push_users(r, {"brand": "zkteco"}, fk, ["1", "3"])
+    assert res["sent"] == 2 and sorted(k["user_id"] for _, k in fk.calls) == ["1", "3"]
+    assert zkdevice.push_users(r, {"brand": "zkteco"}, FakeZK())["sent"] == 3
+    # سحب من جهاز ثم الظهور بقائمة الموظفين (بما فيها مستخدم له نطاق أقسام)
+    r.scope = {99}
+    dev_users = FakeZK([NS(uid=7, user_id="70", name="نور", card=0), NS(uid=8, user_id="80", name="????", card=0)])
+    out = zkdevice.pull_users(r, {"brand": "zkteco"}, False, 0, dev_users)
+    assert out["new"] == 2 and out["bad_names"] == ["80"]
+    r.scope = None
+    assert {"70", "80"} <= {e["code"] for e in r.employees(False)}
