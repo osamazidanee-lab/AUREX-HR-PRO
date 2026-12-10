@@ -144,10 +144,17 @@ def make_table(headers, stretch=True):
     return t
 
 
-def debounce(edit, fn, ms=300):
-    """يؤخّر تنفيذ fn حتى يتوقف المستخدم عن الكتابة ms مللي ثانية — يمنع إعادة بناء جدول كبير مع كل حرف (سبب تعليق البحث)."""
+def debounce(edit, fn, ms=300, instant=None):
+    """يؤخّر تنفيذ fn حتى يتوقف المستخدم عن الكتابة ms مللي ثانية — يمنع إعادة بناء جدول كبير مع كل حرف (سبب تعليق البحث).
+    instant: دالة اختيارية؛ إن أعادت True (جدول صغير) يُنفَّذ البحث فوراً بلا تأخير."""
     t = QTimer(edit); t.setSingleShot(True); t.setInterval(ms); t.timeout.connect(fn)
-    edit.textChanged.connect(lambda *_: t.start()); return t
+
+    def on_change(*_):
+        if instant and instant():
+            t.stop(); fn()
+        else:
+            t.start()
+    edit.textChanged.connect(on_change); return t
 
 
 def hide_rows(t, rule):
@@ -2039,7 +2046,7 @@ class ReportsPage(Page):
         from . import hrplus
         self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
         top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); debounce(self.q, self._filter, 250); top.addWidget(self.q)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
         top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563EB"), ("ساعات إضافية", "#2563EB"))]
@@ -2150,7 +2157,7 @@ class PayrollPage(Page):
         for text, fn, ic in (("طباعة", self.print_, "print"), ("PDF", self.pdf, "download"), ("Excel", self.xlsx, "list")):
             top.addWidget(icon_btn(text, fn, ic, "", "", perm="export", primary=True))
         self.v.addLayout(top)
-        flt = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث بالاسم أو رقم الموظف ...")); self.q.setClearButtonEnabled(True); debounce(self.q, self._filter, 250); flt.addWidget(self.q, 1)
+        flt = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث بالاسم أو رقم الموظف ...")); self.q.setClearButtonEnabled(True); debounce(self.q, self._filter, 250, lambda: len(getattr(self, "data", [])) <= 300); flt.addWidget(self.q, 1)
         self.dep = QComboBox(); self.dep.addItem(T("كل الأقسام (مجموعة)"), None); [self.dep.addItem(d["name_ar"], d["id"]) for d in repo.departments()]; self.dep.currentIndexChanged.connect(self._filter); flt.addWidget(self.dep)
         for text, fn in (("تحديد الظاهر", lambda: self._mark(True)), ("إلغاء التحديد", lambda: self._mark(False))):
             b_ = QPushButton(T(text)); b_.setObjectName("seg"); b_.clicked.connect(lambda _=False, f=fn: f()); flt.addWidget(b_)

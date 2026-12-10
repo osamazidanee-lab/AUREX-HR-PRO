@@ -245,14 +245,14 @@ else:
         for txt in ("1", "12", "موظف رقم 2", "zzz", ""):
             ep_.q.blockSignals(True); ep_.q.setText(txt); ep_.q.blockSignals(False)
             t0 = _bt.time(); ep_._apply_filter(); app.processEvents()
-            print("BENCH employees filter %-12r rows=%d  %.0f ms" % (txt, len(ep_.rows), (_bt.time() - t0) * 1000))
+            print("BENCH employees filter %-12s rows=%d  %.0f ms" % (ascii(txt), len(ep_.rows), (_bt.time() - t0) * 1000))
         w.open("payroll"); pp_ = w.page("payroll")
         for _ in range(80):
             app.processEvents(); _bt.sleep(0.05)
         for txt in ("1", "موظف رقم 2", ""):
             pp_.q.blockSignals(True); pp_.q.setText(txt); pp_.q.blockSignals(False)
             t0 = _bt.time(); pp_._filter(); app.processEvents()
-            print("BENCH payroll filter %-12r %.0f ms" % (txt, (_bt.time() - t0) * 1000))
+            print("BENCH payroll filter %-12s %.0f ms" % (ascii(txt), (_bt.time() - t0) * 1000))
         t0 = _bt.time(); w.gsearch.setText("موظف رقم 77"); w._global_search()
         for _ in range(60):
             app.processEvents(); _bt.sleep(0.03)

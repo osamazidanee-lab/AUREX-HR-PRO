@@ -101,6 +101,8 @@ class AttendanceSearchPage(Page):
 
     def _searched_later(self, text):
         """يؤجّل تحديث القائمة حتى يتوقف المستخدم عن الكتابة (مع آلاف الموظفين كان كل حرف يعيد بناء القائمة)."""
+        if len(self.emps) <= 300:                 # قائمة صغيرة: فوري بلا تأخير
+            return self._searched(text)
         if self._stimer is None:
             self._stimer = QTimer(self); self._stimer.setSingleShot(True); self._stimer.setInterval(250)
             self._stimer.timeout.connect(lambda: self._searched(self.search.text()))
