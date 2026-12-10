@@ -169,6 +169,16 @@ def hide_rows(t, rule):
         t.setUpdatesEnabled(True)
 
 
+class NumItem(QTableWidgetItem):
+    """خلية تُرتَّب عددياً عند الضغط على عنوان العمود (2 قبل 10) وتبقى النصوص كما هي."""
+    def __lt__(self, other):
+        a, b = self.text().strip(), other.text().strip()
+        try:
+            return float(a.replace(",", "")) < float(b.replace(",", ""))
+        except ValueError:
+            return a < b
+
+
 def fill(t, rows, colors=None):
     h = t.horizontalHeader()
     auto = [j for j in range(t.columnCount()) if h.sectionResizeMode(j) == QHeaderView.ResizeToContents]
@@ -178,7 +188,7 @@ def fill(t, rows, colors=None):
     t.setRowCount(len(rows))
     for i, r in enumerate(rows):
         for j, c in enumerate(r):
-            it = QTableWidgetItem("" if c is None else (T(str(c)) if isinstance(c, str) else str(c))); it.setTextAlignment(Qt.AlignCenter)
+            it = NumItem("" if c is None else (T(str(c)) if isinstance(c, str) else str(c))); it.setTextAlignment(Qt.AlignCenter)
             if colors and colors[i]:
                 it.setForeground(QColor(theme.ink(colors[i])))
             t.setItem(i, j, it)

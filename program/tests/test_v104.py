@@ -335,3 +335,12 @@ def test_sequential_uid_and_renumber():
     assert repo.renumber_device_uids() == 1
     uids = {r["code"]: r["device_uid"] for r in repo.employees_unscoped(False)}
     assert sorted(uids.values()) == [1, 2, 3] and uids["5"] == 3
+
+
+def test_employees_sorted_numerically():
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); repo = Repo(db, bytes(range(32)))
+    for c in ("10", "102", "2", "A-1", "1", "11"):
+        repo.add_employee(code=c, name_ar="x" + c)
+    assert [e["code"] for e in repo.employees()] == ["1", "2", "10", "11", "102", "A-1"]

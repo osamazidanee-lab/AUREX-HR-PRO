@@ -169,14 +169,20 @@ class Repo:
 
     scope = None        # مجموعة أقسام المستخدم الحالي (None = الكل) — تُضبط عند الدخول من perms.scope()
 
+    @staticmethod
+    def _code_key(r):
+        """ترتيب طبيعي: الأرقام عددياً (1، 2، 10، 102) لا كنص (1، 10، 102، 2)، ثم الأكواد النصية."""
+        c = str(r.get("code") or "")
+        return (0, int(c), c) if c.isdigit() else (1, 0, c)
+
     def employees_unscoped(self, active_only=True):
         """كل الموظفين بغض النظر عن نطاق أقسام المستخدم — للعمليات الداخلية (سحب الجهاز، ربط البصمات)."""
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
-        return [self._dec(r) for r in self.db.q(sql)]
+        return sorted((self._dec(r) for r in self.db.q(sql)), key=self._code_key)
 
     def employees(self, active_only=True):
         sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
-        rows = [self._dec(r) for r in self.db.q(sql)]
+        rows = sorted((self._dec(r) for r in self.db.q(sql)), key=self._code_key)
         return [r for r in rows if r.get("dept_id") in self.scope] if self.scope else rows
 
     def employee(self, eid):
