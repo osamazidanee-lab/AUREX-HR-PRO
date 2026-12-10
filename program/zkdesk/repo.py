@@ -264,7 +264,7 @@ class Repo:
     EMP_TABLES = (("punches", "بصمة"), ("leaves", "إجازة"), ("loans", "سلفة"), ("adjustments", "تعديل راتب"), ("contracts", "عقد"),
                   ("hr_warnings", "إنذار"), ("hr_custody", "عهدة"), ("hr_reviews", "تقييم"), ("hr_files", "ملف مرفق"),
                   ("hr_loan_requests", "طلب سلفة"), ("errands", "مشوار"))
-    EMP_JSON_LISTS = (("fix_list", "طلب تصحيح بصمة"), ("swap_list", "طلب تبديل وردية"), ("ask_list", "طلب للإدارة"))
+    EMP_JSON_LISTS = (("fix_list", "طلب تصحيح بصمة"), ("swap_list", "طلب تبديل وردية"), ("ask_list", "طلب للإدارة"), ("settlements", "مخالصة"))
 
     def _json_setting(self, k, default):
         import json
@@ -625,6 +625,37 @@ class Repo:
             raise ValueError("المبلغ والقسط يجب أن يكونا أكبر من صفر")
         return self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
                                         "start_month": start_month, "note": note, "stopped": 0})
+
+    def unlink_mobile(self, eid):
+        """فكّ ربط هواتف موظف بتطبيق الموظفين (يُستعمل عند اعتماد المخالصة). يرجع عدد الأجهزة المفكوكة."""
+        devs = self._json_setting("mobile_emp_devices", {})
+        gone = [did for did, d in devs.items() if isinstance(d, dict) and d.get("emp_id") == eid]
+        for did in gone:
+            devs.pop(did); self.set_secret("medev_" + did, "")
+        if gone:
+            self._set_json_setting("mobile_emp_devices", devs)
+        return len(gone)
+
+    def loan_remaining(self, eid, month):
+        """المتبقي من سلف الموظف حتى شهر معيّن «YYYY-MM» (القسط × الأشهر المنقضية منذ البداية، محدود بأصل السلفة)."""
+        y, m = map(int, month.split("-")); left = 0.0
+        for ln in self.loans():
+            if ln["emp_id"] != eid:
+                continue
+            try:
+                sy, sm = map(int, str(ln["start_month"])[:7].split("-"))
+            except ValueError:
+                continue
+            paid_months = max(0, (y - sy) * 12 + (m - sm))
+            left += max(0.0, float(ln["amount"]) - float(ln["installment"]) * paid_months)
+        return round(left, 2)
+
+    def add_settlement(self, rec):
+        items = self._json_setting("settlements", [])
+        items.append(rec); self._set_json_setting("settlements", items[-500:])
+
+    def settlements(self):
+        return self._json_setting("settlements", [])
 
     def loans(self):
         out = []

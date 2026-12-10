@@ -1090,7 +1090,7 @@ def handle(st, method, raw_path, body, headers, ip):
             lid = int(path.rsplit("/", 1)[1])
         except ValueError:
             raise ApiError(400, "رقم غير صالح")
-        act = data.get("action"); key = str(data.get("key", ""))[:64]
+        act = data.get("action")
         if act not in ("approve", "reject"):
             raise ApiError(400, "إجراء غير معروف")
         l = next((x for x in repo.leaves() if x["id"] == lid), None)

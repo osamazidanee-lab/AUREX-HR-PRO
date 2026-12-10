@@ -14,12 +14,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, attsearch, bcast, emppage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
+from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "10.9.0"
+VERSION = "10.10.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -63,11 +63,11 @@ class SplashScreen(QSplashScreen):
         logo = _oz_pixmap().scaledToWidth(int(size * .3), Qt.SmoothTransformation)
         p.drawPixmap(int((size - logo.width()) / 2), int(size * .2), logo)
         ty = size * .53
-        p.setPen(QColor("#1E293B")); f2 = QFont("Segoe UI", int(size * .036)); f2.setBold(True); p.setFont(f2)
+        p.setPen(QColor("#1E293B")); f2 = QFont(fonts.family(), int(size * .036)); f2.setBold(True); p.setFont(f2)
         p.drawText(QRectF(0, ty, size, size * .07), Qt.AlignCenter, "AUREX HR PRO")
-        p.setPen(QColor("#64748B")); p.setFont(QFont("Segoe UI", int(size * .019)))
+        p.setPen(QColor("#64748B")); p.setFont(QFont(fonts.family(), int(size * .019)))
         p.drawText(QRectF(0, ty + size * .08, size, size * .05), Qt.AlignCenter, "نظام إدارة الموارد البشرية والحضور والرواتب")
-        p.setPen(QColor("#2563EB")); p.setFont(QFont("Segoe UI", int(size * .02)))
+        p.setPen(QColor("#2563EB")); p.setFont(QFont(fonts.family(), int(size * .02)))
         p.drawText(QRectF(0, ty + size * .2, size, size * .05), Qt.AlignCenter, status_text)
         p.end()
         return pm
@@ -75,11 +75,11 @@ class SplashScreen(QSplashScreen):
 
 def auth_card(dlg, title, sub):
     """بطاقة بيضاء برأس شعار A لشاشات الدخول وقاعدة البيانات."""
-    dlg.setObjectName("authwin"); dlg.setMinimumWidth(460)
+    dlg.setObjectName("authwin"); dlg.setFixedWidth(440)                # تصميم 10.10.0: بطاقة مدمجة بوسط الشاشة
     outer = QVBoxLayout(dlg); outer.setContentsMargins(18, 18, 18, 18)
     card = QFrame(); card.setObjectName("authcard"); outer.addWidget(card)
-    v = QVBoxLayout(card); v.setContentsMargins(28, 20, 28, 22); v.setSpacing(9)
-    v.addWidget(brand_label(68))
+    v = QVBoxLayout(card); v.setContentsMargins(28, 18, 28, 22); v.setSpacing(8)
+    top = QHBoxLayout(); top.addStretch(); top.addWidget(brandfx.Rings(_oz_pixmap(), 124)); top.addStretch(); v.addLayout(top)
     for text, name in (("AUREX HR PRO", "authsub"), (title, "authtitle"), (sub, "authsub")):
         if text:
             l = QLabel(text); l.setObjectName(name); l.setAlignment(Qt.AlignCenter); l.setWordWrap(True); v.addWidget(l)
@@ -328,7 +328,7 @@ SECTIONS = {
     "leaves": ("الإجازات", "leave", "#14b8a6", "#22c55e", "leaves", "طلبات وأرصدة"),
     "loans": ("السلف والقروض", "wallet", "#f59e0b", "#ef4444", "loans", "أقساط تلقائية"),
     "adjust": ("مكافآت وإضافي", "gift", "#2563EB", "#f97316", "adjust", "إضافي بسعر مستقل"),
-    "eos": ("نهاية الخدمة", "wallet", "#2563EB", "#DBEAFE", "employees.salary", "حساب المكافأة"),
+    "eos": ("المخالصة ونهاية الخدمة", "wallet", "#2563EB", "#DBEAFE", "employees.salary", "مخالصة وإخلاء طرف"),
     "warnings": ("الإنذارات", "ban", "#2563EB", "#DBEAFE", "employees.edit", "الإنذارات والمخالفات"),
     "custody": ("العُهد", "key", "#2563EB", "#DBEAFE", "employees.edit", "تسليم وإرجاع"),
     "reviews": ("تقييم الأداء", "check", "#2563EB", "#DBEAFE", "employees.edit", "تقييم دوري"),
@@ -980,6 +980,28 @@ def start_db(app):
             msg(None, "SQL Server", "تعذّر فتح القاعدة:\n%s" % str(ex)[:400], True)
 
 
+def _loading_steps(repo):
+    """خطوات بطاقة التحميل بعد الدخول: كل خطوة تقرأ رقماً سريعاً من القاعدة (بفهرس) فتُسخِّن الاتصال وتُطمئن المستخدم."""
+    from datetime import date, timedelta
+    d0 = date.today(); a, b = d0.isoformat() + " 00:00:00", (d0 + timedelta(days=1)).isoformat() + " 00:00:00"
+    soon = (d0 + timedelta(days=30)).isoformat()
+
+    def cnt(sql, args=()):
+        r = repo.db.one(sql, args); return int(list(dict(r).values())[0] or 0) if r else 0
+
+    def alerts():
+        n = 0
+        for e in repo.employees():
+            for k in ("contract_end", "iqama_exp", "passport_exp", "permit_exp"):
+                v = str(e.get(k) or "")
+                if len(v) == 10 and v <= soon:
+                    n += 1
+        return n
+    return [("الموظفون", lambda: len(repo.employees())), ("بصمات اليوم", lambda: cnt("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
+            ("الحضور اليوم", lambda: cnt("SELECT COUNT(DISTINCT code) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
+            ("الأجهزة", lambda: len(repo.devices())), ("التنبيهات", alerts)]
+
+
 def main():
     # يسمح لويندوز بإعطاء الدقة والمقاسات الحقيقية للشاشة بدل تكبيرها/تصغيرها هو بنفسه (DPI virtualization)،
     # وهو السبب المعتاد وراء ظهور النافذة بمقاس أو خط غير صحيحين على شاشات اللابتوب ذات التكبير (125%/150%).
@@ -991,7 +1013,7 @@ def main():
     os.environ.setdefault("QT_ENABLE_HIGHDPI_SCALING", "1")
     app = QApplication(sys.argv)
     app.setApplicationName("AUREX HR PRO"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
-    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); app.setFont(QFont("Segoe UI", 10)); theme.apply(app); i18n.install_auto(app)
+    app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); fonts.apply(app); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
@@ -1025,7 +1047,11 @@ def main():
         bd.exec()
         repo.set_backup_pw(bd.a.text())
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
+    splash.hide()
+    loader = brandfx.LoadingCard(_loading_steps(repo)); loader.run()
+    loader.status.setText("جارِ تجهيز الواجهة..."); QApplication.processEvents()
     win = MainWindow(repo, lc, ld.user)
+    loader.close()
     # فتح النافذة مكبّرة دائماً بدل الاعتماد على حجم افتراضي قد يكون صغيراً على بعض الشاشات (طلب المستخدم:
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)

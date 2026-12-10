@@ -7,7 +7,7 @@ from ..i18n import T
 from . import pages, pdf, theme
 
 CONTACT_PHONE, CONTACT_MAIL, CONTACT_WA = "+972599044322", "osama.zidan@outlook.com", "972599044322"
-FONTS = ("Segoe UI", "Tahoma", "Traditional Arabic", "Arial", "Times New Roman")
+FONTS = ("Cairo", "Segoe UI", "Tahoma", "Traditional Arabic", "Arial", "Times New Roman")
 
 
 def swatch(th, w=132, h=92):
@@ -45,11 +45,11 @@ class ReportDesignPage(pages.Page):
 
     def refresh(self):
         self._loading = True
-        cur = self.repo.setting("report_theme", "royal") or "royal"
+        cur = self.repo.setting("report_theme", "aurex") or "aurex"
         for i in range(self.lst.count()):
             if self.lst.item(i).data(Qt.UserRole) == cur:
                 self.lst.setCurrentRow(i)
-        self.font.setCurrentText(self.repo.setting("report_font", "Segoe UI") or "Segoe UI")
+        self.font.setCurrentText(self.repo.setting("report_font", "Cairo") or "Cairo")
         try:
             self.size.setValue(int(self.repo.setting("report_size", "10") or 10))
         except ValueError:
@@ -58,7 +58,7 @@ class ReportDesignPage(pages.Page):
         self._custom_ui(); self._loading = False
 
     def _custom_ui(self):
-        on = (self.repo.setting("report_theme", "royal") == "custom")
+        on = (self.repo.setting("report_theme", "aurex") == "custom")
         for b, k, d in ((self.c1, "report_primary", "#0B1F3A"), (self.c2, "report_accent", "#B8892B")):
             b.setEnabled(on); c = self.repo.setting(k, d) or d
             b.setStyleSheet("border-right:14px solid %s" % c)

@@ -73,7 +73,7 @@ def test_english_translations_keep_placeholders():
 def test_report_themes_apply():
     import pytest; pytest.importorskip('PySide6')
     from zkdesk.gui import pdf
-    r = mk(); pdf.use_theme(r); assert pdf.TH["band_bg"] == "#0B1F3A"
+    r = mk(); pdf.use_theme(r); assert pdf.TH["band_bg"] == "#EEF4FF"  # 10.9.0: الثيم الافتراضي أزرق ملكي فاتح
     r.set_setting("report_theme", "custom"); r.set_setting("report_primary", "#123456"); r.set_setting("report_accent", "#C0A060"); r.set_setting("report_size", "12")
     pdf.use_theme(r); assert pdf.TH["band_bg"] == "#123456" and pdf.TH["size"] == 12
     r.set_setting("report_theme", "mono"); pdf.use_theme(r); assert pdf.TH["head_bg"] == "#EEEEEE"

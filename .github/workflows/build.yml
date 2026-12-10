@@ -98,7 +98,7 @@ jobs:
       - name: Build desktop EXE
         working-directory: program
         shell: pwsh
-        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO --icon assets\oz_logo.ico --add-data "zkdesk\assets\help;zkdesk\assets\help" --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL run_desktop.py
+        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO --icon assets\oz_logo.ico --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL run_desktop.py
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build desktop installer

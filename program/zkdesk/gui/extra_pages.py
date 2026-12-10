@@ -3,7 +3,7 @@ import os
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QTextDocument
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
 from .. import attendance as A, hrx
 from . import pages
@@ -32,23 +32,69 @@ def _picked(combo):
 
 # ------------------------------------------------------------------ نهاية الخدمة
 class EndOfServicePage(Page):
+    """المخالصة ونهاية الخدمة (تصميم 10.10.0): مكافأة نهاية الخدمة حسب قانون العمل الفلسطيني + المستحقات والاستقطاعات
+    + قائمة إخلاء الطرف + طباعة نموذج المخالصة + اعتمادها (إيقاف الموظف، حذفه من أجهزة البصمة، فكّ ربط هاتفه)."""
+    CHECKS = ("تسليم العهدة والأدوات", "تسليم بطاقة الدخول", "تسوية السلف والذمم", "تسليم ملفات العمل", "إغلاق الحسابات والصلاحيات")
+
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "مكافأة نهاية الخدمة", "حساب تقديري حسب قانون العمل الفلسطيني رقم 7 لسنة 2000 (المادتان 42 و45) — راجع المحاسب أو المحامي قبل الصرف")
-        f = rtl_form(QFormLayout()); self.emp = _emp_combo(repo); self.hire = _date(); self.end = _date()
-        self.wage = QDoubleSpinBox(); self.wage.setRange(0, 10000000); self.wage.setDecimals(2)
+        super().__init__(repo, lc, "المخالصة ونهاية الخدمة", "حساب تقديري حسب قانون العمل الفلسطيني رقم 7 لسنة 2000 (المادتان 42 و45) — راجع المحاسب أو المحامي قبل الصرف")
+        self.h_years = pages.hero_stat(self, "سنوات الخدمة", "—"); self.h_eos = pages.hero_stat(self, "مكافأة نهاية الخدمة", "—")
+        self.h_net = pages.hero_stat(self, "صافي المخالصة", "—")
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame)
+        host = QWidget(); grid = QHBoxLayout(host); grid.setSpacing(14); scroll.setWidget(host); self.v.addWidget(scroll, 1)
+        col1, col2 = QVBoxLayout(), QVBoxLayout(); grid.addLayout(col1, 1); grid.addLayout(col2, 1)
+
+        def box(title):
+            fr = QFrame(); fr.setObjectName("glassbar"); vv = QVBoxLayout(fr); vv.setContentsMargins(14, 12, 14, 12)
+            t = QLabel(title); t.setStyleSheet("font-size:14px;font-weight:900;color:#1E3A8A"); vv.addWidget(t)
+            f = rtl_form(QFormLayout()); vv.addLayout(f); return fr, f, vv
+
+        def money():
+            w = QDoubleSpinBox(); w.setRange(0, 10000000); w.setDecimals(2); w.valueChanged.connect(self.calc); return w
+        b1, f1, _ = box("① الموظف وسبب الانتهاء")
+        self.emp = _emp_combo(repo); self.hire = _date(); self.end = _date(); self.wage = money()
         self.reason = QComboBox()
         for k, t in hrx.END_REASONS:
             self.reason.addItem(t, k)
-        for lbl, w in (("الموظف", self.emp), ("تاريخ التعيين", self.hire), ("تاريخ انتهاء الخدمة", self.end), ("آخر أجر شهري (بدون الإضافي)", self.wage), ("سبب الانتهاء", self.reason)):
-            f.addRow(lbl, w)
-        self.v.addLayout(f)
-        row = QHBoxLayout(); self.c = [card("—", t, "#2563EB") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
+        self.notice = QSpinBox(); self.notice.setRange(0, 365); self.notice.setSuffix(" يوم")
+        for lbl, w in (("الموظف", self.emp), ("تاريخ التعيين", self.hire), ("آخر يوم عمل", self.end), ("آخر أجر شهري (بدون الإضافي)", self.wage),
+                       ("سبب الانتهاء", self.reason), ("فترة الإشعار", self.notice)):
+            f1.addRow(lbl, w)
+        col1.addWidget(b1)
+        b2, f2, _ = box("② المستحقات")
+        self.salary_days = QSpinBox(); self.salary_days.setRange(0, 62); self.salary_days.setSuffix(" يوم")
+        self.leave_days = QDoubleSpinBox(); self.leave_days.setRange(0, 365); self.leave_days.setSuffix(" يوم")
+        self.other_due = money()
+        for w in (self.salary_days, self.leave_days):
+            w.valueChanged.connect(self.calc)
+        for lbl, w in (("أيام راتب غير مدفوعة", self.salary_days), ("رصيد إجازات غير مستعمل", self.leave_days), ("مستحقات أخرى", self.other_due)):
+            f2.addRow(lbl, w)
+        col1.addWidget(b2)
+        b3, f3, _ = box("③ الاستقطاعات")
+        self.loans = money(); self.custody = money(); self.other_ded = money()
+        for lbl, w in (("سلف متبقية", self.loans), ("عهدة غير مسلّمة", self.custody), ("استقطاعات أخرى", self.other_ded)):
+            f3.addRow(lbl, w)
+        col1.addWidget(b3); col1.addStretch()
+        b4, _, v4 = box("④ إخلاء الطرف")
+        self.checks = []
+        for t in self.CHECKS:
+            c = QCheckBox(t); c.toggled.connect(self.calc); v4.addWidget(c); self.checks.append(c)
+        col2.addWidget(b4)
+        b5, _, v5 = box("⑤ ملخص المخالصة")
+        self.summary = QLabel(); self.summary.setWordWrap(True); self.summary.setTextFormat(Qt.RichText); v5.addWidget(self.summary)
+        self.note = QLabel(""); self.note.setWordWrap(True); self.note.setStyleSheet("color:#B45309;font-weight:700"); v5.addWidget(self.note)
+        row = QHBoxLayout()
+        row.addWidget(action_tile("طباعة المخالصة", self.on_print, "print", perm="export"))
+        row.addWidget(action_tile("اعتماد المخالصة", self.on_approve, "shield", perm="employees.edit", primary=True)); row.addStretch()
+        v5.addLayout(row); col2.addWidget(b5); col2.addStretch()
+        # بطاقات قديمة (توافق مع الاختبارات والنسخ السابقة): سنوات، نسبة، مبلغ
+        self.c = [card("—", t, "#2563EB") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
         for c in self.c:
-            row.addWidget(c)
-        self.v.addLayout(row); self.note = QLabel(""); self.note.setWordWrap(True); self.v.addWidget(self.note); self.v.addStretch()
+            c.hide()
         self.emp.currentIndexChanged.connect(self.load_emp)
-        for sig in (self.hire.dateChanged, self.end.dateChanged, self.wage.valueChanged, self.reason.currentIndexChanged):
+        for sig in (self.hire.dateChanged, self.end.dateChanged, self.reason.currentIndexChanged):
             sig.connect(self.calc)
+        self.res = {}
         self.load_emp()
 
     def refresh(self):
@@ -58,25 +104,118 @@ class EndOfServicePage(Page):
             self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         self.emp.setCurrentIndex(max(self.emp.findData(keep), 0)); self.emp.blockSignals(False); self.load_emp()
 
+    def _cur_emp(self):
+        return next((e for e in self.repo.employees() if e["id"] == self.emp.currentData()), None)
+
     def load_emp(self, *_):
-        e = next((e for e in self.repo.employees() if e["id"] == self.emp.currentData()), None)
+        e = self._cur_emp()
         if e:
             d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
             self.hire.setDate(d if d.isValid() else QDate.currentDate())
             self.wage.setValue(float(e.get("base_salary") or 0) if e.get("salary_type") != "hourly" else 0)
+            try:
+                self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
+            except Exception:
+                self.loans.setValue(0)
         self.calc()
 
     def calc(self, *_):
         try:
             y, ratio, total = hrx.end_of_service(self.hire.date().toPython(), self.end.date().toPython(), self.wage.value(), self.reason.currentData())
         except ValueError as ex:
-            self.note.setText("⚠️ %s" % ex)
+            self.note.setText("⚠️ %s" % ex); self.res = {}
             for c in self.c:
                 c.big.setText("—")
+            for h in (self.h_years, self.h_eos, self.h_net):
+                h.big.setText("—")
+            self.summary.setText("")
             return
+        daily = self.wage.value() / 30.0
+        sal = round(daily * self.salary_days.value(), 2); leave = round(daily * self.leave_days.value(), 2)
+        due = round(total + sal + leave + self.other_due.value(), 2)
+        ded = round(self.loans.value() + self.custody.value() + self.other_ded.value(), 2)
+        net = round(due - ded, 2)
+        self.res = {"years": y, "ratio": ratio, "eos": total, "salary": sal, "leave": leave, "other_due": self.other_due.value(), "due": due,
+                    "loans": self.loans.value(), "custody": self.custody.value(), "other_ded": self.other_ded.value(), "ded": ded, "net": net}
         for c, t in zip(self.c, ("%.2f" % y, "%d%%" % round(ratio * 100), "%.2f" % total)):
             c.big.setText(t)
-        self.note.setText("لا تُستحق المكافأة قبل إتمام سنة." if y < 1 else ("أدخل آخر أجر شهري." if not self.wage.value() else ""))
+        self.h_years.big.setText("%.2f" % y); self.h_eos.big.setText("%.2f" % total); self.h_net.big.setText("%.2f" % net)
+        rows = "".join("<tr><td style='padding:3px 8px'>%s</td><td style='padding:3px 8px;color:%s;font-weight:800' align='left'>%s</td></tr>" % (k, c, v)
+                       for k, v, c in (("مكافأة نهاية الخدمة (%d%%)" % round(ratio * 100), "%.2f" % total, "#166534"), ("راتب الأيام غير المدفوعة", "%.2f" % sal, "#166534"),
+                                       ("بدل رصيد الإجازات", "%.2f" % leave, "#166534"), ("مستحقات أخرى", "%.2f" % self.other_due.value(), "#166534"),
+                                       ("إجمالي الاستقطاعات", "− %.2f" % ded, "#B91C1C")))
+        self.summary.setText("<table width='100%%'>%s<tr><td style='padding:6px 8px;font-size:15px;font-weight:900'>الصافي المستحق</td>"
+                             "<td align='left' style='padding:6px 8px;font-size:17px;font-weight:900;color:#1E3A8A'>%.2f</td></tr></table>" % (rows, net))
+        left = [c.text() for c in self.checks if not c.isChecked()]
+        msg = "لا تُستحق المكافأة قبل إتمام سنة. " if y < 1 else ("أدخل آخر أجر شهري. " if not self.wage.value() else "")
+        if left:
+            msg += "بنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)
+        self.note.setText(msg)
+
+    def settlement_html(self):
+        from . import pdf
+        e = self._cur_emp() or {"name": "", "code": "", "job_title": ""}; r = self.res
+        body = pdf.info([("الموظف", e["name"]), ("الرقم الوظيفي", e["code"]), ("المسمى", e.get("job_title", "")), ("سبب الانتهاء", self.reason.currentText()),
+                         ("تاريخ التعيين", self.hire.date().toString("yyyy-MM-dd")), ("آخر يوم عمل", self.end.date().toString("yyyy-MM-dd")),
+                         ("سنوات الخدمة", "%.2f" % r.get("years", 0)), ("فترة الإشعار", "%d يوم" % self.notice.value())], 4)
+        items = [("مكافأة نهاية الخدمة", "%.2f" % r.get("eos", 0), ""), ("راتب أيام غير مدفوعة (%d)" % self.salary_days.value(), "%.2f" % r.get("salary", 0), ""),
+                 ("بدل رصيد إجازات (%g يوم)" % self.leave_days.value(), "%.2f" % r.get("leave", 0), ""), ("مستحقات أخرى", "%.2f" % r.get("other_due", 0), ""),
+                 ("سلف متبقية", "", "%.2f" % r.get("loans", 0)), ("عهدة غير مسلّمة", "", "%.2f" % r.get("custody", 0)), ("استقطاعات أخرى", "", "%.2f" % r.get("other_ded", 0)),
+                 ("الإجمالي", "%.2f" % r.get("due", 0), "%.2f" % r.get("ded", 0))]
+        body += pdf.table(["البند", "استحقاق", "استقطاع"], items, True) + pdf.highlight("صافي المخالصة", "%.2f" % r.get("net", 0))
+        body += pdf.table(["بند إخلاء الطرف", "الحالة"], [(c.text(), "✔ تم" if c.isChecked() else "—") for c in self.checks])
+        body += ("<p style='margin-top:10px'>أُقرّ أنا الموقّع أدناه باستلامي كامل مستحقاتي المذكورة أعلاه، وأنه لم يعد لي أي حق أو مطالبة تجاه الشركة "
+                 "عن فترة عملي لديها.</p>")
+        body += pdf.signatures(["المحاسب", "المدير العام", "توقيع الموظف"])
+        return pdf.page("نموذج مخالصة نهائية وإخلاء طرف", body, "")
+
+    def on_print(self):
+        if not self.res:
+            return say(self, "تأكد من التواريخ أولاً", True)
+        e = self._cur_emp() or {"code": "x"}
+        path, _ = QFileDialog.getSaveFileName(self, "نموذج المخالصة", "settlement_%s.pdf" % e["code"], "PDF (*.pdf)")
+        if path:
+            from . import pdf
+            pdf.write(path, self.settlement_html()); self.log("طباعة مخالصة %s" % e["code"]); say(self, "تم الحفظ:\n" + path)
+
+    def on_approve(self):
+        e = self._cur_emp()
+        if not e or not self.res:
+            return say(self, "اختر الموظف وتأكد من التواريخ أولاً", True)
+        if not self.need("employees.edit"):
+            return
+        left = [c.text() for c in self.checks if not c.isChecked()]
+        warn = ("\n⚠️ بنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)) if left else ""
+        if not ask(self, "اعتماد مخالصة «%s» بصافي %.2f؟\nسيتم: إيقاف الموظف، حذفه من أجهزة البصمة، وفكّ ربط هاتفه بتطبيق الموظفين.%s" % (e["name"], self.res["net"], warn)):
+            return
+        self.repo.add_settlement({"emp_id": e["id"], "code": e["code"], "name": e["name"], "date": self.end.date().toString("yyyy-MM-dd"),
+                                  "reason": self.reason.currentData(), **{k: round(float(v), 2) for k, v in self.res.items()}})
+        self.repo.update_employee(e["id"], active=0)
+        phones = self.repo.unlink_mobile(e["id"])
+        self.repo.audit(self.username, "اعتماد مخالصة %s بصافي %.2f" % (e["code"], self.res["net"]))
+        devs = self.repo.devices()
+
+        def work():
+            from .. import zkdevice
+            out = []
+            for d in devs:
+                try:
+                    r = zkdevice.delete_users(d, [e]); out.append((d["name"], r.get("deleted", 0), ""))
+                except Exception as ex:
+                    out.append((d["name"], 0, str(ex)))
+            return out
+
+        def done(res, err):
+            lines = ["✅ اعتُمدت المخالصة وأُوقف الموظف.", "📱 فُكّ ربط %d جهاز هاتف." % phones]
+            for name, n, ex in (res or []):
+                lines.append(("🖐 حُذف من «%s»" % name) if not ex else "⚠️ تعذّر الحذف من «%s»: %s" % (name, ex))
+            if err:
+                lines.append("⚠️ %s" % err)
+            say(self, "\n".join(lines))
+            w = self.window()
+            if hasattr(w, "data_changed"):
+                w.data_changed()
+        pages.run_bg(self, work, done)
 
 
 # ------------------------------------------------------------------ سجلات (إنذارات / عُهد / تقييم)

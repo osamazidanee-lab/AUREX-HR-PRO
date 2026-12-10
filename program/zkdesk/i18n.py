@@ -60,21 +60,21 @@ STRINGS = {
     "الإجازات": "Leaves", "طلبات وأرصدة": "Requests & balances",
     "السلف والقروض": "Loans & advances", "أقساط تلقائية": "Automatic installments",
     "مكافآت وإضافي": "Bonuses & overtime", "إضافي بسعر مستقل": "Overtime at its own rate",
-    "أجهزة البصمة": "Fingerprint devices", "سحب وإرسال": "Pull & push",
+    "سحب وإرسال": "Pull & push",
     "الحضور والتقارير": "Attendance & reports", "تأخير وغياب": "Lateness & absence",
-    "كشف الرواتب": "Payroll", "قسائم وتصدير": "Payslips & export",
+    "قسائم وتصدير": "Payslips & export",
     "قواعد الرواتب": "Payroll rules", "تأمين وضريبة ورصيد": "Insurance, tax & balance",
     "المستخدمون": "Users", "الصلاحيات": "Permissions",
-    "سجل التدقيق": "Audit log", "من فعل ماذا": "Who did what",
-    "الترخيص": "License", "معلومات الجهاز": "Device info",
-    "ربط الجوال": "Mobile link", "تطبيق AUREX HR PRO Mobile": "AUREX HR PRO Mobile app",
+    "من فعل ماذا": "Who did what",
+    "معلومات الجهاز": "Device info",
+    "تطبيق AUREX HR PRO Mobile": "AUREX HR PRO Mobile app",
     "تقارير آلية": "Automatic reports", "تيليجرام وسحب تلقائي": "Telegram & auto-pull",
     "النسخ الاحتياطي": "Backup", "حفظ واسترجاع مشفّر": "Encrypted save & restore",
     "دليل الاستخدام": "User guide", "شرح كل شيء": "Explains everything",
     "التحديث": "Update", "تحديث البرنامج تلقائياً": "Update the app automatically",
     # الدخول وأول تشغيل
-    "تسجيل الدخول": "Sign in", "إنشاء حساب المدير": "Create admin account",
-    "البرنامج مقفل - أدخل كلمة السر": "App locked - enter password",
+    "تسجيل الدخول": "Sign in", 
+    
     "اسم المستخدم": "Username", "كلمة السر": "Password", "دخول": "Sign in", "إلغاء": "Cancel",
     "كلمة سر قاعدة البيانات": "Database password",
     # أزرار إجراءات متكررة عبر شاشات البرنامج (عبر دالة btn المشتركة)
@@ -100,7 +100,7 @@ STRINGS = {
     "المكافآت والخصومات والإضافي": "Bonuses, deductions & overtime",
     "ساعات إضافية يدوية بسعر مستقل عن الراتب، ومكافآت وخصومات تدخل كشف الشهر تلقائياً":
         "Manual overtime hours at a rate independent of salary, with bonuses and deductions entering the monthly payroll automatically",
-    "المستخدمون والصلاحيات": "Users & permissions",
+    
     "حدّد لكل مستخدم ما يستطيع فعله وما لا يستطيع — الأزرار والصفحات تُقفل تلقائياً":
         "Set what each user can and can't do — buttons and pages lock automatically",
     "من فعل ماذا ومتى — آخر 300 عملية": "Who did what and when — the last 300 actions",
