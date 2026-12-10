@@ -131,7 +131,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert adds and all(not b.isEnabled() for b in adds)
     assert not [b for b in w2.page("devices").findChildren(gui.QPushButton) if b.property("perm") == "devices.ops" and b.isEnabled()]
     assert not w2.can("backup") and w2.can("guide")
-    assert ep.t.item(0, 9).text() == "—"                                              # الراتب مخفي بلا صلاحية (العمود 9 بعد إضافة عمودَي "رقم البصمة" و"التحقق")
+    assert ep.t.item(0, ep.COL_SALARY).text() == "—"                                  # الراتب مخفي بلا صلاحية
     # النظام: ساعة، نسخ احتياطي، دليل
     from zkdesk.gui import sys_pages
     from zkdesk import backup

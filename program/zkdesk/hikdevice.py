@@ -188,6 +188,20 @@ def push_users(repo, dev, factory=None, codes=None):
     return {"sent": sent, "skipped": skipped, "truncated": []}
 
 
+def delete_users(dev, emps, factory=None):
+    """حذف موظفين من جهاز Hikvision (UserInfo/Delete) — يحذف معهم بصماتهم/وجوههم المسجّلة على الجهاز."""
+    codes = [str(e.get("code") or "").strip() for e in emps if str(e.get("code") or "").strip()]
+    if not codes:
+        return {"deleted": 0, "failed": []}
+    c = _conn(dev, factory)
+    try:
+        c.put("/ISAPI/AccessControl/UserInfo/Delete?format=json",
+              {"UserInfoDelCond": {"EmployeeNoList": [{"employeeNo": x} for x in codes]}})
+        return {"deleted": len(codes), "failed": []}
+    except Exception as ex:
+        return {"deleted": 0, "failed": [(x, str(ex)[:80]) for x in codes]}
+
+
 # ------------------------------------------------------------------ أحداث الحضور
 class _HikPunch:
     def __init__(self, d):

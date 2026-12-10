@@ -124,7 +124,9 @@ class Repo:
         if not int(kw.get("device_uid") or 0):          # رقم البصمة تسلسلي دائماً: التالي بالترتيب (لا يتبع رقم الموظف)
             kw["device_uid"] = self.next_device_uid()
         data = {k: kw[k] for k in EMP_COLS if k in kw}
-        return self.db.insert("employees", self._enc(data))
+        new_id = self.db.insert("employees", self._enc(data))
+        self._undelete_code(code)                   # إضافة يدوية/استيراد بنفس رقم موظف محذوف سابقاً = يرجع يُسحب من الجهاز عادي
+        return new_id
 
     def update_employee(self, eid, **kw):
         data = self._enc({k: kw[k] for k in EMP_COLS if k in kw and k != "code"})
@@ -255,10 +257,113 @@ class Repo:
             lab = self.method_label(r["method"], r["source"]); out[lab] = out.get(lab, 0) + r["c"]
         return dict(sorted(out.items(), key=lambda kv: -kv[1]))
 
+    # ---------------- حذف الموظف من كل البرنامج (10.8.0)
+    # طلب المستخدم: "أي حد أحذفه من هان ينحذف من كل شيء في البرنامج". الحذف القديم كان يمسح 6 جداول فقط
+    # ويُبقي البصمات والإجازات والسلف والعقود والتعديلات وربط الجوال وتيليجرام وطلبات الجوال — فيبقى الموظف
+    # ظاهراً بالتقارير وسجل البصمات، بل ويرجع تلقائياً مع أول سحب من جهاز البصمة (ensure_from_punches).
+    EMP_TABLES = (("punches", "بصمة"), ("leaves", "إجازة"), ("loans", "سلفة"), ("adjustments", "تعديل راتب"), ("contracts", "عقد"),
+                  ("hr_warnings", "إنذار"), ("hr_custody", "عهدة"), ("hr_reviews", "تقييم"), ("hr_files", "ملف مرفق"),
+                  ("hr_loan_requests", "طلب سلفة"), ("errands", "مشوار"))
+    EMP_JSON_LISTS = (("fix_list", "طلب تصحيح بصمة"), ("swap_list", "طلب تبديل وردية"), ("ask_list", "طلب للإدارة"))
+
+    def _json_setting(self, k, default):
+        import json
+        try:
+            v = json.loads(self.setting(k, "") or "null")
+        except ValueError:
+            return default
+        return v if isinstance(v, type(default)) else default
+
+    def _set_json_setting(self, k, v):
+        import json
+        self.set_setting(k, json.dumps(v, ensure_ascii=False))
+
+    def employee_footprint(self, eids):
+        """ما سيُحذف مع موظف أو أكثر: [(الوصف، العدد)] للأشياء الموجودة فعلاً فقط — يُعرض بنافذة تأكيد الحذف.
+        استعلام COUNT واحد لكل جدول (بدفعات من 400 معرّف) مهما كان عدد الموظفين المحدَّدين."""
+        ids = [int(eids)] if isinstance(eids, int) else [int(x) for x in eids]
+        if not ids:
+            return []
+        codes, idset = [], set(ids)
+        for i in range(0, len(ids), 400):
+            part = ids[i:i + 400]
+            codes += [str(r["code"]) for r in self.db.q("SELECT code FROM employees WHERE id IN (%s)" % ",".join("?" * len(part)), part)]
+        out = []
+        for t, label in self.EMP_TABLES:
+            col, vals = ("code", codes) if t == "punches" else ("emp_id", ids)
+            n = 0
+            for i in range(0, len(vals), 400):
+                part = vals[i:i + 400]
+                if part:
+                    n += self.db.one("SELECT COUNT(*) AS n FROM %s WHERE %s IN (%s)" % (t, col, ",".join("?" * len(part))), part)["n"]
+            if n:
+                out.append((label, n))
+        for k, label in self.EMP_JSON_LISTS:
+            n = sum(1 for x in self._json_setting(k, []) if isinstance(x, dict) and x.get("emp_id") in idset)
+            if n:
+                out.append((label, n))
+        n = sum(1 for d in self._json_setting("mobile_emp_devices", {}).values() if isinstance(d, dict) and d.get("emp_id") in idset)
+        if n:
+            out.append(("جوال مربوط", n))
+        n = sum(1 for v in self._json_setting("tg_links", {}).values() if v in idset)
+        if n:
+            out.append(("ربط تيليجرام", n))
+        return out
+
     def delete_employee(self, eid):
-        for t in ("hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands"):
-            self.db.x("DELETE FROM %s WHERE emp_id=?" % t, (eid,))
+        """يحذف الموظف وكل ما يخصّه من كل البرنامج: بصماته (بكل الأجهزة والجوال)، الإجازات، السلف، تعديلات
+        الرواتب، العقود، ملفات الموارد البشرية، المشاوير، طلبات الجوال (تصحيح/تبديل/طلب للإدارة)، جوالاته
+        المربوطة وأسرارها، ربط تيليجرام، تعاميمه الخاصة وقراءاته، وعضويته بمجموعات الموظفين.
+        رقمه يُضاف لقائمة «المحذوفين» حتى لا يرجع تلقائياً مع سحب جهاز البصمة (upsert_users/ensure_from_punches/
+        store_punches تتجاهله) إلى أن يُضاف موظف جديد بنفس الرقم يدوياً. سجل التدقيق (من فعل ماذا) يبقى كما هو.
+        يرجع بيانات الموظف المحذوف (code/device_uid/name) لحذفه من أجهزة البصمة بعدها، أو None إن لم يوجد."""
+        r = self.db.one("SELECT id, code, device_uid, name_ar, name_en FROM employees WHERE id=?", (eid,))
+        if not r:
+            return None
+        code = str(r["code"])
+        for t, _ in self.EMP_TABLES:
+            if t == "punches":
+                self.db.x("DELETE FROM punches WHERE code=?", (code,))
+            else:
+                self.db.x("DELETE FROM %s WHERE emp_id=?" % t, (eid,))
+        for k, _ in self.EMP_JSON_LISTS:
+            items = self._json_setting(k, [])
+            keep = [x for x in items if not (isinstance(x, dict) and x.get("emp_id") == eid)]
+            if len(keep) != len(items):
+                self._set_json_setting(k, keep)
+        devs = self._json_setting("mobile_emp_devices", {})
+        gone = [did for did, d in devs.items() if isinstance(d, dict) and d.get("emp_id") == eid]
+        if gone:
+            for did in gone:
+                devs.pop(did); self.set_secret("medev_" + did, "")
+            self._set_json_setting("mobile_emp_devices", devs)
+        links = self._json_setting("tg_links", {})
+        if eid in links.values():
+            self._set_json_setting("tg_links", {k: v for k, v in links.items() if v != eid})
+        bcs = self._json_setting("bc_list", [])
+        keep = [b for b in bcs if not (isinstance(b, dict) and b.get("scope") == "emp" and str(b.get("target")) == str(eid))]
+        if len(keep) != len(bcs):
+            self._set_json_setting("bc_list", keep)
+        reads = self._json_setting("bc_reads", {})
+        if any(eid in (v or []) for v in reads.values()):
+            self._set_json_setting("bc_reads", {k: [x for x in (v or []) if x != eid] for k, v in reads.items()})
+        groups = self._json_setting("emp_groups", {})
+        if any(eid in (v or []) for v in groups.values()):
+            self._set_json_setting("emp_groups", {k: [x for x in (v or []) if x != eid] for k, v in groups.items()})
         self.db.x("DELETE FROM employees WHERE id=?", (eid,))
+        blocked = self.deleted_codes()
+        if code not in blocked:
+            self._set_json_setting("deleted_codes", sorted(blocked | {code}))
+        return {"id": eid, "code": code, "device_uid": int(r["device_uid"] or 0), "name": r["name_ar"] or r["name_en"] or code}
+
+    def deleted_codes(self):
+        """أرقام الموظفين المحذوفين نهائياً — يتجاهلها السحب من أجهزة البصمة حتى لا يرجعوا تلقائياً."""
+        return {str(c) for c in self._json_setting("deleted_codes", [])}
+
+    def _undelete_code(self, code):
+        blocked = self.deleted_codes()
+        if str(code) in blocked:
+            self._set_json_setting("deleted_codes", sorted(blocked - {str(code)}))
 
 
     # ---------------- تعديلات الأقسام والورديات
