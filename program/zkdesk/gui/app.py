@@ -444,8 +444,11 @@ class FlowLayout(QLayout):
 
 class MainWindow(QMainWindow):
     """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
+    data_changed_sig = Signal()
+
     def __init__(self, repo, lc, user):
         super().__init__()
+        self.data_changed_sig.connect(self.data_changed)
         self.repo, self.lc, self.user = repo, lc, user
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
         self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
@@ -577,19 +580,28 @@ class MainWindow(QMainWindow):
         الموظفين دائماً بغض النظر عن محتوى البحث حتى لو ما كان فيه أي موظف مطابق، رغم أن طلب المستخدم
         الأصلي كان بحثاً موحّداً بكل أقسام البرنامج لا الموظفين فقط)."""
         q = self.gsearch.text().strip()
-        if not q:
+        if not q or getattr(self, "_gs_busy", False):
             return
         ql = q.lower()
-        emp_hit = any(ql in (e.get("name") or "").lower() or q in str(e.get("code") or "") or q in (e.get("phone") or "")
+        self._gs_busy = True; self.gsearch.setEnabled(False)
+
+        def work():                                      # الاستعلام على خيط خلفي: مع قاعدة SQL Server أو آلاف الموظفين كان يجمّد النافذة
+            emp = any(ql in (e.get("name") or "").lower() or q in str(e.get("code") or "") or q in (e.get("phone") or "")
                       for e in self.repo.employees(active_only=False))
-        if not emp_hit and "departments" in self.pages:
-            dept_hit = any(ql in (d.get("name_ar") or "").lower() or ql in (d.get("name_en") or "").lower() for d in self.repo.departments())
-            if dept_hit:
-                self.open("departments")
+            dept = False
+            if not emp:
+                dept = any(ql in (d.get("name_ar") or "").lower() or ql in (d.get("name_en") or "").lower() for d in self.repo.departments())
+            return emp, dept
+
+        def done(res, err):
+            self._gs_busy = False; self.gsearch.setEnabled(True)
+            emp_hit, dept_hit = res or (True, False)
+            if not emp_hit and dept_hit and "departments" in self.pages:
+                return self.open("departments")
+            if "employees" not in self.pages:
                 return
-        if "employees" not in self.pages:
-            return
-        self.open("employees"); ep = self.pages["employees"]; ep.q.setText(q); ep.q.setFocus()
+            self.open("employees"); ep = self.pages["employees"]; ep.q.setText(q); ep.q.setFocus()
+        pages.run_bg(self, work, done)
 
     def _toggle_theme(self):
         """تبديل الوضع الليلي/النهاري فوراً بلا إعادة تشغيل، وحفظ الاختيار بإعدادات البرنامج ليبقى
@@ -686,12 +698,25 @@ class MainWindow(QMainWindow):
 
         def work():
             try:
-                automation.tick(self.repo, self.lc.limits()[0])
+                out = automation.tick(self.repo, self.lc.limits()[0])
+                if (out or {}).get("sync"):
+                    self.data_changed_sig.emit()           # سحب تلقائي تمّ: حدّث كل البرنامج
             except Exception:
                 pass
             finally:
                 self._auto_busy = False
         threading.Thread(target=work, daemon=True).start()
+
+    def data_changed(self):
+        """بعد سحب موظفين/بصمات من الجهاز (يدوياً أو تلقائياً): تحديث لوحة التحكم والتنبيهات والصفحة المفتوحة. باقي الصفحات
+        تُعيد تحميل بياناتها تلقائياً عند فتحها (open → refresh)."""
+        try:
+            self.dash.refresh(); self._refresh_alerts()
+            w = self.pages.get(self.cur)
+            if self.cur not in ("home", "devices") and hasattr(w, "refresh"):
+                w.refresh()
+        except Exception:
+            pass
 
     def _idle_check(self):
         import time

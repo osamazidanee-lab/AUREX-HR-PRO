@@ -144,6 +144,24 @@ def make_table(headers, stretch=True):
     return t
 
 
+def debounce(edit, fn, ms=300):
+    """يؤخّر تنفيذ fn حتى يتوقف المستخدم عن الكتابة ms مللي ثانية — يمنع إعادة بناء جدول كبير مع كل حرف (سبب تعليق البحث)."""
+    t = QTimer(edit); t.setSingleShot(True); t.setInterval(ms); t.timeout.connect(fn)
+    edit.textChanged.connect(lambda *_: t.start()); return t
+
+
+def hide_rows(t, rule):
+    """يخفي/يُظهر صفوف جدول كبير دفعة واحدة بلا إعادة رسم لكل صف (setRowHidden المتكرر كان يعلّق مع آلاف الصفوف)."""
+    t.setUpdatesEnabled(False)
+    try:
+        for i in range(t.rowCount()):
+            h = bool(rule(i))
+            if t.isRowHidden(i) != h:
+                t.setRowHidden(i, h)
+    finally:
+        t.setUpdatesEnabled(True)
+
+
 def fill(t, rows, colors=None):
     h = t.horizontalHeader()
     auto = [j for j in range(t.columnCount()) if h.sectionResizeMode(j) == QHeaderView.ResizeToContents]
@@ -630,8 +648,7 @@ class EmployeeDialog(QDialog):
     @staticmethod
     def _next_code(repo):
         """رقم الموظف الجديد = الرقم التالي بالترتيب (يبدأ من 1)."""
-        nums = [int(e["code"]) for e in repo.employees() if str(e["code"]).isdigit()]
-        return str(max(nums) + 1 if nums else 1)
+        return repo.next_code()
 
     def __init__(self, repo, emp=None, can_salary=True, can_sens=True, can_hours=True, can_enroll=True):
         super().__init__()
@@ -692,7 +709,7 @@ class EmployeeDialog(QDialog):
         have_r = set(g("rest_days").split(",")); self.rest = []
         for i, nm in enumerate(A.DAYS_AR):
             c = QPushButton(T(nm)); c.setCheckable(True); c.setChecked(str(i) in have_r); c.setProperty("day", "1"); c.setCursor(Qt.PointingHandCursor); self.rest.append(c)
-        self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or 0))
+        self.card, self.uid = QLineEdit(g("card_no")), QSpinBox(); self.uid.setMaximum(65535); self.uid.setValue(int(e.get("device_uid") or (repo.next_device_uid() if emp is None else 0)))
         have = set((e.get("auth_methods") or "finger,palm,password,card,face").split(","))
         self.meth = {k: empui.Toggle(T(t)) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
 
@@ -1106,7 +1123,7 @@ class EmployeesPage(Page):
         # يشتغل أو بعلق البرنامج"). الحل: تحميل كامل القائمة من القاعدة مرة واحدة فقط (بخيط خلفية) عند
         # فتح الصفحة أو بعد أي تعديل فعلي (إضافة/تعديل/حذف/استيراد)، وفلترة البحث/القسم/الحالة بعدها تتم
         # بالكامل بالذاكرة (بلا أي استعلام قاعدة بيانات جديد) + تأخير قصير (debounce) لحقل البحث.
-        self._search_timer = QTimer(self); self._search_timer.setSingleShot(True); self._search_timer.setInterval(220)
+        self._search_timer = QTimer(self); self._search_timer.setSingleShot(True); self._search_timer.setInterval(300)
         self._search_timer.timeout.connect(self._apply_filter)
         self.q.textChanged.connect(lambda: self._search_timer.start())
         self.dept = QComboBox(); self.dept.currentIndexChanged.connect(self._apply_filter)
@@ -1848,6 +1865,10 @@ class DevicesPage(Page):
 
         def done(res, err):
             self.log_box.appendPlainText(("❌ فشل: %s" % err) if err else "✅ " + show(res)); self.refresh()
+            if not err and title != "اختبار الاتصال":
+                w = self.window()                              # حدّث بقية البرنامج (موظفون، لوحة التحكم، تنبيهات) بعد أي سحب/إرسال
+                if hasattr(w, "data_changed"):
+                    w.data_changed()
         run_bg(self, lambda: fn(d), done)
 
     def on_test(self):
@@ -1941,17 +1962,22 @@ class PushUsersDialog(QDialog):
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); b.addWidget(bb)
 
     def _toggle_all(self, on):
+        self.lst.blockSignals(True)
         for i in range(self.lst.count()):
             if not self.lst.item(i).isHidden():
                 self.lst.item(i).setCheckState(Qt.Checked if on else Qt.Unchecked)
+        self.lst.blockSignals(False); self._count()
 
     def _filter(self, t):
         t = t.strip().lower()
+        self.lst.setUpdatesEnabled(False)
         for i in range(self.lst.count()):
             self.lst.item(i).setHidden(bool(t) and t not in self.lst.item(i).text().lower())
+        self.lst.setUpdatesEnabled(True)
 
     def _count(self):
-        self.cnt.setText("%d / %d %s" % (len(self.codes()), self.lst.count(), T("موظف محدَّد")))
+        n = sum(1 for i in range(self.lst.count()) if self.lst.item(i).checkState() == Qt.Checked)
+        self.cnt.setText("%d / %d %s" % (n, self.lst.count(), T("موظف محدَّد")))
 
     def codes(self):
         return [self.lst.item(i).data(Qt.UserRole) for i in range(self.lst.count()) if self.lst.item(i).checkState() == Qt.Checked]
@@ -2013,7 +2039,7 @@ class ReportsPage(Page):
         from . import hrplus
         self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
         top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); self.q.textChanged.connect(self._filter); top.addWidget(self.q)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); debounce(self.q, self._filter, 250); top.addWidget(self.q)
         top.addWidget(btn("➕ بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("🖨 طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export")); self.v.addLayout(top)
         g = QHBoxLayout(); self.c = [card(0, t, a) for t, a in (("أيام حضور", "#16a34a"), ("أيام غياب", "#dc2626"), ("أيام تأخير", "#ca8a04"), ("ساعات العمل", "#2563EB"), ("ساعات إضافية", "#2563EB"))]
@@ -2029,8 +2055,8 @@ class ReportsPage(Page):
         if not self._summary_mode():
             return
         q = self.q.text().strip().lower()
-        for i, r in enumerate(self.cur_rows[1]):
-            self.t.setRowHidden(i, bool(q) and q not in ("%s %s" % (r[0], r[1])).lower())
+        rows = self.cur_rows[1]
+        hide_rows(self.t, lambda i: bool(q) and i < len(rows) and q not in ("%s %s" % (rows[i][0], rows[i][1])).lower())
 
     def _open_emp(self, row, _col=0):
         if not self._summary_mode() or not (0 <= row < len(self.cur_rows[1])):
@@ -2124,7 +2150,7 @@ class PayrollPage(Page):
         for text, fn, ic in (("طباعة", self.print_, "print"), ("PDF", self.pdf, "download"), ("Excel", self.xlsx, "list")):
             top.addWidget(icon_btn(text, fn, ic, "", "", perm="export", primary=True))
         self.v.addLayout(top)
-        flt = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث بالاسم أو رقم الموظف ...")); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self._filter); flt.addWidget(self.q, 1)
+        flt = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث بالاسم أو رقم الموظف ...")); self.q.setClearButtonEnabled(True); debounce(self.q, self._filter, 250); flt.addWidget(self.q, 1)
         self.dep = QComboBox(); self.dep.addItem(T("كل الأقسام (مجموعة)"), None); [self.dep.addItem(d["name_ar"], d["id"]) for d in repo.departments()]; self.dep.currentIndexChanged.connect(self._filter); flt.addWidget(self.dep)
         for text, fn in (("تحديد الظاهر", lambda: self._mark(True)), ("إلغاء التحديد", lambda: self._mark(False))):
             b_ = QPushButton(T(text)); b_.setObjectName("seg"); b_.clicked.connect(lambda _=False, f=fn: f()); flt.addWidget(b_)
@@ -2165,9 +2191,10 @@ class PayrollPage(Page):
 
     def _filter(self, *_):
         q, dep = self.q.text().strip().lower(), self.dep.currentData()
-        for i, r in enumerate(self.data):
-            e = self.res[i]["emp"] if i < len(self.res) else {}
-            self.t.setRowHidden(i, bool((q and q not in ("%s %s" % (r[0], r[1])).lower()) or (dep and e.get("dept_id") != dep)))
+        def rule(i):
+            r = self.data[i]; e = self.res[i]["emp"] if i < len(self.res) else {}
+            return (q and q not in ("%s %s" % (r[0], r[1])).lower()) or (dep and e.get("dept_id") != dep)
+        hide_rows(self.t, lambda i: i < len(self.data) and rule(i))
         self._sel_count()
 
     def _mark(self, on):

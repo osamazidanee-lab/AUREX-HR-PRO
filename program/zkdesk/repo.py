@@ -78,6 +78,27 @@ class Repo:
         r["name"] = r.get("name_ar") or r.get("name_en") or r.get("code")
         return r
 
+    def next_code(self):
+        """رقم الموظف التالي بالترتيب (1، 2، 3...) — يشمل المعطَّلين لأن رقمهم محجوز، وبغض النظر عن نطاق أقسام المستخدم."""
+        nums = [int(r["code"]) for r in self.db.q("SELECT code FROM employees") if str(r["code"]).isdigit()]
+        return str(max(nums) + 1 if nums else 1)
+
+    def next_device_uid(self):
+        """رقم البصمة التسلسلي التالي (مكان المستخدم داخل الجهاز، 1..65535): أكبر رقم مستعمل + 1، ويحجز أرقام الموظفين العددية
+        التي تُستعمل رقماً للجهاز عند غياب device_uid. يرجع 0 إن امتلأ المدى."""
+        used = set()
+        for r in self.db.q("SELECT code, device_uid FROM employees"):
+            u = int(r["device_uid"] or 0)
+            if u:
+                used.add(u)
+            elif str(r["code"]).isdigit() and 0 < int(r["code"]) <= 65535:
+                used.add(int(r["code"]))
+        n = max(used) + 1 if used else 1
+        if n > 65535:
+            gaps = [i for i in range(1, 65536) if i not in used]
+            n = gaps[0] if gaps else 0
+        return n
+
     def add_employee(self, **kw):
         code = str(kw.get("code", "")).strip()
         if not code:
@@ -85,6 +106,10 @@ class Repo:
         if self.db.one("SELECT id FROM employees WHERE code=?", (code,)):
             raise ValueError("رقم الموظف مستخدم مسبقاً")
         kw["code"] = code
+        if not int(kw.get("device_uid") or 0):          # رقم البصمة تسلسلي تلقائياً: = رقم الموظف إن كان عددياً وحراً، وإلا التالي بالترتيب
+            want = int(code) if code.isdigit() and 0 < int(code) <= 65535 else 0
+            taken = want and self.db.one("SELECT id FROM employees WHERE device_uid=?", (want,))
+            kw["device_uid"] = want if want and not taken else self.next_device_uid()
         data = {k: kw[k] for k in EMP_COLS if k in kw}
         return self.db.insert("employees", self._enc(data))
 
