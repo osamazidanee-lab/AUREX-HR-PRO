@@ -32,7 +32,8 @@ def conn_string(server, database, login=None, password=None, trusted=False):
     s += "Trusted_Connection=yes;" if trusted else "UID=%s;PWD=%s;" % (login, password)
     if "18" in d:
         s += "Encrypt=yes;TrustServerCertificate=yes;"
-    return s + "APP=ZKAttendancePro;"
+    import socket
+    return s + "APP=AUREX HR PRO;WSID=%s;" % socket.gethostname()[:60]
 
 
 class _ConnPool:

@@ -8,18 +8,18 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBo
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from zkapp.config import DATA_DIR
-from .. import backup, crypto, dbpass, dbsettings, schema, sqlsrv, vault
+from .. import backup, crypto, dbpass, dbsettings, netsys, schema, sqlsrv, vault
 from .. import hrx, i18n
 from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, shiftspage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
+from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile
 from .pages import EmployeeDialog, fit_window, rtl_form
 
-VERSION = "10.11.0"
+VERSION = "10.12.0"
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -128,6 +128,9 @@ class UnlockDialog(QDialog):
                     self.pw.setText(saved)
         self.err = QLabel(""); self.err.setObjectName("autherr"); self.err.setWordWrap(True); v.addWidget(self.err)
         auth_buttons(v, "فتح" if not first else "إنشاء", self.accept, self.reject)
+        if first:
+            # جهاز فرعي جديد: لا ينشئ قاعدة، بل يتصل بقاعدة الجهاز الرئيسي برمز الربط (10.12.0)
+            jb = QPushButton(T("🔗 ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
         self.pw.setFocus()
 
 
@@ -357,11 +360,12 @@ SECTIONS = {
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
+    "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
 }
 GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("devices", "doors", "mobile", "appctl", "bcast", "auto", "status")),
+          ("🔌 الأجهزة والربط", ("devices", "network", "doors", "mobile", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("company", "reportdesign", "contactus"))]
 
@@ -476,6 +480,9 @@ class MainWindow(QMainWindow):
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#2563EB", "#DBEAFE", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
+        self.net_role = netsys.role(CONN_FILE)
+        self.netb = QPushButton(); self.netb.setObjectName("netbtn"); self.netb.setFixedHeight(38); self.netb.setCursor(Qt.PointingHandCursor)
+        self.netb.clicked.connect(lambda: self.open("network")); bl.addWidget(self.netb); self._paint_net(None)
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
         self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
         who = QLabel(T("👤 %s") % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
@@ -511,7 +518,7 @@ class MainWindow(QMainWindow):
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
-                   "contactus": lambda: settingsplus.ContactUsPage(repo, lc)}
+                   "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
         self.nav_menu_btns = []
@@ -565,6 +572,7 @@ class MainWindow(QMainWindow):
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
+        self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
 
     @staticmethod
@@ -627,8 +635,10 @@ class MainWindow(QMainWindow):
         self.navrow.setVisible(self.navrow.isHidden())
 
     def apply_mobile(self):
-        """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل."""
+        """يشغّل/يوقف خادم ربط الجوال حسب الإعدادات؛ يرجع نص الخطأ إن فشل. الجهاز الفرعي لا يشغّله أبداً (الرئيسي فقط)."""
         from .. import mobile
+        if getattr(self, "net_role", "single") == "branch":
+            return "خادم الجوال يعمل على الجهاز الرئيسي فقط"
         try:
             on, port = self.repo.setting("mobile_enabled", "0") == "1", int(self.repo.num_setting("mobile_port", 8787))
             if self.mobile and (not on or self.mobile.port != port):
@@ -664,6 +674,8 @@ class MainWindow(QMainWindow):
     def _sched_backup(self):
         """نسخة تلقائية مجدولة (إعدادات القاعدة ← «نسخة تلقائية كل N ساعة»)، في خيط خلفي حتى لا تجمّد الواجهة."""
         import threading, time
+        if getattr(self, "net_role", "single") == "branch":          # النسخ المجدول على الرئيسي فقط
+            return
         try:
             h = float(self.repo.num_setting("backup_every_h", 0))
             if h <= 0 or getattr(self, "_sched_running", False):
@@ -696,7 +708,7 @@ class MainWindow(QMainWindow):
 
     def _auto_tick(self):
         """كل دقيقة: سحب تلقائي إن حان وقته + تقارير تيليجرام المستحقة (في خيط خلفي)."""
-        if self._auto_busy or self._locked:
+        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch":
             return
         import threading
         self._auto_busy = True
@@ -742,7 +754,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         need_backup = (not getattr(self, "_closing_restore", False) and not getattr(self, "_backup_done", False)
-                       and self.repo.setting("auto_backup", "1") == "1")
+                       and getattr(self, "net_role", "single") != "branch" and self.repo.setting("auto_backup", "1") == "1")
         if need_backup:
             # النسخ الاحتياطي عند الإغلاق كان يصير بشكل متزامن (synchronous) على نفس خيط الواجهة، فيوقف
             # حلقة أحداث Qt بالكامل لحد ما ينتهي — ولقاعدة بيانات فيها مئات الموظفين وسجلات حضور كتيرة، هاد
@@ -896,6 +908,44 @@ class MainWindow(QMainWindow):
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
 
+    def _paint_net(self, ok):
+        """زر الشبكة بالشريط العلوي: دور الجهاز ولون حالة الاتصال (أخضر متصل، أحمر منقطع، رمادي محلي)."""
+        name = {"single": "محلي", "main": "سيرفر رئيسي", "branch": "فرعي"}.get(self.net_role, "")
+        col = "#64748B" if self.net_role == "single" else ("#059669" if ok in (True, None) else "#DC2626")
+        self.netb.setText("  ● " + T(name)); self.netb.setToolTip(T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
+        self.netb.setStyleSheet("QPushButton#netbtn{background:#FFFFFF;color:%s;border:1.5px solid %s;border-radius:12px;padding:0 12px;font-weight:900}" % (col, col))
+
+    def _net_beat(self):
+        """نبضة كل دقيقة لجدول الأجهزة المتصلة (SQL Server فقط) + تلوين زر الشبكة حسب نجاح الاتصال."""
+        if self.repo.db.kind != "mssql":
+            return
+        import threading
+
+        def work():
+            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION)
+            QTimer.singleShot(0, lambda: self._paint_net(ok))
+        threading.Thread(target=work, daemon=True).start()
+
+    def restart_app(self):
+        """إعادة تشغيل البرنامج (بعد تحويل الجهاز لسيرفر أو ربطه بسيرفر)."""
+        self._closing_restore = True
+        try:
+            if self.mobile:
+                self.mobile.stop(); self.mobile = None
+        except Exception:
+            pass
+        try:
+            self.repo.db.close()
+        except Exception:
+            pass
+        import subprocess, sys as _sys
+        try:
+            env = os.environ.copy(); env.pop("_MEIPASS2", None)
+            subprocess.Popen([_sys.executable] + [a for a in _sys.argv if not a.startswith("--netsetup")], close_fds=True, env=env)
+        except Exception:
+            pass
+        os._exit(0)
+
     def _toggle_lang(self):
         from PySide6.QtWidgets import QMessageBox
         i18n.set_lang("en" if i18n.get_lang() == "ar" else "ar")
@@ -945,7 +995,14 @@ def start_db(app):
     fails = 0
     while True:
         dlg = UnlockDialog(first)
-        if dlg.exec() != QDialog.Accepted:
+        rc = dlg.exec()
+        if rc == 2:
+            jd = netpage.JoinDialog()
+            if jd.exec() == QDialog.Accepted and jd.db is not None:
+                (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
+                return jd.db, jd.key
+            continue
+        if rc != QDialog.Accepted:
             return None
         pw = dlg.pw.text()
         if first:
@@ -1016,6 +1073,14 @@ def main():
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); fonts.apply(app); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
+    # من المثبّت: --netsetup main (تثبيت SQL Server قبل إنشاء القاعدة) أو --netsetup branch (ربط بسيرفر مباشرة)
+    ns = next((a.split("=", 1)[-1] for a in sys.argv if a.startswith("--netsetup")), "")
+    if ns.endswith("main") and netsys.is_windows() and not netsys.sql_installed() and not os.path.exists(CONN_FILE):
+        netpage.InstallDialog(None, migrate=False).exec()
+    if ns.endswith("branch") and not os.path.exists(CONN_FILE):
+        jd = netpage.JoinDialog()
+        if jd.exec() == QDialog.Accepted:
+            (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
     splash.show_status("جارِ الاتصال بقاعدة البيانات...")
     splash.hide()
@@ -1056,6 +1121,8 @@ def main():
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     win.showMaximized()
+    if ns.endswith("page") or (ns.endswith(("main", "branch")) and win.can("dbsettings")):
+        win.open("network")                       # أيقونة «إعداد الشبكة» أو أول تشغيل من المثبّت
     try:
         from .. import holidays_ps
         holidays_ps.auto_start(repo, win)
