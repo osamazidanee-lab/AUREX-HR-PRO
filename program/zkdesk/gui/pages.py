@@ -1759,7 +1759,7 @@ class DevicesPage(Page):
         self.v.addLayout(stat_row)
         tiles = QHBoxLayout(); tiles.setSpacing(6)
         for text, fn, ic in (("إضافة جهاز", self.on_add, "new"), ("سحب الحضور", self.on_collect, "download"), ("سحب المستخدمين", self.on_pull, "customers"),
-                             ("إصلاح الأسماء", self.on_fix_names, "refresh"), ("إرسال الموظفين", self.on_push, "upload"), ("تفعيل بصمة", self.on_enroll, "finger"),
+                             ("إصلاح الأسماء", self.on_fix_names, "refresh"), ("إرسال الموظفين", self.on_push, "upload"), ("ترتيب أرقام البصمة", self.on_renumber, "refresh"), ("تفعيل بصمة", self.on_enroll, "finger"),
                              ("ضبط الوقت", self.on_time, "shift"), ("تصدير Excel", self.on_export, "print")):
             tiles.addWidget(action_tile(text, fn, ic, perm="devices.ops", primary=ic == "new"))
         tiles.addStretch(); self.v.addLayout(tiles)
@@ -1904,6 +1904,15 @@ class DevicesPage(Page):
         if self.cur() and ask(self, "سيُستبدل اسم كل موظف عنده اسم محفوظ حالياً باسمه الصحيح من الجهاز نفسه (يفيد لإصلاح الأسماء اللي ظهرت علامات استفهام أو مشوّهة). متابعة؟"):
             self._go("إصلاح الأسماء من الجهاز", lambda d: zkdevice.pull_users(self.repo, d, True, self.lc.limits()[0], self.factory, name_lang="ar"),
                      lambda r: "تم: %(total)d مستخدم — أُعيد كتابة اسم %(updated)d موظف من الجهاز" % r)
+
+    def on_renumber(self):
+        if not ask(self, "سيُعاد ترقيم «رقم البصمة» لكل الموظفين بالترتيب 1، 2، 3... بلا فراغات.\n"
+                         "بعدها أرسل الموظفين للجهاز، ولتجنّب تكرار المستخدمين احذف المستخدمين القدامى من الجهاز أولاً.\nمتابعة؟"):
+            return
+        n = self.repo.renumber_device_uids()
+        self.repo.audit(self.username, "إعادة ترقيم أرقام البصمة تسلسلياً (%d موظف)" % n)
+        say(self, "تم: تغيّر رقم البصمة لـ %d موظف. الآن اضغط «إرسال الموظفين»." % n)
+        self.window().data_changed()
 
     def on_push(self):
         """إرسال الموظفين للجهاز: الكل أو المحدَّدين فقط (قائمة مع بحث وتحديد الكل)."""

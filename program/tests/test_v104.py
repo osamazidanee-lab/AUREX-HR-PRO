@@ -249,9 +249,9 @@ def test_enroll_employee_from_profile(monkeypatch):
     monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
     monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
     fk = FakeZK(); res = zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 6, fk)
-    assert res["ok"] and fk.calls[0][0] == "set" and fk.calls[1] == ("enroll", 21, 6, "21") and r.employee(eid)["device_uid"] == 21
+    assert res["ok"] and fk.calls[0][0] == "set" and fk.calls[1] == ("enroll", 1, 6, "21") and r.employee(eid)["device_uid"] == 1
     # الرقم محجوز لموظف آخر
-    fk2 = FakeZK([NS(uid=21, user_id="999", name="x", card=0)])
+    fk2 = FakeZK([NS(uid=1, user_id="999", name="x", card=0)])
     assert not zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 0, fk2)["ok"] and not fk2.calls
     assert not zkdevice.enroll_employee(r, {"brand": "zkteco"}, emp, 12, FakeZK())["ok"]
     assert not zkdevice.enroll_employee(r, {"brand": "hikvision"}, emp, 0, FakeZK())["ok"]
@@ -305,7 +305,7 @@ def test_push_assigns_sequential_uid_instead_of_skipping(monkeypatch):
     monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
     monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
     fk = FakeZK(); res = zkdevice.push_users(r, {"brand": "zkteco"}, fk)
-    assert res["sent"] == 2 and not res["skipped"] and r.employee(eid)["device_uid"] == 6
+    assert res["sent"] == 2 and not res["skipped"] and r.employee(eid)["device_uid"] == 2
 
 
 def test_face_and_device_password(monkeypatch):
@@ -316,8 +316,22 @@ def test_face_and_device_password(monkeypatch):
     eid = r.add_employee(code="8", name_ar="سعد"); emp = r.employee(eid)
     monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
     monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
-    fk = FakeZK(); assert zkdevice.enroll_employee(r, {}, emp, zkdevice.FACE_ID, fk)["ok"] and ("enroll", 8, 50, "8") in fk.calls
+    fk = FakeZK(); assert zkdevice.enroll_employee(r, {}, emp, zkdevice.FACE_ID, fk)["ok"] and ("enroll", 1, 50, "8") in fk.calls
     fk = FakeZK(); res = zkdevice.set_device_password(r, {}, emp, "123456", fk)
     assert res["ok"] and fk.calls[0][1]["password"] == "123456" and fk.calls[0][1]["user_id"] == "8"
     assert not zkdevice.set_device_password(r, {}, emp, "12ab", FakeZK())["ok"] and not zkdevice.set_device_password(r, {}, emp, "123456789", FakeZK())["ok"]
     fk = FakeZK(); assert zkdevice.set_device_password(r, {}, emp, "", fk)["cleared"] and fk.calls[0][1]["password"] == ""
+
+
+def test_sequential_uid_and_renumber():
+    from zkdesk.sqlsrv import Db
+    from zkdesk.repo import Repo
+    db = Db.sqlite(); schema.create(db); repo = Repo(db, bytes(range(32)))
+    repo.add_employee(code="1015", name_ar="أ")
+    repo.add_employee(code="77", name_ar="ب")
+    repo.add_employee(code="5", name_ar="ج", device_uid=40)
+    uids = {r["code"]: r["device_uid"] for r in repo.employees_unscoped(False)}
+    assert uids["1015"] == 1 and uids["77"] == 2 and uids["5"] == 40
+    assert repo.renumber_device_uids() == 1
+    uids = {r["code"]: r["device_uid"] for r in repo.employees_unscoped(False)}
+    assert sorted(uids.values()) == [1, 2, 3] and uids["5"] == 3

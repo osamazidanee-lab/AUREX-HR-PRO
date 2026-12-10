@@ -99,6 +99,21 @@ class Repo:
             n = gaps[0] if gaps else 0
         return n
 
+    def renumber_device_uids(self):
+        """يعيد ترقيم «رقم البصمة» لكل الموظفين بالترتيب 1، 2، 3... (حسب رقمهم الحالي ثم رقم الموظف) بلا فراغات.
+        محلي فقط: بعده يجب «إرسال الموظفين» للجهاز. يرجع عدد من تغيّر رقمه."""
+        rows = [dict(r) for r in self.db.q("SELECT id, code, device_uid FROM employees")]
+        def key(r):
+            u = int(r["device_uid"] or 0)
+            c = int(r["code"]) if str(r["code"]).isdigit() else 10 ** 12
+            return (u if u else 10 ** 9, c, str(r["code"]))
+        rows.sort(key=key)
+        changed = 0
+        for n, r in enumerate(rows, 1):
+            if int(r["device_uid"] or 0) != n:
+                self.db.x("UPDATE employees SET device_uid=? WHERE id=?", (n, r["id"])); changed += 1
+        return changed
+
     def add_employee(self, **kw):
         code = str(kw.get("code", "")).strip()
         if not code:
@@ -106,10 +121,8 @@ class Repo:
         if self.db.one("SELECT id FROM employees WHERE code=?", (code,)):
             raise ValueError("رقم الموظف مستخدم مسبقاً")
         kw["code"] = code
-        if not int(kw.get("device_uid") or 0):          # رقم البصمة تسلسلي تلقائياً: = رقم الموظف إن كان عددياً وحراً، وإلا التالي بالترتيب
-            want = int(code) if code.isdigit() and 0 < int(code) <= 65535 else 0
-            taken = want and self.db.one("SELECT id FROM employees WHERE device_uid=?", (want,))
-            kw["device_uid"] = want if want and not taken else self.next_device_uid()
+        if not int(kw.get("device_uid") or 0):          # رقم البصمة تسلسلي دائماً: التالي بالترتيب (لا يتبع رقم الموظف)
+            kw["device_uid"] = self.next_device_uid()
         data = {k: kw[k] for k in EMP_COLS if k in kw}
         return self.db.insert("employees", self._enc(data))
 

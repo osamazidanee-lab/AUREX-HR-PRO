@@ -178,7 +178,7 @@ def ensure_from_punches(repo, rows, max_emp=0):
         if max_emp and len(have) >= max_emp:
             skipped += 1; continue
         try:
-            repo.add_employee(code=code, name_ar="موظف رقم %s" % code, device_uid=int(code) if code.isdigit() else 0)
+            repo.add_employee(code=code, name_ar="موظف رقم %s" % code)
             have.add(code); made += 1
         except Exception:
             pass
