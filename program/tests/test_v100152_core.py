@@ -140,8 +140,10 @@ def test_background_setting_is_per_machine(monkeypatch):
     # فحص النظام يقرأ إعداد هذا الجهاز
     D = NS(kind="sqlite")
     r2 = _repo(b"K" * 32); r2.set_setting("run_bg", "1")
-    assert not health.server_bg_items(D, r2.setting, autostart=True, role="branch")
-    assert health.server_bg_items(D, r2.setting, autostart=True, role="main")[0]["key"] == "bg_mode"
+    def keys(role):                                                    # بند نظام التشغيل يظهر على ويندوز فقط
+        return [i["key"] for i in health.server_bg_items(D, r2.setting, autostart=True, role=role) if i["key"] != "os"]
+    assert keys("branch") == []
+    assert keys("main")[0] == "bg_mode"
 
 
 def test_background_user_only_active_admin(monkeypatch):
