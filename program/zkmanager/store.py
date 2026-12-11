@@ -237,6 +237,42 @@ class Vault:
         self._need()
         return lf.make_dbcode(self.priv, lf.fmt_mid(lf.mid_bytes(mid)))
 
+    # ---------------------------------------------------------- 100.13.0: إلغاء التراخيص عن بعد
+    def serials_of(self, c):
+        out = []
+        pub = self.priv.public_key()
+        for h in [c] + list(c.get("history") or []):
+            try:
+                s = lf.parse_activation(h.get("activation", ""), pub)["serial"]
+            except Exception:
+                continue
+            if s not in out:
+                out.append(s)
+        return out
+
+    def revoke(self, cid, flag=True):
+        """يلغي (أو يعيد) كل تراخيص هذا العميل. القائمة تُنشر بملف revoked.json موقّع بمفتاحك."""
+        self._need()
+        c = self.get(cid)
+        if not c:
+            return []
+        rv = set(self.reg.setdefault("revoked", []))
+        ss = self.serials_of(c)
+        rv = (rv | set(ss)) if flag else (rv - set(ss))
+        self.reg["revoked"] = sorted(rv); c["revoked"] = bool(flag)
+        self._log(("إلغاء ترخيص " if flag else "إعادة ترخيص ") + c["customer"])
+        self._save_reg()
+        return ss
+
+    def revoked_doc(self):
+        """ملف revoked.json الموقّع: يُرفع لمستودع التحديثات فيتوقف كل ترخيص فيه عند أول اتصال بالإنترنت."""
+        import base64
+        self._need()
+        serials = sorted(self.reg.get("revoked", []))
+        ts = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        sig = base64.b64encode(self.priv.sign(lf.revoked_payload(serials, ts))).decode()
+        return {"serials": serials, "ts": ts, "sig": sig}
+
     def sqlcode_for(self, mid, day=None):
         """كود المالك لفتح لوحة إدارة SQL Server بجهاز الزبون (صالح 48 ساعة)."""
         self._need()

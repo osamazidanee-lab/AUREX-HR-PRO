@@ -93,12 +93,34 @@ jobs:
           New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
           foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
           python program/tools/prepare_pub.py
-      - name: Install UPX (يضغط الملف التنفيذي ويقلّل حجمه)
-        run: choco install upx -y --no-progress
+      - name: Protect — compile all program code to native machine code (Cython)
+        working-directory: program
+        shell: pwsh
+        run: |
+          python -m pip install cython setuptools
+          python tools/cybuild.py .
+          $left = Get-ChildItem -Recurse zkdesk,zkapp -Filter *.py | Where-Object { $_.Name -ne '__init__.py' }
+          if ($left) { Write-Error "uncompiled sources left: $($left.FullName)"; exit 1 }
+      - name: Protect — sign integrity manifest
+        working-directory: program
+        shell: pwsh
+        env:
+          UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
+        run: python tools/sign_build.py integrity .
       - name: Build desktop EXE
         working-directory: program
         shell: pwsh
-        run: python -m PyInstaller --noconfirm --clean --onefile --noconsole --name AUREX_HR_PRO --icon assets\oz_logo.ico --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL run_desktop.py
+        run: |
+          $mods = Get-Content hidden_mods.txt
+          $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+      - name: Protect — smoke test the compiled EXE (integrity check passes)
+        working-directory: program
+        shell: pwsh
+        run: |
+          $env:AUREX_SELFTEST = '1'
+          $p = Start-Process dist\AUREX_HR_PRO.exe -PassThru -Wait -NoNewWindow
+          if ($p.ExitCode -ne 0) { Write-Error "protected EXE self-test failed ($($p.ExitCode))"; exit 1 }
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build desktop installer
@@ -108,6 +130,33 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
           $ver = [regex]::Match((Get-Content installer_desktop.iss -Raw), '#define AppVer "([\d.]+)"').Groups[1].Value
           if (-not (Test-Path "installer_output\AUREX_HR_PRO_Setup_$ver.exe")) { Write-Error 'installer not produced'; exit 1 }
+      - name: Publish signed update to the public releases repo (no source code there)
+        shell: pwsh
+        env:
+          UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
+          RELEASES_DEPLOY_KEY: ${{ secrets.RELEASES_DEPLOY_KEY }}
+        run: |
+          $ver = [regex]::Match((Get-Content program/installer_desktop.iss -Raw), '#define AppVer "([\d.]+)"').Groups[1].Value
+          $name = "AUREX_HR_PRO_Setup_$ver.exe"
+          $rel = Join-Path $env:RUNNER_TEMP 'releases'
+          $key = Join-Path $env:RUNNER_TEMP 'deploy_key'
+          [IO.File]::WriteAllText($key, ($env:RELEASES_DEPLOY_KEY -replace "`r", '') + "`n")
+          $env:GIT_SSH_COMMAND = "ssh -i `"$key`" -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes"
+          git clone -q --depth 1 git@github.com:osamazidanee-lab/AUREX-HR-PRO-Releases.git $rel
+          $keep = Join-Path $env:RUNNER_TEMP 'keep'; New-Item -ItemType Directory -Force $keep | Out-Null
+          foreach ($f in 'revoked.json','README.md') { if (Test-Path (Join-Path $rel $f)) { Copy-Item (Join-Path $rel $f) $keep } }
+          Remove-Item -Recurse -Force $rel
+          New-Item -ItemType Directory -Force $rel | Out-Null
+          Copy-Item "$keep\*" $rel -ErrorAction SilentlyContinue
+          Copy-Item "program/installer_output/$name" $rel
+          $url = "https://raw.githubusercontent.com/osamazidanee-lab/AUREX-HR-PRO-Releases/main/$name"
+          python program/tools/sign_build.py manifest (Join-Path $rel $name) $ver $url program/RELEASE_NOTES.txt (Join-Path $rel 'latest.json')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Set-Location $rel
+          git init -q; git checkout -q -b main
+          git config user.name "github-actions"; git config user.email "actions@users.noreply.github.com"
+          git add -A; git commit -q -m "AUREX HR PRO $ver"
+          git push -f git@github.com:osamazidanee-lab/AUREX-HR-PRO-Releases.git main
       - name: Publish to branch builds-desktop
         shell: pwsh
         env:
