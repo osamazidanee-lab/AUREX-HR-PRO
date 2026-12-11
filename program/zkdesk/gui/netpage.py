@@ -419,6 +419,9 @@ class NetworkPage(Page):
             return
         if not netsys.is_windows():
             return say(self, "تثبيت SQL Server متاح على ويندوز فقط.", True)
+        from .syscenter import require_owner_code                 # 100.15.0: التحويل لسيرفر بكود المالك فقط (تيليجرام/بريد)
+        if not require_owner_code(self, self.repo):
+            self.log("إلغاء التحويل إلى سيرفر — بلا كود المالك"); return
         if not ask(self, "سيُنزَّل SQL Server 2025 Express (مجاني من مايكروسوفت، يحتاج إنترنت ونحو 300 ميغا) ويُثبَّت على هذا الجهاز، ثم تُنقل كل بياناتك إليه.\n"
                          "اجعل هذا الجهاز هو الذي يبقى شغّالاً طوال الدوام. متابعة؟"):
             return
@@ -428,6 +431,14 @@ class NetworkPage(Page):
         d = InstallDialog(self, self.repo, key); d.exec()
         if d.result_db is not None:
             self.log("تحويل الجهاز إلى سيرفر رئيسي (SQL Server)")
+            from . import bgmode                                      # 100.15.0: السيرفر يعمل بالخلفية دائماً ومع تشغيل ويندوز
+            try:
+                self.repo.set_setting("run_bg", "1")
+                if self.win is not None and getattr(self.win, "user", None):
+                    self.repo.set_setting("bg_user", self.win.user["username"])
+            except Exception:
+                pass
+            bgmode.set_autostart(True)
             say(self, "اكتمل التحويل. سيُعاد تشغيل البرنامج الآن على SQL Server.")
             if self.win and hasattr(self.win, "restart_app"):
                 self.win.restart_app()

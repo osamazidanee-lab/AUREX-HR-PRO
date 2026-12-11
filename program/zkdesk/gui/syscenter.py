@@ -655,8 +655,12 @@ class PrefsPanel(QWidget):
         self.h12 = QCheckBox(T("الساعة بنظام 12 ساعة (ص / م)")); self.h12.setChecked(repo.setting("clock_12h", "0") == "1")
         self.bk = QCheckBox(T("نسخة احتياطية تلقائية عند إغلاق البرنامج")); self.bk.setChecked(repo.setting("auto_backup", "1") == "1")
         self.hs = QCheckBox(T("فحص النظام تلقائياً بعد فتح البرنامج")); self.hs.setChecked(repo.setting("alert_on_start", "1") == "1")
+        from . import bgmode
+        role = getattr(win, "net_role", "single") if win else "single"
+        self.bgm = QCheckBox(T("يعمل بالخلفية دائماً ويبدأ مع تشغيل ويندوز (مهم للسيرفر)")); self.bgm.setChecked(bgmode.wanted(repo, role))
+        self.bgm.setToolTip(T("إغلاق النافذة يخفيها لأيقونة بجانب الساعة، والسحب التلقائي وتيليجرام والجوال تبقى تعمل، والجهاز لا ينام."))
         for lbl, w in (("حجم الواجهة والخطوط", self.scale), ("الصفحة عند التشغيل", self.start), ("قفل تلقائي بعد عدم الاستعمال", self.idle),
-                       ("", self.anim), ("", self.confirm), ("", self.h12), ("", self.bk), ("", self.hs), ("رمز العملة", self.cur)):
+                       ("", self.bgm), ("", self.anim), ("", self.confirm), ("", self.h12), ("", self.bk), ("", self.hs), ("رمز العملة", self.cur)):
             f.addRow(T(lbl), w)
         note = QLabel(T("حجم الواجهة يتطبّق بعد إعادة تشغيل البرنامج. باقي الإعدادات فوراً.")); note.setObjectName("hint"); note.setWordWrap(True); cv.addWidget(note)
         b = QPushButton(T("حفظ التفضيلات")); b.setObjectName("primary"); b.clicked.connect(self.save); cv.addWidget(b, 0, Qt.AlignLeft)
@@ -670,6 +674,15 @@ class PrefsPanel(QWidget):
         st("confirm_exit", "1" if self.confirm.isChecked() else "0"); st("currency_symbol", self.cur.text().strip())
         st("clock_12h", "1" if self.h12.isChecked() else "0"); st("auto_backup", "1" if self.bk.isChecked() else "0")
         st("alert_on_start", "1" if self.hs.isChecked() else "0")
+        st("run_bg", "1" if self.bgm.isChecked() else "0")
+        if self.win is not None:
+            try:
+                if self.bgm.isChecked():
+                    st("bg_user", self.win.user["username"]); self.win.enable_background()
+                else:
+                    self.win.disable_background()
+            except Exception:
+                pass
         if self.win:
             self.win.idle_min = self.idle.value(); self.win._remember_last = (self.start.currentData() == "last")
             ck = getattr(self.win, "clock", None)
@@ -704,3 +717,79 @@ class SettingsHubPage(Page):
                 continue
             self.v.addWidget(SettingsCenter._build(hub, k))
         self.v.addStretch()
+
+
+# ============================================================ 100.15.0: كود المالك قبل تحويل الجهاز إلى سيرفر SQL
+class OwnerCodeDialog(QDialog):
+    """تحويل نسخة البرنامج إلى سيرفر SQL Server لا يتم إلا بكود يصدره المالك لهذا الجهاز بالذات
+    (يُطلب عبر تيليجرام أو البريد، صالح 48 ساعة). نفس كود [ZK-SQL] الذي يصدره «مدير التراخيص»."""
+    def __init__(self, parent=None, repo=None, purpose="تحويل هذا الجهاز إلى سيرفر SQL Server"):
+        super().__init__(parent); self.repo, self.until = repo, None
+        self.setWindowTitle(T("كود المالك — SQL Server")); self.setMinimumWidth(520); self.setLayoutDirection(Qt.RightToLeft)
+        v = QVBoxLayout(self); v.setSpacing(8)
+        t = QLabel(T("🔐 هذه العملية تحتاج كود المالك")); t.setStyleSheet("font-size:18px;font-weight:900"); v.addWidget(t)
+        s = QLabel(T("%s لا يتم إلا بكود يصدره مالك البرنامج لهذا الجهاز بالذات. اطلبه عبر تيليجرام أو البريد، ثم الصقه هنا. الكود صالح 48 ساعة.") % T(purpose))
+        s.setWordWrap(True); s.setObjectName("hint"); v.addWidget(s)
+        try:
+            from zkapp import license as lic
+            self.mid = lic.machine_id()
+        except Exception:
+            self.mid = "—"
+        mr = QHBoxLayout(); ml = QLabel(T("رقم هذا الجهاز:") + "  <b dir='ltr'>%s</b>" % self.mid); ml.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        mr.addWidget(ml); cp = QPushButton(T("نسخ")); cp.clicked.connect(lambda: QApplication.clipboard().setText(self.mid)); mr.addWidget(cp); mr.addStretch(); v.addLayout(mr)
+        rr = QHBoxLayout()
+        b1 = QPushButton(T("✈  طلب الكود عبر تيليجرام")); b1.clicked.connect(self.req_tg); rr.addWidget(b1)
+        b2 = QPushButton(T("✉  طلب الكود بالبريد")); b2.clicked.connect(self.req_mail); rr.addWidget(b2); rr.addStretch(); v.addLayout(rr)
+        self.code = QPlainTextEdit(); self.code.setPlaceholderText(T("الصق كود المالك [ZK-SQL] أو الرسالة كاملة هنا")); self.code.setFixedHeight(84); v.addWidget(self.code)
+        self.msg = QLabel(""); self.msg.setStyleSheet("color:#B91C1C;font-weight:700"); self.msg.setWordWrap(True); v.addWidget(self.msg)
+        br = QHBoxLayout(); br.addStretch()
+        ok = QPushButton(T("تأكيد الكود والمتابعة")); ok.setObjectName("primary"); ok.clicked.connect(self.check); br.addWidget(ok)
+        no = QPushButton(T("إلغاء")); no.clicked.connect(self.reject); br.addWidget(no); v.addLayout(br)
+
+    def _company(self):
+        try:
+            return self.repo.setting("company_name", "") if self.repo else ""
+        except Exception:
+            return ""
+
+    def req_tg(self):
+        from zkapp import license as lic
+        bot = lic.telegram_bot()
+        if not bot:
+            self.msg.setText(T("لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد.")); return
+        QDesktopServices.openUrl(QUrl("https://t.me/%s?start=sql%s" % (bot, self.mid.replace("-", ""))))
+
+    def req_mail(self):
+        from zkapp import license as lic, licformat as lf
+        to = lic.owner_email()
+        if not to:
+            self.msg.setText(T("لم يُضبط بريد المالك في هذه النسخة.")); return
+        QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب كود تحويل إلى سيرفر SQL Server - AUREX HR PRO",
+                                                "طلب كود تحويل الجهاز إلى سيرفر SQL Server\nرقم الجهاز: %s\nالشركة: %s" % (self.mid, self._company()))))
+
+    def check(self):
+        from zkapp import license as lic
+        text = self.code.toPlainText().strip() or QApplication.clipboard().text()
+        ok, m, until = lic.verify_sqlcode(text)
+        if not ok:
+            self.msg.setText(T(m))
+            try:
+                from .. import protect
+                protect.record_incident("كود مالك SQL خاطئ عند محاولة التحويل إلى سيرفر")
+            except Exception:
+                pass
+            return
+        self.until = until
+        if self.repo is not None:
+            try:
+                self.repo.set_setting(OWNER_KEY, text)
+            except Exception:
+                pass
+        self.accept()
+
+
+def require_owner_code(parent=None, repo=None, purpose="تحويل هذا الجهاز إلى سيرفر SQL Server"):
+    """True إن وُجد كود مالك صالح محفوظ، أو أدخله المستخدم الآن. غير ذلك False (العملية تُلغى)."""
+    if repo is not None and owner_until(repo) is not None:
+        return True
+    return OwnerCodeDialog(parent, repo, purpose).exec() == QDialog.Accepted
