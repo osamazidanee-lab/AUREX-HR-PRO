@@ -1333,13 +1333,15 @@ class ConnectionStatusPage(Page):
             self._row(rows, "تقارير تيليجرام", "telegram", not e, e or T("مضبوط، لا يوجد خطأ مسجّل"))
         else:
             self._row(rows, "تقارير تيليجرام", "telegram", None, T("غير مضبوط"))
-        self._row(rows, "نسخة البرنامج", "settings", True, self.version)
+        from .app import BRAND
+        self._row(rows, "نسخة البرنامج", "settings", True, "%s · %s" % (self.version, BRAND))
         self.circle.set_nodes(rows)
         self._cards(rows, live)
 
     def _cards(self, rows, live):
         """بطاقات «الوضع الحالي» وحالة عقد المجرّة من نفس الفحص."""
         from datetime import datetime
+        from .app import BRAND
         r = self.repo; devs = r.devices(); i = self.lc.info or {}
         if live and "devices" in live:
             on = sum(1 for _, ok, _m in live["devices"] if ok); dev_state = True if on == len(devs) and devs else ("warn" if on else False)
@@ -1366,7 +1368,7 @@ class ConnectionStatusPage(Page):
                  ("بوت تيليجرام", "telegram", tg[2] if tg else None, "متصل" if tg and tg[2] else ("خطأ" if tg and tg[2] is False else "غير مضبوط"), tg[3] if tg else "", 1.0 if tg and tg[2] else 0.15),
                  ("السحب التلقائي", "refresh", True if auto_on else None, ("كل %d دقائق" % sync_min) if auto_on else "متوقف", r.setting("sync_status", "") or "آخر سحب: %s" % (max((d.get("last_sync") or "" for d in devs), default="") or "—"), 0.6 if auto_on else 0.1),
                  ("النسخ الاحتياطي", "save", True if last_bk != "—" else "warn", "آخر نسخة %s" % last_bk if last_bk != "—" else "لا توجد نسخة بعد", "نسخ مشفّرة بكلمة سر النسخ", 1.0 if last_bk != "—" else 0.3),
-                 ("التحديث", "upload", "info", "الإصدار %s" % self.version, "اضغط للتحقق من شاشة «التحديث»", 1.0)]
+                 ("التحديث", "upload", "info", "الإصدار %s" % self.version, "%s · اضغط للتحقق من شاشة «التحديث»" % BRAND, 1.0)]
         good = sum(1 for c in cards if c[2] is True)
         sub = "%d من %d أجزاء تعمل بشكل سليم · آخر فحص %s" % (good, len(cards), datetime.now().strftime("%H:%M")) if live else "%d من %d أجزاء تعمل · اضغط «فحص الاتصال الآن» لفحص حيّ" % (good, len(cards))
         events = []
@@ -1391,7 +1393,8 @@ class UpdatePage(Page):
         super().__init__(repo, lc, "التحديث", "فحص نسخة جديدة من AUREX HR PRO وتثبيتها")
         self.win, self.version, self.info = win, version, None
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        v.addWidget(QLabel("النسخة الحالية: <b>%s</b> · <span style='color:#7C3AED'><b>IT-OSAMA ZIDAN</b></span>" % version))
+        from .app import BRAND
+        v.addWidget(QLabel("النسخة الحالية: <b>%s</b> · <span style='color:%s'><b>%s</b></span>" % (version, theme.ink(theme.PAL[2]), BRAND)))
         self.status = QLabel("اضغط «فحص التحديثات» للتأكد من وجود نسخة أحدث."); self.status.setWordWrap(True); self.status.setObjectName("hint")
         self.notes = QLabel(""); self.notes.setWordWrap(True)
         self.bar = pages.QProgressBar() if hasattr(pages, "QProgressBar") else None
