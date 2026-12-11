@@ -23,5 +23,7 @@ def pytest_sessionfinish(session, exitstatus):
         faulthandler.disable()
         import ctypes
         k = ctypes.windll.kernel32
+        k.GetCurrentProcess.restype = ctypes.c_void_p
+        k.TerminateProcess.argtypes = [ctypes.c_void_p, ctypes.c_uint]
         k.TerminateProcess(k.GetCurrentProcess(), int(session.exitstatus))
     return res
