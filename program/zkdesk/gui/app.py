@@ -14,10 +14,10 @@ from ..repo import Repo
 from .. import perms
 from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
-from .bg import AnimatedBackground, GlassTile, StatusTile, BannerFX
+from .bg import AnimatedBackground, GlassTile, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.11.0"
+VERSION = "100.11.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -515,7 +515,9 @@ class MainWindow(QMainWindow):
         bl.addWidget(self.menu_btn)
         self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#2563EB", "#DBEAFE", 30)); self.back.setIconSize(QSize(26, 26))
         self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
-        self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(self.back); bl.addWidget(self.crumb); bl.addStretch()
+        # 100.11.1 — مطابق للتصميم المتفق عليه: الشريط العلوي بطاقة واحدة بسطرين: (1) الشعار والعنوان والبحث
+        # والساعة والمستخدم، (2) «الرئيسية» ثم أسماء المجموعات، وكل اسم يُنزل قائمة أيقونات (NavPopup).
+        self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(brand_label(36)); bl.addWidget(self.crumb); bl.addStretch()
         self.net_role = netsys.role(CONN_FILE)
         self.netb = QPushButton(); self.netb.setObjectName("netbtn"); self.netb.setFixedHeight(38); self.netb.setCursor(Qt.PointingHandCursor)
         self.netb.clicked.connect(lambda: self.open("network")); bl.addWidget(self.netb); self._paint_net(None)
@@ -526,8 +528,7 @@ class MainWindow(QMainWindow):
         langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
         bv.addLayout(bl)
         root.addWidget(self.bar)
-        # شريط ذهبي رفيع زخرفي تحت الشريط الداكن مباشرة (كما بتصميم Main-Final.dc.html).
-        self.brandstrip = QFrame(); self.brandstrip.setObjectName("brandstrip"); self.brandstrip.setFixedHeight(6); root.addWidget(self.brandstrip)
+        self.brandstrip = QFrame(); self.brandstrip.setObjectName("brandstrip"); self.brandstrip.setFixedHeight(6); self.brandstrip.hide()   # لم يعد بالتصميم المتفق عليه
         # شريط التنقّل صار بالأعلى (طلب المستخدم المباشر: بدل الدرج الجانبي، القائمة تطلع بشريط أفقي فوق)
         # بدل درج جانبي عمودي يختفي/يظهر — شريط عريض بعرض الشاشة كامل، ثابت الظهور دائماً، يلتف لأكثر من
         # سطر تلقائياً (FlowLayout) لما ما يعود يكفي عرض الشاشة، تماماً متل تصميم "القائمة بالأعلى" المرجعي.
@@ -537,9 +538,10 @@ class MainWindow(QMainWindow):
         # تاخد مساحة رأسية دائماً. هذا يوفّر مساحة الشاشة ومصمَّم ليكون خفيف (لا صور/تحريك إضافي).
         self.navrow = QFrame(); self.navrow.setObjectName("navrow")
         nbox = QVBoxLayout(self.navrow); nbox.setContentsMargins(8, 6, 8, 6); nbox.setSpacing(4)
-        tabs = QHBoxLayout(); tabs.setSpacing(4); nbox.addLayout(tabs)
-        self.nav_tabs, self.nav_group_of = [], {}
-        root.addWidget(self.navrow)
+        tabs = QHBoxLayout(); tabs.setSpacing(6); nbox.addLayout(tabs)
+        self.back.setObjectName("homepill"); tabs.addWidget(self.back)
+        self.nav_tabs, self.nav_group_of, self.nav_items = [], {}, []
+        bv.addWidget(self.navrow)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, _LazyPages(self._build_page)
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
@@ -570,10 +572,10 @@ class MainWindow(QMainWindow):
             if not visible:
                 continue
             gi = len(self.nav_tabs)
-            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(T(gname)); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
-            tab.clicked.connect(lambda _=False, i=gi: self._show_group(i)); tabs.addWidget(tab)
-            holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder)
-            self.nav_tabs.append((tab, holder))
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(T(gname) + "  ▾"); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab.clicked.connect(lambda _=False, i=gi: self._drop_group(i)); tabs.addWidget(tab)
+            holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder); holder.hide()   # صف الأيقونات القديم: مخفي دائماً
+            self.nav_tabs.append((tab, holder)); self.nav_items.append((T(gname), visible))
             for key, title, ic, c1, c2 in visible:
                 self.nav_group_of[key] = gi
                 btn = QToolButton(); btn.setObjectName("navmenubtn"); btn.setText(T(title))
@@ -581,7 +583,7 @@ class MainWindow(QMainWindow):
                 btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
-        tabs.addStretch(); self._show_group(0)
+        tabs.addStretch(); self._show_group(-1)
         # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
         # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
         self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
@@ -629,9 +631,21 @@ class MainWindow(QMainWindow):
         return sc
 
     def _show_group(self, gi):
-        """يعرض أيقونات مجموعة واحدة تحت تبويبها."""
+        """يضيء تبويب مجموعة القسم المفتوح (‎-1 = الرئيسية). صف الأيقونات القديم مخفي دائماً — الأقسام
+        تنزل بقائمة منسدلة عند الضغط على اسم المجموعة (التصميم المتفق عليه)."""
         for i, (tab, holder) in enumerate(self.nav_tabs):
-            tab.setChecked(i == gi); holder.setVisible(i == gi)
+            tab.setChecked(i == gi); holder.setVisible(False)
+
+    def _drop_group(self, gi):
+        """الضغط على اسم مجموعة: تنزل تحته لوحة أيقونات أقسامها؛ التبويب يبقى مضاءً لمجموعة القسم المفتوح."""
+        cur = self.nav_group_of.get(self.cur, -1)
+        self._show_group(cur)
+        name, items = self.nav_items[gi]
+        if not items:
+            return
+        color = items[0][4]
+        self._popup = NavPopup(self, name, items[0][2], color, [(k, T(t), ic, c1, c2) for k, t, ic, c1, c2 in items], self.open)
+        self._popup.show_under(self.nav_tabs[gi][0])
 
     def _global_search(self):
         """بحث عام: يفتح صفحة الموظفين مع النص بمربع بحثها (بالاسم/الرقم/الهاتف) لو طابق موظفاً واحداً
@@ -862,20 +876,6 @@ class MainWindow(QMainWindow):
         حالة يفتح أسماء الموظفين فيها بالضبط — ثم كل الأقسام بمجموعاتها في شبكة من ثلاثة أعمدة."""
         from PySide6.QtWidgets import QGridLayout
         inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(12); v.setContentsMargins(0, 0, 6, 0)
-        hero = QFrame(); hero.setObjectName("homehero"); hl = QHBoxLayout(hero); hl.setContentsMargins(16, 10, 16, 10); hl.setSpacing(12)
-        hero._fx = BannerFX(hero)
-        hl.addWidget(brand_label(40))
-        tv = QVBoxLayout(); tv.setSpacing(0)
-        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); t1.setStyleSheet("font-size:20px;font-weight:900"); t1.setToolTip(VERSION_TAG); tv.addWidget(t1)
-        w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); w1.setStyleSheet("font-size:12.5px;font-weight:700;color:rgba(255,255,255,.85)"); tv.addWidget(w1)
-        hl.addLayout(tv)
-        t2 = QLabel(VERSION_TAG); t2.setLayoutDirection(Qt.LeftToRight)
-        t2.setStyleSheet("color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:9px;padding:2px 9px;font-size:10.5px;font-weight:800"); hl.addWidget(t2)
-        hl.addStretch(1)
-        if self.can("reports"):
-            for text, fn in (("🏆 الأكثر التزاماً", lambda: more.committed_dialog(self, self.repo).exec()), ("🖨 تقرير اليوم PDF", self._daily_pdf)):
-                b = QPushButton(T(text)); b.setObjectName("quick"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, f=fn: f()); hl.addWidget(b)
-        v.addWidget(hero)
         # لوحة الإحصائيات القديمة تبقى (مخفية) لأن «تقرير اليوم PDF» واختبارات البرنامج تعتمد عليها.
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); self.dash.hide(); v.addWidget(self.dash)
         self.status_tiles = {}
@@ -893,6 +893,9 @@ class MainWindow(QMainWindow):
             b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
             b.clicked.connect(lambda _=False, f=ic_fn: f()); self.alert_btns[name] = (b, "loans" if name == "loanreq" else "employees"); self.alert_row.addWidget(b)
         self.alert_row.addStretch()
+        if self.can("reports"):                     # الزرّان السريعان (كانا باللافتة، والتصميم المتفق عليه بلا لافتة بالرئيسية)
+            for text, fn in (("🏆 الأكثر التزاماً", lambda: more.committed_dialog(self, self.repo).exec()), ("🖨 تقرير اليوم PDF", self._daily_pdf)):
+                b = QPushButton(T(text)); b.setObjectName("quick"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, f=fn: f()); self.alert_row.addWidget(b)
         v.addLayout(self.alert_row)
 
         def group(gname, keys):
@@ -908,9 +911,12 @@ class MainWindow(QMainWindow):
             lab = QLabel(T(gname)); lab.setObjectName("grouptitle"); hh.addWidget(lab); hh.addStretch()
             cnt = QLabel(T("%d أقسام") % len(allowed)); cnt.setObjectName("groupcount"); cnt.setStyleSheet("color:%s" % col); hh.addWidget(cnt)
             gl.addWidget(hd)
-            row = FlowLayout(margin=0, hspacing=8, vspacing=8); row.setContentsMargins(10, 0, 10, 0)
-            for k in allowed:
-                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
+            row = QGridLayout(); row.setContentsMargins(10, 0, 10, 0); row.setHorizontalSpacing(2); row.setVerticalSpacing(2)
+            for i_, k in enumerate(allowed):
+                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.bare = True; tile.icon_size = 46
+                tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile, i_ // 4, i_ % 4)
+            for c_ in range(4):
+                row.setColumnStretch(c_, 1)
             gl.addLayout(row); gl.addStretch(); return g
         grid = QGridLayout(); grid.setSpacing(12)
         panels = [p for p in (group(n, k) for n, k in GROUPS) if p]
@@ -977,7 +983,7 @@ class MainWindow(QMainWindow):
         hh.addLayout(tl, 1); v.addWidget(hd)
         tb = QTableWidget(len(rows), 5); tb.setHorizontalHeaderLabels([T("الموظف"), T("الرقم"), T("القسم"), T("الوقت"), T("ملاحظة")])
         tb.setEditTriggers(QAbstractItemView.NoEditTriggers); tb.setSelectionBehavior(QAbstractItemView.SelectRows); tb.verticalHeader().hide(); tb.setAlternatingRowColors(True)
-        tb.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); tb.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        tb.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); tb.horizontalHeader().setSectionResizeMode(0, QHeaderView.Interactive)
         for i, r in enumerate(rows):
             for j, val in enumerate(r):
                 it = QTableWidgetItem(str(val)); it.setTextAlignment(Qt.AlignCenter if j else (Qt.AlignVCenter | Qt.AlignRight))
@@ -1031,8 +1037,8 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can(SECTIONS[key][4]):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
-        if key in getattr(self, "nav_group_of", {}):
-            self._show_group(self.nav_group_of[key])
+        if hasattr(self, "nav_group_of"):
+            self._show_group(self.nav_group_of.get(key, -1))
         if key != "home":
             self.pages[key]                                 # يبنيها إن لم تُبنَ بعد
         self.stack.setCurrentIndex(self.index[key])

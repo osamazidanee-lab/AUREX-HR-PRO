@@ -2166,7 +2166,7 @@ class PayrollPage(Page):
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260); self.v.addWidget(self.t, 1)
         self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellClicked.connect(self._clicked); self.t.itemSelectionChanged.connect(self._sel_count)
         self.v.addWidget(QLabel(T("انقر اسم الموظف لفتح تقريره الكامل (حضور، غياب، راتب، خصومات) — حدّد عدة صفوف بـ Ctrl/Shift أو ابحث/اختر قسماً ثم اطبع المحدد.")))
-        self.data = []; self.res = []; self.loading = Loading(self); self._head.hide()
+        self.data = []; self.res = []; self.loading = Loading(self)        # 100.11.1: لافتة القسم ظاهرة (التصميم المتفق عليه: لافتة بكل قسم)
 
     def refresh(self):
         """حساب رواتب كل الموظفين (شهر كامل × كل الموظفين) عملية ثقيلة حسابياً — كانت تُنفَّذ مباشرة على
