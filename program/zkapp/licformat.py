@@ -163,6 +163,11 @@ def verify_dbcode(text, pub, mid):
     return sig
 
 
+def revoked_payload(serials, ts):
+    """100.13.0: نص قائمة التراخيص الملغاة الذي يوقّعه المالك (مدير التراخيص) ويتحقق منه البرنامج."""
+    return ("AUREXREV1|%s|%s" % (ts, ",".join(sorted(str(s).upper() for s in serials)))).encode("utf-8")
+
+
 def verify_sqlcode(text, pub, mid, today=None):
     """يتحقق من كود المالك: موقّع بمفتاحه، لنفس الجهاز، وصادر اليوم أو أمس. يرجع تاريخ الانتهاء."""
     from cryptography.exceptions import InvalidSignature

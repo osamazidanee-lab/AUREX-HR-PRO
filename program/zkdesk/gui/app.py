@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.12.0"
+VERSION = "100.13.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -211,6 +211,8 @@ class ActivateDialog(QDialog):
         if ok:
             self.accept()
         else:
+            from .. import protect
+            protect.record_incident("محاولة تفعيل بكود غير صالح: %s" % m[:120])
             msg(self, "التفعيل", m, True)
 
 
@@ -293,6 +295,9 @@ class LoginDialog(QDialog):
                 from datetime import timedelta
                 fc = int(r.get("fail_count") or 0) + 1
                 lock = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M") if fc >= self.MAX_FAILS else ""
+                if lock:
+                    from .. import protect
+                    protect.record_incident("قفل حساب «%s» بعد %d محاولات دخول خاطئة" % (u, fc))
                 try:
                     self.db.x("UPDATE users SET fail_count=?, locked_until=? WHERE id=?", (0 if lock else fc, lock, r["id"]))
                 except Exception:
@@ -741,6 +746,21 @@ class MainWindow(QMainWindow):
             self.set_health_alerts(["تعذّر فحص النظام"] if err else (res or []))
         def work():
             alerts = health.quick_alerts(self.repo)
+            try:                                                   # 100.13.0: محاولات الاختراق المسجلة → تيليجرام فوراً
+                from .. import protect
+                inc = protect.take_incidents()
+                if inc and not health.security_alert(self.repo, inc):
+                    for x in inc:
+                        protect.record_incident(x.split(" | ", 1)[-1])   # لم يُرسل (لا تيليجرام/لا إنترنت) — يبقى للمرة الجاية
+                if inc:
+                    alerts = ["محاولات تلاعب مسجلة: %d" % len(inc)] + alerts
+            except Exception:
+                pass
+            try:                                                   # 100.13.0: إلغاء التراخيص عن بعد
+                if hasattr(self.lc, "check_revoked") and self.lc.check_revoked():
+                    alerts = ["أُلغي ترخيص هذا الجهاز من المالك"] + alerts
+            except Exception:
+                pass
             try:
                 if getattr(self, "net_role", "single") != "branch":
                     health.telegram_alert(self.repo, alerts)
@@ -1303,6 +1323,11 @@ def _loading_steps(repo):
 
 
 def main():
+    if os.environ.get("AUREX_SELFTEST") == "1":                   # 100.13.0: فحص البناء المحمي بلا واجهة (CI)
+        from .. import protect
+        ok, why = protect.startup_guard()
+        print("selftest:", ok, why)
+        return 0 if ok else 3
     # يسمح لويندوز بإعطاء الدقة والمقاسات الحقيقية للشاشة بدل تكبيرها/تصغيرها هو بنفسه (DPI virtualization)،
     # وهو السبب المعتاد وراء ظهور النافذة بمقاس أو خط غير صحيحين على شاشات اللابتوب ذات التكبير (125%/150%).
     try:
@@ -1327,6 +1352,13 @@ def main():
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
     splash.show_status("جارِ الاتصال بقاعدة البيانات...")
     splash.hide()
+    from .. import protect                                         # 100.13.0: سلامة الملفات ومنع أدوات التصحيح
+    ok_guard, why = protect.startup_guard()
+    if not ok_guard:
+        protect.record_incident("منع تشغيل البرنامج: %s" % why)
+        splash.hide()
+        QMessageBox.critical(None, "AUREX HR PRO", "لا يمكن تشغيل البرنامج: %s.\nأعد تثبيت البرنامج من المثبّت الأصلي." % why)
+        return 1
     got = start_db(app)
     if not got:
         return 1

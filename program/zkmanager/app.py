@@ -329,6 +329,32 @@ def sqlcode():
     return page("sqlcode.html", "كود إدارة SQL Server", mid=mid, code=code)
 
 
+# ------------------------------------------------------------------ إلغاء التراخيص عن بعد (100.13.0)
+RELEASES_UPLOAD = "https://github.com/osamazidanee-lab/AUREX-HR-PRO-Releases/upload/main"
+
+
+@app.route("/revoked")
+def revoked():
+    rows = [(c, V.status(c)) for c in V.reg.get("customers", [])]
+    return page("revoked.html", "إلغاء التراخيص عن بعد", rows=rows, n=len(V.reg.get("revoked", [])), upload=RELEASES_UPLOAD)
+
+
+@app.post("/revoked/<cid>")
+def revoke_toggle(cid):
+    on = request.form.get("on") == "1"
+    V.revoke(cid, on)
+    flash("تم %s. نزّل ملف revoked.json وارفعه لمستودع التحديثات ليُطبّق." % ("الإلغاء" if on else "إعادة التفعيل"), "ok")
+    return redirect("/revoked")
+
+
+@app.route("/revoked.json")
+def revoked_file():
+    from flask import Response
+    import json as _json
+    return Response(_json.dumps(V.revoked_doc(), ensure_ascii=False, indent=1), mimetype="application/json",
+                    headers={"Content-Disposition": "attachment; filename=revoked.json"})
+
+
 # ------------------------------------------------------------------ الإعدادات
 @app.route("/settings")
 def settings():

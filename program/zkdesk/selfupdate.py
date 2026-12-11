@@ -11,9 +11,11 @@ import sys
 import tempfile
 import urllib.request
 
-# مستودع التحديث (owner/repo).
-UPDATE_REPO = os.environ.get("ZK_UPDATE_REPO", "osamazidanee-lab/AUREX-HR-PRO")
-MANIFEST_URL = "https://raw.githubusercontent.com/%s/builds-desktop/latest.json" % UPDATE_REPO if UPDATE_REPO else ""
+# 100.13.0: التحديثات من مستودع عام منفصل فيه المثبّت وملف التحديث فقط (كود البرنامج بمستودع خاص)،
+# وملف التحديث يجب أن يكون موقّعاً بمفتاح التحديثات (protect.verify_update) وإلا يُرفض.
+UPDATE_REPO = os.environ.get("ZK_UPDATE_REPO", "osamazidanee-lab/AUREX-HR-PRO-Releases")
+MANIFEST_URL = "https://raw.githubusercontent.com/%s/main/latest.json" % UPDATE_REPO if UPDATE_REPO else ""
+REQUIRE_SIG = True
 
 
 class UpdateError(Exception):
@@ -43,6 +45,10 @@ def check(current_version, timeout=6):
         with urllib.request.urlopen(MANIFEST_URL, timeout=timeout) as r:
             data = json.loads(r.read().decode("utf-8"))
         if is_newer(data.get("version", "0"), current_version):
+            from . import protect
+            if REQUIRE_SIG and not protect.verify_update(data):
+                LAST_ERROR = "ملف التحديث غير موقّع بمفتاح البرنامج — رُفض لحمايتك"
+                return None
             return data
     except Exception as e:
         LAST_ERROR = "%s: %s" % (type(e).__name__, e)

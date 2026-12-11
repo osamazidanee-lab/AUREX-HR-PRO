@@ -43,6 +43,7 @@ def test_check_parses_manifest(monkeypatch):
             return payload
 
     monkeypatch.setattr(selfupdate, "MANIFEST_URL", "https://x/latest.json")
+    monkeypatch.setattr(selfupdate, "REQUIRE_SIG", False)         # التوقيع مُختبر في test_v100130_protect
     monkeypatch.setattr(selfupdate, "LAST_ERROR", "خطأ سابق متبقٍ من فحص قبله")
     monkeypatch.setattr(selfupdate.urllib.request, "urlopen", lambda *a, **k: R())
     info = selfupdate.check("5.2.1")
@@ -105,7 +106,7 @@ def test_download_verifies_sha256(tmp_path, monkeypatch):
 
 def test_update_points_to_build_branch_and_versions_match():
     import os, re
-    assert selfupdate.MANIFEST_URL.endswith("/builds-desktop/latest.json")
+    assert selfupdate.MANIFEST_URL.endswith("/main/latest.json")       # 100.13.0: مستودع التحديثات العام المنفصل
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     iss = open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
     app = open(os.path.join(root, "zkdesk", "gui", "app.py"), encoding="utf-8").read()

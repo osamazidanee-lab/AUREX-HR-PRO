@@ -52,6 +52,14 @@ class Licensing:
             except OSError:
                 pass
             return False, "أُزيل ترخيص قديم لا يطابق هذه النسخة. فعّل البرنامج بكود جديد من المالك."
+        if ok and self.info and self._get("lic_revoked", "") == self.info.get("serial"):
+            # 100.13.0: المالك ألغى هذا الترخيص عن بعد (قائمة موقّعة من مدير التراخيص)
+            self.info = None
+            try:
+                os.remove(self.path)
+            except OSError:
+                pass
+            return False, "أُلغي هذا الترخيص من المالك. اطلب كود تفعيل جديداً عبر تيليجرام أو البريد."
         if ok:
             now = int(time.time())
             last = max(int(self._get("last_seen", "0") or 0), lic._file_seen())
@@ -79,6 +87,19 @@ class Licensing:
         self._put("react_epoch", REACTIVATION_EPOCH)
         lic._touch_seen(now)
         return self.status()
+
+    def check_revoked(self, doc=None):
+        """يجلب قائمة التراخيص الملغاة الموقّعة من المالك؛ إن كان ترخيص هذا الجهاز فيها يُسجَّل الإلغاء (يتوقف عند الفحص التالي)."""
+        from . import protect
+        serial = (self.info or {}).get("serial")
+        if not serial:
+            return False
+        if protect.check_revoked(self.db, serial, lic._pub(), doc):
+            if self._get("lic_revoked", "") != serial:
+                protect.record_incident("أُلغي ترخيص هذا الجهاز من المالك (رقم %s)" % serial)
+            self._put("lic_revoked", serial)
+            return True
+        return False
 
     def has(self, feature):
         return bool(self.info and feature in self.info["features"])

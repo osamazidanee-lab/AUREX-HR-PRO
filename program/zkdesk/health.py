@@ -400,3 +400,16 @@ def telegram_alert(repo, alerts, now=None, opener=None):
     tgreport.send(c["token"], c["chat"], text, opener)
     repo.set_setting("health_tg_last", "%s@%s" % (sig, now.strftime("%Y-%m-%d %H:%M")))
     return True
+
+
+def security_alert(repo, incidents, opener=None):
+    """تنبيه أمني فوري لتيليجرام المدير (بلا تأجيل): محاولات اختراق أو تلاعب سُجّلت على هذا الجهاز."""
+    if not incidents:
+        return False
+    from . import netsys, tgreport
+    c = tgreport.conf(repo)
+    if not (c["token"] and c["chat"]):
+        return False
+    text = ("🚨 <b>تنبيه أمني — AUREX HR PRO</b>\nالجهاز: %s\n" % netsys.hostname()) + "\n".join("• %s" % x for x in incidents[:15])
+    tgreport.send(c["token"], c["chat"], text, opener)
+    return True
