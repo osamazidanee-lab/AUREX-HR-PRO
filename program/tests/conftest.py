@@ -1,5 +1,6 @@
-"""إنهاء عملية الاختبارات بنتيجة pytest نفسها (ويندوز): بعد نجاح كل الاختبارات قد يتعطل Qt عند فصل مكتباته
-أثناء خروج العملية فيرجع رمز خروج خاطئ رغم أن كل الاختبارات نجحت — TerminateProcess يتخطى تلك المرحلة."""
+"""إنهاء عملية الاختبارات بنتيجة pytest نفسها (ويندوز): بعد نجاح كل الاختبارات قد يتعطل Qt عند تنظيف الذاكرة
+أو فصل مكتباته أثناء خروج العملية فيرجع رمز خروج خاطئ رغم أن كل الاختبارات نجحت. نُنهي العملية فور طباعة
+الملخص (TerminateProcess) قبل أي تنظيف — لا علاقة لهذا بالبرنامج نفسه."""
 import faulthandler
 import gc
 import os
@@ -8,18 +9,13 @@ import sys
 import pytest
 
 faulthandler.enable()
-_STATUS = [0]
 
 
+@pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_sessionfinish(session, exitstatus):
-    _STATUS[0] = int(exitstatus)
+    res = yield                                   # بعد هذا السطر يكون الملخص النهائي قد طُبع
     if os.name == "nt":
         gc.disable()
-
-
-@pytest.hookimpl(tryfirst=True)
-def pytest_unconfigure(config):
-    if os.name == "nt":
         try:
             sys.stdout.flush(); sys.stderr.flush()
         except Exception:
@@ -27,4 +23,5 @@ def pytest_unconfigure(config):
         faulthandler.disable()
         import ctypes
         k = ctypes.windll.kernel32
-        k.TerminateProcess(k.GetCurrentProcess(), _STATUS[0])
+        k.TerminateProcess(k.GetCurrentProcess(), int(session.exitstatus))
+    return res
