@@ -115,3 +115,17 @@ def test_manager_revoked_doc_verifies(tmp_path, monkeypatch):
     v._need = lambda: None
     d = v.revoked_doc()
     assert protect.parse_revoked(d, k.public_key()) == {"S1", "S2"}
+
+
+def test_incidents_and_security_alert(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path))
+    from zkdesk import health, tgreport
+    from zkdesk.repo import Repo
+    protect.record_incident("محاولة تفعيل بكود غير صالح")
+    protect.record_incident("منع تشغيل البرنامج: وحدة معدّلة")
+    inc = protect.take_incidents()
+    assert len(inc) == 2 and protect.take_incidents() == []
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32))); sent = []
+    monkeypatch.setattr(tgreport, "conf", lambda repo: {"token": "t", "chat": "c"})
+    monkeypatch.setattr(tgreport, "send", lambda tok, chat, text, opener=None: sent.append(text))
+    assert health.security_alert(r, inc) and "تنبيه أمني" in sent[0] and "وحدة معدّلة" in sent[0]

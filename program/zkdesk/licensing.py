@@ -95,6 +95,8 @@ class Licensing:
         if not serial:
             return False
         if protect.check_revoked(self.db, serial, lic._pub(), doc):
+            if self._get("lic_revoked", "") != serial:
+                protect.record_incident("أُلغي ترخيص هذا الجهاز من المالك (رقم %s)" % serial)
             self._put("lic_revoked", serial)
             return True
         return False

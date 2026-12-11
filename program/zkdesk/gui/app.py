@@ -211,6 +211,8 @@ class ActivateDialog(QDialog):
         if ok:
             self.accept()
         else:
+            from .. import protect
+            protect.record_incident("محاولة تفعيل بكود غير صالح: %s" % m[:120])
             msg(self, "التفعيل", m, True)
 
 
@@ -293,6 +295,9 @@ class LoginDialog(QDialog):
                 from datetime import timedelta
                 fc = int(r.get("fail_count") or 0) + 1
                 lock = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M") if fc >= self.MAX_FAILS else ""
+                if lock:
+                    from .. import protect
+                    protect.record_incident("قفل حساب «%s» بعد %d محاولات دخول خاطئة" % (u, fc))
                 try:
                     self.db.x("UPDATE users SET fail_count=?, locked_until=? WHERE id=?", (0 if lock else fc, lock, r["id"]))
                 except Exception:
@@ -741,6 +746,16 @@ class MainWindow(QMainWindow):
             self.set_health_alerts(["تعذّر فحص النظام"] if err else (res or []))
         def work():
             alerts = health.quick_alerts(self.repo)
+            try:                                                   # 100.13.0: محاولات الاختراق المسجلة → تيليجرام فوراً
+                from .. import protect
+                inc = protect.take_incidents()
+                if inc and not health.security_alert(self.repo, inc):
+                    for x in inc:
+                        protect.record_incident(x.split(" | ", 1)[-1])   # لم يُرسل (لا تيليجرام/لا إنترنت) — يبقى للمرة الجاية
+                if inc:
+                    alerts = ["محاولات تلاعب مسجلة: %d" % len(inc)] + alerts
+            except Exception:
+                pass
             try:                                                   # 100.13.0: إلغاء التراخيص عن بعد
                 if hasattr(self.lc, "check_revoked") and self.lc.check_revoked():
                     alerts = ["أُلغي ترخيص هذا الجهاز من المالك"] + alerts
@@ -1340,6 +1355,7 @@ def main():
     from .. import protect                                         # 100.13.0: سلامة الملفات ومنع أدوات التصحيح
     ok_guard, why = protect.startup_guard()
     if not ok_guard:
+        protect.record_incident("منع تشغيل البرنامج: %s" % why)
         splash.hide()
         QMessageBox.critical(None, "AUREX HR PRO", "لا يمكن تشغيل البرنامج: %s.\nأعد تثبيت البرنامج من المثبّت الأصلي." % why)
         return 1

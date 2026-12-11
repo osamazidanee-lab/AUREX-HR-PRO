@@ -191,3 +191,31 @@ def check_revoked(db, serial, owner_pub, doc=None):
         except ValueError:
             serials = set()
     return bool(serial) and serial.upper() in serials
+
+
+# ------------------------------------------------------------------ 5) سجل محاولات الاختراق → تيليجرام فوراً
+def _incident_file():
+    d = os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4")
+    os.makedirs(d, exist_ok=True)
+    return os.path.join(d, "security_incidents.log")
+
+
+def record_incident(text):
+    """يسجّل محاولة اختراق/تلاعب (ملف معدّل، أداة تصحيح، كود مزوّر، محاولات دخول خاطئة) لتُرسل لتيليجرام المدير."""
+    from datetime import datetime
+    try:
+        with open(_incident_file(), "a", encoding="utf-8") as f:
+            f.write("%s | %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), str(text).replace("\n", " ")[:300]))
+    except OSError:
+        pass
+
+
+def take_incidents():
+    """يقرأ المحاولات المسجلة ويفرّغ السجل (بعد إرسالها)."""
+    p = _incident_file()
+    try:
+        lines = [x.strip() for x in open(p, encoding="utf-8") if x.strip()]
+        os.remove(p)
+        return lines
+    except OSError:
+        return []
