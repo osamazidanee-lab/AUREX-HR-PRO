@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QComplet
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, errands, export, hrx, repo as repo_mod, zkdevice
 from ..i18n import T
-from . import theme
+from . import pdf, theme
 
 SYNC = False            # الاختبارات تضبطه True لتنفيذ العمليات الطويلة بدون خيوط
 IMAGE_MODE = [None]          # يضبطه زر «صورة» ثم يستهلكه export_pdf (انظر hrplus.add_image_buttons)
@@ -457,7 +457,7 @@ def print_table(parent, title, headers, rows):
     pr = QPrinter(QPrinter.HighResolution); pr.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
     dlg = QPrintDialog(pr, parent)
     if dlg.exec() == QPrintDialog.Accepted:
-        doc.print_(pr)
+        pdf.print_doc(doc, pr)
 
 
 def export_pdf(parent, title, headers, rows, name="report"):
@@ -2020,6 +2020,7 @@ class ReportsPage(Page):
                 for c in self.c:
                     c.big.setText("0")
                 return say(self, "تعذّر تحميل التقرير: %s" % err, True)
+            self._res = res
             tot = {k: sum(r["s"][k] for r in res) for k in ("present", "absent", "late_days", "hours", "ot", "late_min")}
             sched = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
             here = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
@@ -2072,10 +2073,39 @@ class ReportsPage(Page):
     def _report_title(self):
         return "تقرير الحضور %s%s" % (self.m.currentText(), self.rng.label())
 
+    def _sum_items(self):
+        """نتائج الموظفين الظاهرين/المحددين بوضع الملخص (للتقرير الشهري المصوّر)."""
+        res = getattr(self, "_res", None) or []
+        if not self._summary_mode() or not res:
+            return None
+        sel = sorted({i.row() for i in self.t.selectedIndexes()})
+        idx = sel if len(sel) >= 2 else [i for i in range(len(res)) if not self.t.isRowHidden(i)]
+        return [res[i] for i in idx if i < len(res)]
+
     def print_(self):
+        items = self._sum_items()
+        if items:
+            if not self.need("export"):
+                return
+            from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+            doc = QTextDocument(); doc.setHtml(attendance_month_html(self.m.currentText(), items, self._report_title()))
+            pr = QPrinter(QPrinter.HighResolution); pr.setPageOrientation(QPageLayout.Landscape)
+            if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
+                pdf.print_doc(doc, pr)
+            return
         h, d = self._out_rows(); print_table(self, self._report_title(), h, d)
 
     def pdf(self):
+        items = self._sum_items()
+        if items:
+            if not self.need("export"):
+                return
+            path, _ = QFileDialog.getSaveFileName(self, "تقرير الحضور", "attendance_%s.pdf" % self.m.currentText(), "PDF (*.pdf)")
+            if path:
+                from . import pdf
+                pdf.write(path, attendance_month_html(self.m.currentText(), items, self._report_title()), True)
+                self.log("تصدير تقرير الحضور %s" % self.m.currentText()); say(self, "تم الحفظ:\n" + path)
+            return
         h, d = self._out_rows(); export_pdf(self, self._report_title(), h, d, "attendance_%s" % self.m.currentText())
 
     def xlsx(self):
@@ -2160,6 +2190,8 @@ class PayrollPage(Page):
         for text, fn, ic, perm in (("تفاصيل الراتب", self.details, "money", None), ("قسيمة شهرية", self.slip, "wallet", "export"), ("قسيمة أسبوعية", self.weekly, "cal", "export"),
                                    ("قسيمة سنوية", self.annual, "chart", "export"), ("مقارنة شهرية", self.compare, "chart", None), ("واتساب", self.whatsapp, "telegram", "export")):
             acts.addWidget(icon_btn(text, fn, ic, "", "", perm=perm))
+        acts.addWidget(icon_btn("كل القسائم (PDF واحد)", self.slips_all, "print", "", "", perm="export"))
+        acts.addWidget(icon_btn("تحقق من قسيمة", self.verify, "check", "", ""))
         acts.addWidget(icon_btn("تقرير الموظف الكامل", self.emp_report, "emp", "", ""))
         acts.addWidget(icon_btn("ملف تحويل البنك", self.bank_file, "money", "#059669", "#047857", perm="payroll_approve"))
         acts.addStretch(); self.v.addLayout(acts)
@@ -2235,12 +2267,61 @@ class PayrollPage(Page):
         rows = [self.data[i] for i in sel] if sel else [self.data[i] for i in range(len(self.data)) if not self.t.isRowHidden(i)]
         return rows + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in rows), 2),)] if rows else []
 
+    def _items(self):
+        """نتائج الموظفين المحددين (أو الظاهرين بعد البحث/القسم) لكشف الرواتب والقسائم الجماعية."""
+        sel = sorted({i.row() for i in self.t.selectedIndexes()})
+        idx = sel if len(sel) >= 2 else [i for i in range(len(self.res)) if not self.t.isRowHidden(i)]
+        return [self.res[i] for i in idx if i < len(self.res)]
+
     def print_(self):
-        print_table(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total())
+        if not self.need("export"):
+            return
+        items = self._items()
+        if not items:
+            return say(self, "لا يوجد بيانات للطباعة.", True)
+        from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+        doc = QTextDocument(); doc.setHtml(payroll_html(self.m.currentText(), items))
+        pr = QPrinter(QPrinter.HighResolution); pr.setPageOrientation(QPageLayout.Landscape)
+        if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
+            pdf.print_doc(doc, pr); self.log("طباعة كشف رواتب %s" % self.m.currentText())
 
     def pdf(self):
-        if export_pdf(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total(), "payroll_%s" % self.m.currentText()):
-            self.log("تصدير كشف رواتب %s" % self.m.currentText())
+        if not self.need("export"):
+            return
+        items = self._items()
+        if not items:
+            return say(self, "لا يوجد بيانات للتصدير.", True)
+        path, _ = QFileDialog.getSaveFileName(self, "كشف الرواتب", "payroll_%s.pdf" % self.m.currentText(), "PDF (*.pdf)")
+        if path:
+            save_payroll(path, self.m.currentText(), items); self.log("تصدير كشف رواتب %s" % self.m.currentText()); say(self, "تم الحفظ:\n" + path)
+
+    def slips_all(self):
+        """100.12.0: قسائم كل الموظفين الظاهرين/المحددين بملف PDF واحد (قسيمة لكل صفحة) — طباعة جماعية بكبسة."""
+        if not self.need("export"):
+            return
+        items = self._items()
+        if not items:
+            return say(self, "احسب كشف الرواتب أولاً.", True)
+        month = self.m.currentText()
+        path, _ = QFileDialog.getSaveFileName(self, "كل القسائم", "payslips_%s.pdf" % month, "PDF (*.pdf)")
+        if not path:
+            return
+        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        from . import pdf
+        html = slips_bulk_html(month, items, company, self.repo)
+        pdf.write(path, html)
+        self.log("قسائم جماعية %s (%d موظف)" % (month, len(items))); say(self, "تم حفظ %d قسيمة بملف واحد:\n%s" % (len(items), path))
+
+    def verify(self):
+        """التحقق من قسيمة مطبوعة برمز التحقق المكتوب عليها."""
+        from PySide6.QtWidgets import QInputDialog
+        code, ok = QInputDialog.getText(self, T("تحقق من قسيمة"), T("رمز التحقق المطبوع على القسيمة (مثل AX-1A2B-3C4D):"))
+        if not ok or not code.strip():
+            return
+        r = verify_slip(self.repo, code)
+        if not r:
+            return say(self, "⚠ هذا الرمز غير مسجّل — القسيمة غير صادرة من هذا البرنامج أو معدّلة.", True, "تحقق من قسيمة")
+        say(self, "✔ قسيمة أصلية\nالموظف رقم: %s\nالشهر: %s\nالصافي: %s\nتاريخ الإصدار: %s" % (r[0], r[1], "{:,.2f}".format(float(r[2])), r[3]), False, "تحقق من قسيمة")
 
     def xlsx(self):
         if export_xlsx(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total(), "payroll_%s" % self.m.currentText()):
@@ -2387,50 +2468,268 @@ def _month_title(month):
         return month
 
 
-def slip_html(month, x, company=""):
-    """قسيمة الراتب الشهرية — تصميم 10.11.0: رأس الشركة بالشعار، بيانات الموظف بشبكة، بطاقات الدوام، المستحقات
-    والاستقطاعات جنباً إلى جنب (بدل الغلاء مظلَّل)، الصافي كبيراً مع التفقيط، ثم البنك والتوقيعات."""
+def _next_month(month):
+    y, m = map(int, month.split("-")[:2]); return "%04d-%02d" % (y + (m == 12), 1 if m == 12 else m + 1)
+
+
+def _prev_month(month):
+    y, m = map(int, month.split("-")[:2]); return "%04d-%02d" % (y - (m == 1), 12 if m == 1 else m - 1)
+
+
+def slip_code(repo, emp_code, month, net):
+    """100.12.0: رمز تحقق للقسيمة (HMAC بسر خاص بهذه المنشأة) — يُطبع على القسيمة مع QR، ويُسجَّل ليُتحقق منه لاحقاً
+    من «كشف الرواتب ← تحقق من قسيمة»، فلا يمكن تزوير مبلغ قسيمة مطبوعة."""
+    import hashlib, hmac, json, secrets
+    if repo is None:
+        return ""
+    key = repo.setting("slip_secret", "")
+    if not key:
+        key = secrets.token_hex(16); repo.set_setting("slip_secret", key)
+    msg = "%s|%s|%.2f" % (emp_code, month, float(net))
+    h = hmac.new(key.encode(), msg.encode("utf-8"), hashlib.sha256).hexdigest().upper()
+    code = "AX-%s-%s" % (h[:4], h[4:8])
+    try:
+        reg = json.loads(repo.setting("slip_codes", "{}") or "{}")
+    except ValueError:
+        reg = {}
+    if code not in reg:
+        reg[code] = [str(emp_code), month, round(float(net), 2), date.today().isoformat()]
+        if len(reg) > 6000:
+            reg = dict(list(reg.items())[-5000:])
+        repo.set_setting("slip_codes", json.dumps(reg, ensure_ascii=False))
+    return code
+
+
+def verify_slip(repo, code):
+    """يرجع [رقم الموظف، الشهر، الصافي، تاريخ الإصدار] أو None."""
+    import json
+    try:
+        reg = json.loads(repo.setting("slip_codes", "{}") or "{}")
+    except ValueError:
+        return None
+    return reg.get((code or "").strip().upper())
+
+
+_UNSET = object()
+
+
+def slip_extra(repo, month, x, prev_net=_UNSET):
+    """بيانات إضافية للقسيمة: رصيد الإجازات، المتبقي من السلف بعد هذا الشهر، صافي الشهر الماضي، ورمز التحقق."""
+    out = {}
+    if repo is None:
+        return out
+    e = x["emp"]
+    try:
+        ent, used, left = repo.annual_balance(e["id"], int(month[:4])); out["leave"] = (ent, used, left)
+    except Exception:
+        pass
+    try:
+        out["loan_left"] = repo.loan_remaining(e["id"], _next_month(month))
+    except Exception:
+        pass
+    if prev_net is _UNSET:
+        try:
+            r = A.month_all(repo, _prev_month(month), e["id"])
+            prev_net = r[0]["pay"]["net"] if r and any(z.get("first") for z in r[0].get("rows", [])) else None
+        except Exception:
+            prev_net = None
+    out["prev_net"] = prev_net
+    out["code"] = slip_code(repo, e["code"], month, x["pay"]["net"])
+    return out
+
+
+def _qr_file(text):
+    """صورة QR مؤقتة للقسيمة (QTextDocument يقرأ الصور من ملفات)."""
+    import tempfile
+    try:
+        from .more import qr_image
+        path = os.path.join(tempfile.gettempdir(), "aurex_qr_%s.png" % abs(hash(text)))
+        if not os.path.exists(path):
+            qr_image(text, 220).save(path)
+        return path
+    except Exception:
+        return ""
+
+
+def slip_html(month, x, company="", extra=None):
+    """قسيمة الراتب الشهرية — تصميم 100.12.0 (صفحة واحدة): رأس الشركة بالشعار، بيانات الموظف بشبكة، بطاقات الدوام،
+    المستحقات والاستقطاعات جنباً إلى جنب، الصافي مع التفقيط ومقارنة بالشهر الماضي، رصيد الإجازات والسلف،
+    رمز تحقق + QR، ثم التوقيعات."""
     from . import pdf
     e, s, p = x["emp"], x["s"], x["pay"]
+    ex = extra if extra is not None else slip_extra(_ACTIVE_REPO, month, x)
     body = pdf.grid([("اسم الموظف", e["name"]), ("رقم الموظف / البصمة", "%s / %s" % (e["code"], e.get("device_uid") or e["code"])),
                      ("القسم / المسمى", " / ".join(v for v in (_dept_name(e), e.get("job_title") or "") if v)),
                      ("تاريخ التعيين", e.get("hire_date") or ""), ("نوع الراتب", "شهري · %d يوم" % s.get("work_days", 0) if e.get("salary_type") == "monthly" else "بالساعة"),
                      ("طريقة الصرف", {"bank": "تحويل بنكي", "cash": "نقداً", "cheque": "شيك"}.get(e.get("pay_method") or "bank", "تحويل بنكي"))])
     body += pdf.tiles([("%d/%d" % (s["present"], s.get("work_days", 0)), "أيام الدوام", "blue"), (s["absent"], "غياب", "red"),
                        ("%d د" % s["late_min"], "تأخير (%d مرات)" % s.get("late_days", 0), "amber"), (s["leave_days"], "إجازة", "green"),
-                       ("%g س" % s["ot"], "عمل إضافي", "violet")]) + "<br>"
+                       ("%g س" % s["ot"], "عمل إضافي", "violet")])
     due = [(k, "%.2f" % v) for k, v in _slip_rows(x) if v > 0]
     ded = [(k, "%.2f" % -v) for k, v in _slip_rows(x) if v < 0] or [("لا يوجد", "0.00")]
     tdue = sum(v for _, v in _slip_rows(x) if v > 0); tded = -sum(v for _, v in _slip_rows(x) if v < 0)
     body += pdf.side_by_side(pdf.ledger("المستحقات", due, "إجمالي المستحقات", "%.2f" % tdue, "green", "غلاء"),
                              pdf.ledger("الاستقطاعات", ded, "إجمالي الاستقطاعات", "%.2f" % tded, "red"))
-    body += pdf.net_box("صافي الراتب المستحق", "{:,.2f}".format(p["net"]), pdf.words(p["net"]))
-    bank = " · ".join(v for v in (("البنك: %s" % e["bank_name"]) if e.get("bank_name") else "", ("الحساب: •••• %s" % str(e["bank_account"])[-4:]) if e.get("bank_account") else "") if v)
+    pn, note = ex.get("prev_net"), ""
+    if pn is not None:
+        diff = p["net"] - pn
+        arrow = "▲" if diff > 0.005 else ("▼" if diff < -0.005 else "■")
+        col = "#047857" if diff > 0.005 else ("#BE123C" if diff < -0.005 else "#475569")
+        note = "<span style='color:%s'><b>%s %s</b> عن الشهر الماضي (%s)</span>" % (col, arrow, "{:,.2f}".format(abs(diff)), "{:,.2f}".format(pn))
+    body += pdf.net_box("صافي الراتب المستحق", "{:,.2f}".format(p["net"]), pdf.words(p["net"]), note=note)
+    info = []
+    if ex.get("leave"):
+        ent, used, left = ex["leave"]; info.append("رصيد الإجازات السنوية: <b>%g</b> يوم (المستحق %g · المستعمل %g)" % (left, ent, used))
+    if ex.get("loan_left"):
+        info.append("المتبقي من السلف بعد هذا الشهر: <b>%s</b>" % "{:,.2f}".format(ex["loan_left"]))
+    bank = " · ".join(v for v in (("البنك: %s" % pdf.esc(e["bank_name"])) if e.get("bank_name") else "", ("الحساب: •••• %s" % pdf.esc(str(e["bank_account"])[-4:])) if e.get("bank_account") else "") if v)
     if bank:
-        body += pdf.strip("<span style='font-size:8.5pt'>%s</span>" % pdf.esc(bank))
-    body += "<br><br>" + pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
+        info.append(bank)
+    code = ex.get("code") or ""
+    qr = _qr_file("AUREX-SLIP|%s|%s|%s|%.2f" % (code, e["code"], month, p["net"])) if code else ""
+    if info or code:
+        left = ("<td width='22%%' align='center' valign='middle'>%s<br><span style='font-size:7.5pt;color:#475569'>رمز التحقق</span><br>"
+                "<b dir='ltr' style='font-size:9pt'>%s</b></td>" % (("<img src='%s' width='72' height='72'>" % QUrl.fromLocalFile(qr).toString()) if qr else "", code)) if code else ""
+        body += ("<table width='100%%' border='1' cellspacing='0' cellpadding='6' style='border-color:%s;border-style:solid'><tr>%s"
+                 "<td align='right' valign='middle' style='font-size:8.5pt'>%s</td></tr></table>" % (pdf.TH["line"], left, "<br>".join(info) or "&nbsp;"))
+    body += pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
     return pdf.page("قسيمة راتب شهرية", body, _month_title(month), company, "هذه القسيمة سرية وخاصة بالموظف")
+
+
+def slips_bulk_html(month, xs, company="", repo=None):
+    """كل القسائم بملف PDF واحد (قسيمة بكل صفحة) — صافي الشهر الماضي يُحسب مرة واحدة لكل الموظفين."""
+    import re
+    repo = repo or _ACTIVE_REPO
+    prev = {}
+    try:
+        for r in A.month_all(repo, _prev_month(month)):
+            if any(z.get("first") for z in r.get("rows", [])):
+                prev[r["emp"]["id"]] = r["pay"]["net"]
+    except Exception:
+        pass
+    parts, head = [], ""
+    for i, x in enumerate(xs):
+        h = slip_html(month, x, company, slip_extra(repo, month, x, prev.get(x["emp"]["id"])) if repo else {})
+        m = re.search(r"<body[^>]*>(.*)</body>", h, re.S)
+        if not head:
+            head = h[:h.index(">", h.index("<body")) + 1]
+        parts.append(("<div style='page-break-before:always'></div>" if i else "") + (m.group(1) if m else h))
+    return head + "".join(parts) + "</body></html>"
+
+
+def _bars(rows, color, unit="", width=270):
+    """رسم أعمدة أفقية داخل HTML (يعمل بالطباعة وPDF بلا صور): [(الاسم، القيمة، نص)] — عرض العمود بالبكسل
+    (QTextDocument يتجاهل نسب العرض داخل الخلايا)."""
+    from . import pdf
+    top = max([v for _, v, _ in rows] or [1]) or 1
+    out = "<table cellspacing='0' cellpadding='3'>"
+    for name, v, txt in rows:
+        w = max(18, int(round(width * float(v) / top)))
+        out += ("<tr><td width='110' align='right' style='font-size:8pt'><b>%s</b></td><td><table cellspacing='0' cellpadding='2'><tr>"
+                "<td width='%d' bgcolor='%s' align='center' style='font-size:7pt;color:#FFFFFF'>%s</td></tr></table></td></tr>"
+                % (pdf.esc(name), w, color, pdf.esc(txt or ("%g%s" % (v, unit)))))
+    return out + "</table>"
+
+
+def attendance_month_html(month, items, title=None):
+    """تقرير الحضور الشهري لكل الموظفين (100.12.0): بطاقات + رسمان (أكثر 5 تأخيراً، نسبة الحضور لكل قسم) + الجدول."""
+    from . import pdf
+    from .more import _raw_table
+    tot = {k: sum(x["s"][k] for x in items) for k in ("present", "absent", "late_days", "late_min", "hours", "ot")}
+    sched = sum(1 for x in items for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
+    here = sum(1 for x in items for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
+    body = pdf.tiles([(len(items), "موظف", "blue"), ("%d%%" % round(100.0 * here / sched) if sched else "—", "نسبة الحضور", "green"),
+                      (tot["absent"], "أيام غياب", "red"), ("%d مرة" % tot["late_days"], "تأخير · %.1f ساعة" % (tot["late_min"] / 60.0), "amber"),
+                      ("%g س" % round(tot["ot"], 1), "عمل إضافي", "violet"), ("{:,.0f}".format(tot["hours"]), "ساعات العمل", "teal")])
+    late = sorted((x for x in items if x["s"]["late_min"]), key=lambda x: -x["s"]["late_min"])[:5]
+    deps = {}
+    for x in items:
+        d = deps.setdefault(_dept_name(x["emp"]) or "بلا قسم", [0, 0])
+        d[0] += sum(1 for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
+        d[1] += sum(1 for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
+    dep_rows = [(n, round(100.0 * a / b) if b else 0, "%d%%" % (round(100.0 * a / b) if b else 0)) for n, (a, b) in sorted(deps.items())]
+    late_html = _bars([(x["emp"]["name"], x["s"]["late_min"], "%d د · %d مرات" % (x["s"]["late_min"], x["s"]["late_days"])) for x in late], "#D97706") if late else "<p style='color:#047857'>لا يوجد تأخير هذا الشهر ✔</p>"
+    box = "<table width='100%%' border='1' cellspacing='0' cellpadding='7' style='border-color:%s;border-style:solid'><tr><td valign='top' width='50%%'><b style='color:%s'>نسبة الحضور حسب القسم</b><br>%s</td><td valign='top' width='50%%'><b style='color:#B45309'>الأكثر تأخيراً</b><br>%s</td></tr></table><br>"
+    body += "<br>" + box % (pdf.TH["line"], pdf.TH["band_fg"], _bars(dep_rows, "#047857"), late_html)
+    rows = []
+    for i, x in enumerate(items, 1):
+        s_ = x["s"]; pr, ab = s_["present"], s_["absent"]
+        rows.append((str(i), "<b>%s</b>" % pdf.esc(x["emp"]["name"]), _dept_name(x["emp"]), pr, ab and "<b style='color:#BE123C'>%d</b>" % ab or "0",
+                     s_["late_days"], s_["late_min"] and "<b style='color:#B45309'>%d</b>" % s_["late_min"] or "0", "%g" % s_["hours"], "%g" % s_["ot"],
+                     s_["leave_days"] + s_["unpaid_days"], s_["incomplete"], "%d%%" % (round(100.0 * pr / (pr + ab)) if pr + ab else 100)))
+    body += _raw_table(["الرقم", "الموظف", "القسم", "أيام الحضور", "الغياب", "أيام التأخير", "دقائق التأخير", "الساعات", "الإضافي", "إجازات", "بصمات ناقصة", "الالتزام"],
+                       [tuple(str(c) for c in r) for r in rows])
+    return pdf.page(title or "تقرير الحضور الشهري", body, _month_title(month), "", "الأوقات من أجهزة البصمة والجوال")
+
+
+def payroll_html(month, items, title=None):
+    """كشف الرواتب الشهري (100.12.0): الأعمدة اللي كلها أصفار تختفي، خط أصغر بلا تكسير الأرقام، ومجموع لكل قسم."""
+    from . import pdf
+    from .more import _raw_table
+    cols = [("الموظف", lambda x: "<b>%s</b>" % pdf.esc(x["emp"]["name"]), False), ("الرقم", lambda x: x["emp"]["code"], False),
+            ("النوع", lambda x: "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", False),
+            ("الساعات", lambda x: x["s"]["hours"], True), ("إضافي (س)", lambda x: x["s"]["ot"], True), ("غياب", lambda x: x["s"]["absent"] + x["s"]["unpaid_days"], True),
+            ("الأساسي", lambda x: x["pay"]["gross"], True), ("خصم الغياب", lambda x: x["pay"]["deduct"], True), ("أجر الإضافي", lambda x: x["pay"]["ot_pay"], True),
+            ("إضافي يدوي", lambda x: x["pay"]["ot_manual"], True), ("بدلات", lambda x: x["pay"]["allow"], True), ("مكافآت", lambda x: x["pay"]["bonus"], True),
+            ("خصومات", lambda x: x["pay"]["other_deduct"], True), ("قسط سلفة", lambda x: x["pay"]["loan"], True), ("تأمين", lambda x: x["pay"]["ins"], True),
+            ("ضريبة", lambda x: x["pay"]["tax"], True), ("الصافي", lambda x: x["pay"]["net"], True)]
+    keep = [c for c in cols if not c[2] or c[0] in ("الأساسي", "الصافي") or any(abs(float(c[1](x) or 0)) > 0.004 for x in items)]
+    num = lambda v: "{:,.2f}".format(v) if isinstance(v, float) else str(v)
+    groups = {}
+    for x in items:
+        groups.setdefault(_dept_name(x["emp"]) or "بلا قسم", []).append(x)
+    rows, grand = [], [0.0] * len(keep)
+    for dn in sorted(groups):
+        rows.append(("<b style='color:%s'>%s</b>" % (pdf.TH["band_fg"], pdf.esc(dn)),) + ("",) * (len(keep) - 1))
+        sub = [0.0] * len(keep)
+        for x in groups[dn]:
+            vals = [c[1](x) for c in keep]
+            for j, c in enumerate(keep):
+                if c[2]:
+                    sub[j] += float(vals[j] or 0); grand[j] += float(vals[j] or 0)
+            rows.append(tuple(("<b>%s</b>" % num(float(v))) if c[0] == "الصافي" else (num(float(v)) if c[2] and isinstance(v, (int, float)) and c[0] not in ("الساعات", "إضافي (س)", "غياب") else str(v))
+                              for c, v in zip(keep, vals)))
+        rows.append(("<b>مجموع %s (%d)</b>" % (pdf.esc(dn), len(groups[dn])),) + tuple(("<b>%s</b>" % num(sub[j])) if keep[j][2] else "" for j in range(1, len(keep))))
+    rows.append(("المجموع",) + tuple(num(grand[j]) if keep[j][2] else "" for j in range(1, len(keep))))
+    body = pdf.tiles([(len(items), "موظف", "blue"), ("{:,.0f}".format(sum(x["pay"]["gross"] for x in items)), "إجمالي الأساسي", "teal"),
+                      ("{:,.0f}".format(sum(x["pay"]["deduct"] + x["pay"]["other_deduct"] + x["pay"]["loan"] + x["pay"]["ins"] + x["pay"]["tax"] for x in items)), "إجمالي الاستقطاعات", "red"),
+                      ("{:,.0f}".format(sum(x["pay"]["net"] for x in items)), "إجمالي الصافي", "green")])
+    body += _raw_table([c[0] for c in keep], rows).replace("font-size:8.5pt", "font-size:7.5pt")
+    body += pdf.sig_lines(["المحاسب", "المدير المالي", "المدير العام"])
+    return pdf.page(title or "كشف الرواتب الشهري", body, _month_title(month), "", "كشف سري — للإدارة فقط")
 
 
 def annual_slip_html(repo, year, emp, company=""):
     """قسيمة راتب سنوية: سطر لكل شهر (من يناير حتى الشهر الحالي) + المجاميع."""
     from . import pdf
     today = date.today(); last = 12 if int(year) < today.year else today.month
-    rows, tot = [], [0.0] * 6
+    rows, tot, empty = [], [0.0] * 6, 0
+    hired = str(emp.get("hire_date") or "")[:7]
     for m in range(1, last + 1):
         month = "%s-%02d" % (year, m)
+        if hired and month < hired:                      # قبل التعيين: لا يُعرض أصلاً
+            continue
         res = A.month_all(repo, month, emp["id"])
         if not res:
+            continue
+        if not any(z.get("first") for z in res[0].get("rows", [])) and not res[0]["s"].get("leave_days"):
+            # 100.12.0: شهر بلا أي بصمة ولا إجازة = لا بيانات (كان يُحسب غياباً كاملاً ويخصم الراتب كله من المجموع)
+            rows.append((month, "—", "—", "—", "—", "—", "<span style='color:#94A3B8'>لا توجد بيانات دوام</span>")); empty += 1
             continue
         p = res[0]["pay"]
         vals = (p["gross"], p["allow"], p["ot_pay"] + p["ot_manual"] + p["bonus"], p["deduct"] + p["other_deduct"] + p["loan"] + p["ins"] + p["tax"], p.get("cola", 0), p["net"])
         tot = [a + b for a, b in zip(tot, vals)]
         rows.append((month,) + tuple("%.2f" % v for v in vals))
     rows.append(("الإجمالي",) + tuple("%.2f" % v for v in tot))
+    counted = len(rows) - 1 - empty
     body = pdf.strip("<b>%s</b> · رقم %s" % (pdf.esc(emp["name"]), pdf.esc(emp["code"])), pdf.esc(" · ".join(v for v in (_dept_name(emp), emp.get("job_title") or "") if v)))
     body += pdf.tiles([("{:,.0f}".format(tot[0]), "الأساسي", "blue"), ("{:,.0f}".format(tot[1]), "البدلات", "green"), ("{:,.0f}".format(tot[2]), "إضافي ومكافآت", "violet"),
-                       ("{:,.0f}".format(tot[3]), "الاستقطاعات", "red"), (len(rows) - 1, "شهر", "grey")]) + "<br>"
-    body += pdf.table(["الشهر", "الأساسي", "البدلات", "إضافي ومكافآت", "الاستقطاعات", "منها غلاء معيشة", "الصافي"], rows, True, pad=4)
+                       ("{:,.0f}".format(tot[3]), "الاستقطاعات", "red"), (counted, "شهر محسوب", "grey")]) + "<br>"
+    from .more import _raw_table
+    body += _raw_table(["الشهر", "الأساسي", "البدلات", "إضافي ومكافآت", "الاستقطاعات", "منها غلاء معيشة", "الصافي"],
+                       [r if i < len(rows) - 1 else ("المجموع",) + r[1:] for i, r in enumerate(rows)])
+    if empty:
+        body += "<p style='color:#64748B;font-size:7.5pt'>الأشهر المكتوب عندها «لا توجد بيانات دوام» لم تُحتسب بالمجموع (لا بصمات ولا إجازات مسجلة لها).</p>"
     body += "<br>" + pdf.net_box("صافي رواتب السنة", "{:,.2f}".format(tot[5]), pdf.words(tot[5])) + pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
     return pdf.page("قسيمة راتب سنوية", body, "سنة %s" % year, company, "هذه القسيمة سرية وخاصة بالموظف")
 
@@ -2438,6 +2737,11 @@ def annual_slip_html(repo, year, emp, company=""):
 def save_slip(path, month, x, company=""):
     from . import pdf
     pdf.write(path, slip_html(month, x, company))
+
+
+def save_payroll(path, month, items):
+    from . import pdf
+    pdf.write(path, payroll_html(month, items), True)
 
 
 class PatternsDialog(QDialog):

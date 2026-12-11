@@ -101,12 +101,12 @@ def week_html(w, company_name=""):
     items = [(k, "%.2f" % v) for k, v in (("الأساسي / ساعات عادية", p["gross"]), ("خصم الغياب", -p["deduct"]), ("بدل غلاء المعيشة", p.get("cola", 0)),
                                          ("بدلات أخرى", p["allow"] - p.get("cola", 0)), ("عمل إضافي (%g س)" % s["ot"], p["ot_pay"])) if v]
     body += "<br>" + pdf.ledger("بنود الأسبوع", items, "صافي الأسبوع", "%.2f" % p["net"], "blue", "غلاء")
-    body += "<br>" + pdf.net_box("صافي الأسبوع", "{:,.2f}".format(p["net"]), pdf.words(p["net"]))
+    body += pdf.net_box("صافي الأسبوع", "{:,.2f}".format(p["net"]), pdf.words(p["net"]))
     note = "لا تشمل القسيمة الأسبوعية السلف والتأمين والضريبة والمكافآت والخصومات اليدوية؛ تُحتسب في الكشف الشهري."
     if w["end"] >= date.today().isoformat():
         note += " تنبيه: هذا الأسبوع لم ينتهِ بعد."
-    body += "<p style='color:#64748B;font-size:7.5pt'>%s</p>" % note + pdf.sig_lines(["توقيع الموظف", "المحاسب"])
-    return pdf.page("قسيمة أسبوعية", body, "%s → %s" % (w["start"][5:], w["end"][5:]), company_name, "قسيمة سرية خاصة بالموظف")
+    body += "<span style='color:#64748B;font-size:7.5pt'>%s</span>" % note + pdf.sig_lines(["توقيع الموظف", "المحاسب"])
+    return pdf.page("قسيمة أسبوعية", body, "%s → %s" % (w["start"], w["end"]), company_name, "قسيمة سرية خاصة بالموظف")
 
 
 def _raw_table(headers, rows):

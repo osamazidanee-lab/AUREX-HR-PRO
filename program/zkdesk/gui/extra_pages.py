@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate, QAbstractItemView, QHeaderVi
 from .. import attendance as A, hrx
 from . import pages
 from .pages import Page, action_tile, ar, ask, card, dialog_header, fill, make_table, month_choices, rtl_form, say
-from . import theme
+from . import pdf, theme
 
 
 def _date(d=None):
@@ -559,7 +559,7 @@ class LettersPage(Page):
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
         pr = QPrinter(QPrinter.HighResolution); dlg = QPrintDialog(pr, self)
         if dlg.exec() == QPrintDialog.Accepted:
-            self._doc().print_(pr); self.log("طباعة خطاب")
+            pdf.print_doc(self._doc(), pr); self.log("طباعة خطاب")
 
 
 # ------------------------------------------------------------------ جدول الدوام الأسبوعي

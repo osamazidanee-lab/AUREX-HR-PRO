@@ -81,4 +81,5 @@ def test_annual_slip_html():
     from zkdesk.gui import pages
     r = _repo(); eid = r.add_employee(code="1", name_ar="رامي", base_salary=1500, salary_type="monthly")
     h = pages.annual_slip_html(r, "2025", r.employee(eid))
-    assert "قسيمة راتب سنوية" in h and "2025-12" in h and "الإجمالي" in h
+    assert "قسيمة راتب سنوية" in h and "2025-12" in h and "المجموع" in h
+    assert "لا توجد بيانات دوام" in h          # 100.12.0: شهر بلا بصمات لا يُحسب غياباً كاملاً

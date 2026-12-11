@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialogButtonBox, QComboBox, Q
                                QMenu, QPlainTextEdit, QPushButton, QScrollArea, QDoubleSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, attreport, hrx
 from ..i18n import T
-from . import pages, theme
+from . import pages, pdf, theme
 
 IMG_W = 1200
 
@@ -214,7 +214,7 @@ class EmployeeReportDialog(QDialog):
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
         doc = QTextDocument(); doc.setHtml(sheet_html(self.repo, self.emp, *self.range())); pr = QPrinter(QPrinter.HighResolution)
         if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
-            doc.print_(pr)
+            pdf.print_doc(doc, pr)
 
     def pdf(self):
         if not self._out():
@@ -273,6 +273,10 @@ def sheet_html(repo, emp, a, b):
             kp = KIND_PILL.get(k, "off")
         if k == "off" and "رسمية" in status:
             kp = "holiday"
+        if k == "future":                                   # 100.12.0: أيام لم تأتِ بعد (بدل «—» بين أيام الشهر)
+            out.append(("<span style='color:#94A3B8'>%s</span>" % r["day"], "<span style='color:#94A3B8'>%s</span>" % r["date"][5:], "", "", "", "", "", "",
+                        "<span style='color:#94A3B8;font-size:7.5pt'>لم يأتِ بعد</span>"))
+            continue
         first = ("<b style='color:#B45309'>%s</b>" % r["first"]) if r["late"] else r["first"]
         out.append((r["day"], r["date"][5:], first, r["last"] if r["last"] != r["first"] else "", "%.2f" % r["hours"] if r["hours"] else "",
                     ("<b style='color:#B45309'>%d د</b>" % r["late"]) if r["late"] else "", ("<b style='color:#6D28D9'>%g س</b>" % r["ot"]) if r["ot"] else "",
@@ -479,7 +483,7 @@ class ContractsPage(pages.Page):
             from PySide6.QtPrintSupport import QPrintDialog, QPrinter
             doc = QTextDocument(); doc.setHtml(h); pr = QPrinter(QPrinter.HighResolution)
             if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
-                doc.print_(pr)
+                pdf.print_doc(doc, pr)
 
     def pdf(self):
         c, h = self._html()

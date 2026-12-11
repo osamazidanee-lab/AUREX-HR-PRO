@@ -285,6 +285,11 @@ def create(db):
     _upgrade(db, "devices", DEV_NEW)
     from .netsys import ensure_table                        # أجهزة الشبكة المتصلة (10.12.0)
     ensure_table(db)
+    try:                                                    # 100.12.0: فهارس السرعة للبيانات الضخمة (تُنشأ مرة واحدة)
+        from .health import create_indexes
+        create_indexes(db)
+    except Exception:
+        pass
     if not db.one("SELECT v FROM meta WHERE k=?", ("schema",)):
         db.insert("meta", {"k": "schema", "v": str(VERSION)})
     else:

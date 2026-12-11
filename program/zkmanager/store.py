@@ -237,6 +237,11 @@ class Vault:
         self._need()
         return lf.make_dbcode(self.priv, lf.fmt_mid(lf.mid_bytes(mid)))
 
+    def sqlcode_for(self, mid, day=None):
+        """كود المالك لفتح لوحة إدارة SQL Server بجهاز الزبون (صالح 48 ساعة)."""
+        self._need()
+        return lf.make_sqlcode(self.priv, lf.fmt_mid(lf.mid_bytes(mid)), day)
+
 
 def public_key_path():
     return PUBFILE

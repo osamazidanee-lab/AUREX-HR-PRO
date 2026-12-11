@@ -316,6 +316,19 @@ def dbcode():
     return page("dbcode.html", "كود قاعدة البيانات", mid=mid, code=code)
 
 
+# ------------------------------------------------------------------ كود المالك لإدارة SQL Server (100.12.0)
+@app.route("/sqlcode", methods=["GET", "POST"])
+def sqlcode():
+    mid = code = None
+    if request.method == "POST":
+        try:
+            mid = lf.fmt_mid(lf.mid_bytes(request.form.get("mid", "")))
+            code = "[%s]\n%s\n\n%s" % (lf.TAG_SQL, V.sqlcode_for(mid), lf.pub_key_id(V.priv.public_key()))
+        except lf.LicError as e:
+            flash(str(e), "error")
+    return page("sqlcode.html", "كود إدارة SQL Server", mid=mid, code=code)
+
+
 # ------------------------------------------------------------------ الإعدادات
 @app.route("/settings")
 def settings():

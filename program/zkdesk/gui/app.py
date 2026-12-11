@@ -12,12 +12,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
+from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, GlassTile, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.11.1"
+VERSION = "100.12.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -397,12 +397,14 @@ SECTIONS = {
     "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
     "tamper": ("كشف التلاعب", "shield", "#B91C1C", "#7C2D12", "reports", "بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
+    "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
+    "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
 GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "network", "doors", "mobile", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
+          ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "sqlserver", "health", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("company", "reportdesign", "contactus"))]
 
 
@@ -557,6 +559,7 @@ class MainWindow(QMainWindow):
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
                    "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION),
+                   "sqlserver": lambda: syscenter.SqlServerPage(repo, lc, self), "health": lambda: syscenter.HealthPage(repo, lc, self),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
@@ -593,12 +596,25 @@ class MainWindow(QMainWindow):
         self.gsearch_btn.setCursor(Qt.PointingHandCursor); self.gsearch_btn.setToolTip(T("بحث"))
         self.gsearch_btn.clicked.connect(self._global_search)
         bl.insertWidget(bl.count() - 3, self.gsearch_btn)
-        self.dark_on = self.repo.setting("dark_mode", "0") == "1"
+        self.dark_on = theme.DARK
         self.theme_btn = QPushButton("☀️" if self.dark_on else "🌙")
         self.theme_btn.setObjectName("iconbtn"); self.theme_btn.setFixedWidth(34)
         self.theme_btn.setToolTip(T("تبديل الوضع الليلي/النهاري"))
         self.theme_btn.clicked.connect(self._toggle_theme)
         bl.addWidget(self.theme_btn)
+        # 100.12.0: زر فحص النظام (🩺 — يتلوّن ويعرض عدد التنبيهات) وزر الإعدادات لكل النظام (⚙)
+        self.health_btn = QPushButton("🩺"); self.health_btn.setObjectName("healthbtn"); self.health_btn.setFixedHeight(34); self.health_btn.setCursor(Qt.PointingHandCursor)
+        self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None); bl.addWidget(self.health_btn)
+        self.gear_btn = QPushButton(T("⚙ الإعدادات")); self.gear_btn.setObjectName("gearbtn"); self.gear_btn.setFixedHeight(34); self.gear_btn.setCursor(Qt.PointingHandCursor)
+        self.gear_btn.setToolTip(T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.clicked.connect(self.open_settings); bl.addWidget(self.gear_btn)
+        self.set_health_alerts([])
+        self.ui_lag_ms, self._lag_hist, self._lag_t = 0.0, [], None
+        self._lag_timer = QTimer(self); self._lag_timer.timeout.connect(self._lag_tick); self._lag_timer.start(500)
+        self._look_timer = QTimer(self); self._look_timer.timeout.connect(self._appearance_tick); self._look_timer.start(60000)
+        self._health_busy = False
+        self._health_timer = QTimer(self); self._health_timer.timeout.connect(self._health_tick); self._health_timer.start(30 * 60000)
+        if self.repo.setting("alert_on_start", "1") == "1":
+            QTimer.singleShot(8000, self._health_tick)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -676,14 +692,71 @@ class MainWindow(QMainWindow):
             self.open("employees"); ep = self.pages["employees"]; ep.q.setText(q); ep.q.setFocus()
         pages.run_bg(self, work, done)
 
+    # ---------------------------------------------------------- 100.12.0: المظهر، الإعدادات، فحص النظام
+    def open_settings(self, start="appearance"):
+        syscenter.SettingsCenter(self, self.repo, start).exec()
+
+    def apply_appearance(self, dark):
+        """يطبّق لوحة الألوان الحالية (theme.set_palette) والوضع الليلي/النهاري فوراً على كل البرنامج."""
+        self.dark_on = bool(dark)
+        theme.apply(QApplication.instance(), self.dark_on)
+        self.theme_btn.setText("☀️" if self.dark_on else "🌙")
+        self.bg._ck = None; self.bg.update()
+        self.set_health_alerts(getattr(self, "_health_alerts", []))
+        self.open(self.cur)
+
+    def _appearance_tick(self):
+        """الوضع التلقائي (حسب الوقت أو ويندوز): يتبدّل وحده بلا تدخل."""
+        get = lambda k, d="": self.repo.setting(k, d)
+        if (get("theme_mode", "manual") or "manual") == "manual":
+            return
+        want = theme.want_dark(get)
+        if want != self.dark_on:
+            self.apply_appearance(want)
+
+    def _lag_tick(self):
+        """مقياس تعليق الواجهة: كم تأخّر المؤقت عن موعده (أقصى قيمة بآخر دقيقة)."""
+        import time as _t
+        now = _t.perf_counter()
+        if self._lag_t is not None:
+            self._lag_hist.append(max(0.0, (now - self._lag_t - 0.5) * 1000.0)); self._lag_hist = self._lag_hist[-120:]
+            self.ui_lag_ms = max(self._lag_hist) if self._lag_hist else 0.0
+        self._lag_t = now
+
+    def set_health_alerts(self, alerts):
+        self._health_alerts = list(alerts or [])
+        n = len(self._health_alerts)
+        self.health_btn.setText(T("✚ فحص النظام") if not n else T("⚠ فحص النظام · %d") % n)
+        bg, fg, bd = ("#FFE4E6", "#BE123C", "#FDA4AF") if n else ("rgba(255,255,255,0.9)", "#047857", "#BBF7D0")
+        self.health_btn.setStyleSheet("QPushButton#healthbtn{background:%s;color:%s;border:1px solid %s;border-radius:11px;padding:4px 12px;font-weight:800}" % (bg, fg, bd))
+        self.health_btn.setToolTip(T("فحص النظام: الشبكة والأجهزة والسرعة وقاعدة البيانات") + ("\n" + "\n".join("• " + T(a) for a in self._health_alerts) if n else ""))
+
+    def _health_tick(self):
+        """فحص خفيف بالخلفية كل نصف ساعة: أي مشكلة تظهر على زر 🩺 فوراً."""
+        if self._health_busy or self._locked:
+            return
+        from .. import health
+        self._health_busy = True
+
+        def done(res, err):
+            self._health_busy = False
+            self.set_health_alerts(["تعذّر فحص النظام"] if err else (res or []))
+        def work():
+            alerts = health.quick_alerts(self.repo)
+            try:
+                if getattr(self, "net_role", "single") != "branch":
+                    health.telegram_alert(self.repo, alerts)
+            except Exception:
+                pass
+            return alerts
+        pages.run_bg(self, work, done)
+
     def _toggle_theme(self):
         """تبديل الوضع الليلي/النهاري فوراً بلا إعادة تشغيل، وحفظ الاختيار بإعدادات البرنامج ليبقى
         نفس الوضع بالمرة الجاية (طلب المستخدم: وضع ليلي ووضع آخر)."""
-        self.dark_on = not self.dark_on
-        theme.apply(QApplication.instance(), self.dark_on)
-        self.repo.set_setting("dark_mode", "1" if self.dark_on else "0")
-        self.theme_btn.setText("☀️" if self.dark_on else "🌙")
-        self.open(self.cur)                  # إعادة تعبئة الصفحة الحالية لتأخذ ألوان الجداول الجديدة
+        self.repo.set_setting("dark_mode", "0" if self.dark_on else "1")
+        self.repo.set_setting("theme_mode", "manual")              # الضغط اليدوي يلغي الوضع التلقائي
+        self.apply_appearance(not self.dark_on)
 
     def _toggle_drawer(self):
         """زر ☰: يظهر/يخفي شريط التنقّل العلوي (navrow) — بدل الدرج الجانبي القديم. الشريط العلوي ظاهر
@@ -1262,8 +1335,9 @@ def main():
     db, key = got
     splash.show(); splash.show_status("جارِ تحضير قاعدة البيانات...")
     schema.create(db)
-    r = db.one("SELECT v FROM meta WHERE k=?", ("cfg_dark_mode",))
-    theme.apply(app, bool(r and r["v"] == "1"))
+    get = theme.db_getter(db)                                   # 100.12.0: لوحة الألوان + الوضع (يدوي/تلقائي)
+    theme.set_palette(*theme.palette_from_settings(get))
+    theme.apply(app, theme.want_dark(get))
     splash.show_status("جارِ التحقق من الترخيص...")
     lc = Licensing(db)
     ok, m = lc.status()
