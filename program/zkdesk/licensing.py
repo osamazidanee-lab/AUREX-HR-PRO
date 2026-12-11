@@ -28,6 +28,24 @@ class Licensing:
         else:
             self.db.insert("meta", {"k": k, "v": str(v)})
 
+    def _mkey(self, base):
+        """100.15.2: مفتاح خاص بهذا الجهاز داخل جدول meta المشترك (بالشبكة عدة أجهزة تشترك بنفس القاعدة)."""
+        try:
+            mid = lic.machine_id()
+        except Exception:
+            mid = ""
+        return "%s@%s" % (base, mid) if mid else base
+
+    def _last_seen(self, now):
+        k = self._mkey("last_seen")
+        v = self._get(k, "")
+        if v == "" and k != "last_seen":
+            # ترحيل: المفتاح العام القديم يُقرأ مرة لتهيئة مفتاح الجهاز فقط — ويُتجاهل إن كان بالمستقبل
+            # (ساعة جهاز آخر مضبوطة خطأ كانت تقفل كل الأجهزة)؛ ملف seen المحلي يبقى يكشف إرجاع ساعة هذا الجهاز.
+            g = int(self._get("last_seen", "0") or 0)
+            v = g if g and g <= now + 86400 else 0
+        return int(v or 0)
+
     def _read(self):
         try:
             return open(self.path, encoding="ascii").read().strip()
@@ -52,7 +70,7 @@ class Licensing:
             except OSError:
                 pass
             return False, "أُزيل ترخيص قديم لا يطابق هذه النسخة. فعّل البرنامج بكود جديد من المالك."
-        if ok and self.info and self._get("lic_revoked", "") == self.info.get("serial"):
+        if ok and self.info and self._get(self._mkey("lic_revoked"), "") == self.info.get("serial"):
             # 100.13.0: المالك ألغى هذا الترخيص عن بعد (قائمة موقّعة من مدير التراخيص)
             self.info = None
             try:
@@ -62,12 +80,12 @@ class Licensing:
             return False, "أُلغي هذا الترخيص من المالك. اطلب كود تفعيل جديداً عبر تيليجرام أو البريد."
         if ok:
             now = int(time.time())
-            last = max(int(self._get("last_seen", "0") or 0), lic._file_seen())
+            last = max(self._last_seen(now), lic._file_seen())
             if last and now < last - 86400:
                 self.info = None
                 return False, "تم اكتشاف تغيير في تاريخ الجهاز - صحّح التاريخ"
             if now - last > 60:
-                self._put("last_seen", now)
+                self._put(self._mkey("last_seen"), now)
                 lic._touch_seen(now)
         return ok, msg
 
@@ -83,7 +101,7 @@ class Licensing:
         open(self.path, "w", encoding="ascii").write(code)
         consumed.mark(mid, info["serial"])
         now = int(time.time())
-        self._put("last_seen", now)
+        self._put(self._mkey("last_seen"), now)
         self._put("react_epoch", REACTIVATION_EPOCH)
         lic._touch_seen(now)
         return self.status()
@@ -94,11 +112,14 @@ class Licensing:
         serial = (self.info or {}).get("serial")
         if not serial:
             return False
+        k = self._mkey("lic_revoked")
         if protect.check_revoked(self.db, serial, lic._pub(), doc):
-            if self._get("lic_revoked", "") != serial:
+            if self._get(k, "") != serial:
                 protect.record_incident("أُلغي ترخيص هذا الجهاز من المالك (رقم %s)" % serial)
-            self._put("lic_revoked", serial)
+            self._put(k, serial)
             return True
+        if self._get(k, ""):                       # 100.15.2: المالك أعاد الترخيص (قائمة أحدث) — يُزال الإلغاء
+            self._put(k, "")
         return False
 
     def has(self, feature):

@@ -184,7 +184,7 @@ def sql_service_state(name="MSSQL$SQLEXPRESS", runner=None):
     return st, ("RUNNING" in q) if q else None
 
 
-def server_bg_items(db, get, svc=sql_service_state, autostart=None):
+def server_bg_items(db, get, svc=sql_service_state, autostart=None, role=None):
     out = []
     if getattr(db, "kind", "") == "mssql":
         st, running = svc()
@@ -194,10 +194,14 @@ def server_bg_items(db, get, svc=sql_service_state, autostart=None):
                              "تعمل دائماً بالخلفية وتبدأ تلقائياً مع ويندوز" if ok else
                              "نوع التشغيل: %s · %s — يجب أن تكون «تلقائي» وشغّالة (services.msc ← SQL Server (SQLEXPRESS))"
                              % ({"manual": "يدوي", "disabled": "معطّلة"}.get(st, st), "شغّالة" if running else "متوقفة")))
-    if (get("run_bg", "") or "") == "1":
+    try:                                                   # 100.15.2: إعداد الخلفية خاص بهذا الجهاز (لا المشترك)
+        from .gui import bgmode
+        bg_on = bgmode.wanted_value(get, role or bgmode.local_role())
+    except Exception:
+        bgmode, bg_on = None, False
+    if bg_on:
         if autostart is None:
             try:
-                from .gui import bgmode
                 autostart = bgmode.autostart_enabled() if bgmode.is_windows() else None
             except Exception:
                 autostart = None
@@ -356,18 +360,45 @@ def trim_audit(db, years=2):
         return 0
 
 
+ARCH_COLS = "id,device_id,code,ts,status,punch,source"
+
+
 def archive_punches(db, before, dest_db=None):
     """أرشفة البصمات الأقدم من تاريخ: تُنسخ لجدول punches_archive ثم تُحذف من الجدول الأساسي (التقارير القديمة تبقى
-    ممكنة من الأرشيف). يرجع عدد البصمات المؤرشفة."""
+    ممكنة من الأرشيف). يرجع عدد البصمات المؤرشفة.
+    100.15.2: على SQL Server كان SELECT * INTO ينسخ خاصية IDENTITY فيفشل الإدراج (خطأ 8101) — الجدول يُنشأ الآن
+    بعمود id عادي، والنسخ+الحذف معاملة واحدة ذرّية على المحرّكين (لا نسخ بلا حذف ولا حذف بلا نسخ)."""
     cut = "%s 00:00:00" % before
-    if db.kind == "mssql":
-        db.x("IF OBJECT_ID('punches_archive') IS NULL SELECT * INTO punches_archive FROM punches WHERE 1=0")
-    else:
-        db.x("CREATE TABLE IF NOT EXISTS punches_archive AS SELECT * FROM punches WHERE 0")
-    n = _count(db, "punches")
-    db.x("INSERT INTO punches_archive SELECT * FROM punches WHERE ts<?", (cut,))
-    db.x("DELETE FROM punches WHERE ts<?", (cut,))
-    return max(0, n - _count(db, "punches"))
+    with db.lock:
+        cur = db.raw.cursor()
+        try:
+            ident = False
+            if db.kind == "mssql":
+                cur.execute("IF OBJECT_ID('punches_archive') IS NULL CREATE TABLE punches_archive(id INT NOT NULL, "
+                            "device_id INT NOT NULL DEFAULT 0, code NVARCHAR(30) NOT NULL, ts NVARCHAR(19) NOT NULL, "
+                            "status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(10) NOT NULL DEFAULT 'sync')")
+                cur.execute("SELECT COLUMNPROPERTY(OBJECT_ID('punches_archive'), 'id', 'IsIdentity')")
+                row = cur.fetchone()
+                ident = bool(row and row[0] == 1)          # أرشيف قديم أُنشئ بـ SELECT * INTO (بخاصية IDENTITY)
+                if ident:
+                    cur.execute("SET IDENTITY_INSERT punches_archive ON")
+            else:
+                cur.execute("CREATE TABLE IF NOT EXISTS punches_archive AS SELECT %s FROM punches WHERE 0" % ARCH_COLS)
+            cur.execute("INSERT INTO punches_archive(%s) SELECT %s FROM punches WHERE ts<?" % (ARCH_COLS, ARCH_COLS), (cut,))
+            if ident:
+                cur.execute("SET IDENTITY_INSERT punches_archive OFF")
+            cur.execute("DELETE FROM punches WHERE ts<?", (cut,))
+            n = cur.rowcount
+            db.raw.commit()
+        except Exception:
+            db.raw.rollback()
+            if ident:
+                try:
+                    cur.execute("SET IDENTITY_INSERT punches_archive OFF")
+                except Exception:
+                    pass
+            raise
+    return max(0, n or 0)
 
 
 def repair(repo, keys, backup_fn=None):

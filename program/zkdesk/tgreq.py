@@ -11,7 +11,7 @@ import time
 import urllib.request
 from datetime import date, timedelta
 
-from . import errands, hrx
+from . import appctl, errands, hrx
 
 STATE_TTL = 30 * 60            # مهلة إكمال الطلب بالدقائق
 MAX_FAILS, LOCK_SEC = 5, 15 * 60
@@ -21,6 +21,19 @@ EMP_HELP = ("🤖 <b>طلباتي</b>\n/leave — طلب إجازة\n/loan — �
             "للربط أول مرة: <code>/link رقم_الموظف الرمز_الشخصي</code>")
 LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 ERR_AR = {"work": "مشوار عمل", "private": "مشوار خاص"}
+
+
+def _unscoped(repo):
+    """البوت يخدم كل الموظفين: لا يتأثر بنطاق أقسام مستخدم سطح المكتب (انظر mobile.unscoped)."""
+    from .mobile import unscoped
+    return unscoped(repo)
+
+
+def _svc_off(repo, eid, svc):
+    """نفس مفاتيح الخدمات لكل موظف المطبّقة على تطبيق الجوال (mobile.need). يرجع رسالة الرفض أو ""."""
+    if appctl.can(repo, eid, svc):
+        return ""
+    return "خدمة «%s» غير مفعّلة لحسابك — راجع الإدارة" % appctl.SVC_AR.get(svc, svc)
 
 
 def norm(s):
@@ -128,6 +141,7 @@ def decide(repo, kind, rid, approve, by="تيليجرام"):
 
 def on_callback(repo, conf, cb, opener=None):
     """ضغط زرّ. أزرار القرار من المدير فقط؛ أزرار الاختيار (lk/ek) من الموظف المربوط. يرجع 1 إن نُفِّذ شيء."""
+    repo = _unscoped(repo)
     chat = str((cb.get("message") or {}).get("chat", {}).get("id", ""))
     data = str(cb.get("data", ""))
     token = conf["token"]
@@ -191,6 +205,7 @@ def _parse_day(txt, today=None):
 
 def on_message(repo, conf, m, opener=None, today=None):
     """رسالة نصية من محادثة غير محادثة المدير. يرجع 1 إن ردّ البوت."""
+    repo = _unscoped(repo)
     chat = str((m.get("chat") or {}).get("id", ""))
     text = norm(m.get("text"))
     token = conf["token"]
@@ -220,6 +235,9 @@ def on_message(repo, conf, m, opener=None, today=None):
     st = _state(repo, chat)
     if cmd == "/cancel":
         _set_state(repo, chat, None); return reply("أُلغي الطلب الجاري.")
+    svc = {"/leave": "leave", "/loan": "loan", "/errand": "errand"}.get(cmd)
+    if svc and _svc_off(repo, e["id"], svc):
+        _set_state(repo, chat, None); return reply("⛔ " + _esc(_svc_off(repo, e["id"], svc)))
     if cmd == "/leave":
         _set_state(repo, chat, {"step": "leave_kind"})
         return reply("نوع الإجازة؟", [[{"text": v, "callback_data": "lk:" + k}] for k, v in LEAVE_AR.items()])
@@ -240,6 +258,9 @@ def on_message(repo, conf, m, opener=None, today=None):
 def _step(repo, conf, e, chat, st, text, opener, today):
     token, step = conf["token"], st.get("step")
     reply = lambda t: (say(token, chat, t, opener), 1)[1]
+    svc = "leave" if str(step).startswith("leave") else "loan" if str(step).startswith("loan") else "errand" if str(step).startswith("errand") else ""
+    if svc and _svc_off(repo, e["id"], svc):                  # أُطفئت الخدمة أثناء إكمال الطلب
+        _set_state(repo, chat, None); return reply("⛔ " + _esc(_svc_off(repo, e["id"], svc)))
     try:
         if step == "leave_days":
             n = int(text)
@@ -273,9 +294,14 @@ def _step(repo, conf, e, chat, st, text, opener, today):
                 raise ValueError("اكتب الجهة")
             _set_state(repo, chat, {"step": "errand_back", "kind": st["kind"], "place": text[:100]}); return reply("متى تتوقع الرجوع؟ (بصيغة 14:30)")
         if step == "errand_back":
-            errands.request(repo, e["id"], st["kind"], st["place"], text)
-            rid = repo.db.one("SELECT MAX(id) AS i FROM errands WHERE emp_id=?", (e["id"],))["i"]
+            from . import mobile                     # نفس قيود تطبيق الجوال: الاستراحة، أقصى مدة، الحد الشهري، الموافقة التلقائية
+            try:
+                rid = mobile.errand_request(repo, e, {"kind": st["kind"], "place": st["place"], "expected": text, "note": "عبر تيليجرام"}, need_in=False)
+            except mobile.ApiError as ex:
+                raise ValueError(getattr(ex, "msg", None) or str(ex))
             _set_state(repo, chat, None)
+            if (repo.db.one("SELECT status FROM errands WHERE id=?", (rid,)) or {}).get("status") != "pending":
+                return reply("✅ تمت الموافقة على المشوار تلقائياً (لا يحتاج موافقة).")
             notify_manager(repo, token, conf["chat"], "E", rid, "🚶 <b>طلب مشوار</b>\n%s\n%s إلى %s\nالرجوع المتوقع %s" % (_esc(e["name"]), ERR_AR[st["kind"]], _esc(st["place"]), text), opener)
             return reply("✅ أُرسل طلب المشوار للمدير بانتظار الرد.")
     except (ValueError, TypeError) as ex:

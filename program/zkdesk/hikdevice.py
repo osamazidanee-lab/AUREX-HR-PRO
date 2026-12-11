@@ -231,11 +231,16 @@ def _search_events(c, start, end, page=30):
 
 
 def collect(repo, dev, max_emp=0, factory=None):
-    """سحب أحداث آخر 7 أيام (لتفادي ردود ضخمة) + مستخدمي الجهاز، وحفظها."""
+    """سحب الأحداث منذ آخر سحب ناجح (أو آخر 7 أيام، بحد أقصى 60 يوماً لتفادي ردود ضخمة) + مستخدمي الجهاز، وحفظها."""
     from . import zkdevice
     t0 = time.time()
     c = _conn(dev, factory)
-    end, start = datetime.now(), datetime.now() - timedelta(days=7)
+    end = datetime.now()
+    try:        # من آخر سحب ناجح ناقص يوم (جهاز انقطع أكثر من أسبوع لا تضيع بصماته)، بحد أقصى 60 يوماً؛ وإلا آخر 7 أيام
+        start = datetime.strptime(str(dev.get("last_sync") or "")[:19], "%Y-%m-%d %H:%M:%S") - timedelta(days=1)
+        start = min(max(start, end - timedelta(days=60)), end - timedelta(days=1))
+    except ValueError:
+        start = end - timedelta(days=7)
     fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M:%S") + "+00:00"
     atts = [_HikPunch(e) for e in _search_events(c, fmt(start), fmt(end))]
     rows = [(a.user_id, a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch)

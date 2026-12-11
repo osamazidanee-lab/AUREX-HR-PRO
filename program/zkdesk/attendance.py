@@ -48,15 +48,16 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
          "status": "", "n": len(times), "errand": 0, "kind": "", "shift": (shift or {}).get("name", "") if not rest else "راحة"}
     off = is_weekend(d, sh) or bool(holiday)
     if not times:
-        if leave:
-            lab = "إجازة %s" % LEAVE_AR.get(leave[0], "")
-            r.update(status=lab, kind="leave" if leave[1] else "unpaid")
-        elif holiday:
+        # العطلة/الراحة أولاً: الإجازة تُحتسب على أيام العمل فقط (لا تُخصم بدون راتب على عطلة ولا تُعدّ يوم عمل)
+        if holiday:
             r.update(status="عطلة رسمية: %s" % holiday, kind="off")
         elif rest:
             r.update(status="يوم راحة (تناوب)", kind="off")
         elif is_weekend(d, sh):
             r.update(status="عطلة أسبوعية", kind="off")
+        elif leave:
+            lab = "إجازة %s" % LEAVE_AR.get(leave[0], "")
+            r.update(status=lab, kind="leave" if leave[1] else "unpaid")
         elif d > today:
             r.update(status="", kind="future")
         elif d == today:
@@ -81,7 +82,7 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
         r["ot"] = r["hours"]; r.update(status="عمل في عطلة", kind="offwork"); return r
     r["late"] = fm - start if fm - start > int(sh["grace_min"]) else 0
     r["early"] = end - lm if lm < end else 0
-    r["ot"] = round(max(0, lm - end) / 60, 2)
+    r["ot"] = min(round(max(0, lm - end) / 60, 2), r["hours"])   # الإضافي لا يتجاوز ساعات اليوم الفعلية (بعد الاستراحة)
     r.update(status="متأخر" if r["late"] else "حاضر", kind="late" if r["late"] else "present")
     return r
 
@@ -157,7 +158,7 @@ def payroll(emp, shift, s, x=None):
             deduct_abs = round(deduct_abs + cola_part(emp, allow) * (s["absent"] + s.get("unpaid_days", 0)) / wd, 2)
         auto_rate = ot_rate or (daily / sched_h) * mult
     else:
-        gross = round(max(0.0, s["hours"] - s["ot"]) * rate, 2)
+        gross = round(max(0.0, s["hours"] - s["ot"]) * rate + s.get("leave_days", 0) * sched_h * rate, 2)   # + الإجازة المدفوعة
         deduct_abs = 0.0
         auto_rate = ot_rate or rate * mult
     ot_auto = round(s["ot"] * auto_rate, 2)
@@ -224,8 +225,8 @@ def _resolver(emp, shifts, patterns, dflt):
             start = None
         if start:
             cyc = pat["cyc"]
-            return lambda d: (None if cyc[(d - start).days % len(cyc)] == 0 else (shifts.get(cyc[(d - start).days % len(cyc)]) or dflt))
-    fixed = shifts.get(emp.get("shift_id")) or dflt
+            return lambda d: (None if cyc[(d - start).days % len(cyc)] == 0 else (shifts.get(cyc[(d - start).days % len(cyc)]) or dflt or DEFAULT_SHIFT))
+    fixed = shifts.get(emp.get("shift_id")) or dflt or DEFAULT_SHIFT   # بلا وردية معرّفة: الدوام الافتراضي (لا راحة كل الأيام)
     rd_ = str(emp.get("rest_days") or "").strip()
     if rd_ and fixed:                                 # أيام راحة خاصة بالموظف (حسب طبيعة عمله)
         fixed = {**fixed, "weekend": rd_}
@@ -256,7 +257,11 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None):
     for p in repo.punches(a.isoformat() + " 00:00:00", extend_end(next_month_start(month))):
         allp.setdefault(p["code"], []).append(p["ts"])
     out = []
-    for e in repo.employees():
+    # موظف أُوقف (مثلاً بعد مخالصة) يبقى بكشف شهر منتهٍ عمل فيه (له بصمات)، إلا شهر مخالصته وما بعده (رواتبها بالمخالصة)
+    settled = {s.get("emp_id"): str(s.get("date") or "")[:7] for s in repo.settlements()}
+    past = mb < (today or date.today())
+    emps = [e for e in repo.employees(False) if e.get("active") or (past and e["code"] in allp and month < (settled.get(e["id"]) or "9999-99"))]
+    for e in emps:
         if emp_id and e["id"] != emp_id:
             continue
         fn = resolver(e, shifts, pats, dflt)
