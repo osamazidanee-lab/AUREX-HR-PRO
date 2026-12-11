@@ -68,15 +68,15 @@ if not defined ISCC goto noiscc
 if errorlevel 1 goto fail
 set "DESK=%USERPROFILE%\Desktop"
 for /f "usebackq delims=" %%D in (`powershell -NoProfile -Command "[Environment]::GetFolderPath('Desktop')"`) do set "DESK=%%D"
-copy /y "installer_output\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe" "%DESK%\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe" >nul
+copy /y "installer_output\AUREX_HR_PRO_License_Manager_Setup_6.1.0.exe" "%DESK%\AUREX_HR_PRO_License_Manager_Setup_6.1.0.exe" >nul
 echo.
 echo ==============================================================
-echo  DONE.  AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe is on your Desktop.
+echo  DONE.  AUREX_HR_PRO_License_Manager_Setup_6.1.0.exe is on your Desktop.
 echo  KEEP IT FOR YOURSELF ONLY - do not give it to customers.
 echo  Install it: Next - Next - Install - Finish, then create your
 echo  owner password. Your keys: %%APPDATA%%\ZKLicenseManager
 echo ==============================================================
-if /i not "%~1"=="auto" start "" "%DESK%\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe"
+if /i not "%~1"=="auto" start "" "%DESK%\AUREX_HR_PRO_License_Manager_Setup_6.1.0.exe"
 goto end
 
 :noiscc

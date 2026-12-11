@@ -355,6 +355,97 @@ class Vault:
         self._need()
         return lf.make_dbcode(self.priv, lf.fmt_mid(lf.mid_bytes(mid)))
 
+    # ---------------------------------------------------------- 6.1.0: كود إدارة SQL Server (للبرنامج 100.12.0+)
+    def sqlcode_for(self, mid, day=None):
+        """كود المالك لفتح «إدارة SQL Server» داخل برنامج الزبون: لهذا الجهاز فقط، صالح 48 ساعة."""
+        self._need()
+        mid = lf.fmt_mid(lf.mid_bytes(mid))
+        code = lf.make_sqlcode(self.priv, mid, day)
+        self._log("إصدار كود إدارة SQL Server للجهاز %s" % mid); self._save_reg()
+        return "[%s]\n%s\n\n%s" % (lf.TAG_SQL, code, lf.key_id(self.public_text()))
+
+    # ---------------------------------------------------------- 6.1.0: إلغاء التراخيص عن بعد (للبرنامج 100.13.0+)
+    def serials_of(self, c):
+        out = [c["serial"]] if c.get("serial") else []
+        pub = self.priv.public_key()
+        for h in c.get("history") or []:
+            try:
+                s = lf.parse_activation(h.get("activation", ""), pub)["serial"]
+            except Exception:
+                continue
+            if s not in out:
+                out.append(s)
+        return out
+
+    def revoked(self):
+        self._need()
+        return self.reg.setdefault("revoked", [])
+
+    def revoke(self, cid, flag=True):
+        """يلغي (أو يعيد) كل تراخيص العميل. يُطبَّق عند الزبون بعد نشر القائمة."""
+        self._need()
+        with self.mu:
+            c = self.get(cid)
+            if not c:
+                return []
+            ss = self.serials_of(c); rv = set(self.revoked())
+            rv = (rv | set(ss)) if flag else (rv - set(ss))
+            self.reg["revoked"] = sorted(rv); c["revoked"] = bool(flag)
+            self.reg["revoked_dirty"] = True
+            self._log(("إلغاء ترخيص: " if flag else "إعادة ترخيص: ") + c["customer"])
+            self._save_reg_unlocked()
+            return ss
+
+    def revoked_doc(self):
+        """القائمة الموقّعة بمفتاحك (revoked.json): البرنامج يرفض أي قائمة غير موقّعة منك."""
+        import base64
+        self._need()
+        serials = sorted(self.revoked())
+        ts = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        sig = base64.b64encode(self.priv.sign(lf.revoked_payload(serials, ts))).decode()
+        return {"serials": serials, "ts": ts, "sig": sig}
+
+    def gh(self):
+        self._need()
+        return self.settings().setdefault("github", {"token": "", "repo": "osamazidanee-lab/AUREX-HR-PRO-Releases"})
+
+    def save_gh(self, token=None, repo=None):
+        with self.mu:
+            g = self.gh()
+            if token is not None:
+                g["token"] = token.strip()
+            if repo:
+                g["repo"] = repo.strip()
+            self._save_reg_unlocked()
+
+    def publish_revoked(self, opener=None):
+        """ينشر revoked.json مباشرة على مستودع التحديثات (GitHub) بالتوكن المحفوظ. يرجع عدد الأكواد الملغاة."""
+        import base64, urllib.request
+        g = self.gh()
+        if not g.get("token"):
+            raise lf.LicError("أضف توكن GitHub من «الإعدادات» أولاً، أو احفظ الملف وارفعه يدوياً")
+        doc = self.revoked_doc()
+        url = "https://api.github.com/repos/%s/contents/revoked.json" % g["repo"]
+        hdr = {"Authorization": "Bearer " + g["token"], "Accept": "application/vnd.github+json", "User-Agent": "AUREX-License-Manager"}
+        op = opener or urllib.request.urlopen
+        sha = None
+        try:
+            with op(urllib.request.Request(url, headers=hdr), timeout=15) as r:
+                sha = json.loads(r.read().decode("utf-8")).get("sha")
+        except Exception:
+            sha = None
+        body = {"message": "revoked list %s" % doc["ts"], "content": base64.b64encode(json.dumps(doc, ensure_ascii=False, indent=1).encode("utf-8")).decode()}
+        if sha:
+            body["sha"] = sha
+        req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=dict(hdr, **{"Content-Type": "application/json"}), method="PUT")
+        with op(req, timeout=20) as r:
+            r.read()
+        with self.mu:
+            self.reg["revoked_dirty"] = False
+            self._log("نشر قائمة التراخيص الملغاة (%d)" % len(doc["serials"]))
+            self._save_reg_unlocked()
+        return len(doc["serials"])
+
 
 def public_key_path():
     return PUBFILE

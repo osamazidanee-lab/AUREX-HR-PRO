@@ -1,7 +1,7 @@
 ; ZK License Manager - installer (Inno Setup 6). For the OWNER only.
 #define AppName "AUREX HR PRO License Manager"
 #define AppExe "AUREX_HR_PRO_License_Manager.exe"
-#define AppVer "6.0.0"
+#define AppVer "6.1.0"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 

@@ -8,13 +8,13 @@ from PySide6.QtWidgets import (QInputDialog, QAbstractItemView, QApplication, QH
                                QFrame, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QTextBrowser,
                                QPushButton, QSpinBox, QStackedWidget, QSystemTrayIcon, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QMenu)
 from zkapp import licformat as lf
-from . import guide, mailer, mail_bot, store, telegram_bot, theme
+from . import guide, mailer, mail_bot, store, telegram_bot, theme, updater
 from .widgets import Clock, Tile, stat_card
 from .telegram_bot import add_months
 
 APP_NAME = "AUREX HR PRO"
 APP_TITLE = "AUREX HR PRO - مدير التراخيص"
-VERSION = "6.0.0"
+VERSION = "6.1.0"
 IDLE_LOCK = 15 * 60
 STL = {"active": "ساري", "soon": "قريب الانتهاء", "expired": "منتهي", "archived": "مؤرشف"}
 STCOL = {"active": "#0a7a4a", "soon": "#c47a00", "expired": "#c0293f", "archived": "#777777"}
@@ -293,6 +293,7 @@ class HomePage(QWidget):
     """الشاشة الرئيسية: ترحيب، بطاقات الحالة، بلاطات الأقسام، المتابعة والنشاط."""
     TILES = [("new", "ترخيص جديد", "new", "#5B2EE5", "#B07CFF", "إصدار كود تفعيل"), ("customers", "العملاء", "customers", "#7A3FF2", "#B07CFF", "التراخيص والتجديد"),
              ("tg", "تيليجرام", "telegram", "#3D6BE5", "#7AA8FF", "طلبات وموافقة"), ("mail", "طلبات البريد", "mail", "#FF5C8A", "#FF9E7A", "استقبال تلقائي"),
+             ("sql", "كود SQL Server", "db", "#0F766E", "#2DD4BF", "إدارة السيرفر 48 ساعة"), ("revoke", "إلغاء التراخيص", "shield", "#BE123C", "#FB7185", "إيقاف عن بعد"),
              ("settings", "الإعدادات والنسخ", "settings", "#3A344A", "#6B6480", "ملف .zkvault"),
              ("guide", "دليل الاستخدام", "list", "#E0447A", "#FF9E7A", "شرح خطوة بخطوة")]
 
@@ -303,9 +304,9 @@ class HomePage(QWidget):
         self.sub = QLabel(); self.sub.setObjectName("hint"); v.addWidget(self.sub)
         row = QHBoxLayout(); self.cards = [stat_card(0, c, col) for c, col in (("إجمالي التراخيص", "#5B2EE5"), ("سارية", "#15803d"), ("قريبة الانتهاء", "#b45309"), ("منتهية", "#be123c"), ("طلبات معلّقة", "#E0447A"))]
         [row.addWidget(c) for c in self.cards]; v.addLayout(row)
-        gl = QHBoxLayout(); gl.setSpacing(12)
-        for key, title, ic, c1, c2, sub in self.TILES:
-            tile = Tile(key, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, k=key: self.win.open(k)); gl.addWidget(tile)
+        gl = QGridLayout(); gl.setSpacing(12)
+        for i, (key, title, ic, c1, c2, sub) in enumerate(self.TILES):
+            tile = Tile(key, title, ic, c1, c2, sub); tile.clicked.connect(lambda _=False, k=key: self.win.open(k)); gl.addWidget(tile, i // 4, i % 4)
         v.addLayout(gl)
         lr = QHBoxLayout()
         l1, l2 = QVBoxLayout(), QVBoxLayout(); self.soon, self.log = QListWidget(), QListWidget()
@@ -315,7 +316,7 @@ class HomePage(QWidget):
     def refresh(self):
         cs = store_v.customers(); st = [store_v.status(c) for c in cs]
         n = lambda k: sum(1 for s in st if s == k)
-        pend = (len(BOT.pending) if BOT else 0) + (len(MAILBOT.pending) if MAILBOT else 0)
+        pend = (len(BOT.pending) + len(getattr(BOT, "sql_pending", {})) if BOT else 0) + (len(MAILBOT.pending) if MAILBOT else 0)
         vals = (len(cs), n("active") + n("soon"), n("soon"), n("expired"), pend)
         for c, x in zip(self.cards, vals):
             c.big.setText(str(x))
@@ -590,6 +591,117 @@ class EmailPage(QWidget):
             MAILBOT.reject(p["mid"]); self.refresh()
 
 
+class SqlCodePage(QWidget):
+    """6.1.0: كود إدارة SQL Server — يفتح لوحة إدارة SQL Server داخل برنامج الزبون (100.12.0+) لجهازه فقط ولمدة 48 ساعة."""
+    def __init__(self, win):
+        super().__init__(); self.win = win
+        v = QVBoxLayout(self); v.setSpacing(12)
+        g = QGroupBox("إصدار كود إدارة SQL Server يدوياً"); f = QVBoxLayout(g)
+        f.addWidget(QLabel("رقم جهاز الزبون يظهر بصفحة «SQL Server» داخل برنامجه. الكود يعمل على هذا الجهاز فقط، وصالح 48 ساعة من اليوم."))
+        r = QHBoxLayout(); self.mid = QLineEdit(); self.mid.setPlaceholderText("XXXX-XXXX-XXXX"); self.mid.setLayoutDirection(Qt.LeftToRight); r.addWidget(self.mid, 1)
+        b = QPushButton("إصدار الكود"); b.setObjectName("primary"); b.clicked.connect(self.go); r.addWidget(b); f.addLayout(r)
+        self.out = code_box(""); f.addWidget(self.out)
+        r2 = QHBoxLayout(); c = QPushButton("نسخ الكود"); c.clicked.connect(lambda: copy(self.out.toPlainText())); r2.addWidget(c); r2.addStretch(); f.addLayout(r2)
+        v.addWidget(g)
+        g2 = QGroupBox("طلبات تيليجرام المعلّقة"); h = QVBoxLayout(g2)
+        h.addWidget(QLabel("عندما يضغط الزبون «طلب الكود عبر تيليجرام» من صفحة SQL Server، يصل الطلب هنا وعلى تيليجرامك للموافقة."))
+        self.lst = QListWidget(); h.addWidget(self.lst)
+        r3 = QHBoxLayout()
+        for text, fn in (("✅ إرسال الكود", self.approve), ("❌ رفض", self.reject)):
+            bb = QPushButton(text); bb.clicked.connect(fn); r3.addWidget(bb)
+        r3.addStretch(); h.addLayout(r3); v.addWidget(g2, 1)
+
+    def refresh(self):
+        self.lst.clear(); self.keys = []
+        for mid, p in (BOT.sql_pending.items() if BOT else []):
+            self.lst.addItem("%s — %s — %s" % (p["ts"], mid, "@" + p["user"] if p.get("user") else p.get("name", ""))); self.keys.append(mid)
+
+    def go(self):
+        try:
+            self.out.setPlainText(store_v.sqlcode_for(self.mid.text()))
+        except lf.LicError as e:
+            say(self, str(e), True)
+
+    def _sel(self):
+        i = self.lst.currentRow()
+        return self.keys[i] if 0 <= i < len(getattr(self, "keys", [])) else None
+
+    def approve(self):
+        m = self._sel()
+        if m and BOT.approve_sql(m):
+            say(self, "أُرسل الكود للزبون على تيليجرام.")
+        self.refresh()
+
+    def reject(self):
+        m = self._sel()
+        if m:
+            BOT.reject_sql(m)
+        self.refresh()
+
+
+class RevokePage(QWidget):
+    """6.1.0: إلغاء التراخيص عن بعد (للبرنامج 100.13.0+). الإلغاء يُطبّق عند الزبون بعد نشر القائمة الموقّعة."""
+    def __init__(self, win):
+        super().__init__(); self.win = win
+        v = QVBoxLayout(self); v.setSpacing(10)
+        self.state = QLabel(); self.state.setWordWrap(True); v.addWidget(self.state)
+        self.q = QLineEdit(); self.q.setPlaceholderText("بحث بالاسم أو رقم الجهاز ..."); self.q.textChanged.connect(self.refresh); v.addWidget(self.q)
+        self.t = QTableWidget(0, 4); self.t.setHorizontalHeaderLabels(["العميل", "رقم الجهاز", "الترخيص", "حالة الإلغاء"])
+        self.t.verticalHeader().hide(); self.t.setEditTriggers(QTableWidget.NoEditTriggers); self.t.setSelectionBehavior(QTableWidget.SelectRows)
+        self.t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); v.addWidget(self.t, 1)
+        r = QHBoxLayout()
+        for text, fn, prim in (("⛔ إلغاء ترخيص المحدد", lambda: self.toggle(True), False), ("↩ إعادة تفعيله", lambda: self.toggle(False), False),
+                               ("🚀 نشر القائمة الآن", self.publish, True), ("💾 حفظ الملف ورفعه يدوياً", self.save_file, False)):
+            b = QPushButton(text); b.clicked.connect(fn)
+            if prim:
+                b.setObjectName("primary")
+            r.addWidget(b)
+        r.addStretch(); v.addLayout(r)
+
+    def refresh(self):
+        q = self.q.text().strip().lower(); rv = set(store_v.revoked())
+        self.rows = [c for c in store_v.customers() if not q or q in (c["customer"] + " " + c["mid"]).lower()]
+        self.t.setRowCount(len(self.rows))
+        for i, c in enumerate(self.rows):
+            off = bool(c.get("revoked")) or bool(set(store_v.serials_of(c)) & rv)
+            for j, val in enumerate((c["customer"], c["mid"], STL.get(store_v.status(c), ""), "⛔ ملغى" if off else "فعّال")):
+                it = QTableWidgetItem(val)
+                if j == 3:
+                    it.setForeground(QColor("#be123c" if off else "#15803d"))
+                self.t.setItem(i, j, it)
+        dirty = store_v.reg.get("revoked_dirty")
+        self.state.setText(("<b style='color:#b45309'>⚠️ في تغييرات لم تُنشر بعد — اضغط «نشر القائمة الآن» ليتوقف الترخيص عند الزبون.</b>" if dirty else
+                            "<span style='color:#15803d'>✔ القائمة المنشورة محدّثة.</span>") +
+                           "<br><span style='color:#6B6480'>عدد الأكواد الملغاة: %d · الجهاز الملغى يتوقف عند أول اتصال بالإنترنت ويطلب كوداً جديداً. القائمة موقّعة بمفتاحك فلا يمكن تزويرها.</span>" % len(rv))
+
+    def toggle(self, on):
+        i = self.t.currentRow()
+        if not (0 <= i < len(self.rows)):
+            return say(self, "اختر عميلاً من الجدول أولاً", True)
+        c = self.rows[i]
+        if on and not ask(self, "إلغاء كل تراخيص «%s»؟ سيتوقف برنامجه عند أول اتصال بالإنترنت بعد النشر." % c["customer"]):
+            return
+        store_v.revoke(c["id"], on); self.refresh()
+
+    def publish(self):
+        try:
+            n = store_v.publish_revoked()
+        except lf.LicError as e:
+            return say(self, str(e), True)
+        except Exception as e:
+            return say(self, "تعذّر النشر: %s\nتأكد من الإنترنت ومن صلاحية التوكن، أو استعمل «حفظ الملف ورفعه يدوياً»." % str(e)[:200], True)
+        self.refresh(); say(self, "تم النشر ✔ — عدد الأكواد الملغاة: %d" % n)
+
+    def save_file(self):
+        import json as _json
+        p, _ = QFileDialog.getSaveFileName(self, "حفظ قائمة الإلغاء", os.path.join(os.path.expanduser("~"), "Desktop", "revoked.json"), "JSON (*.json)")
+        if not p:
+            return
+        open(p, "w", encoding="utf-8").write(_json.dumps(store_v.revoked_doc(), ensure_ascii=False, indent=1))
+        QDesktopServices.openUrl(QUrl("https://github.com/%s/upload/main" % store_v.gh().get("repo", "osamazidanee-lab/AUREX-HR-PRO-Releases")))
+        say(self, "حُفظ الملف:\n%s\n\nفتحت لك صفحة الرفع على GitHub: اسحب الملف إليها ثم اضغط «Commit changes»." % p)
+
+
 class SettingsPage(QWidget):
     def __init__(self):
         super().__init__()
@@ -606,6 +718,12 @@ class SettingsPage(QWidget):
             f.addRow(lbl, w)
         r = QHBoxLayout(); b1 = QPushButton("حفظ"); b1.clicked.connect(self.save_mail); b2 = QPushButton("إرسال رسالة اختبار إلى بريدي"); b2.clicked.connect(self.test_mail)
         r.addWidget(b1); r.addWidget(b2); f.addRow(r); v.addWidget(g2)
+        g4 = QGroupBox("النشر على GitHub (لنشر قائمة إلغاء التراخيص بكبسة)"); f4 = QFormLayout(g4)
+        self.ghtok = QLineEdit(); self.ghtok.setEchoMode(QLineEdit.Password); self.ghtok.setLayoutDirection(Qt.LeftToRight)
+        f4.addRow("توكن GitHub (صلاحية Contents على مستودع التحديثات فقط)", self.ghtok)
+        rr = QHBoxLayout(); bs = QPushButton("حفظ التوكن"); bs.clicked.connect(self.save_gh); rr.addWidget(bs)
+        bh = QPushButton("كيف أعمل توكن؟"); bh.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://github.com/settings/personal-access-tokens/new"))); rr.addWidget(bh); rr.addStretch(); f4.addRow(rr)
+        v.addWidget(g4)
         g3 = QGroupBox("كلمة السر والنسخ الاحتياطي"); r2 = QHBoxLayout(g3)
         for text, fn in (("تغيير كلمة السر", self.chpw), ("تنزيل نسخة احتياطية", self.backup), ("استعادة نسخة", self.restore), ("📁 مجلد النسخ التلقائية", self.pick_dir)):
             b = QPushButton(text); b.clicked.connect(fn); r2.addWidget(b)
@@ -617,7 +735,13 @@ class SettingsPage(QWidget):
             st = store_v.settings(); sm = st.get("smtp", {})
             self.owner_email.setText(st.get("owner_email", "")); self.host.setText(sm.get("host", "")); self.port.setValue(int(sm.get("port", 465) or 465))
             i = self.sec.findData(sm.get("security", "ssl")); self.sec.setCurrentIndex(max(i, 0)); self.user.setText(sm.get("user", "")); self.from_name.setText(sm.get("from_name", ""))
-            self.pw.setPlaceholderText("محفوظة - اتركها فارغة للإبقاء" if sm.get("password") else ""); self.loaded = True
+            self.pw.setPlaceholderText("محفوظة - اتركها فارغة للإبقاء" if sm.get("password") else "")
+            self.ghtok.setPlaceholderText("محفوظ — اتركه فارغاً للإبقاء" if store_v.gh().get("token") else "github_pat_..."); self.loaded = True
+
+    def save_gh(self):
+        if not self.ghtok.text().strip():
+            return say(self, "الصق التوكن أولاً", True)
+        store_v.save_gh(self.ghtok.text()); self.ghtok.clear(); self.ghtok.setPlaceholderText("محفوظ"); say(self, "تم حفظ التوكن. صار زر «نشر القائمة الآن» يعمل.")
 
     def save_mail(self):
         store_v.save_settings(self.owner_email.text(), {"host": self.host.text().strip(), "port": self.port.value(), "security": self.sec.currentData(),
@@ -689,7 +813,8 @@ class ActivityFilter(QObject):
 class MainWindow(QMainWindow):
     """شريط جانبي ثابت للأقسام + رأس صفحة + محتوى."""
     NAV = [("home", "الرئيسية", "home"), ("new", "ترخيص جديد", "new"), ("customers", "العملاء والتراخيص", "customers"), ("tg", "تيليجرام", "telegram"),
-           ("mail", "طلبات البريد", "mail"), ("settings", "الإعدادات والنسخ", "settings"), ("guide", "دليل الاستخدام", "list")]
+           ("mail", "طلبات البريد", "mail"), ("sql", "كود SQL Server", "db"), ("revoke", "إلغاء التراخيص", "shield"),
+           ("settings", "الإعدادات والنسخ", "settings"), ("guide", "دليل الاستخدام", "list")]
 
     def __init__(self):
         super().__init__()
@@ -712,11 +837,14 @@ class MainWindow(QMainWindow):
         outer.addWidget(side)
         root = QVBoxLayout(); root.setContentsMargins(22, 14, 22, 10); root.setSpacing(12); outer.addLayout(root, 1)
         bl = QHBoxLayout(); self.crumb = QLabel(); self.crumb.setObjectName("title"); bl.addWidget(self.crumb); bl.addStretch()
+        self.updbtn = QPushButton("⟳  تحديث"); self.updbtn.setObjectName("primary"); self.updbtn.setCursor(Qt.PointingHandCursor)
+        self.updbtn.setToolTip("فحص وتنزيل آخر إصدار من مدير التراخيص (موقّع بمفتاحك)"); self.updbtn.clicked.connect(self.check_update); bl.addWidget(self.updbtn)
         self.clock = Clock(); bl.addWidget(self.clock); root.addLayout(bl)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.home = HomePage(self)
         self.form, self.cust, self.tg, self.mail, self.set, self.gd = LicenseForm(self.issued), Customers(self), TelegramPage(self), EmailPage(self), SettingsPage(), GuidePage()
-        self.pages = {"home": self.home, "new": self.form, "customers": self.cust, "tg": self.tg, "mail": self.mail, "settings": self.set, "guide": self.gd}
+        self.sql, self.rev = SqlCodePage(self), RevokePage(self)
+        self.pages = {"home": self.home, "new": self.form, "customers": self.cust, "tg": self.tg, "mail": self.mail, "sql": self.sql, "revoke": self.rev, "settings": self.set, "guide": self.gd}
         self.titles = {k: t for k, t, _ in self.NAV}
         self.index = {}
         for k, w in self.pages.items():
@@ -732,6 +860,36 @@ class MainWindow(QMainWindow):
             self.tray.show()
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(5000)
         self.flt = ActivityFilter(self); QApplication.instance().installEventFilter(self.flt)
+
+    def check_update(self, silent=False):
+        """6.1.0: زر «تحديث» — يقبل فقط تحديثاً موقّعاً بمفتاح التحديثات، ويتحقق من بصمة الملف قبل تشغيله."""
+        from PySide6.QtWidgets import QProgressDialog
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            m = updater.check(VERSION)
+        except updater.UpdateError as e:
+            QApplication.restoreOverrideCursor()
+            return None if silent else say(self, str(e), True)
+        QApplication.restoreOverrideCursor()
+        if not m:
+            if not silent:
+                say(self, "عندك آخر إصدار (%s) ✔" % VERSION)
+            return None
+        if self.updbtn:
+            self.updbtn.setText("⟳  تحديث متوفر %s" % m["version"])
+        if not ask(self, "يتوفر إصدار جديد من مدير التراخيص: %s\n\n%s\n\nمفتاحك وعملاؤك يبقون كما هم. تنزيل وتثبيت الآن؟" % (m["version"], (m.get("notes") or "")[:600])):
+            return m
+        dlg = QProgressDialog("جارٍ تنزيل التحديث ...", "إلغاء", 0, 100, self); dlg.setWindowTitle("تحديث مدير التراخيص"); dlg.setMinimumDuration(0); dlg.show()
+
+        def prog(done, total):
+            dlg.setValue(int(100 * done / max(1, total))); QApplication.processEvents()
+        try:
+            path = updater.download(m, prog)
+        except updater.UpdateError as e:
+            dlg.close(); return say(self, str(e), True)
+        dlg.close()
+        say(self, "تم التنزيل والتحقق من التوقيع ✔ — سيُغلق المدير الآن ويكمل التثبيت ثم افتحه من جديد.")
+        BOT.stop(); MAILBOT.stop(); store_v.lock(); updater.install(path)
 
     def open(self, key):
         self.cur = key; self.stack.setCurrentIndex(self.index[key]); self.crumb.setText(self.titles[key])
@@ -765,7 +923,7 @@ class MainWindow(QMainWindow):
             return
         if self.isVisible() and time.time() - self.last > IDLE_LOCK:
             self.lock_ui()
-        elif self.stack.currentWidget() in (self.tg, self.mail):
+        elif self.stack.currentWidget() in (self.tg, self.mail, self.sql):
             self.stack.currentWidget().refresh()
 
     def lock_ui(self):
@@ -826,4 +984,5 @@ def main():
     if store_v.imap().get("enabled"):
         MAILBOT.start()
     w = MainWindow(); w.show()
+    QTimer.singleShot(4000, lambda: w.check_update(silent=True))     # فحص صامت للتحديث عند الفتح: الزر يتلوّن إن وُجد إصدار أحدث
     return app.exec()

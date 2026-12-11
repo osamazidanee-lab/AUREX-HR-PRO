@@ -187,7 +187,7 @@ def test_gui_smoke(vault):
     qa = QApplication.instance() or QApplication([])
     gui.store_v = vault; gui.BOT = tb.Bot(vault, fake_factory([])); gui.MAILBOT = mb.MailBot(vault, fake_imap_factory(FakeImap({})))
     w = gui.MainWindow()
-    assert set(w.pages) == {"home", "new", "customers", "tg", "mail", "settings", "guide"}
+    assert set(w.pages) == {"home", "new", "customers", "tg", "mail", "sql", "revoke", "settings", "guide"}
     for k in w.pages:
         w.open(k)
     w.open("home"); assert w.home.cards[0].big.text() == str(len(vault.customers())) and "KEY-" in w.home.sub.text()
@@ -283,3 +283,82 @@ def test_replace_key_matches_program(vault, monkeypatch):
     from datetime import date, timedelta
     c = vault.issue(None, "عميل", "AAAA-BBBB-CCCC", date.today() + timedelta(days=30), ["hr"], 10, 1)
     assert lf.parse_activation(c["activation"], k.public_key(), "AAAA-BBBB-CCCC")["max_emp"] == 10
+
+
+# ------------------------------------------------------------------ 6.1.0
+def test_sqlcode_verifies_in_program_format(vault):
+    import datetime as _dt
+    code = vault.sqlcode_for("1111-2222-3333")
+    assert code.startswith("[ZK-SQL]") and lf.key_id(vault.public_text()) in code
+    assert lf.verify_sqlcode(code, vault.priv.public_key(), "1111-2222-3333") == _dt.date.today() + _dt.timedelta(days=1)
+
+
+def test_revoke_and_signed_doc(vault):
+    import base64
+    c = vault.issue(None, "عميل ملغى", "1111-2222-3333", None, ["hr"], 0, 0)
+    vault.issue(c["id"], "عميل ملغى", "1111-2222-3333", None, ["hr"], 0, 0)          # تجديد = رقم تسلسلي ثاني
+    ss = vault.revoke(c["id"], True)
+    assert len(ss) == 2 and set(ss) <= set(vault.revoked()) and vault.reg["revoked_dirty"]
+    d = vault.revoked_doc()
+    vault.priv.public_key().verify(base64.b64decode(d["sig"]), lf.revoked_payload(d["serials"], d["ts"]))
+    vault.revoke(c["id"], False); assert not vault.revoked()
+
+
+def test_publish_revoked_via_github_api(vault):
+    import json
+    calls = []
+
+    class R:
+        def __init__(s, b): s.b = b
+        def __enter__(s): return s
+        def __exit__(s, *a): return False
+        def read(s): return s.b
+    def opener(req, timeout=0):
+        calls.append((req.get_method(), req.full_url, req.data))
+        return R(json.dumps({"sha": "abc"}).encode()) if req.get_method() == "GET" else R(b"{}")
+    with pytest.raises(lf.LicError):
+        vault.publish_revoked(opener)
+    vault.save_gh(token="github_pat_x")
+    c = vault.issue(None, "س", "1111-2222-3333", None, ["hr"], 0, 0); vault.revoke(c["id"], True)
+    assert vault.publish_revoked(opener) == 1 and not vault.reg["revoked_dirty"]
+    put = [x for x in calls if x[0] == "PUT"][0]
+    assert put[1].endswith("/AUREX-HR-PRO-Releases/contents/revoked.json") and json.loads(put[2])["sha"] == "abc"
+
+
+def test_bot_sql_flow(vault):
+    sent = []
+    bot = tb.Bot(vault, fake_factory(sent)); bot.api = fake_factory(sent)("good")
+    vault.save_tg(owner=999)
+    msg(bot, 55, "/start sql111122223333")
+    assert "1111-2222-3333" in bot.sql_pending
+    bot.handle({"callback_query": {"id": "1", "data": "sok:111122223333", "message": {"chat": {"id": 999}}}})
+    assert any("[ZK-SQL]" in t for t in texts(sent, 55)) and not bot.sql_pending
+
+
+def test_updater_accepts_only_signed(monkeypatch):
+    import base64, hashlib, json
+    from cryptography.hazmat.primitives import serialization as S
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from zkmanager import updater
+    k = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(updater, "UPDATE_PUB", base64.b64encode(k.public_key().public_bytes(S.Encoding.Raw, S.PublicFormat.Raw)).decode())
+    data = b"installer-bytes"
+    m = {"version": "9.9.9", "url": "https://x/m.exe", "sha256": hashlib.sha256(data).hexdigest(), "notes": "n"}
+    m["sig"] = base64.b64encode(k.sign(updater.payload(m))).decode()
+
+    class R:
+        def __init__(s, b): s.b, s.headers, s.done = b, {"Content-Length": str(len(b))}, False
+        def __enter__(s): return s
+        def __exit__(s, *a): return False
+        def read(s, n=-1):
+            if n == -1: return s.b
+            if s.done: return b""
+            s.done = True; return s.b
+    assert updater.check("6.1.0", lambda req, timeout=0: R(json.dumps(m).encode()))["version"] == "9.9.9"
+    assert updater.check("9.9.9", lambda req, timeout=0: R(json.dumps(m).encode())) is None
+    bad = dict(m, url="https://evil/m.exe")
+    with pytest.raises(updater.UpdateError):
+        updater.check("6.1.0", lambda req, timeout=0: R(json.dumps(bad).encode()))
+    p = updater.download(m, opener=lambda req, timeout=0: R(data)); assert open(p, "rb").read() == data
+    with pytest.raises(updater.UpdateError):
+        updater.download(m, opener=lambda req, timeout=0: R(b"tampered"))

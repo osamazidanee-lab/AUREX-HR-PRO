@@ -36,7 +36,7 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" manager_installer.iss
-          if (-not (Test-Path installer_output\AUREX_HR_PRO_License_Manager_Setup_6.0.0.exe)) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path installer_output\AUREX_HR_PRO_License_Manager_Setup_6.1.0.exe)) { Write-Error 'installer not produced'; exit 1 }
       - name: Publish to branch builds-manager-6
         shell: pwsh
         env:
@@ -52,5 +52,29 @@ jobs:
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
           git add -A
-          git commit -q -m "license manager 6.0.0"
+          git commit -q -m "license manager 6.1.0"
           git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-manager-6
+      - name: Publish signed manager update to the releases repo (manager/ folder)
+        shell: pwsh
+        env:
+          UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
+          RELEASES_DEPLOY_KEY: ${{ secrets.RELEASES_DEPLOY_KEY }}
+        run: |
+          $ver = [regex]::Match((Get-Content manager/manager_installer.iss -Raw), '#define AppVer "([\d.]+)"').Groups[1].Value
+          $name = "AUREX_HR_PRO_License_Manager_Setup_$ver.exe"
+          $rel = Join-Path $env:RUNNER_TEMP 'releases'
+          $key = Join-Path $env:RUNNER_TEMP 'deploy_key'
+          [IO.File]::WriteAllText($key, ($env:RELEASES_DEPLOY_KEY -replace "`r", '') + "`n")
+          $env:GIT_SSH_COMMAND = "ssh -i `"$key`" -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes"
+          git clone -q --depth 1 git@github.com:osamazidanee-lab/AUREX-HR-PRO-Releases.git $rel
+          $md = Join-Path $rel 'manager'
+          if (Test-Path $md) { Remove-Item -Recurse -Force $md }
+          New-Item -ItemType Directory -Force $md | Out-Null
+          Copy-Item "manager/installer_output/$name" $md
+          $url = "https://raw.githubusercontent.com/osamazidanee-lab/AUREX-HR-PRO-Releases/main/manager/$name"
+          python manager/sign_manifest.py (Join-Path $md $name) $ver $url (Join-Path $md 'latest.json')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Set-Location $rel
+          git config user.name "github-actions"; git config user.email "actions@users.noreply.github.com"
+          git add -A; git commit -q -m "License Manager $ver"
+          git push git@github.com:osamazidanee-lab/AUREX-HR-PRO-Releases.git HEAD:main

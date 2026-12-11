@@ -45,6 +45,7 @@ class Bot:
         self.on = False
         self.offset = 0
         self.pending = {}      # mid -> {mid, chat, name, user, ts}
+        self.sql_pending = {}  # 6.1.0: طلبات كود إدارة SQL Server
         self.state = {}        # chat -> {"mid", "t"}   ينتظر اسم المنشأة
         self.rate = {}
         self.err = ""
@@ -163,6 +164,8 @@ class Bot:
             arg = text[6:].strip()
             if not arg:
                 return self.say(chat, "أهلاً بك في خدمة تفعيل AUREX HR PRO.\nاضغط زر «تيليجرام» داخل برنامجك ليُرسل رقم جهازك تلقائياً.")
+            if arg.lower().startswith("sql"):
+                return self._sql_request(chat, arg[3:], name, user)
             return self._request(chat, arg, name, user)
         st = self.state.get(chat)
         if st and time.time() - st["t"] < 900 and not text.startswith("/"):
@@ -186,6 +189,39 @@ class Bot:
             return self.say(chat, "رقم الجهاز غير صحيح. افتح الرابط من داخل البرنامج.")
         self.state[chat] = {"mid": mid, "t": time.time()}
         self.say(chat, "رقم جهازك: %s\nاكتب الآن اسم المنشأة / الشركة لإكمال الطلب." % mid)
+
+    def _sql_request(self, chat, arg, name, user):
+        """6.1.0: طلب «كود إدارة SQL Server» من صفحة SQL Server بالبرنامج — يصلك للموافقة، ولا يصدر إلا بموافقتك."""
+        if self._limited(chat):
+            return self.say(chat, "طلبات كثيرة. حاول بعد قليل.")
+        try:
+            mid = lf.fmt_mid(lf.mid_bytes(arg))
+        except lf.LicError:
+            return self.say(chat, "رقم الجهاز غير صحيح. افتح الرابط من صفحة SQL Server داخل البرنامج.")
+        if len(self.sql_pending) >= MAX_PENDING and mid not in self.sql_pending:
+            return self.say(chat, "الخدمة مشغولة. حاول لاحقاً.")
+        self.sql_pending[mid] = {"mid": mid, "chat": chat, "name": name, "user": user, "ts": time.strftime("%Y-%m-%d %H:%M")}
+        self.say(chat, "🔐 استلمنا طلب كود إدارة SQL Server لجهازك %s.\nيصلك الكود هنا بعد موافقة المالك (صالح 48 ساعة)." % mid)
+        c = self.cfg(); cust = self._registered(mid)
+        if c.get("owner"):
+            self.say(c["owner"], "🔐 طلب كود إدارة SQL Server\nالعميل: %s\nتيليجرام: %s\nالجهاز: %s" % (
+                cust["customer"] if cust else "⚠️ غير مسجّل عندك", "@" + user if user else (name or "-"), mid),
+                [[{"text": "✅ إرسال الكود", "callback_data": "sok:" + mid.replace("-", "")}, {"text": "❌ رفض", "callback_data": "sno:" + mid.replace("-", "")}]])
+
+    def approve_sql(self, mid):
+        p = self.sql_pending.pop(mid, None)
+        if not p:
+            return None
+        code = self.V.sqlcode_for(mid)
+        self.say(p["chat"], code)
+        self.say(p["chat"], "انسخ الرسالة السابقة كاملة، وفي صفحة «SQL Server» بالبرنامج الصقها واضغط «فتح الإدارة بكود المالك».")
+        return code
+
+    def reject_sql(self, mid):
+        p = self.sql_pending.pop(mid, None)
+        if p:
+            self.say(p["chat"], "لم تتم الموافقة على طلب كود إدارة SQL Server.")
+        return p
 
     def _registered(self, mid):
         for c in self.V.customers():
@@ -223,6 +259,12 @@ class Bot:
             self.api("answerCallbackQuery", callback_query_id=q.get("id"))
         except TgError:
             pass
+        if act in ("sok", "sno"):
+            if mid not in self.sql_pending:
+                return self.say(chat, "هذا الطلب لم يعد معلقاً.")
+            if act == "sok":
+                return self.say(chat, "✅ أُرسل كود إدارة SQL Server." if self.approve_sql(mid) else "تعذر الإصدار.")
+            self.reject_sql(mid); return self.say(chat, "تم الرفض.")
         if mid not in self.pending:
             return self.say(chat, "هذا الطلب لم يعد معلقاً.")
         if act == "ok":
