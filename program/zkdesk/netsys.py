@@ -18,6 +18,28 @@ from datetime import datetime
 
 ROLES = {"single": "جهاز منفرد (قاعدة محلية)", "main": "الجهاز الرئيسي (السيرفر)", "branch": "جهاز فرعي"}
 SQL_SSEI_URL = "https://download.microsoft.com/download/7ab8f535-7eb8-4b16-82eb-eca0fa2d38f3/SQL2025-SSEI-Expr.exe"
+# 100.15.1: SQL Server 2025 لا يدعم Windows Server 2016 (ولا Windows 10 قبل 1809) — هناك نثبّت SQL Server 2022 Express
+# (مدعوم رسمياً على Server 2016 و Windows 10 1607+، نفس حد الحجم 10 جيجا) مع .NET Framework 4.8 الذي يحتاجه.
+SQL2022_SSEI_URL = "https://download.microsoft.com/download/29654887-7cde-4397-bba3-d7f087970845/SQL2022-SSEI-Expr.exe"
+NET48_URL = "https://download.visualstudio.microsoft.com/download/pr/014120d7-d689-4305-befd-3cb711108212/0fd66638cde16859462a6243a4629a50/ndp48-x86-x64-allos-enu.exe"
+NET472_RELEASE = 461808                 # أقل رقم إصدار لـ .NET 4.7.2 (يحتاجه SQL Server 2022)
+BUILD_1809 = 17763                      # Windows 10 1809 / Server 2019
+
+
+def win_build():
+    """رقم بناء ويندوز (14393 = Server 2016 / Win10 1607، 17763 = Server 2019 / 1809). 0 إن لم يكن ويندوز."""
+    try:
+        return int(sys.getwindowsversion().build) if is_windows() else 0
+    except Exception:
+        return 0
+
+
+def sql_plan(build=None):
+    """أي SQL Server يُثبَّت على هذا الجهاز: (الإصدار، رابط المُنزّل، يحتاج .NET 4.8؟)."""
+    b = win_build() if build is None else build
+    if b and b < BUILD_1809:
+        return "2022", SQL2022_SSEI_URL, True
+    return "2025", SQL_SSEI_URL, False
 ODBC18_URL = "https://go.microsoft.com/fwlink/?linkid=2345415"
 SQL_PORT = 1433
 INSTANCE = "SQLEXPRESS"
@@ -419,7 +441,7 @@ def sysadmin_account():
     return ("%s\\%s" % (dom, usr)) if dom and usr else usr
 
 
-def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, port=SQL_PORT, with_sql=True):
+def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, port=SQL_PORT, with_sql=True, sql_ver="2025", net48=""):
     """سكربت PowerShell يُشغَّل بصلاحية مدير: تعريف ODBC 18، تنزيل حزمة SQL Server 2025 Express وتثبيتها بصمت
     (نسخة SQLEXPRESS، دخول SQL + ويندوز، TCP على منفذ ثابت)، فتح الجدار الناري، وتشغيل الخدمات.
     يكتب كل خطوة في status_file بصيغة «رقم|نص» حتى يعرضها البرنامج، والسطر الأخير «DONE|0» أو «FAIL|السبب»."""
@@ -436,19 +458,29 @@ def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, por
             "  $p = Start-Process msiexec.exe -ArgumentList '/i','\"%s\"','/quiet','/norestart','IACCEPTMSODBCSQLLICENSETERMS=YES' -Wait -PassThru" % q(odbc_msi),
             "  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010 -and $p.ExitCode -ne 1638) { throw ('ODBC exit ' + $p.ExitCode) }",
         ]
+    if with_sql and net48:
+        lines += [
+            "  $rel = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\NET Framework Setup\\NDP\\v4\\Full' -ErrorAction SilentlyContinue).Release",
+            "  if (-not $rel -or $rel -lt %d) {" % NET472_RELEASE,
+            "    S 10 'تثبيت .NET Framework 4.8 (يحتاجه SQL Server على هذا النظام)'",
+            "    $p = Start-Process '%s' -ArgumentList '/q','/norestart' -Wait -PassThru" % q(net48),
+            "    if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010 -and $p.ExitCode -ne 1641) { throw ('.NET 4.8 exit ' + $p.ExitCode) }",
+            "  }",
+        ]
     if with_sql:
         media = os.path.join(work, "media"); ext = os.path.join(work, "setup")
         lines += [
-            "  S 15 'تنزيل حزمة SQL Server 2025 Express من مايكروسوفت (قد يستغرق دقائق)'",
+            "  S 15 'تنزيل حزمة SQL Server %s Express من مايكروسوفت (قد يستغرق دقائق)'" % sql_ver,
             "  $p = Start-Process '%s' -ArgumentList '/ACTION=Download','/MEDIAPATH=\"%s\"','/MEDIATYPE=Core','/QUIET' -Wait -PassThru" % (q(ssei), q(media)),
             "  $pkg = Get-ChildItem -LiteralPath '%s' -Filter 'SQLEXPR*.exe' -Recurse | Select-Object -First 1" % q(media),
             "  if (-not $pkg) { throw 'لم تُنزَّل حزمة التثبيت (تحقق من الإنترنت)' }",
             "  S 40 'فك حزمة التثبيت'",
             "  $p = Start-Process $pkg.FullName -ArgumentList '/q','/x:\"%s\"' -Wait -PassThru" % q(ext),
-            "  S 50 'تثبيت SQL Server 2025 Express (5-15 دقيقة)'",
+            "  S 50 'تثبيت SQL Server %s Express (5-15 دقيقة)'" % sql_ver,
             "  $sqlArgs = @('/Q','/ACTION=Install','/IACCEPTSQLSERVERLICENSETERMS','/FEATURES=SQLEngine','/INSTANCENAME=%s','/SECURITYMODE=SQL'," % INSTANCE,
             "    '/SAPWD=\"%s\"','/SQLSYSADMINACCOUNTS=\"%s\" \"BUILTIN\\Administrators\"','/TCPENABLED=1','/NPENABLED=0'," % (q(sa_pwd), q(admin_account)),
-            "    '/SQLSVCSTARTUPTYPE=Automatic','/BROWSERSVCSTARTUPTYPE=Automatic','/AZUREEXTENSIONENABLED=0','/UPDATEENABLED=0')",
+            ("    '/SQLSVCSTARTUPTYPE=Automatic','/BROWSERSVCSTARTUPTYPE=Automatic','/AZUREEXTENSIONENABLED=0','/UPDATEENABLED=0')" if sql_ver == "2025" else
+             "    '/SQLSVCSTARTUPTYPE=Automatic','/BROWSERSVCSTARTUPTYPE=Automatic','/UPDATEENABLED=0','/SKIPRULES=RebootRequiredCheck')"),
             "  $p = Start-Process (Join-Path '%s' 'SETUP.EXE') -ArgumentList $sqlArgs -Wait -PassThru" % q(ext),
             "  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('SQL setup exit ' + $p.ExitCode + ' — راجع السجل: C:\\Program Files\\Microsoft SQL Server\\*\\Setup Bootstrap\\Log') }",
             "  S 85 'ضبط منفذ الشبكة %d'" % port,
@@ -530,16 +562,20 @@ def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
     """ينزّل ملفات مايكروسوفت الرسمية ويجهّز سكربت التثبيت. يرجع (مسار السكربت، ملف الحالة، كلمة سر sa)."""
     work = work or os.path.join(tempfile.gettempdir(), "aurex_sql_%d" % int(time.time()))
     os.makedirs(work, exist_ok=True)
-    ssei = os.path.join(work, "SQL2025-SSEI-Expr.exe") if with_sql else ""
+    ver, url, need_net = sql_plan()
+    ssei = os.path.join(work, "SQL%s-SSEI-Expr.exe" % ver) if with_sql else ""
     msi = os.path.join(work, "msodbcsql18.msi") if with_odbc else ""
+    net = os.path.join(work, "ndp48-x86-x64-allos-enu.exe") if (with_sql and need_net) else ""
     if with_odbc:
         download(ODBC18_URL, msi, (lambda d, t: progress("تنزيل تعريف ODBC 18", d, t)) if progress else None)
+    if net:
+        download(NET48_URL, net, (lambda d, t: progress("تنزيل .NET Framework 4.8", d, t)) if progress else None)
     if with_sql:
-        download(SQL_SSEI_URL, ssei, (lambda d, t: progress("تنزيل مُثبّت SQL Server 2025 Express", d, t)) if progress else None)
+        download(url, ssei, (lambda d, t: progress("تنزيل مُثبّت SQL Server %s Express" % ver, d, t)) if progress else None)
     sa = secrets.token_urlsafe(18) + "aA1!"
     status = os.path.join(work, "status.txt")
     ps1 = os.path.join(work, "install.ps1")
-    open(ps1, "w", encoding="utf-8-sig").write(install_script(work, ssei, msi, sa, sysadmin_account(), status, with_sql=with_sql))
+    open(ps1, "w", encoding="utf-8-sig").write(install_script(work, ssei, msi, sa, sysadmin_account(), status, with_sql=with_sql, sql_ver=ver, net48=net))
     return ps1, status, sa
 
 

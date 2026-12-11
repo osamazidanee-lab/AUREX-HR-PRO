@@ -70,6 +70,15 @@ jobs:
           Write-Host "driver: $drv"
           sqlcmd -S "(localdb)\ZKTest" -Q "IF DB_ID('zktest') IS NULL CREATE DATABASE zktest" 2>&1 | Out-Host
           "ZK_TEST_MSSQL=DRIVER={$drv};SERVER=(localdb)\ZKTest;DATABASE=zktest;Trusted_Connection=yes;TrustServerCertificate=yes;" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Official Microsoft download links are alive (SQL Server 2025/2022, ODBC 18, .NET 4.8)
+        working-directory: program
+        shell: pwsh
+        run: |
+          $urls = python -c "from zkdesk import netsys as n; print('\n'.join([n.SQL_SSEI_URL, n.SQL2022_SSEI_URL, n.ODBC18_URL, n.NET48_URL]))"
+          foreach ($u in $urls -split "`n") { $u = $u.Trim(); if (-not $u) { continue }
+            $r = Invoke-WebRequest -Uri $u -Method Head -MaximumRedirection 5 -UseBasicParsing
+            if ($r.StatusCode -ne 200) { Write-Error "dead link $u ($($r.StatusCode))"; exit 1 }
+            Write-Host "OK $u" }
       - name: Run desktop tests (SQLite + SQL Server + Qt offscreen)
         working-directory: program
         shell: pwsh
