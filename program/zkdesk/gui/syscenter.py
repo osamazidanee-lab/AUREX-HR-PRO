@@ -271,8 +271,8 @@ class SettingsCenter(QDialog):
         if k == "devices":
             return self._links("الأجهزة والربط", "أجهزة البصمة، البوابات، تطبيق الجوال، والتقارير الآلية على تيليجرام.", ("devices", "doors", "mobile", "appctl", "auto", "bcast"))
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
-        from .app import VERSION
-        c, cv = _card("AUREX HR PRO", "الإصدار %s" % VERSION)
+        from .app import BRAND, VERSION
+        c, cv = _card("AUREX HR PRO", "الإصدار %s · %s" % (VERSION, BRAND))
         try:
             from zkapp import license as lic
             mid = lic.machine_id()
