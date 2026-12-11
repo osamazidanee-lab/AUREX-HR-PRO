@@ -173,8 +173,13 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     hrx.add_file(repo, eid, "a.txt", b"abc"); w.open("files"); assert w.page("files").t.rowCount() == 1
     w.open("letters"); assert w.page("letters").html
     w.open("schedule"); assert w.page("schedule").t.rowCount() == len(repo.employees())
-    w.open("payroll"); assert not w.nav_tabs[w.nav_group_of["payroll"]][1].isHidden()
-    assert w.nav_tabs[w.nav_group_of["employees"]][1].isHidden()
+    # 100.11.1: صف الأيقونات القديم مخفي دائماً؛ تبويب مجموعة القسم المفتوح هو المضاء، والأقسام تنزل بقائمة منسدلة.
+    w.open("payroll"); assert w.nav_tabs[w.nav_group_of["payroll"]][0].isChecked()
+    assert not w.nav_tabs[w.nav_group_of["employees"]][0].isChecked()
+    assert all(h.isHidden() for _, h in w.nav_tabs)
+    w._drop_group(w.nav_group_of["employees"]); pop = w._popup
+    assert [t.key for t in pop.tiles][:1] == ["employees"]
+    pop.tiles[0].click(); assert w.cur == "employees" and w.nav_tabs[w.nav_group_of["employees"]][0].isChecked()
     w.open("home")
     for pg_key in ("employees", "departments", "devices", "charts", "eos", "files", "letters", "schedule"):
         w.open(pg_key); assert not w.page(pg_key).grab().isNull()

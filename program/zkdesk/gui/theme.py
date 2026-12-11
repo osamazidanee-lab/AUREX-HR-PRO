@@ -544,6 +544,16 @@ QLabel#groupcount { background: #FFFFFF; border: 1px solid #E5E7F0; border-radiu
 QFrame#navfooter { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0E7FF, stop:1 #FEF3C7); border-radius: 14px; }
 QFrame#navfooter QLabel { color: #1E3A8A; }
 QDialog#statusdlg QFrame#statushead { border-radius: 16px; }
+QFrame#navheader QFrame#navrow { background: transparent; border: none; border-top: 1px solid #E5E7F0; border-radius: 0; }
+QFrame#navrow QToolButton#navtab { color: #1E293B; background: rgba(255,255,255,0.9); border: 1px solid #E2E8F0; border-radius: 12px; padding: 7px 16px; font-size: 13px; font-weight: 800; }
+QFrame#navrow QToolButton#navtab:hover { background: #FFFFFF; border-color: #C7D2FE; color: #1E3A8A; }
+QFrame#navrow QToolButton#navtab:checked { color: #FFFFFF; border-color: #1E3A8A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); }
+QPushButton#homepill { color: #1E293B; background: rgba(255,255,255,0.9); border: 1px solid #E2E8F0; border-radius: 12px; padding: 7px 16px; font-size: 13px; font-weight: 800; }
+QPushButton#homepill:hover { border-color: #C7D2FE; color: #1E3A8A; }
+QPushButton#homepill:disabled { color: #FFFFFF; border-color: #1E3A8A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); }
+QFrame#navpopcard { background: #FFFFFF; border: 1px solid #E5E7F0; border-radius: 22px; }
+QLabel#navpoptitle { font-size: 16px; font-weight: 900; color: #0F172A; background: transparent; }
+QLabel#navpopsub { font-size: 12px; font-weight: 700; color: #64748B; background: transparent; }
 QDialog#statusdlg QFrame#statushead QLabel { background: transparent; color: #FFFFFF; }
 """
 

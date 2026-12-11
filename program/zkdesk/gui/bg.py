@@ -1,7 +1,7 @@
 """خلفية متحركة بألوان فاخمة (تتبدّل مع كل قسم) + بلاطات أيقونات زجاجية."""
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QAbstractButton, QFrame, QSizePolicy, QWidget
 from . import theme
 
 # لوحات ألوان لكل قسم: [الأساس، 4 كرات لونية]
@@ -199,13 +199,18 @@ class GlassTile(QAbstractButton):
         # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#2563EB) مطابق لشعار
         # AUREX HR PRO الحقيقي بدل أي لون سابق ما كان له علاقة بالهوية.
         accent = QColor(theme.ICON_COLORS.get(self.icon_name, theme.BLUE)[1])
-        fill = QColor(accent); fill.setAlpha(int(14 + 26 * hv)); p.fillPath(path, QColor(theme.c("#FFFFFF"))); p.fillPath(path, fill)
-        edge = QColor(accent); edge.setAlpha(int(70 + 185 * hv)); pen = QPen(edge); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
+        if getattr(self, "bare", False):               # 100.11.1: أيقونة بلا إطار (مطابق للتصميم المتفق عليه) — الإطار يظهر بالمرور فقط
+            if hv > 0.01:
+                fill = QColor(accent); fill.setAlpha(int(26 * hv)); p.fillPath(path, fill)
+                edge = QColor(accent); edge.setAlpha(int(120 * hv)); pen = QPen(edge); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
+        else:
+            fill = QColor(accent); fill.setAlpha(int(14 + 26 * hv)); p.fillPath(path, QColor(theme.c("#FFFFFF"))); p.fillPath(path, fill)
+            edge = QColor(accent); edge.setAlpha(int(70 + 185 * hv)); pen = QPen(edge); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
         # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم). كانت هاي البلاطة ترسم شارتها
         # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
         # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
         # تماماً متل باقي البرنامج، وهذا أهم مكان كانت تظهر فيه (كل بلاطات الشاشة الرئيسية).
-        sz = max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
+        sz = getattr(self, "icon_size", None) or max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
         ck = (int(sz), theme.DARK)
         if getattr(self, "_icon_key", None) != ck:     # 100.11.0: الأيقونة تُرسم مرة واحدة (كانت تُعاد مع كل إطار حركة بالخلفية)
             self._icon_pm, self._icon_key = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2), ck
@@ -268,3 +273,50 @@ class StatusTile(QAbstractButton):
         f.setPixelSize(11); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
         p.drawText(QRectF(r.left() + 14, r.top() + 76, r.width() - 28, 16), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.hint)
         p.end()
+
+
+class NavPopup(QFrame):
+    """قائمة منسدلة لمجموعة أقسام (100.11.1 — التصميم المتفق عليه «منسدل»): الضغط على اسم المجموعة بالشريط
+    العلوي يُنزل تحته لوحة فيها أيقونات أقسامها الكبيرة مع أسمائها؛ الضغط على أي أيقونة يفتح القسم وتسكّر
+    اللوحة، والضغط برّا أو Esc يسكّرها."""
+    def __init__(self, parent, title, icon, color, items, on_open):
+        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True); self.setObjectName("navpopup")
+        from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QHBoxLayout
+        outer = QVBoxLayout(self); outer.setContentsMargins(10, 10, 10, 14)
+        card = QFrame(); card.setObjectName("navpopcard"); outer.addWidget(card)
+        try:
+            from PySide6.QtWidgets import QGraphicsDropShadowEffect
+            sh = QGraphicsDropShadowEffect(card); sh.setBlurRadius(40); sh.setOffset(0, 14); sh.setColor(QColor(15, 23, 42, 70)); card.setGraphicsEffect(sh)
+        except Exception:
+            pass
+        v = QVBoxLayout(card); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
+        hd = QHBoxLayout(); ic = QLabel(); ic.setPixmap(theme.badge(icon, color, color, 34).pixmap(34, 34)); hd.addWidget(ic)
+        tv = QVBoxLayout(); tv.setSpacing(0); a = QLabel(title); a.setObjectName("navpoptitle"); tv.addWidget(a)
+        b = QLabel(theme_tr("%d أقسام") % len(items)); b.setObjectName("navpopsub"); tv.addWidget(b); hd.addLayout(tv); hd.addStretch()
+        esc = QLabel(theme_tr("Esc للإغلاق")); esc.setObjectName("navpopsub"); hd.addWidget(esc); v.addLayout(hd)
+        cols = 5 if len(items) == 5 else (4 if len(items) > 4 else max(1, len(items)))
+        g = QGridLayout(); g.setSpacing(6); self.tiles = []
+        for i, (key, t, ic_name, c1, c2) in enumerate(items):
+            tile = GlassTile(key, t, ic_name, c1, c2); tile.bare = True; tile.icon_size = 46; tile.setFixedSize(112, 100)
+            tile.clicked.connect(lambda _=False, k=key: (self.close(), on_open(k))); g.addWidget(tile, i // cols, i % cols); self.tiles.append(tile)
+        v.addLayout(g)
+
+    def show_under(self, anchor):
+        """تظهر تحت زر المجموعة، محاذاة طرفه (يمين بالعربي) وضمن حدود الشاشة."""
+        from PySide6.QtCore import QPoint
+        self.adjustSize(); rtl = anchor.layoutDirection() == Qt.RightToLeft
+        gp = anchor.mapToGlobal(QPoint(anchor.width() if rtl else 0, anchor.height() - 4))
+        x = gp.x() - self.width() + 10 if rtl else gp.x() - 10
+        scr = anchor.screen().availableGeometry() if anchor.screen() else None
+        if scr is not None:
+            x = max(scr.left() + 4, min(x, scr.right() - self.width() - 4))
+        self.move(x, gp.y()); self.show()
+
+
+def theme_tr(s):
+    try:
+        from ..i18n import T
+        return T(s)
+    except Exception:
+        return s
