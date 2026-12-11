@@ -555,9 +555,26 @@ QFrame#navpopcard { background: #FFFFFF; border: 1px solid #E5E7F0; border-radiu
 QLabel#navpoptitle { font-size: 16px; font-weight: 900; color: #0F172A; background: transparent; }
 QLabel#navpopsub { font-size: 12px; font-weight: 700; color: #64748B; background: transparent; }
 QDialog#statusdlg QFrame#statushead QLabel { background: transparent; color: #FFFFFF; }
-QPushButton#gearbtn { color: #FFFFFF; border: none; border-radius: 11px; padding: 4px 14px; font-weight: 800;
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); }
-QPushButton#gearbtn:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1E3A8A, stop:1 #B45309); }
+/* 100.14.0 — الشريط العلوي (الاسم، محلي، نسخة، البحث، الساعة، المستخدم) بلون التصميم المتفق عليه: كحلي ملكي متدرّج للذهبي */
+QFrame#navheader { background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 #0F172A, stop:.55 #1E3A8A, stop:1 #7C4A10); border: 1px solid rgba(232,199,122,0.55); border-radius: 22px; }
+QFrame#navheader QLabel#title { color: #FFFFFF; font-weight: 900; }
+QFrame#navheader QLabel#hint { color: #E8C77A; font-weight: 700; }
+QFrame#navheader QLabel#clock { color: #FFFFFF; }
+QFrame#navheader QLabel#date { color: #E8C77A; }
+QFrame#navheader QPushButton#netbtn, QFrame#navheader QPushButton#iconbtn, QFrame#navheader QToolButton, QFrame#navheader QPushButton#menubtn {
+    background: rgba(255,255,255,0.12); color: #FFFFFF; border: 1px solid rgba(232,199,122,0.55); border-radius: 11px; }
+QFrame#navheader QPushButton#netbtn:hover, QFrame#navheader QPushButton#iconbtn:hover, QFrame#navheader QToolButton:hover { background: rgba(255,255,255,0.22); }
+QFrame#navheader QLineEdit { background: rgba(255,255,255,0.95); color: #0F172A; border: 1px solid rgba(232,199,122,0.7); border-radius: 11px; }
+QFrame#navheader QFrame#navrow { border-top: 1px solid rgba(232,199,122,0.35); }
+QFrame#navrow QToolButton#navtab { color: #FFFFFF; background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); }
+QFrame#navrow QToolButton#navtab:hover { background: rgba(255,255,255,0.20); border-color: #E8C77A; color: #FFFFFF; }
+QFrame#navrow QToolButton#navtab:checked { color: #0F172A; border-color: #E8C77A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
+QPushButton#homepill { color: #FFFFFF; background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); }
+QPushButton#homepill:hover { border-color: #E8C77A; color: #FFFFFF; }
+QPushButton#homepill:disabled { color: #0F172A; border-color: #E8C77A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
+QPushButton#gearbtn { color: #0F172A; border: 1px solid #E8C77A; border-radius: 11px; padding: 4px 14px; font-weight: 900;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
+QPushButton#gearbtn:hover { background: #F3DFA6; }
 """
 
 
@@ -735,3 +752,4 @@ def apply(app, dark=False):
     app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS)
     for w in app.allWidgets():
         _restyle(w); w.update()
+

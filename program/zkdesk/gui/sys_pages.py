@@ -24,12 +24,15 @@ class Clock(QWidget):
         v = QVBoxLayout(self); v.setContentsMargins(8, 0, 8, 0); v.setSpacing(0)
         self.t = QLabel(); self.t.setObjectName("clock"); self.t.setAlignment(Qt.AlignCenter)
         self.d = QLabel(); self.d.setObjectName("date"); self.d.setAlignment(Qt.AlignCenter)
-        v.addWidget(self.t); v.addWidget(self.d)
+        v.addWidget(self.t); v.addWidget(self.d); self.h12 = False         # 100.14.0: نظام 12 ساعة اختياري
         self.tick(); self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(1000)
 
     def tick(self):
         n = datetime.now()
-        self.t.setText(n.strftime("%H:%M:%S"))
+        if self.h12:
+            self.t.setText("%d:%s %s" % ((n.hour % 12) or 12, n.strftime("%M:%S"), "ص" if n.hour < 12 else "م"))
+        else:
+            self.t.setText(n.strftime("%H:%M:%S"))
         self.d.setText("%s %d %s %d" % (AR_DAYS[n.weekday()], n.day, AR_MON[n.month - 1], n.year))
 
 

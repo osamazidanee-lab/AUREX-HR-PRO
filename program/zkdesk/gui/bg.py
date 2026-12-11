@@ -1,5 +1,5 @@
 """خلفية متحركة بألوان فاخمة (تتبدّل مع كل قسم) + بلاطات أيقونات زجاجية."""
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QAbstractButton, QFrame, QSizePolicy, QWidget
 from . import theme
@@ -39,14 +39,14 @@ class AnimatedBackground(QWidget):
 
     def __init__(self, parent=None, theme_name="home"):
         super().__init__(parent)
-        self.t = 0.0; self.moving = False
+        self.t = 0.0; self.moving = False; self.allow = True       # allow: إعداد «حركة الخلفية» (100.14.0)
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.setInterval(int(1000 / self.FPS))
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self.set_theme(theme_name)
 
     def set_theme(self, name):
         """الحركة بالرئيسية فقط؛ باقي الأقسام خلفية ثابتة بنفس الألوان."""
-        self.moving = (name == "home")
+        self.moving = (name == "home") and self.allow
         if self.moving and not self.timer.isActive():
             self.timer.start()
         elif not self.moving and self.timer.isActive():
@@ -210,15 +210,24 @@ class GlassTile(QAbstractButton):
         # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
         # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
         # تماماً متل باقي البرنامج، وهذا أهم مكان كانت تظهر فيه (كل بلاطات الشاشة الرئيسية).
-        sz = getattr(self, "icon_size", None) or max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
+        sz = getattr(self, "icon_size", None) or max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + (10 * self.scale if self.height() >= 80 else 5), sz, sz)
         ck = (int(sz), theme.DARK)
         if getattr(self, "_icon_key", None) != ck:     # 100.11.0: الأيقونة تُرسم مرة واحدة (كانت تُعاد مع كل إطار حركة بالخلفية)
             self._icon_pm, self._icon_key = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2), ck
         bm = self._icon_pm
         p.drawPixmap(QRectF(badge.x(), badge.y(), sz, sz), bm, QRectF(bm.rect()))
         # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
-        p.setPen(QColor(theme.ink("#1E293B"))); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
-        p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
+        # 100.14.0: الاسم كامل دائماً (كان يُقصّ بنص الكلمة): سطران كحد أقصى، والخط يصغر قليلاً فقط إن لزم
+        p.setPen(QColor(theme.ink("#1E293B"))); f = QFont(self.font()); f.setBold(True)
+        tr = QRectF(r.x() + 2, badge.bottom() + 3, r.width() - 4, r.bottom() - badge.bottom() - 3)
+        from PySide6.QtGui import QFontMetricsF
+        base = max(10, min(12, int(tr.height() / 2.45)))            # حجم موحّد لكل البلاطات بنفس الارتفاع (يتسع سطرين)
+        for px in range(base, 8, -1):
+            f.setPixelSize(px); fm = QFontMetricsF(f)
+            if fm.boundingRect(tr, int(Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap), self.title).height() <= tr.height():
+                break
+        p.setFont(f)
+        p.drawText(tr, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         p.end()
 
 
@@ -272,6 +281,126 @@ class StatusTile(QAbstractButton):
         p.drawText(QRectF(r.left() + 14, r.top() + 58, r.width() - 28, 20), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.title)
         f.setPixelSize(11); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
         p.drawText(QRectF(r.left() + 14, r.top() + 76, r.width() - 28, 16), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.hint)
+        p.end()
+
+
+class DockItem(QAbstractButton):
+    """100.14.0 — عنصر بشريط الحالات بنمط «Dock» الماك: أيقونة زجاجية فخمة (تدرّج + لمعة + حلقة ذهبية + ظل) تكبر
+    وترتفع عند المرور، والرقم كاملاً واضحاً بجانبها مع اسم الحالة، ونقطة مضيئة تحتها إن كان فيها موظفون."""
+    def __init__(self, key, title, hint, icon, color, parent=None, action=False):
+        super().__init__(parent)
+        self.key, self.title, self.hint, self.icon_name, self.color, self.action = key, title, hint, icon, QColor(color), action
+        self.value = "—"; self.hover = 0.0; self.target = 0.0; self._cache = {}
+        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(82); self.setMinimumWidth(90 if action else 150)
+        self.setSizePolicy(QSizePolicy.Expanding if not action else QSizePolicy.Fixed, QSizePolicy.Fixed); self.setToolTip("%s — %s" % (title, hint) if hint else title)
+        self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
+
+    def set_value(self, v):
+        self.value = str(v); self.setAccessibleName("%s %s" % (self.title, self.value)); self.update()
+
+    def enterEvent(self, e):
+        self.target = 1.0; self.timer.start(16); super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.target = 0.0; self.timer.start(16); super().leaveEvent(e)
+
+    def _anim(self):
+        self.hover += (self.target - self.hover) * 0.28
+        if abs(self.target - self.hover) < 0.01:
+            self.hover = self.target; self.timer.stop()
+        self.update()
+
+    def _glyph(self, size):
+        if size not in self._cache:
+            self._cache[size] = theme._pix(theme.ICONS[self.icon_name], 128, "#ffffff").scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        return self._cache[size]
+
+    def paintEvent(self, e):
+        from PySide6.QtGui import QRadialGradient
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        hv = self.hover; rtl = self.layoutDirection() == Qt.RightToLeft
+        R = QRectF(self.rect())
+        if hv > 0.01:                                         # خلفية خفيفة عند المرور
+            bgp = QPainterPath(); bgp.addRoundedRect(R.adjusted(2, 4, -2, -4), 18, 18); f0 = QColor(self.color); f0.setAlpha(int(22 * hv)); p.fillPath(bgp, f0)
+        s = min(46, self.height() - 22) + 10 * hv             # تكبير «الماك» عند المرور (أصغر قليلاً بالشاشات القصيرة)
+        cy = R.center().y() - 3 - 4 * hv
+        ix = (R.right() - 12 - s) if rtl else (R.left() + 12)
+        if self.action:
+            ix = R.center().x() - s / 2; cy = R.center().y() - 10 - 4 * hv
+        box = QRectF(ix, cy - s / 2, s, s)
+        # ظل ناعم تحت الأيقونة
+        sh = QRadialGradient(box.center().x(), box.bottom() + 4, s * 0.62); c0 = QColor(self.color.darker(160)); c0.setAlpha(int(70 + 50 * hv)); c1 = QColor(c0); c1.setAlpha(0)
+        sh.setColorAt(0, c0); sh.setColorAt(1, c1); p.setPen(Qt.NoPen); p.setBrush(sh); p.drawEllipse(QRectF(box.x() - 4, box.bottom() - 8, s + 8, 18))
+        # جسم الأيقونة: تدرّج من فاتح لغامق + حلقة ذهبية رفيعة
+        path = QPainterPath(); path.addRoundedRect(box, s * 0.28, s * 0.28)
+        g = QLinearGradient(box.topLeft(), box.bottomRight()); g.setColorAt(0, self.color.lighter(135)); g.setColorAt(0.55, self.color); g.setColorAt(1, self.color.darker(150))
+        p.fillPath(path, g)
+        gold = QColor("#E8C77A"); gold.setAlpha(int(150 + 90 * hv)); pen = QPen(gold); pen.setWidthF(1.4); p.setPen(pen); p.drawPath(path)
+        # لمعة زجاجية بالنصف العلوي
+        gl = QPainterPath(); gl.addRoundedRect(QRectF(box.x() + 3, box.y() + 3, s - 6, s * 0.45), s * 0.22, s * 0.22)
+        sg = QLinearGradient(box.topLeft(), QPointF(box.x(), box.y() + s * 0.5)); w1 = QColor(255, 255, 255, 120); w2 = QColor(255, 255, 255, 0); sg.setColorAt(0, w1); sg.setColorAt(1, w2)
+        p.setPen(Qt.NoPen); p.fillPath(gl, sg)
+        gpx = self._glyph(int(s * 0.52)); p.drawPixmap(int(box.center().x() - gpx.width() / 2), int(box.center().y() - gpx.height() / 2), gpx)
+        f = QFont(self.font())
+        if self.action:
+            f.setPixelSize(11); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
+            p.drawText(QRectF(R.x(), box.bottom() + 3, R.width(), 16), Qt.AlignHCenter | Qt.AlignTop, self.title); p.end(); return
+        # نقطة «تعمل» تحت الأيقونة إن كان في موظفين بهذه الحالة
+        try:
+            n = int(self.value)
+        except ValueError:
+            n = 0
+        if n:
+            p.setBrush(QColor(self.color)); p.setPen(Qt.NoPen); p.drawEllipse(QPointF(box.center().x(), R.bottom() - 5), 2.6, 2.6)
+        # الرقم كاملاً + اسم الحالة
+        tx = QRectF(R.left() + 10, R.top() + 10, box.left() - R.left() - 20, R.height() - 20) if rtl else QRectF(box.right() + 10, R.top() + 10, R.right() - box.right() - 20, R.height() - 20)
+        al = (Qt.AlignRight if rtl else Qt.AlignLeft)
+        compact = R.height() < 74                                  # شاشة قصيرة: رقم أصغر شوي وبلا السطر الثالث
+        tx.adjust(0, -4 if compact else 0, 0, 0)
+        nh = 30 if compact else 36
+        f.setPixelSize(26 if compact else 30); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink(self.color.darker(115).name())))
+        p.drawText(QRectF(tx.x(), tx.y(), tx.width(), nh), al | Qt.AlignVCenter, self.value)
+        from PySide6.QtGui import QFontMetricsF
+        for px in (13, 12, 11, 10):
+            f.setPixelSize(px)
+            if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width():
+                break
+        p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
+        p.drawText(QRectF(tx.x(), tx.y() + nh, tx.width(), 18), al | Qt.AlignVCenter, self.title)
+        if compact:
+            p.end(); return
+        f.setPixelSize(10); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
+        p.drawText(QRectF(tx.x(), tx.y() + 53, tx.width(), 14), al | Qt.AlignVCenter, self.hint)
+        p.end()
+
+
+class StatusDock(QFrame):
+    """شريط الحالات العلوي بنمط «Dock» الماك (زجاجي عائم بحواف دائرية وحدّ ذهبي رفيع)."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        from PySide6.QtWidgets import QHBoxLayout
+        self.setObjectName("statusdock"); self.setFixedHeight(94)
+        self.lay = QHBoxLayout(self); self.lay.setContentsMargins(14, 7, 14, 7); self.lay.setSpacing(4)
+
+    def add(self, w):
+        self.lay.addWidget(w)
+
+    def separator(self):
+        from PySide6.QtWidgets import QFrame as _F
+        s = _F(); s.setFixedWidth(1); s.setStyleSheet("background: rgba(180,83,9,0.35); margin: 14px 6px;"); self.lay.addWidget(s)
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(r, 26, 26)
+        g = QLinearGradient(r.topLeft(), r.bottomLeft())
+        if theme.DARK:
+            g.setColorAt(0, QColor(30, 41, 70, 235)); g.setColorAt(1, QColor(18, 26, 48, 235))
+        else:
+            g.setColorAt(0, QColor(255, 255, 255, 235)); g.setColorAt(1, QColor(244, 246, 255, 225))
+        p.fillPath(path, g)
+        pen = QPen(QColor(232, 199, 122, 170)); pen.setWidthF(1.3); p.setPen(pen); p.drawPath(path)
+        hl = QPen(QColor(255, 255, 255, 200 if not theme.DARK else 40)); hl.setWidthF(1); p.setPen(hl)
+        p.drawLine(QPointF(r.left() + 26, r.top() + 1.5), QPointF(r.right() - 26, r.top() + 1.5))
         p.end()
 
 

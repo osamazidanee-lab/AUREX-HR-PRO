@@ -2556,6 +2556,7 @@ def slip_html(month, x, company="", extra=None):
     المستحقات والاستقطاعات جنباً إلى جنب، الصافي مع التفقيط ومقارنة بالشهر الماضي، رصيد الإجازات والسلف،
     رمز تحقق + QR، ثم التوقيعات."""
     from . import pdf
+    pdf._refresh()                                   # 100.14.0: أحدث إعدادات «تصميم التقارير» قبل البناء
     e, s, p = x["emp"], x["s"], x["pay"]
     ex = extra if extra is not None else slip_extra(_ACTIVE_REPO, month, x)
     body = pdf.grid([("اسم الموظف", e["name"]), ("رقم الموظف / البصمة", "%s / %s" % (e["code"], e.get("device_uid") or e["code"])),
@@ -2571,29 +2572,29 @@ def slip_html(month, x, company="", extra=None):
     body += pdf.side_by_side(pdf.ledger("المستحقات", due, "إجمالي المستحقات", "%.2f" % tdue, "green", "غلاء"),
                              pdf.ledger("الاستقطاعات", ded, "إجمالي الاستقطاعات", "%.2f" % tded, "red"))
     pn, note = ex.get("prev_net"), ""
-    if pn is not None:
+    if pn is not None and pdf.TH.get("compare", True):
         diff = p["net"] - pn
         arrow = "▲" if diff > 0.005 else ("▼" if diff < -0.005 else "■")
         col = "#047857" if diff > 0.005 else ("#BE123C" if diff < -0.005 else "#475569")
         note = "<span style='color:%s'><b>%s %s</b> عن الشهر الماضي (%s)</span>" % (col, arrow, "{:,.2f}".format(abs(diff)), "{:,.2f}".format(pn))
-    body += pdf.net_box("صافي الراتب المستحق", "{:,.2f}".format(p["net"]), pdf.words(p["net"]), note=note)
+    body += pdf.net_box("صافي الراتب المستحق", "{:,.2f}".format(p["net"]), pdf.words(p["net"], pdf.TH.get("cur_name", "شيكل"), pdf.TH.get("cur_sub", "أغورة")), cur=pdf.TH.get("currency", "₪"), note=note)
     info = []
-    if ex.get("leave"):
+    if ex.get("leave") and pdf.TH.get("infobox", True):
         ent, used, left = ex["leave"]; info.append("رصيد الإجازات السنوية: <b>%g</b> يوم (المستحق %g · المستعمل %g)" % (left, ent, used))
-    if ex.get("loan_left"):
+    if ex.get("loan_left") and pdf.TH.get("infobox", True):
         info.append("المتبقي من السلف بعد هذا الشهر: <b>%s</b>" % "{:,.2f}".format(ex["loan_left"]))
     bank = " · ".join(v for v in (("البنك: %s" % pdf.esc(e["bank_name"])) if e.get("bank_name") else "", ("الحساب: •••• %s" % pdf.esc(str(e["bank_account"])[-4:])) if e.get("bank_account") else "") if v)
     if bank:
         info.append(bank)
-    code = ex.get("code") or ""
+    code = (ex.get("code") or "") if pdf.TH.get("qr", True) else ""
     qr = _qr_file("AUREX-SLIP|%s|%s|%s|%.2f" % (code, e["code"], month, p["net"])) if code else ""
     if info or code:
         left = ("<td width='22%%' align='center' valign='middle'>%s<br><span style='font-size:7.5pt;color:#475569'>رمز التحقق</span><br>"
                 "<b dir='ltr' style='font-size:9pt'>%s</b></td>" % (("<img src='%s' width='72' height='72'>" % QUrl.fromLocalFile(qr).toString()) if qr else "", code)) if code else ""
         body += ("<table width='100%%' border='1' cellspacing='0' cellpadding='6' style='border-color:%s;border-style:solid'><tr>%s"
                  "<td align='right' valign='middle' style='font-size:8.5pt'>%s</td></tr></table>" % (pdf.TH["line"], left, "<br>".join(info) or "&nbsp;"))
-    body += pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
-    return pdf.page("قسيمة راتب شهرية", body, _month_title(month), company, "هذه القسيمة سرية وخاصة بالموظف")
+    body += pdf.sig_lines(pdf.TH.get("sigs") or ["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
+    return pdf.page("قسيمة راتب شهرية", body, _month_title(month), company, pdf.TH.get("slip_note", "هذه القسيمة سرية وخاصة بالموظف"))
 
 
 def slips_bulk_html(month, xs, company="", repo=None):
@@ -2665,6 +2666,7 @@ def attendance_month_html(month, items, title=None):
 def payroll_html(month, items, title=None):
     """كشف الرواتب الشهري (100.12.0): الأعمدة اللي كلها أصفار تختفي، خط أصغر بلا تكسير الأرقام، ومجموع لكل قسم."""
     from . import pdf
+    pdf._refresh()
     from .more import _raw_table
     cols = [("الموظف", lambda x: "<b>%s</b>" % pdf.esc(x["emp"]["name"]), False), ("الرقم", lambda x: x["emp"]["code"], False),
             ("النوع", lambda x: "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", False),
@@ -2695,7 +2697,7 @@ def payroll_html(month, items, title=None):
                       ("{:,.0f}".format(sum(x["pay"]["deduct"] + x["pay"]["other_deduct"] + x["pay"]["loan"] + x["pay"]["ins"] + x["pay"]["tax"] for x in items)), "إجمالي الاستقطاعات", "red"),
                       ("{:,.0f}".format(sum(x["pay"]["net"] for x in items)), "إجمالي الصافي", "green")])
     body += _raw_table([c[0] for c in keep], rows).replace("font-size:8.5pt", "font-size:7.5pt")
-    body += pdf.sig_lines(["المحاسب", "المدير المالي", "المدير العام"])
+    body += pdf.sig_lines(pdf.TH.get("sigs_payroll") or ["المحاسب", "المدير المالي", "المدير العام"])
     return pdf.page(title or "كشف الرواتب الشهري", body, _month_title(month), "", "كشف سري — للإدارة فقط")
 
 
