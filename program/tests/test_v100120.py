@@ -209,4 +209,4 @@ def test_settings_center_and_pages(tmp_path, monkeypatch):
         w.open("sqlserver"); sp = w.pages["sqlserver"]; sp.refresh(); assert "SQLite" in sp.lbl["engine"].text() and not sp.admin.isVisibleTo(sp)
         d.close()
     finally:
-        theme.set_palette("royal"); w.close()
+        theme.set_palette("royal"); w._backup_done = True; w.close()   # بلا نسخة احتياطية بخيط عند الإغلاق داخل الاختبار

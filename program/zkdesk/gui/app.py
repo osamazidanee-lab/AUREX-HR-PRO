@@ -613,8 +613,6 @@ class MainWindow(QMainWindow):
         self._look_timer = QTimer(self); self._look_timer.timeout.connect(self._appearance_tick); self._look_timer.start(60000)
         self._health_busy = False
         self._health_timer = QTimer(self); self._health_timer.timeout.connect(self._health_tick); self._health_timer.start(30 * 60000)
-        if self.repo.setting("alert_on_start", "1") == "1":
-            QTimer.singleShot(8000, self._health_tick)
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -733,7 +731,7 @@ class MainWindow(QMainWindow):
 
     def _health_tick(self):
         """فحص خفيف بالخلفية كل نصف ساعة: أي مشكلة تظهر على زر 🩺 فوراً."""
-        if self._health_busy or self._locked:
+        if self._health_busy or self._locked or not self.isVisible():     # نافذة مخفية/مغلقة (أو اختبار) = لا فحص بالخلفية
             return
         from .. import health
         self._health_busy = True
@@ -1367,6 +1365,8 @@ def main():
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     win.showMaximized()
+    if repo.setting("alert_on_start", "1") == "1":
+        QTimer.singleShot(8000, win._health_tick)       # 100.12.0: فحص النظام بعد الفتح بثوانٍ (بالخلفية)
     if ns.endswith("page") or (ns.endswith(("main", "branch")) and win.can("dbsettings")):
         win.open("network")                       # أيقونة «إعداد الشبكة» أو أول تشغيل من المثبّت
     try:
