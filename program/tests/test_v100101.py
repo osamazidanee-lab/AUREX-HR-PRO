@@ -201,7 +201,7 @@ def test_new_screens_render(tmp_path, monkeypatch):
     ap.dev_t.cellWidget(0, 2).setValue(7); assert int(r.device(d)["sync_min"]) == 7
     res = [{"emp": {**r.employees()[0], "bank_account": "123"}, "pay": {"net": 1000.0}}]
     dlg = pages.BankFileDialog(None, r, res, "2026-12"); assert "1 موظف" in dlg.info.text()
-    assert gui.VERSION.startswith("100.10.") and "IT-OSAMA ZIDAN" in gui.VERSION_TAG
+    assert gui.VERSION.startswith("100.") and int(gui.VERSION.split(".")[1]) >= 10 and "IT-OSAMA ZIDAN" in gui.VERSION_TAG
 
 
 def test_busy_queue_is_not_buddy_but_habit_is():

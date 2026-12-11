@@ -515,6 +515,38 @@ QDialog#authwin QPushButton#primary { background: qlineargradient(x1:0, y1:0, x2
 _TICK = []
 DARK = False
 
+# 100.11.0 — هوية «ملكي ذهبي» (اختيار المستخدم من تصاميم الواجهات): كحلي ملكي بدل الأزرق الكهربائي،
+# وذهبي برونزي بدل البنفسجي في كل البرنامج — في الأنماط العامة وفي الأنماط المضمّنة بكل صفحة معاً.
+ROYAL = (("#2563EB", "#1E3A8A"), ("#2563eb", "#1E3A8A"), ("#1D4ED8", "#172554"), ("#1d4ed8", "#172554"), ("#7C3AED", "#B45309"), ("#7c3aed", "#B45309"),
+         ("#6D28D9", "#92400E"), ("#93C5FD", "#C7D2FE"), ("#BFD3FE", "#C7D2FE"), ("#EFF6FF", "#F5F7FF"), ("#DBEAFE", "#E0E7FF"),
+         ("rgba(37, 99, 235,", "rgba(30, 58, 138,"), ("rgba(37,99,235,", "rgba(30,58,138,"))
+
+
+def royal(qss):
+    """يحوّل ألوان الهوية القديمة (أزرق/بنفسجي) إلى الكحلي الملكي والذهبي."""
+    for a, b in ROYAL:
+        qss = qss.replace(a, b)
+    return qss
+
+
+ROYAL_QSS = """
+QMainWindow, QDialog { background: #F7F8FC; }
+QFrame#navheader { background: rgba(255,255,255,0.82); border: 1px solid #E5E7F0; border-radius: 20px; }
+QFrame#brandstrip { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.45 #1E3A8A, stop:.8 #B45309, stop:1 #F59E0B); border-radius: 3px; }
+QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0F172A, stop:.55 #1E3A8A, stop:1 #B45309); border: none; border-radius: 22px; }
+QFrame#navrow QToolButton#navtab:checked { color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); border-color: #1E3A8A; }
+QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1E3A8A, stop:1 #B45309); color: #FFFFFF; border: 1px solid #1E3A8A; }
+QFrame#homehero { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0F172A, stop:.55 #1E3A8A, stop:1 #B45309); border: none; border-radius: 22px; }
+QFrame#homehero QLabel { background: transparent; color: #FFFFFF; }
+QFrame#grouppanel { background: rgba(255,255,255,0.86); border: 1px solid #E5E7F0; border-radius: 22px; }
+QFrame#grouppanel QLabel#grouptitle { font-size: 15px; font-weight: 900; color: #0F172A; }
+QLabel#groupcount { background: #FFFFFF; border: 1px solid #E5E7F0; border-radius: 9px; padding: 1px 9px; font-size: 11px; font-weight: 800; }
+QFrame#navfooter { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0E7FF, stop:1 #FEF3C7); border-radius: 14px; }
+QFrame#navfooter QLabel { color: #1E3A8A; }
+QDialog#statusdlg QFrame#statushead { border-radius: 16px; }
+QDialog#statusdlg QFrame#statushead QLabel { background: transparent; color: #FFFFFF; }
+"""
+
 # عناصر لا يغطيها تصميم النهاري (يرسمها النظام بألوانه الافتراضية)
 DARK_EXTRA = """
 QToolTip { background: #222F4A; color: #F1F5FF; border: 1px solid #60A5FA; padding: 5px; }
@@ -556,7 +588,7 @@ def _restyle(w):
     if orig is None or cur != w.property("_applied"):
         orig = cur
     top = w.window()
-    new = darkmap.convert(orig) if DARK and not (top and top.objectName() == "authwin") else orig
+    new = darkmap.convert(orig) if DARK and not (top and top.objectName() == "authwin") else royal(orig)
     w.setProperty("_orig", orig); w.setProperty("_applied", new)
     if new != cur:
         w.setStyleSheet(new)
@@ -592,7 +624,7 @@ def apply(app, dark=False):
         _TICK.append(_tick_png())
     if not _FILTER:
         _FILTER.append(_Restyler()); app.installEventFilter(_FILTER[0])
-    base = QSS + PAGE_QSS.replace("@TICK@", '"%s"' % _TICK[0]) + LIGHT_QSS
+    base = royal(QSS + PAGE_QSS.replace("@TICK@", '"%s"' % _TICK[0]) + LIGHT_QSS) + ROYAL_QSS
     app.setPalette(_palette(app, DARK))
     app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS)
     for w in app.allWidgets():

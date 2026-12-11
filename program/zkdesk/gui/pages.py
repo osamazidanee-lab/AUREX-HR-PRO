@@ -243,6 +243,11 @@ def head(title, hint=""):
     if hint:
         hn = QLabel(T(hint)); hn.setObjectName("pagehint"); hn.setWordWrap(True); tl.addWidget(hn)
     h.addLayout(tl, 1); w._icon_lbl = icon_lbl
+    try:                                              # 100.11.0: حركة أشكال فوق لافتة كل قسم
+        from .bg import BannerFX
+        w._fx = BannerFX(w)
+    except Exception:
+        pass
     return w
 
 

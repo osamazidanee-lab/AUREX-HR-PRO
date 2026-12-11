@@ -247,7 +247,7 @@ class NetworkPage(Page):
     def __init__(self, repo, lc, win=None, version=""):
         super().__init__(repo, lc, "الشبكة والسيرفر", "جهاز رئيسي عليه SQL Server وأجهزة فرعية على نفس الشبكة — كل جهاز حسب صلاحيات مستخدمه")
         self.win, self.version = win, version
-        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0B1B3F,stop:.5 #1D4ED8,stop:1 #059669);border:none;border-radius:20px}")
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border:none;border-radius:22px}")
         self.h_role, self.h_on, self.h_srv = hero_stat(self, "دور هذا الجهاز", "—"), hero_stat(self, "أجهزة متصلة الآن", "0"), hero_stat(self, "قاعدة البيانات", "—")
         cards = QHBoxLayout(); cards.setSpacing(12); self.role_cards = {}
         for key, (title, desc) in (("single", ("جهاز منفرد", "قاعدة محلية على هذا الجهاز فقط — الوضع الافتراضي")),

@@ -284,7 +284,9 @@ class EmployeesPage(Page):
     # ------------------------------------------------------------------ البناء
     def _build_hero(self):
         hero = QFrame(); hero.setObjectName("emphero")
-        hero.setStyleSheet("QFrame#emphero{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #1E3A8A,stop:.55 #2563EB,stop:1 #7C3AED);border-radius:20px}")
+        hero.setStyleSheet("QFrame#emphero{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border-radius:22px}")
+        from .bg import BannerFX
+        hero._fx = BannerFX(hero)                     # 100.11.0: حركة أشكال على لافتة الموظفين
         h = QHBoxLayout(hero); h.setContentsMargins(18, 14, 18, 14); h.setSpacing(14)
         il = QLabel(); il.setPixmap(theme.lux("emp", 54).pixmap(54, 54)); il.setStyleSheet("background:transparent"); h.addWidget(il)
         tv = QVBoxLayout(); tv.setSpacing(2)

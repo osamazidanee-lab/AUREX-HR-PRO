@@ -14,10 +14,10 @@ from ..repo import Repo
 from .. import perms
 from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, theme, updateprompt
 from .. import automation
-from .bg import AnimatedBackground, GlassTile
+from .bg import AnimatedBackground, GlassTile, StatusTile, BannerFX
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.10.2"
+VERSION = "100.11.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -848,27 +848,43 @@ class MainWindow(QMainWindow):
     def page(self, key):
         return self.pages[key]
 
+    # حالات الحضور بالشاشة الرئيسية (100.11.0 — تصميم «ملكي ذهبي»): رقم لكل حالة، والضغط يفتح القائمة.
+    STATUS = (("in", "الموجودون الآن", "داخل الدوام حالياً", "present", "#16A34A"),
+              ("left", "غادروا", "بصموا خروج اليوم", "checkout", "#4F46E5"),
+              ("late", "تأخروا", "بعد بداية الوردية", "late", "#D97706"),
+              ("absent", "لم يبصموا", "بدون أي بصمة اليوم", "pending", "#E11D48"),
+              ("leave", "في إجازة", "إجازات معتمدة", "leaveday", "#0284C7"),
+              ("errand", "في مهمة عمل", "خارج المكتب الآن", "cycle", "#0D9488"))
+
     def _home_page(self):
-        """الصفحة الرئيسية: لوحة غنية حسب التصميم المرجعي الأخير اللي أرسله المستخدم (شريط بطاقات
-        إحصائية + قسمين سريعين + مجموعات أيقونات كبيرة) — عاد هذا المحتوى ليظهر مباشرة هون (لا بالدرج
-        الجانبي فقط)، فوق "بانر" ترحيبي بتدرّج داكن/ذهبي بدل صورة فوتوغرافية فعلية (ما قدرنا نجيب صورة
-        حقيقية من هون بأمان بعد، بانتظار صورة أو رابط من المستخدم لاحقاً)."""
-        from PySide6.QtWidgets import QScrollArea
-        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(14); v.setContentsMargins(0, 0, 6, 0)
-        # بانر ترحيبي مصغّر (طلب المستخدم المباشر: الجزء العلوي كان ياخد مساحة كبيرة جداً — صار أرفع
-        # بكثير بهوامش وحجم شعار/خط أصغر، بلا تغيير بالمحتوى نفسه).
-        # شريط الترحيب: الشعار ← أرقام حضور اليوم ← التحية
-        hero = QFrame(); hero.setObjectName("hero"); hl = QHBoxLayout(hero); hl.setContentsMargins(12, 8, 12, 8); hl.setSpacing(10)
-        hl.addWidget(brand_label(32))
-        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); t1.setToolTip(VERSION_TAG); hl.addWidget(t1)
+        """الشاشة الرئيسية بتصميم «ملكي ذهبي» (100.11.0، اختيار المستخدم): لافتة متدرّجة متحركة، ثم صف
+        أيقونات حالة بالأرقام (الموجودون الآن، غادروا، تأخروا، لم يبصموا، إجازة، مهمة عمل) — الضغط على أي
+        حالة يفتح أسماء الموظفين فيها بالضبط — ثم كل الأقسام بمجموعاتها في شبكة من ثلاثة أعمدة."""
+        from PySide6.QtWidgets import QGridLayout
+        inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(12); v.setContentsMargins(0, 0, 6, 0)
+        hero = QFrame(); hero.setObjectName("homehero"); hl = QHBoxLayout(hero); hl.setContentsMargins(16, 10, 16, 10); hl.setSpacing(12)
+        hero._fx = BannerFX(hero)
+        hl.addWidget(brand_label(40))
+        tv = QVBoxLayout(); tv.setSpacing(0)
+        t1 = QLabel("AUREX HR PRO"); t1.setObjectName("herotitle"); t1.setStyleSheet("font-size:20px;font-weight:900"); t1.setToolTip(VERSION_TAG); tv.addWidget(t1)
+        w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); w1.setStyleSheet("font-size:12.5px;font-weight:700;color:rgba(255,255,255,.85)"); tv.addWidget(w1)
+        hl.addLayout(tv)
         t2 = QLabel(VERSION_TAG); t2.setLayoutDirection(Qt.LeftToRight)
-        t2.setStyleSheet("color:#fff;background:rgba(255,255,255,.16);border-radius:9px;padding:2px 8px;font-size:10.5px;font-weight:800"); hl.addWidget(t2)
-        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); hl.addWidget(self.dash, 1)
-        self.dash.setVisible(self.can("reports"))
-        if not self.can("reports"):
-            hl.addStretch(1)
-        w1 = QLabel(T("مرحباً، %s 👋") % (self.user.get("full_name") or self.user["username"])); w1.setObjectName("herosub"); hl.addWidget(w1)
+        t2.setStyleSheet("color:#fff;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.3);border-radius:9px;padding:2px 9px;font-size:10.5px;font-weight:800"); hl.addWidget(t2)
+        hl.addStretch(1)
+        if self.can("reports"):
+            for text, fn in (("🏆 الأكثر التزاماً", lambda: more.committed_dialog(self, self.repo).exec()), ("🖨 تقرير اليوم PDF", self._daily_pdf)):
+                b = QPushButton(T(text)); b.setObjectName("quick"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, f=fn: f()); hl.addWidget(b)
         v.addWidget(hero)
+        # لوحة الإحصائيات القديمة تبقى (مخفية) لأن «تقرير اليوم PDF» واختبارات البرنامج تعتمد عليها.
+        self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); self.dash.hide(); v.addWidget(self.dash)
+        self.status_tiles = {}
+        if self.can("reports"):
+            sr = QHBoxLayout(); sr.setSpacing(10)
+            for key, title, hint, ic, col in self.STATUS:
+                tile = StatusTile(key, T(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
+                sr.addWidget(tile); self.status_tiles[key] = tile
+            v.addLayout(sr)
         self.alert_row = QHBoxLayout(); self.alert_btns = {}
         for name, target in (("gone", "followup"), ("soon", "followup"), ("pending", "leaves")):
             b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
@@ -877,37 +893,107 @@ class MainWindow(QMainWindow):
             b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
             b.clicked.connect(lambda _=False, f=ic_fn: f()); self.alert_btns[name] = (b, "loans" if name == "loanreq" else "employees"); self.alert_row.addWidget(b)
         self.alert_row.addStretch()
-        if self.can("reports"):
-            for text, fn in (("🏆 الأكثر التزاماً", lambda: more.committed_dialog(self, self.repo).exec()), ("🖨 تقرير اليوم PDF", self._daily_pdf)):
-                b = QPushButton(T(text)); b.setObjectName("quick"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, f=fn: f()); self.alert_row.addWidget(b)
         v.addLayout(self.alert_row)
 
         def group(gname, keys):
             allowed = [k for k in keys if self.can(SECTIONS[k][4])]
             if not allowed:
                 return None
-            g = QFrame(); g.setObjectName("card"); gl = QVBoxLayout(g); gl.setContentsMargins(14, 8, 14, 12); lab = QLabel(T(gname)); lab.setStyleSheet("font-size:15px;font-weight:800;color:#1E3A8A"); gl.addWidget(lab)
-            # FlowLayout لا QHBoxLayout: صف ثابت بلا التفاف كان يقصّ (يخفي) آخر بلاطة أو أكثر من المجموعة.
-            row = FlowLayout(margin=0, hspacing=12, vspacing=12)
+            c_a, c_b = QColor(SECTIONS[allowed[0]][2]), QColor(SECTIONS[allowed[0]][3])
+            col = (c_a if c_a.lightness() < c_b.lightness() else c_b).name()           # الأغمق من لوني القسم (للقراءة)
+            g = QFrame(); g.setObjectName("grouppanel"); gl = QVBoxLayout(g); gl.setContentsMargins(0, 0, 0, 10); gl.setSpacing(6)
+            hd = QFrame(); hd.setStyleSheet("QFrame{background:qlineargradient(x1:1,y1:0,x2:0,y2:0,stop:0 rgba(%d,%d,%d,40),stop:1 rgba(255,255,255,0));border:none;"
+                                            "border-top-left-radius:22px;border-top-right-radius:22px}" % QColor(col).getRgb()[:3])
+            hh = QHBoxLayout(hd); hh.setContentsMargins(14, 8, 14, 8)
+            lab = QLabel(T(gname)); lab.setObjectName("grouptitle"); hh.addWidget(lab); hh.addStretch()
+            cnt = QLabel(T("%d أقسام") % len(allowed)); cnt.setObjectName("groupcount"); cnt.setStyleSheet("color:%s" % col); hh.addWidget(cnt)
+            gl.addWidget(hd)
+            row = FlowLayout(margin=0, hspacing=8, vspacing=8); row.setContentsMargins(10, 0, 10, 0)
             for k in allowed:
                 title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile)
-            gl.addLayout(row); g.n = len(allowed); return g
-        gs = {k[0]: group(n, k) for n, k in GROUPS}
-        for keys in (("employees", "shifts"), ("payroll", "devices"), ("users",)):
-            row = QHBoxLayout(); row.setSpacing(12)
-            for g in (gs[k] for k in keys):
-                if g:
-                    row.addWidget(g, max(g.n, 3))
-            v.addLayout(row)
-        if gs["company"]:
-            v.addWidget(gs["company"])
-        footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 14, 20, 14)
+            gl.addLayout(row); gl.addStretch(); return g
+        grid = QGridLayout(); grid.setSpacing(12)
+        panels = [p for p in (group(n, k) for n, k in GROUPS) if p]
+        for i, gp in enumerate(panels):
+            grid.addWidget(gp, i // 3, i % 3)
+        for c_ in range(3):
+            grid.setColumnStretch(c_, 1)
+        v.addLayout(grid)
+        footer = QFrame(); footer.setObjectName("navfooter"); fl = QHBoxLayout(footer); fl.setContentsMargins(20, 12, 20, 12)
         fl.addWidget(QLabel(T("AUREX HR PRO — نظام متكامل لإدارة الحضور والرواتب"))); fl.addStretch()
-        vt = QLabel(VERSION_TAG); vt.setLayoutDirection(Qt.LeftToRight); vt.setStyleSheet("color:#7C3AED;font-weight:800"); fl.addWidget(vt)
+        vt = QLabel(VERSION_TAG); vt.setLayoutDirection(Qt.LeftToRight); vt.setStyleSheet("color:#B45309;font-weight:800"); fl.addWidget(vt)
         v.addWidget(footer)
         v.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}"); return sc
+
+    def _status_data(self):
+        """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
+        from datetime import datetime
+        from .. import dashdata, errands
+        s = dashdata.today_summary(self.repo)
+        now = datetime.now()
+
+        def since(hm):
+            try:
+                h, m = map(int, hm[:5].split(":")); mins = now.hour * 60 + now.minute - (h * 60 + m)
+                return T("داخل منذ %d:%02d") % (mins // 60, mins % 60) if mins >= 0 else ""
+            except (ValueError, AttributeError):
+                return ""
+        row = lambda x, note: (x["name"], x["code"], x["dept"], x["first"] or "—", note)
+        data = {"in": [row(x, since(x["first"])) for x in s["present"] if not x["last"]],
+                "left": [row(x, T("خرج %s") % x["last"]) for x in s["present"] if x["last"]],
+                "late": [row(x, T("متأخر %d د") % x["late"]) for x in s["late"]],
+                "absent": [row(x, T("غائب")) for x in s["absent"]] + [row(x, T("لم يبصم بعد")) for x in s["waiting"]],
+                "leave": [row(x, T("إجازة")) for x in s["leave"]]}
+        try:
+            data["errand"] = [(e["emp"], "", e.get("place") or "", e.get("out") or "—", "%s %s" % (e.get("kind_label") or "", e.get("expected") or "")) for e in errands.board(self.repo)["out"]]
+        except Exception:
+            data["errand"] = []
+        return data
+
+    def _refresh_status(self):
+        if not getattr(self, "status_tiles", None):
+            return
+        try:
+            self._status_cache = self._status_data()
+        except Exception:
+            return
+        for k, tile in self.status_tiles.items():
+            tile.set_value(len(self._status_cache.get(k, [])))
+
+    def _status_dialog(self, key):
+        """قائمة الموظفين بالحالة المضغوطة — بنفس تصميم اللافتة الملكية."""
+        from PySide6.QtWidgets import QAbstractItemView, QTableWidget, QTableWidgetItem, QHeaderView
+        self._refresh_status()
+        meta = next(x for x in self.STATUS if x[0] == key); rows = getattr(self, "_status_cache", {}).get(key, [])
+        d = QDialog(self); d.setObjectName("statusdlg"); d.setWindowTitle(T(meta[1])); d.resize(720, 520)
+        v = QVBoxLayout(d); v.setContentsMargins(14, 14, 14, 14); v.setSpacing(10)
+        hd = QFrame(); hd.setObjectName("statushead"); hd.setStyleSheet("QFrame#statushead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.6 #1E3A8A,stop:1 %s);border-radius:16px}" % meta[4])
+        hh = QHBoxLayout(hd); hh.setContentsMargins(16, 10, 16, 10)
+        ic = QLabel(); ic.setPixmap(theme.badge(meta[3], meta[4], meta[4], 40).pixmap(40, 40)); hh.addWidget(ic)
+        tl = QVBoxLayout(); a = QLabel("%s  %d" % (T(meta[1]), len(rows))); a.setStyleSheet("font-size:19px;font-weight:900"); tl.addWidget(a)
+        b = QLabel(T(meta[2]) + " · " + __import__("datetime").datetime.now().strftime("%Y-%m-%d %H:%M")); b.setStyleSheet("font-size:12px;color:rgba(255,255,255,.85)"); tl.addWidget(b)
+        hh.addLayout(tl, 1); v.addWidget(hd)
+        tb = QTableWidget(len(rows), 5); tb.setHorizontalHeaderLabels([T("الموظف"), T("الرقم"), T("القسم"), T("الوقت"), T("ملاحظة")])
+        tb.setEditTriggers(QAbstractItemView.NoEditTriggers); tb.setSelectionBehavior(QAbstractItemView.SelectRows); tb.verticalHeader().hide(); tb.setAlternatingRowColors(True)
+        tb.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); tb.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        for i, r in enumerate(rows):
+            for j, val in enumerate(r):
+                it = QTableWidgetItem(str(val)); it.setTextAlignment(Qt.AlignCenter if j else (Qt.AlignVCenter | Qt.AlignRight))
+                if j == 4:
+                    it.setForeground(QColor(meta[4]))
+                tb.setItem(i, j, it)
+        tb.resizeColumnToContents(0); tb.setColumnWidth(0, max(170, tb.columnWidth(0) + 24))
+        if not rows:
+            tb.setRowCount(1); it = QTableWidgetItem(T("لا يوجد أحد بهذه الحالة الآن")); it.setTextAlignment(Qt.AlignCenter); tb.setItem(0, 0, it); tb.setSpan(0, 0, 1, 5)
+        v.addWidget(tb, 1)
+        bl = QHBoxLayout()
+        target = {"in": "attsearch", "left": "attsearch", "late": "followup", "absent": "followup", "leave": "leaves", "errand": "appctl"}[key]
+        if self.can(SECTIONS[target][4]):
+            go = QPushButton(T("فتح %s") % T(SECTIONS[target][0])); go.setObjectName("primary"); go.clicked.connect(lambda: (d.accept(), self.open(target))); bl.addWidget(go)
+        bl.addStretch(); cl = QPushButton(T("إغلاق")); cl.clicked.connect(d.reject); bl.addWidget(cl); v.addLayout(bl)
+        d.exec()
 
     def _refresh_alerts(self):
         try:
@@ -954,6 +1040,7 @@ class MainWindow(QMainWindow):
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
             self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self.dash.refresh(); self._refresh_alerts()
+            QTimer.singleShot(0, self._refresh_status)
         else:
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":

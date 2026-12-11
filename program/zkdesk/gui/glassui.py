@@ -17,8 +17,14 @@ def icon_label(name, size=40):
 def banner(title, subtitle, icon, c1="#2F5BFF", c2="#19C6B7"):
     """لافتة رأس الصفحة: تدرّج لوني، أيقونة زجاجية كبيرة، عنوان ووصف."""
     f = QFrame(); f.setObjectName("gbanner")
-    f.setStyleSheet("QFrame#gbanner{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:1 %s);border-radius:22px;}"
-                    "QFrame#gbanner QLabel{background:transparent;color:#FFFFFF;}" % (c1, c2))
+    # 100.11.0: كل لافتات الأقسام بتدرّج «ملكي ذهبي» الموحّد (c1/c2 تبقى للتوافق فقط) + حركة أشكال.
+    f.setStyleSheet("QFrame#gbanner{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border-radius:22px;}"
+                    "QFrame#gbanner QLabel{background:transparent;color:#FFFFFF;}")
+    try:
+        from .bg import BannerFX
+        f._fx = BannerFX(f)
+    except Exception:
+        pass
     h = QHBoxLayout(f); h.setContentsMargins(22, 16, 22, 16); h.setSpacing(16)
     ib = QFrame(); ib.setFixedSize(64, 64); ib.setStyleSheet("background:rgba(255,255,255,0.22);border:1px solid rgba(255,255,255,0.55);border-radius:20px;")
     il = QHBoxLayout(ib); il.setContentsMargins(0, 0, 0, 0); il.addWidget(icon_label(icon, 38))

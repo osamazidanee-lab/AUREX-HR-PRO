@@ -512,7 +512,7 @@ class FollowUpPage(Page):
         super().__init__(repo, lc, "متابعة الموظفين", "كل ما يحتاج انتباهك هذا الشهر: غياب وتأخير متكرر، وثائق تقترب من الانتهاء، عقود وفترات تجربة")
         from . import uikit
         self.uk = uikit
-        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #BE123C,stop:.55 #E11D48,stop:1 #F59E0B);border:none;border-radius:20px}")
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B91C1C);border:none;border-radius:22px}")
         from .pages import hero_stat
         self.h1, self.h2, self.h3 = hero_stat(self, "حضور يحتاج متابعة"), hero_stat(self, "وثائق قريبة الانتهاء"), hero_stat(self, "عقود وتجربة")
         bar = uikit.panel(); top = QHBoxLayout(); top.setSpacing(8)
