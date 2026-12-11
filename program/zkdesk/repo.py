@@ -113,6 +113,12 @@ class Repo:
             n = gaps[0] if gaps else 0
         return n
 
+    def _uid_taken(self, uid):
+        """هل رقم البصمة مستعمل لموظف آخر (صراحة، أو ضمناً كرقم موظف عددي بلا رقم بصمة)؟"""
+        if self.db.one("SELECT id FROM employees WHERE device_uid=?", (int(uid),)):
+            return True
+        return bool(self.db.one("SELECT id FROM employees WHERE (device_uid IS NULL OR device_uid=0) AND code=?", (str(int(uid)),)))
+
     def renumber_device_uids(self):
         """يعيد ترقيم «رقم البصمة» لكل الموظفين بالترتيب 1، 2، 3... (حسب رقمهم الحالي ثم رقم الموظف) بلا فراغات.
         محلي فقط: بعده يجب «إرسال الموظفين» للجهاز. يرجع عدد من تغيّر رقمه."""
@@ -135,10 +141,16 @@ class Repo:
         if self.db.one("SELECT id FROM employees WHERE code=?", (code,)):
             raise ValueError("رقم الموظف مستخدم مسبقاً")
         kw["code"] = code
-        if not int(kw.get("device_uid") or 0):          # رقم البصمة تسلسلي دائماً: التالي بالترتيب (لا يتبع رقم الموظف)
-            kw["device_uid"] = self.next_device_uid()
+        uid = int(kw.get("device_uid") or 0)
+        if not uid or self._uid_taken(uid):            # رقم البصمة تسلسلي دائماً: التالي بالترتيب (لا يتبع رقم الموظف)
+            kw["device_uid"] = self.next_device_uid()   # 100.12.2: رقم اقترحته نافذة مفتوحة على جهاز آخر وأُخذ قبلنا = التالي الحر
         data = {k: kw[k] for k in EMP_COLS if k in kw}
         new_id = self.db.insert("employees", self._enc(data))
+        if self.db.kind == "mssql" and int(kw.get("device_uid") or 0):
+            # جهازان على الشبكة أضافا موظفاً بنفس اللحظة: الأحدث يأخذ الرقم الحر التالي حتى لا يتشاركا مكاناً بجهاز البصمة
+            dup = self.db.one("SELECT COUNT(*) AS n FROM employees WHERE device_uid=? AND id<?", (int(kw["device_uid"]), new_id))
+            if dup and int(dup["n"] or 0):
+                self.db.x("UPDATE employees SET device_uid=? WHERE id=?", (self.next_device_uid(), new_id))
         self._undelete_code(code)                   # إضافة يدوية/استيراد بنفس رقم موظف محذوف سابقاً = يرجع يُسحب من الجهاز عادي
         return new_id
 

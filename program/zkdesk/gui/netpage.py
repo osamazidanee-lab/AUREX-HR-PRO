@@ -157,7 +157,7 @@ class PairDialog(QDialog):
         h = QLabel(T("1) اختر رقماً سرياً للربط.  2) انسخ الرمز أو احفظه كملف وانقله للجهاز الفرعي.  3) في الجهاز الفرعي اختر «ربط بسيرفر الشبكة» وأدخل الرمز والرقم السري."))
         h.setWordWrap(True); h.setStyleSheet("color:#475569"); v.addWidget(h)
         r = QHBoxLayout(); r.addWidget(QLabel(T("الرقم السري للربط")))
-        self.pin = QLineEdit(); self.pin.setEchoMode(QLineEdit.Password); self.pin.setPlaceholderText(T("4 خانات على الأقل")); r.addWidget(self.pin, 1)
+        self.pin = QLineEdit(); self.pin.setEchoMode(QLineEdit.Password); self.pin.setPlaceholderText(T("6 خانات على الأقل")); r.addWidget(self.pin, 1)
         b = QPushButton(T("إنشاء الرمز")); b.setObjectName("primary"); b.clicked.connect(self.make); r.addWidget(b); v.addLayout(r)
         conn_file, _ = _paths()
         rp = QHBoxLayout(); rp.addWidget(QLabel(T("عنوان خارجي / VPN (لفرع في مدينة أخرى)")))

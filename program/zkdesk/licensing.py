@@ -28,6 +28,18 @@ class Licensing:
         else:
             self.db.insert("meta", {"k": k, "v": str(v)})
 
+    def _mkey(self, k):
+        """100.12.2: على الشبكة (SQL Server مشتركة بين عدة أجهزة) مفاتيح الترخيص الخاصة بالجهاز تُحفظ باسم الجهاز نفسه.
+        قبل هيك «last_seen» كان مشتركاً: جهاز ساعته متقدّمة يوماً يقفل كل الأجهزة الثانية بـ«تغيير في تاريخ الجهاز»،
+        وتفعيل جهاز واحد بعد موجة إعادة تفعيل كان يُعفي كل الأجهزة. الجهاز المنفرد (SQLite) يبقى على المفتاح القديم."""
+        if getattr(self.db, "kind", "") != "mssql":
+            return k
+        try:
+            mid = lic.machine_id()
+        except Exception:
+            mid = ""
+        return ("%s@%s" % (k, mid))[:60] if mid else k
+
     def _read(self):
         try:
             return open(self.path, encoding="ascii").read().strip()
@@ -40,7 +52,7 @@ class Licensing:
         if not key:
             self.info = None
             return False, "البرنامج غير مفعّل"
-        done_epoch = int(self._get("react_epoch", "0") or 0)
+        done_epoch = int(self._get(self._mkey("react_epoch"), "") or self._get("react_epoch", "0") or 0)
         if done_epoch < REACTIVATION_EPOCH:
             self.info = None
             return False, "صدر تحديث مهم على نظام التفعيل — رجاءً أدخل كود تفعيل جديد (مرة واحدة فقط) لمتابعة استعمال البرنامج."
@@ -54,12 +66,12 @@ class Licensing:
             return False, "أُزيل ترخيص قديم لا يطابق هذه النسخة. فعّل البرنامج بكود جديد من المالك."
         if ok:
             now = int(time.time())
-            last = max(int(self._get("last_seen", "0") or 0), lic._file_seen())
+            last = max(int(self._get(self._mkey("last_seen"), "0") or 0), lic._file_seen())
             if last and now < last - 86400:
                 self.info = None
                 return False, "تم اكتشاف تغيير في تاريخ الجهاز - صحّح التاريخ"
             if now - last > 60:
-                self._put("last_seen", now)
+                self._put(self._mkey("last_seen"), now)
                 lic._touch_seen(now)
         return ok, msg
 
@@ -75,8 +87,8 @@ class Licensing:
         open(self.path, "w", encoding="ascii").write(code)
         consumed.mark(mid, info["serial"])
         now = int(time.time())
-        self._put("last_seen", now)
-        self._put("react_epoch", REACTIVATION_EPOCH)
+        self._put(self._mkey("last_seen"), now)
+        self._put(self._mkey("react_epoch"), REACTIVATION_EPOCH)
         lic._touch_seen(now)
         return self.status()
 
