@@ -144,10 +144,10 @@ jobs:
           $env:GIT_SSH_COMMAND = "ssh -i `"$key`" -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes"
           git clone -q --depth 1 git@github.com:osamazidanee-lab/AUREX-HR-PRO-Releases.git $rel
           $keep = Join-Path $env:RUNNER_TEMP 'keep'; New-Item -ItemType Directory -Force $keep | Out-Null
-          foreach ($f in 'revoked.json','README.md') { if (Test-Path (Join-Path $rel $f)) { Copy-Item (Join-Path $rel $f) $keep } }
+          foreach ($f in 'revoked.json','README.md','manager') { if (Test-Path (Join-Path $rel $f)) { Copy-Item -Recurse (Join-Path $rel $f) $keep } }
           Remove-Item -Recurse -Force $rel
           New-Item -ItemType Directory -Force $rel | Out-Null
-          Copy-Item "$keep\*" $rel -ErrorAction SilentlyContinue
+          Copy-Item -Recurse "$keep\*" $rel -ErrorAction SilentlyContinue
           Copy-Item "program/installer_output/$name" $rel
           $url = "https://raw.githubusercontent.com/osamazidanee-lab/AUREX-HR-PRO-Releases/main/$name"
           python program/tools/sign_build.py manifest (Join-Path $rel $name) $ver $url program/RELEASE_NOTES.txt (Join-Path $rel 'latest.json')
