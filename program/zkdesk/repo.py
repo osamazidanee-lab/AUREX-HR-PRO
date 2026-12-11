@@ -143,7 +143,7 @@ class Repo:
         kw["code"] = code
         uid = int(kw.get("device_uid") or 0)
         if not uid or self._uid_taken(uid):            # رقم البصمة تسلسلي دائماً: التالي بالترتيب (لا يتبع رقم الموظف)
-            kw["device_uid"] = self.next_device_uid()   # 100.12.1: رقم اقترحته نافذة مفتوحة على جهاز آخر وأُخذ قبلنا = التالي الحر
+            kw["device_uid"] = self.next_device_uid()   # 100.12.2: رقم اقترحته نافذة مفتوحة على جهاز آخر وأُخذ قبلنا = التالي الحر
         data = {k: kw[k] for k in EMP_COLS if k in kw}
         new_id = self.db.insert("employees", self._enc(data))
         if self.db.kind == "mssql" and int(kw.get("device_uid") or 0):

@@ -40,7 +40,7 @@ def test_join_code_roundtrip_and_wrong_pin(tmp_path):
     with pytest.raises(ValueError):
         netsys.read_join_code("hello", "654321")
     with pytest.raises(ValueError):
-        netsys.make_join_code(cf, KEY, "1234")                                # رقم سري أقل من 6 خانات (100.12.1)
+        netsys.make_join_code(cf, KEY, "1234")                                # رقم سري أقل من 6 خانات (100.12.2)
     lf = str(tmp_path / "l.json"); netsys.write_conf(lf, {"kind": "sqlite", "file": "x.db"})
     with pytest.raises(ValueError):
         netsys.make_join_code(lf, KEY, "654321")                                # جهاز منفرد لا يصدر رموزاً

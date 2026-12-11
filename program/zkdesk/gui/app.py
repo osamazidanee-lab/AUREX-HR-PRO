@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, GlassTile, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.12.1"
+VERSION = "100.12.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -1226,7 +1226,7 @@ class MainWindow(QMainWindow):
 # ------------------------------------------------------------------ التشغيل
 def _main_unreachable(ex):
     """جهاز فرعي لم يصل للجهاز الرئيسي عند التشغيل. يرجع True لإعادة المحاولة، False للإغلاق.
-    قبل 100.12.1 كانت تظهر نافذة كلمة السر ثم خطأ ODBC تقني يوحي بأن كلمة السر خاطئة."""
+    قبل 100.12.2 كانت تظهر نافذة كلمة السر ثم خطأ ODBC تقني يوحي بأن كلمة السر خاطئة."""
     cfg = netsys.read_conf(CONN_FILE)
     box = QMessageBox(QMessageBox.Warning, "الجهاز الرئيسي غير متاح",
                       "تعذّر الوصول إلى الجهاز الرئيسي (السيرفر) %s.\n\n"
@@ -1253,7 +1253,7 @@ def start_db(app):
                 except Exception as ex:
                     if netsys.role(CONN_FILE) != "branch":
                         break
-                    if not _main_unreachable(ex):         # 100.12.1: الفرع والرئيسي مطفأ/غير متاح: رسالة واضحة + إعادة المحاولة
+                    if not _main_unreachable(ex):         # 100.12.2: الفرع والرئيسي مطفأ/غير متاح: رسالة واضحة + إعادة المحاولة
                         return None
     fails = 0
     while True:

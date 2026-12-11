@@ -125,7 +125,7 @@ def set_site(conn_file, name):
 
 
 def db_now(db):
-    """100.12.1: الوقت حسب ساعة السيرفر (SQL Server) لا ساعة هذا الجهاز — حتى لا يظهر جهاز «غير متصل» أو «متصل»
+    """100.12.2: الوقت حسب ساعة السيرفر (SQL Server) لا ساعة هذا الجهاز — حتى لا يظهر جهاز «غير متصل» أو «متصل»
     خطأً لمجرد أن ساعة أحد الأجهزة متقدّمة أو متأخرة بضع دقائق. SQLite (جهاز منفرد) = ساعة الجهاز."""
     if getattr(db, "kind", "") == "mssql":
         try:
@@ -238,7 +238,7 @@ def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
     """رمز نصّي (يُنسخ أو يُحفظ كملف .aurexnet) يحمل عنوان السيرفر وحساب الاتصال ومفتاح البيانات، مشفّراً بالـ PIN."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from . import crypto
-    if len(str(pin or "")) < 6:                              # 100.12.1: كان 4 — الرمز يحمل حساب القاعدة ومفتاح البيانات
+    if len(str(pin or "")) < 6:                              # 100.12.2: كان 4 — الرمز يحمل حساب القاعدة ومفتاح البيانات
         raise ValueError("الرقم السري للربط 6 خانات على الأقل")
     cfg = read_conf(conn_file)
     if cfg.get("kind") == "sqlite" or "cred" not in cfg:

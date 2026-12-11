@@ -1,4 +1,4 @@
-"""100.12.1: إصلاحات وضع الشبكة — ترخيص كل جهاز منفصل على القاعدة المشتركة، عناوين بديلة للفرع، وقت السيرفر للنبض،
+"""100.12.2: إصلاحات وضع الشبكة — ترخيص كل جهاز منفصل على القاعدة المشتركة، عناوين بديلة للفرع، وقت السيرفر للنبض،
 رقم سري للربط 6 خانات، ورقم بصمة لا يتكرر لو أضاف جهازان موظفاً بنفس الوقت."""
 import json, os, sys
 from datetime import datetime
@@ -16,7 +16,7 @@ def test_license_keys_are_per_machine_on_shared_server(monkeypatch):
     monkeypatch.setattr(licensing.lic, "machine_id", lambda: "PC-A")
     L = licensing.Licensing(db, path="/nonexistent/license.dat")
     assert L._mkey("last_seen") == "last_seen"                          # جهاز منفرد: المفتاح القديم كما هو
-    L._put("react_epoch", licensing.REACTIVATION_EPOCH)                 # جهاز فُعّل قبل 100.12.1 (المفتاح العام فقط)
+    L._put("react_epoch", licensing.REACTIVATION_EPOCH)                 # جهاز فُعّل قبل 100.12.2 (المفتاح العام فقط)
     db.kind = "mssql"
     a = L._mkey("last_seen")
     monkeypatch.setattr(licensing.lic, "machine_id", lambda: "PC-B")
@@ -51,7 +51,7 @@ def test_branch_tries_other_server_addresses_and_remembers(tmp_path):
 def test_heartbeat_uses_db_clock():
     db = Db.sqlite(); schema.create(db)
     assert isinstance(netsys.db_now(db), datetime)
-    assert netsys.heartbeat(db, "branch", "hr", "100.12.1", host="PC2") and netsys.clients(db)[0]["online"]
+    assert netsys.heartbeat(db, "branch", "hr", "100.12.2", host="PC2") and netsys.clients(db)[0]["online"]
 
 
 def test_join_pin_at_least_six(tmp_path):
