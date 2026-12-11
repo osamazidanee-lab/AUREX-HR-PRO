@@ -132,7 +132,7 @@ class Db:
             raw.timeout = QUERY_TIMEOUT
         except Exception:
             pass
-        return cls(raw, "mssql", _ConnPool(connstr))
+        return cls(raw, "mssql", _ConnPool(connstr, POOL_SIZE, QUERY_TIMEOUT))
 
     @classmethod
     def sqlite(cls, path=":memory:"):
@@ -278,4 +278,10 @@ def open_db(conn_file, master_key):
     if cfg.get("kind") == "sqlite":
         return Db.sqlite(os.path.join(os.path.dirname(conn_file), cfg["file"]))
     cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
+    global POOL_SIZE, QUERY_TIMEOUT
+    try:                                    # 100.12.0: عدد الاتصالات والمهلة من لوحة SQL Server (إدارة المالك)
+        POOL_SIZE = max(2, min(40, int(cfg.get("pool") or POOL_SIZE)))
+        QUERY_TIMEOUT = max(5, min(300, int(cfg.get("timeout") or QUERY_TIMEOUT)))
+    except (TypeError, ValueError):
+        pass
     return Db.mssql(conn_string(cfg["server"], cfg["database"], cred["login"], cred["pwd"]))

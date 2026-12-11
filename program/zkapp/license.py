@@ -54,6 +54,18 @@ def verify_dbcode(text, mid=None):
     return True, "ok", lf.derive_db_key(sig)
 
 
+def verify_sqlcode(text, mid=None, today=None):
+    """كود المالك لإدارة SQL Server: (ok, رسالة, تاريخ الانتهاء أو None)."""
+    pk = _pub()
+    if pk is None:
+        return False, "النسخة غير مجهّزة بالمفتاح العام (أعد البناء بـ build.bat)", None
+    try:
+        until = lf.verify_sqlcode(text, pk, mid or machine_id(), today)
+    except lf.LicError as e:
+        return False, str(e), None
+    return True, "ok", until
+
+
 def key_from_sig(sig):
     return lf.derive_db_key(sig)
 

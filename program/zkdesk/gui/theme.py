@@ -555,7 +555,103 @@ QFrame#navpopcard { background: #FFFFFF; border: 1px solid #E5E7F0; border-radiu
 QLabel#navpoptitle { font-size: 16px; font-weight: 900; color: #0F172A; background: transparent; }
 QLabel#navpopsub { font-size: 12px; font-weight: 700; color: #64748B; background: transparent; }
 QDialog#statusdlg QFrame#statushead QLabel { background: transparent; color: #FFFFFF; }
+QPushButton#gearbtn { color: #FFFFFF; border: none; border-radius: 11px; padding: 4px 14px; font-weight: 800;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); }
+QPushButton#gearbtn:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1E3A8A, stop:1 #B45309); }
 """
+
+
+# 100.12.0 — مركز الإعدادات: لوحات ألوان جاهزة (يدوي/تلقائي) + ألوان مخصّصة يختارها الزبون.
+# كل لوحة: (داكن، أساسي، مميِّز، خلفية1، خلفية2، بقعة1، بقعة2، بقعة3) — وتُطبَّق على كل البرنامج والتقارير.
+PALETTES = {
+    "royal": ("ملكي ذهبي", ("#0F172A", "#1E3A8A", "#B45309", "#F5F7FF", "#FFFBEB", "#C7D2FE", "#FDE68A", "#EEF2FF")),
+    "sky": ("سماوي هادئ", ("#0C4A6E", "#0369A1", "#14B8A6", "#F0F9FF", "#ECFEFF", "#BAE6FD", "#99F6E4", "#E0F2FE")),
+    "mint": ("نعناعي", ("#064E3B", "#047857", "#0D9488", "#F0FDF4", "#F0FDFA", "#BBF7D0", "#A5F3FC", "#ECFDF5")),
+    "lav": ("لافندر", ("#2E1065", "#5B21B6", "#A855F7", "#F5F3FF", "#FDF4FF", "#DDD6FE", "#FBCFE8", "#F3E8FF")),
+    "peach": ("خوخي", ("#431407", "#9A3412", "#D97706", "#FFF7ED", "#FFFBEB", "#FED7AA", "#FDE68A", "#FFEDD5")),
+    "slate": ("رمادي أنيق", ("#0F172A", "#334155", "#0EA5E9", "#F8FAFC", "#F1F5F9", "#E2E8F0", "#DBEAFE", "#F1F5F9")),
+    "rose": ("وردي", ("#4C0519", "#9F1239", "#E879F9", "#FFF1F2", "#FDF4FF", "#FECDD3", "#F5D0FE", "#FFE4E6")),
+}
+PAL_KEY = "royal"
+PAL = PALETTES["royal"][1]
+_BASE_ROYAL, _BASE_ROYAL_QSS = ROYAL, ROYAL_QSS
+
+
+def mix(color, other="#FFFFFF", t=0.5):
+    """يمزج لونين (t=0 الأول، t=1 الثاني) — لاشتقاق الخلفيات الفاتحة من ألوان الزبون."""
+    a, b = color.lstrip("#"), other.lstrip("#")
+    ca = [int(a[i:i + 2], 16) for i in (0, 2, 4)]; cb = [int(b[i:i + 2], 16) for i in (0, 2, 4)]
+    return "#%02X%02X%02X" % tuple(int(round(x + (y - x) * t)) for x, y in zip(ca, cb))
+
+
+def custom_palette(primary, accent, bg=None):
+    """لوحة كاملة من لونين (+ خلفية اختيارية) يختارها الزبون من مركز الإعدادات."""
+    bg = bg or mix(primary, "#FFFFFF", 0.95)
+    return (mix(primary, "#000000", 0.45), primary, accent, bg, mix(accent, "#FFFFFF", 0.93),
+            mix(primary, "#FFFFFF", 0.72), mix(accent, "#FFFFFF", 0.62), mix(primary, "#FFFFFF", 0.9))
+
+
+def set_palette(key="royal", custom=None):
+    """يبدّل لوحة الألوان لكل البرنامج (تحتاج apply بعدها). key من PALETTES أو "custom" مع (أساسي، مميِّز، خلفية)."""
+    global ROYAL, ROYAL_QSS, PAL, PAL_KEY
+    if key == "custom" and custom:
+        try:
+            pal = custom_palette(*custom)
+        except (ValueError, TypeError, IndexError):
+            key, pal = "royal", PALETTES["royal"][1]
+    else:
+        key = key if key in PALETTES else "royal"; pal = PALETTES[key][1]
+    PAL_KEY, PAL = key, pal
+    if key == "royal":
+        ROYAL, ROYAL_QSS = _BASE_ROYAL, _BASE_ROYAL_QSS
+        return pal
+    c0, c1, c2, b0, b1, l1, l2, l3 = pal
+    extra = (("#0F172A", c0), ("#1E3A8A", c1), ("#B45309", c2), ("#172554", mix(c1, "#000000", 0.3)), ("#92400E", mix(c2, "#000000", 0.25)),
+             ("#C7D2FE", l1), ("#E0E7FF", l3), ("#F5F7FF", b0))
+    ex = dict(extra)
+    ROYAL = tuple((a, ex.get(b, b)) for a, b in _BASE_ROYAL) + extra
+    ROYAL_QSS = royal(_BASE_ROYAL_QSS).replace("#FEF3C7", l3).replace("#FFFBEB", b1).replace("#F59E0B", c2).replace("#F7F8FC", b0)
+    return pal
+
+
+def palette_from_settings(get):
+    """get(key, default) يقرأ الإعدادات. يرجع (اسم اللوحة، ألوان مخصصة أو None)."""
+    key = get("ui_palette", "royal") or "royal"
+    cust = None
+    if key == "custom":
+        cust = (get("ui_primary", "#1E3A8A") or "#1E3A8A", get("ui_accent", "#B45309") or "#B45309", get("ui_bg", "") or None)
+    return key, cust
+
+
+def want_dark(get, now=None):
+    """الوضع: يدوي (dark_mode) / تلقائي حسب الوقت (ليلي من ساعة لساعة) / حسب ويندوز."""
+    mode = get("theme_mode", "manual") or "manual"
+    if mode == "time":
+        from datetime import datetime
+        h = (now or datetime.now()).hour
+        try:
+            a, b = int(get("night_from", "18") or 18), int(get("night_to", "6") or 6)
+        except ValueError:
+            a, b = 18, 6
+        return (h >= a or h < b) if a > b else (a <= h < b)
+    if mode == "system":
+        try:
+            from PySide6.QtGui import QGuiApplication
+            return QGuiApplication.styleHints().colorScheme() == Qt.ColorScheme.Dark
+        except Exception:
+            return False
+    return (get("dark_mode", "0") or "0") == "1"
+
+
+def db_getter(db):
+    """قراءة إعدادات المظهر مباشرة من جدول meta (قبل إنشاء Repo عند الإقلاع)."""
+    def get(k, d=""):
+        try:
+            r = db.one("SELECT v FROM meta WHERE k=?", ("cfg_" + k,))
+        except Exception:
+            r = None
+        return r["v"] if r else d
+    return get
 
 # عناصر لا يغطيها تصميم النهاري (يرسمها النظام بألوانه الافتراضية)
 DARK_EXTRA = """

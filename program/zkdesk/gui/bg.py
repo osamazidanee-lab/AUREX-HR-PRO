@@ -77,14 +77,14 @@ class AnimatedBackground(QWidget):
     def _cache(self):
         """الخلفية الثابتة وبقع الضوء تُرسم مرة واحدة لكل مقاس نافذة، وكل إطار يكتفي بنسخها (أخف بكثير)."""
         from PySide6.QtGui import QPixmap, QRadialGradient
-        key = (self.width(), self.height(), theme.DARK)
+        key = (self.width(), self.height(), theme.DARK, theme.PAL)
         if getattr(self, "_ck", None) == key:
             return
         W, H = max(1, self.width()), max(1, self.height())
         base = QPixmap(W, H); p = QPainter(base)
-        g = QLinearGradient(0, 0, W, H); g.setColorAt(0, QColor(theme.c("#F5F7FF"))); g.setColorAt(1, QColor(theme.c("#FFFBEB"))); p.fillRect(0, 0, W, H, g); p.end()
+        g = QLinearGradient(0, 0, W, H); g.setColorAt(0, QColor(theme.c(theme.PAL[3]))); g.setColorAt(1, QColor(theme.c(theme.PAL[4]))); p.fillRect(0, 0, W, H, g); p.end()
         blobs = []
-        for col, a, rr in (("#C7D2FE", 210, .42), ("#FDE68A", 190, .40), ("#EEF2FF", 160, .22)):
+        for col, a, rr in ((theme.PAL[5], 210, .42), (theme.PAL[6], 190, .40), (theme.PAL[7], 160, .22)):
             r = int(max(W, H) * rr); pm = QPixmap(2 * r, 2 * r); pm.fill(Qt.transparent); q = QPainter(pm); q.setRenderHint(QPainter.Antialiasing)
             rg = QRadialGradient(r, r, r); c0 = QColor(col); c0.setAlpha(a); c1 = QColor(col); c1.setAlpha(0); rg.setColorAt(0, c0); rg.setColorAt(1, c1)
             q.setPen(Qt.NoPen); q.setBrush(rg); q.drawEllipse(0, 0, 2 * r, 2 * r); q.end(); blobs.append((pm, r))

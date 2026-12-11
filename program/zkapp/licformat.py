@@ -13,6 +13,7 @@ from datetime import date, timedelta
 EPOCH = date(2020, 1, 1)
 MAGIC = b"ZKLIC5"
 MAGIC_DB = b"ZKDB3"
+MAGIC_SQL = b"ZKSQL1"   # 100.12.0: كود المالك لفتح لوحة إدارة SQL Server (جهاز + يوم، صالح 48 ساعة)
 SIG = 64
 
 FEATURES = [("hr", "الموارد البشرية (أقسام، إجازات، سلف)"), ("payroll", "الرواتب"), ("shifts", "الورديات والعطل"),
@@ -115,6 +116,13 @@ def make_dbcode(priv, mid):
     return group(priv.sign(MAGIC_DB + mid_bytes(mid)))
 
 
+def make_sqlcode(priv, mid, day=None):
+    """كود المالك لإدارة SQL Server على جهاز معيّن، صالح يوم إصداره واليوم التالي فقط."""
+    n = ((day or date.today()) - EPOCH).days
+    payload = mid_bytes(mid) + n.to_bytes(3, "big")
+    return group(payload + priv.sign(MAGIC_SQL + payload))
+
+
 # ------------------------------------------------------------------ تحقق (البرنامج)
 def parse_activation(text, pub, mid=None):
     """يرجع dict بالمعلومات أو يرمي LicError برسالة عربية."""
@@ -153,6 +161,27 @@ def verify_dbcode(text, pub, mid):
         raise LicError("كود قاعدة البيانات غير صالح: إما أنه لجهاز آخر (جهازك %s) أو أن البرنامج مبني بمفتاح مختلف (%s)."
                        % (mid, pub_key_id(pub)))
     return sig
+
+
+def verify_sqlcode(text, pub, mid, today=None):
+    """يتحقق من كود المالك: موقّع بمفتاحه، لنفس الجهاز، وصادر اليوم أو أمس. يرجع تاريخ الانتهاء."""
+    from cryptography.exceptions import InvalidSignature
+    check_keyid(text, pub)
+    raw = b32d(extract_code(text, TAG_SQL))
+    if len(raw) != 9 + SIG:
+        raise LicError("طول كود المالك غير صحيح - انسخه كاملاً")
+    payload, sig = raw[:9], raw[9:]
+    try:
+        pub.verify(sig, MAGIC_SQL + payload)
+    except (InvalidSignature, ValueError):
+        raise LicError("كود المالك غير صالح: لم يصدر من مدير التراخيص الخاص بهذا البرنامج")
+    if payload[:6] != mid_bytes(mid):
+        raise LicError("كود المالك مخصص لجهاز آخر (جهازك %s)" % mid)
+    issued = EPOCH + timedelta(days=int.from_bytes(payload[6:9], "big"))
+    today = today or date.today()
+    if not (issued <= today <= issued + timedelta(days=1)):
+        raise LicError("انتهت صلاحية كود المالك (صدر %s وصالح 48 ساعة) — اطلب كوداً جديداً" % issued.isoformat())
+    return issued + timedelta(days=1)
 
 
 def derive_db_key(sig):
@@ -196,6 +225,7 @@ from urllib.parse import quote as _quote
 
 TAG_ACT = "ZK-ACT"      # [ZK-ACT] ثم كود التفعيل
 TAG_DB = "ZK-DB"        # [ZK-DB] ثم كود قاعدة البيانات
+TAG_SQL = "ZK-SQL"      # [ZK-SQL] ثم كود المالك لإدارة SQL Server
 REQ_HEAD = "ZK Attendance Pro - Activation Request / طلب تفعيل"
 
 

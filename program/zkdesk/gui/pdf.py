@@ -16,6 +16,18 @@ THEMES = {
     "mono": dict(name="رسمي مبسّط — أبيض وأسود", ink="#111111", rule="#111111", band_bg="#FFFFFF", band_fg="#111111", head_bg="#EEEEEE", head_fg="#111111", zebra="#FAFAFA", total="#E8E8E8", line="#999999", soft="#FFFFFF", grey="#555555"),
 }
 TH = dict(THEMES["aurex"], font="Cairo", size=10, footer="", logo=True)
+THEMES["aurex"]["name"] = "ألوان البرنامج (ملكي ذهبي أو اللوحة المختارة)"
+
+
+def app_theme():
+    """100.12.0: القسائم والتقارير بنفس ألوان البرنامج — كحلي ملكي وذهبي افتراضياً، أو لوحة الزبون المختارة."""
+    try:
+        from . import theme
+        c0, c1, c2 = theme.PAL[:3]
+    except Exception:
+        c0, c1, c2 = ("#0F172A", "#1E3A8A", "#B45309")
+    return dict(name=THEMES["aurex"]["name"], ink=c0, rule=_mix(c2, "#FFFFFF", 0.1), band_bg=_mix(c1, "#FFFFFF", 0.95), band_fg=c1, head_bg=_mix(c1, "#FFFFFF", 0.9),
+                head_fg=c0, zebra=_mix(c1, "#FFFFFF", 0.975), total=_mix(c2, "#FFFFFF", 0.86), line=_mix(c1, "#FFFFFF", 0.78), soft=_mix(c1, "#FFFFFF", 0.96), grey="#475569")
 
 
 def _mix(c, w, t):
@@ -42,6 +54,8 @@ def use_theme(repo=None):
                       total=_mix(g, "#FFFFFF", 0.82), line=_mix(g, "#FFFFFF", 0.55), soft=_mix(p, "#FFFFFF", 0.96))
         except ValueError:
             th = dict(THEMES["royal"])
+    elif key in ("aurex", "app"):
+        th = app_theme()
     else:
         th = dict(THEMES.get(key, THEMES["aurex"]))
     th["font"] = (repo.setting("report_font", "Cairo") if repo else "Cairo") or "Cairo"
@@ -138,13 +152,13 @@ def header2(c, title, sub="", fallback_name=""):
     name = c["name"] or fallback_name or "AUREX HR PRO"
     l1 = " · ".join(x for x in (c["address"], c["phone"], c["email"]) if x)
     l2 = "الرقم الضريبي / السجل: %s" % c["tax_no"] if c["tax_no"] else ""
-    text = "<span style='font-size:18pt;font-weight:800;color:%s'>%s</span>" % (TH["band_fg"], esc(name))
+    text = "<span style='font-size:16pt;font-weight:800;color:%s'>%s</span>" % (TH["band_fg"], esc(name))
     text += "".join("<br><span style='font-size:8pt;color:%s'>%s</span>" % (TH["grey"], esc(x)) for x in (l1, l2) if x)
     logo = "<img src='%s' height='62'>" % QUrl.fromLocalFile(c["logo"]).toString() if c["logo"] and TH["logo"] else ""
     tbox = ("<table cellspacing='0' cellpadding='7' border='1' style='border-color:%s;border-style:solid'><tr><td bgcolor='#FFFFFF' align='center'>"
             "<span style='font-size:8.5pt;font-weight:700;color:%s'>%s</span>%s</td></tr></table>"
             % (TH["rule"], TH["rule"], esc(title), "<br><span style='font-size:12.5pt;font-weight:800;color:%s'>%s</span>" % (TH["ink"], esc(sub)) if sub else ""))
-    return ("<table width='100%%' cellspacing='0' cellpadding='10' bgcolor='%s'><tr>"
+    return ("<table width='100%%' cellspacing='0' cellpadding='7' bgcolor='%s'><tr>"
             "<td width='30%%' align='left' valign='middle'>%s</td><td width='56%%' align='right' valign='middle'>%s</td>"
             "<td width='14%%' align='center' valign='middle'>%s</td></tr></table>"
             "<table width='100%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:2.5pt'>&nbsp;</td></tr></table><br>"
@@ -173,7 +187,7 @@ TONES = {"blue": ("#1E3A8A", "#EEF4FF"), "red": ("#BE123C", "#FFF1F2"), "amber":
 def grid(pairs, cols=3):
     """بيانات الموظف في شبكة بإطار: (العنوان، القيمة)."""
     _refresh()
-    out = "<table width='100%%' border='1' cellspacing='0' cellpadding='7' style='border-color:%s;border-style:solid'>" % TH["line"]
+    out = "<table width='100%%' border='1' cellspacing='0' cellpadding='5' style='border-color:%s;border-style:solid'>" % TH["line"]
     for i in range(0, len(pairs), cols):
         out += "<tr>" + "".join("<td width='%d%%' align='right'><span style='color:%s;font-size:8pt'>%s</span><br><b style='font-size:10.5pt'>%s</b></td>"
                                 % (100 // cols, TH["rule"], esc(k), esc(v if v not in ("", None) else "—")) for k, v in reversed(pairs[i:i + cols])) + "</tr>"
@@ -190,16 +204,16 @@ def tiles(items):
     """بطاقات أرقام ملوّنة: [(القيمة، العنوان، اللون)] — اللون من TONES."""
     cells = ""
     for v, lbl, tone in reversed(items):
-        fg, bg = TONES.get(tone, TONES["blue"])
-        cells += ("<td bgcolor='%s' align='center' width='%d%%'><span style='font-size:15pt;font-weight:800;color:%s'>%s</span><br>"
+        fg, bg = (TH["band_fg"], TH["soft"]) if tone == "blue" else TONES.get(tone, TONES["blue"])
+        cells += ("<td bgcolor='%s' align='center' width='%d%%'><span style='font-size:14pt;font-weight:800;color:%s'>%s</span><br>"
                   "<span style='font-size:8pt;color:#475569'>%s</span></td>" % (bg, 100 // max(1, len(items)), fg, esc(v), esc(lbl)))
-    return "<table width='100%%' cellspacing='5' cellpadding='7'><tr>%s</tr></table>" % cells
+    return "<table width='100%%' cellspacing='4' cellpadding='5'><tr>%s</tr></table>" % cells
 
 
 def ledger(title, rows, total_label, total, tone="green", hi=None):
     """جدول بندين (البند، المبلغ) بعنوان وإجمالي؛ hi: اسم بند يُظلَّل (مثل بدل الغلاء)."""
     fg = TONES[tone][0]
-    out = ("<table width='100%%' border='1' cellspacing='0' cellpadding='6' style='border-color:%s;border-style:solid'>"
+    out = ("<table width='100%%' border='1' cellspacing='0' cellpadding='4' style='border-color:%s;border-style:solid'>"
            "<tr><td colspan='2' bgcolor='%s' align='right'><b style='color:%s'>%s</b></td></tr>" % (TH["line"], TH["head_bg"], TH["ink"], esc(title)))
     for k, v in rows:
         sp = hi and hi in k
@@ -215,16 +229,18 @@ def side_by_side(right, left):
     return "<table width='100%%' cellspacing='0' cellpadding='0'><tr><td width='49%%' valign='top'>%s</td><td width='2%%'></td><td width='49%%' valign='top'>%s</td></tr></table><br>" % (left, right)
 
 
-def net_box(label, amount, words="", cur="₪"):
-    return ("<table width='100%%' border='2' cellspacing='0' cellpadding='12' style='border-color:%s;border-style:solid'><tr>"
+def net_box(label, amount, words="", cur="₪", note=""):
+    """note: سطر HTML جاهز تحت التفقيط (مثل المقارنة بالشهر الماضي)."""
+    return ("<table width='100%%' border='2' cellspacing='0' cellpadding='9' style='border-color:%s;border-style:solid'><tr>"
             "<td bgcolor='%s' align='left' width='40%%'><span style='font-size:22pt;font-weight:800;color:%s'>%s</span> <span style='color:%s'>%s</span></td>"
-            "<td bgcolor='%s' align='right'><b style='color:%s;font-size:11pt'>%s</b>%s</td></tr></table><br>"
+            "<td bgcolor='%s' align='right'><b style='color:%s;font-size:11pt'>%s</b>%s%s</td></tr></table><br>"
             % (TH["rule"], TH["soft"], TH["ink"], esc(amount), TH["band_fg"], esc(cur),
-               TH["soft"], TH["band_fg"], esc(label), "<br><span style='font-size:8pt;color:#475569'>%s</span>" % esc(words) if words else ""))
+               TH["soft"], TH["band_fg"], esc(label), "<br><span style='font-size:8pt;color:#475569'>%s</span>" % esc(words) if words else "",
+               "<br><span style='font-size:8pt'>%s</span>" % note if note else ""))
 
 
 def sig_lines(names):
-    cells = "".join("<td align='center' width='%d%%'><br><br><table width='88%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:1pt'>&nbsp;</td></tr></table>"
+    cells = "".join("<td align='center' width='%d%%'><br><table width='88%%' cellspacing='0' cellpadding='0'><tr><td bgcolor='%s' style='font-size:1pt'>&nbsp;</td></tr></table>"
                     "<b style='font-size:9pt'>%s</b></td>" % (100 // max(1, len(names)), TH["rule"], esc(n)) for n in reversed(names))
     return "<table width='100%%' cellpadding='6'><tr>%s</tr></table>" % cells
 
@@ -290,10 +306,20 @@ def document(html):
     d = QTextDocument(); d.setHtml(html); return d
 
 
+def print_doc(doc, device):
+    """100.12.0: يطبع المستند على مساحة الورقة كاملة (داخل هوامش 10 مم). قبل هيك كان Qt يضيف هامش 2 سم إضافي
+    من كل جهة لأي مستند غير مقسّم لصفحات، فتضيق المساحة وتنزل التواقيع/التذييل لصفحة ثانية فاضية."""
+    from PySide6.QtCore import QSizeF
+    r = device.pageLayout().paintRect(QPageLayout.Millimeter)
+    px = lambda mm: mm / 25.4 * 96.0
+    doc.setPageSize(QSizeF(px(r.width()), px(r.height())))
+    doc.print_(device)
+
+
 def write(path, html, landscape=False):
     w = QPdfWriter(path); w.setPageSize(QPageSize(QPageSize.A4)); w.setPageMargins(QMarginsF(10, 10, 10, 10), QPageLayout.Millimeter)
     w.setPageOrientation(QPageLayout.Landscape if landscape else QPageLayout.Portrait)
-    document(html).print_(w)
+    print_doc(document(html), w)
 
 
 def letter(html):
