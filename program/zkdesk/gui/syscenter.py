@@ -2,10 +2,11 @@
 """100.12.0 — مركز الإعدادات (زر ⚙ بالشريط العلوي)، فحص النظام وإصلاحه (🩺)، ولوحة SQL Server الواضحة
 مع قفل إدارتها بكود المالك فقط (صادر من مدير التراخيص، مربوط برقم الجهاز، صالح 48 ساعة)."""
 import json
+import os
 
 from PySide6.QtCore import QDate, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
-from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QColorDialog, QDateEdit, QDialog, QFormLayout, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QLineEdit, QDateEdit, QDialog, QFormLayout, QFrame, QGridLayout,
                                QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
                                QScrollArea, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
@@ -208,7 +209,7 @@ class AlertsPanel(QWidget):
 # ============================================================ مركز الإعدادات (زر ⚙)
 class SettingsCenter(QDialog):
     """زر الإعدادات لكل النظام: مكان واحد فيه كل الإعدادات، كل قسم يفتح صفحته أو لوحته."""
-    SECTIONS = (("appearance", "🎨  المظهر والألوان"), ("company", "🏢  الشركة والتقارير"), ("alerts", "🔔  التنبيهات"),
+    SECTIONS = (("appearance", "🎨  المظهر والألوان"), ("prefs", "🧩  تفضيلات البرنامج"), ("company", "🏢  الشركة والتقارير"), ("alerts", "🔔  التنبيهات"),
                 ("sql", "🗄  قاعدة البيانات SQL Server"), ("health", "🩺  الفحص والصيانة"), ("security", "🛡  المستخدمون والأمان"),
                 ("devices", "🔌  الأجهزة والربط"), ("about", "ℹ️  عن البرنامج"))
 
@@ -253,6 +254,8 @@ class SettingsCenter(QDialog):
         return w
 
     def _build(self, k):
+        if k == "prefs":
+            return PrefsPanel(self.win, self.repo)
         if k == "appearance":
             return AppearancePanel(self.win, self.repo)
         if k == "alerts":
@@ -596,3 +599,100 @@ class SqlServerPage(Page):
                 return say(self, "تعذّرت الصيانة: %s" % err, True, "الصيانة")
             self.log("صيانة SQL Server بكود المالك"); say(self, "\n".join("✔ %s: %s" % (a, b) for a, b in out), False, "الصيانة"); self.refresh()
         run_bg(self, lambda: health.repair(self.repo, ["indexes", "defrag", "stats"]), done)
+
+
+# ============================================================ 100.14.0: صفحات داخل «الإعدادات العامة»
+# ============================================================ 100.14.0: تفضيلات البرنامج
+UI_SCALES = ((90, "صغير 90%"), (100, "عادي 100%"), (110, "كبير 110%"), (125, "كبير جداً 125%"))
+START_PAGES = (("home", "الرئيسية"), ("reports", "الحضور والتقارير"), ("employees", "الموظفون"), ("payroll", "كشف الرواتب"), ("attsearch", "فهرس الحضور"))
+
+
+def ui_scale_file():
+    from zkapp.config import DATA_DIR
+    return os.path.join(DATA_DIR, "ui_scale.txt")
+
+
+def read_ui_scale():
+    """حجم الواجهة يُقرأ من ملف (قبل فتح القاعدة) لأنه يجب ضبطه قبل إنشاء التطبيق."""
+    try:
+        with open(ui_scale_file(), encoding="utf-8") as f:
+            v = int(f.read().strip())
+        return v if 80 <= v <= 150 else 100
+    except Exception:
+        return 100
+
+
+def write_ui_scale(v):
+    try:
+        os.makedirs(os.path.dirname(ui_scale_file()), exist_ok=True)
+        with open(ui_scale_file(), "w", encoding="utf-8") as f:
+            f.write(str(int(v)))
+        return True
+    except Exception:
+        return False
+
+
+class PrefsPanel(QWidget):
+    """حجم الواجهة والخطوط، صفحة البداية، القفل التلقائي، الحركة بالخلفية، تأكيد الإغلاق، والعملة."""
+    def __init__(self, win, repo):
+        super().__init__(); self.win, self.repo = win, repo
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0)
+        c, cv = _card("تفضيلات البرنامج", "حجم الخطوط والواجهة، الصفحة التي تفتح أولاً، القفل التلقائي، والعملة.")
+        f = QFormLayout(); f.setLabelAlignment(Qt.AlignRight); cv.addLayout(f)
+        self.scale = QComboBox()
+        for val, t in UI_SCALES:
+            self.scale.addItem(T(t), val)
+        self.scale.setCurrentIndex(max(0, [x for x, _ in UI_SCALES].index(read_ui_scale()) if read_ui_scale() in [x for x, _ in UI_SCALES] else 1))
+        self.start = QComboBox()
+        for k, t in START_PAGES:
+            self.start.addItem(T(t), k)
+        i = self.start.findData(repo.setting("start_page", "home") or "home"); self.start.setCurrentIndex(max(0, i))
+        self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSuffix(T(" دقيقة")); self.idle.setSpecialValueText(T("بدون قفل"))
+        self.idle.setValue(int(repo.num_setting("idle_min", 15)))
+        self.anim = QCheckBox(T("حركة الخلفية بالشاشة الرئيسية (أوقفها على الأجهزة الضعيفة)")); self.anim.setChecked(repo.setting("bg_anim", "1") != "0")
+        self.confirm = QCheckBox(T("اسأل قبل إغلاق البرنامج")); self.confirm.setChecked(repo.setting("confirm_exit", "1") != "0")
+        self.cur = QLineEdit(repo.setting("currency_symbol", "") or ""); self.cur.setPlaceholderText("₪"); self.cur.setMaximumWidth(80)
+        for lbl, w in (("حجم الواجهة والخطوط", self.scale), ("الصفحة عند التشغيل", self.start), ("قفل تلقائي بعد عدم الاستعمال", self.idle),
+                       ("", self.anim), ("", self.confirm), ("رمز العملة", self.cur)):
+            f.addRow(T(lbl), w)
+        note = QLabel(T("حجم الواجهة يتطبّق بعد إعادة تشغيل البرنامج. باقي الإعدادات فوراً.")); note.setObjectName("hint"); note.setWordWrap(True); cv.addWidget(note)
+        b = QPushButton(T("حفظ التفضيلات")); b.setObjectName("primary"); b.clicked.connect(self.save); cv.addWidget(b, 0, Qt.AlignLeft)
+        v.addWidget(c); v.addStretch()
+
+    def save(self):
+        old = read_ui_scale(); new = self.scale.currentData()
+        write_ui_scale(new)
+        st = self.repo.set_setting
+        st("start_page", self.start.currentData()); st("idle_min", self.idle.value()); st("bg_anim", "1" if self.anim.isChecked() else "0")
+        st("confirm_exit", "1" if self.confirm.isChecked() else "0"); st("currency_symbol", self.cur.text().strip())
+        if self.win:
+            self.win.idle_min = self.idle.value()
+            bg = getattr(self.win, "bg", None)
+            if bg is not None:
+                bg.allow = self.anim.isChecked(); bg.set_theme("home" if getattr(self.win, "cur", "home") == "home" else "page")
+        say(self, "تم حفظ التفضيلات." + (" أعد تشغيل البرنامج ليتغيّر حجم الواجهة." if new != old else ""), False, "التفضيلات")
+
+
+class AppearancePage(Page):
+    """المظهر والألوان + التنبيهات كصفحة ظاهرة بقائمة «الإعدادات العامة» (كانت فقط داخل زر ⚙)."""
+    def __init__(self, repo, lc, win=None):
+        super().__init__(repo, lc, "المظهر والألوان", "يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة — يتطبّق فوراً")
+        self.win = win
+        self.v.addWidget(PrefsPanel(win, repo)); self.v.addWidget(AppearancePanel(win, repo)); self.v.addWidget(AlertsPanel(repo)); self.v.addStretch()
+
+
+class SettingsHubPage(Page):
+    """مركز الإعدادات كصفحة: كل أقسام الإعدادات ببطاقات (نفس محتوى زر ⚙ بالشريط العلوي)."""
+    def __init__(self, repo, lc, win=None):
+        super().__init__(repo, lc, "مركز الإعدادات", "كل إعدادات AUREX HR PRO بمكان واحد")
+        self.win = win
+        hub = SettingsCenter.__new__(SettingsCenter)            # نعيد استعمال بناء البطاقات بلا فتح نافذة
+        hub.win, hub.repo = win, repo
+        hub.accept = lambda: None
+        hub._go = lambda key: win.open(key) if win else None
+        hub._links = lambda title, sub, links: SettingsCenter._links(hub, title, sub, links)
+        for k, t in SettingsCenter.SECTIONS:
+            if k in ("appearance", "prefs"):
+                continue
+            self.v.addWidget(SettingsCenter._build(hub, k))
+        self.v.addStretch()

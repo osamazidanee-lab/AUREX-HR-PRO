@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 42 and w.can("payroll")  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1)
+    assert len(w.pages) == 44 and w.can("payroll")  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1)
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
     # شريط التنقّل العلوي (navrow) صار فوق بدل الدرج الجانبي، وهو ظاهر دائماً بشكل افتراضي (لا يُخفى تلقائياً).

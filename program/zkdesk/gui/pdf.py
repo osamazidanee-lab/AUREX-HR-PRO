@@ -15,7 +15,8 @@ THEMES = {
     "classic": dict(name="كلاسيكي — أزرق فاتح", ink="#1E40AF", rule="#BFD7FF", band_bg="#F0F6FF", band_fg="#1E40AF", head_bg="#E6F0FF", head_fg="#1E40AF", zebra="#FAFCFF", total="#EEF5FF", line="#DCE7F7", soft="#F5F9FF", grey="#64748B"),
     "mono": dict(name="رسمي مبسّط — أبيض وأسود", ink="#111111", rule="#111111", band_bg="#FFFFFF", band_fg="#111111", head_bg="#EEEEEE", head_fg="#111111", zebra="#FAFAFA", total="#E8E8E8", line="#999999", soft="#FFFFFF", grey="#555555"),
 }
-TH = dict(THEMES["aurex"], font="Cairo", size=10, footer="", logo=True)
+TH = dict(THEMES["aurex"], font="Cairo", size=10, footer="", logo=True, qr=True, compare=True, infobox=True, sigs=["توقيع الموظف", "المحاسب", "الختم والاعتماد"],
+          sigs_payroll=["المحاسب", "المدير المالي", "المدير العام"], slip_note="هذه القسيمة سرية وخاصة بالموظف", currency="₪", cur_name="شيكل", cur_sub="أغورة")
 THEMES["aurex"]["name"] = "ألوان البرنامج (ملكي ذهبي أو اللوحة المختارة)"
 
 
@@ -65,7 +66,22 @@ def use_theme(repo=None):
         th["size"] = 10
     th["footer"] = repo.setting("report_footer", "") if repo else ""
     th["logo"] = (repo.setting("report_logo", "1") if repo else "1") != "0"
+    # 100.14.0: إضافات القسيمة والتقارير قابلة للتشغيل/الإيقاف والتعديل من «تصميم التقارير»
+    g = (lambda k, d: (repo.setting(k, d) if repo else d) or d)
+    th["qr"] = g("report_qr", "1") != "0"
+    th["compare"] = g("report_compare", "1") != "0"
+    th["infobox"] = g("report_infobox", "1") != "0"
+    th["sigs"] = [x.strip() for x in g("report_sigs", DEFAULT_SIGS).split("،") if x.strip()]
+    th["sigs_payroll"] = [x.strip() for x in g("report_sigs_payroll", DEFAULT_SIGS_PAYROLL).split("،") if x.strip()]
+    th["slip_note"] = g("report_slip_note", DEFAULT_SLIP_NOTE)
+    th["currency"] = g("currency_symbol", "₪")
+    th["cur_name"], th["cur_sub"] = g("currency_name", "شيكل"), g("currency_sub", "أغورة")
     TH.clear(); TH.update(th)
+
+
+DEFAULT_SIGS = "توقيع الموظف، المحاسب، الختم والاعتماد"
+DEFAULT_SIGS_PAYROLL = "المحاسب، المدير المالي، المدير العام"
+DEFAULT_SLIP_NOTE = "هذه القسيمة سرية وخاصة بالموظف"
 
 
 _NUM = re.compile(r"\+?\d+(?:[-/:]\d+)+(?: \d{2}:\d{2})?")
