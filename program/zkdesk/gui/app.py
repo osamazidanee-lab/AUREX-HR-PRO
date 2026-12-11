@@ -12,12 +12,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
+from . import appctl_page, bgmode, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.14.0"
+VERSION = "100.15.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -916,10 +916,74 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
+    # ---------------------------------------------------------------- 100.15.0: السيرفر يعمل بالخلفية دائماً
+    def enable_background(self, start_hidden=False):
+        """أيقونة بجانب الساعة + الإغلاق يخفي النافذة بدل إنهاء البرنامج + التشغيل مع ويندوز + منع السكون."""
+        from PySide6.QtWidgets import QSystemTrayIcon
+        if getattr(self, "_bg_mode", False) or not QSystemTrayIcon.isSystemTrayAvailable():
+            return False
+        self._bg_mode, self._in_tray, self._bg_locked, self._hidden_at = True, False, False, 0.0
+        QApplication.instance().setQuitOnLastWindowClosed(False)
+        self.tray = bgmode.Tray(self, self.windowIcon() if not self.windowIcon().isNull() else QApplication.windowIcon())
+        bgmode.set_autostart(True); bgmode.keep_awake(True)
+        if start_hidden:
+            import time
+            self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time()
+            self.tray.tray.showMessage("AUREX HR PRO", "السيرفر بدأ بالخلفية مع تشغيل ويندوز. للفتح اضغط الأيقونة (يطلب كلمة السر).",
+                                       self.tray.tray.Information, 5000)
+        try:
+            self.repo.audit(self.user["username"], "تشغيل السيرفر بالخلفية" + (" (مع تشغيل ويندوز)" if start_hidden else ""))
+        except Exception:
+            pass
+        return True
+
+    def disable_background(self):
+        if not getattr(self, "_bg_mode", False):
+            bgmode.set_autostart(False); return
+        self._bg_mode = False; bgmode.set_autostart(False); bgmode.keep_awake(False)
+        try:
+            self.tray.remove()
+        except Exception:
+            pass
+        QApplication.instance().setQuitOnLastWindowClosed(True)
+
+    def show_from_tray(self):
+        import time
+        if self.isVisible() and not self.isMinimized():
+            self.raise_(); self.activateWindow(); return
+        if getattr(self, "_unlocking", False):
+            return
+        need = getattr(self, "_bg_locked", False) or (self.idle_min and time.time() - getattr(self, "_hidden_at", 0) > self.idle_min * 60)
+        if need:
+            self._unlocking = True
+            ld = LoginDialog(self.repo.db, False, lock_user=self.user["username"])
+            ok = ld.exec() == QDialog.Accepted
+            self._unlocking = False
+            if not ok:
+                return
+            self._bg_locked = False
+        self._in_tray, self._idle_at, self._locked = False, time.time(), False
+        if not getattr(self, "_shown_once", False):
+            self._shown_once = True; center_main(self)
+        else:
+            self.showNormal()
+        self.raise_(); self.activateWindow()
+
+    def quit_for_real(self):
+        if QMessageBox.question(None, T("إيقاف السيرفر"), T("سيتوقف السيرفر: سحب البصمات التلقائي وتيليجرام وخادم الجوال.\n"
+                                                         "الأجهزة الفرعية تبقى تعمل على قاعدة البيانات. هل تريد الخروج نهائياً؟")) != QMessageBox.Yes:
+            return
+        self._exit_ok = True; self._in_tray = False
+        self.close()
+
     def _idle_check(self):
         import time
+        if getattr(self, "_in_tray", False):
+            return
         if not self.idle_min or self._locked or time.time() - self._idle_at < self.idle_min * 60:
             return
+        if getattr(self, "_bg_mode", False):                      # السيرفر: القفل = إخفاء للأيقونة، والفتح بكلمة السر
+            self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time(); self.hide(); return
         self._locked = True
         self.hide()
         ld = LoginDialog(self.repo.db, False, lock_user=self.user["username"])
@@ -929,6 +993,10 @@ class MainWindow(QMainWindow):
             self._closing_restore = True; self._locked = False; self.close()
 
     def closeEvent(self, e):
+        if (getattr(self, "_bg_mode", False) and not getattr(self, "_exit_ok", False) and not getattr(self, "_closing_restore", False)
+                and not getattr(self, "_backup_done", False)):
+            import time                                             # 100.15.0: ✕ على السيرفر = إخفاء، البرنامج يبقى شغّالاً
+            e.ignore(); self.hide(); self._in_tray, self._hidden_at = True, time.time(); self.tray.note_hidden(); return
         if (not getattr(self, "_backup_done", False) and not getattr(self, "_exit_ok", False) and not getattr(self, "_closing_restore", False) and self.isVisible()
                 and self.repo.setting("confirm_exit", "1") != "0" and not os.environ.get("AUREX_NO_CONFIRM")):
             if QMessageBox.question(self, T("إغلاق البرنامج"), T("هل تريد إغلاق AUREX HR PRO؟")) != QMessageBox.Yes:
@@ -950,6 +1018,13 @@ class MainWindow(QMainWindow):
             e.ignore()
             self._start_closing_backup()
             return
+        if getattr(self, "_bg_mode", False):
+            bgmode.keep_awake(False)
+            try:
+                self.tray.remove()
+            except Exception:
+                pass
+            QTimer.singleShot(0, QApplication.instance().quit)
         super().closeEvent(e)
 
     def _start_closing_backup(self):
@@ -1441,7 +1516,13 @@ def main():
     # من المثبّت: --netsetup main (تثبيت SQL Server قبل إنشاء القاعدة) أو --netsetup branch (ربط بسيرفر مباشرة)
     ns = next((a.split("=", 1)[-1] for a in sys.argv if a.startswith("--netsetup")), "")
     if ns.endswith("main") and netsys.is_windows() and not netsys.sql_installed() and not os.path.exists(CONN_FILE):
-        netpage.InstallDialog(None, migrate=False).exec()
+        from .syscenter import require_owner_code                 # 100.15.0: نسخة السيرفر بكود المالك فقط
+        if require_owner_code(None, None):
+            netpage.InstallDialog(None, migrate=False).exec()
+            bgmode.set_autostart(True)
+        else:
+            QMessageBox.information(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
+                                    "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.")
     if ns.endswith("branch") and not os.path.exists(CONN_FILE):
         jd = netpage.JoinDialog()
         if jd.exec() == QDialog.Accepted:
@@ -1474,26 +1555,49 @@ def main():
             return 1
         ok, m = lc.status()
     first = not db.one("SELECT id FROM users")
-    ld = LoginDialog(db, first)
-    if ld.exec() != QDialog.Accepted:
-        return 1
-    splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
+    # 100.15.0: تشغيل تلقائي مع ويندوز (--background) على السيرفر: يبدأ مخفياً ومقفلاً بلا شاشة دخول
+    bg_user = None
+    if bgmode.started_in_background() and not first and bgmode.wanted(Repo(db, key), netsys.role(CONN_FILE)):
+        bg_user = bgmode.background_user(db, get)
+    if bg_user is not None:
+        user = dict(bg_user)
+    else:
+        ld = LoginDialog(db, first)
+        if ld.exec() != QDialog.Accepted:
+            return 1
+        user = ld.user
+    if bg_user is None:
+        splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     repo = Repo(db, key)
-    if not repo.backup_pw():                         # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
+    if not repo.backup_pw() and bg_user is None:     # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
         splash.hide()
         bd = BackupPwDialog()
         bd.exec()
         repo.set_backup_pw(bd.a.text())
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     splash.hide()
+    if bg_user is not None:
+        win = MainWindow(repo, lc, user)
+        if not win.enable_background(start_hidden=True):              # لا توجد منطقة أيقونات: افتح عادي بعد الدخول
+            ld = LoginDialog(db, False, lock_user=user["username"])
+            if ld.exec() != QDialog.Accepted:
+                return 1
+            center_main(win)
+        return app.exec()
     loader = brandfx.LoadingCard(_loading_steps(repo)); loader.run()
     loader.status.setText("جارِ تجهيز الواجهة..."); QApplication.processEvents()
-    win = MainWindow(repo, lc, ld.user)
+    win = MainWindow(repo, lc, user)
     loader.close()
     # فتح النافذة مكبّرة دائماً بدل الاعتماد على حجم افتراضي قد يكون صغيراً على بعض الشاشات (طلب المستخدم:
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
-    center_main(win)
+    center_main(win); win._shown_once = True
+    if bgmode.wanted(repo, win.net_role):                          # السيرفر: يبقى شغّالاً بالخلفية دائماً
+        if repo.setting("run_bg", "") == "" :
+            repo.set_setting("run_bg", "1"); repo.set_setting("bg_user", user["username"])
+        win.enable_background()
+    elif bgmode.autostart_enabled():
+        bgmode.set_autostart(False)
     if repo.setting("alert_on_start", "1") == "1":
         QTimer.singleShot(8000, win._health_tick)       # 100.12.0: فحص النظام بعد الفتح بثوانٍ (بالخلفية)
     if ns.endswith("page") or (ns.endswith(("main", "branch")) and win.can("dbsettings")):

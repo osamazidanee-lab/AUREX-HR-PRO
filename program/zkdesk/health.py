@@ -169,6 +169,44 @@ def check_devices(repo, probe=tcp_ms):
 
 
 # ------------------------------------------------------------------ الفحص الكامل
+def sql_service_state(name="MSSQL$SQLEXPRESS", runner=None):
+    """(start_type, running) لخدمة SQL Server المحلية عبر sc.exe — ويندوز فقط، وإلا (None, None)."""
+    import subprocess, sys
+    if sys.platform != "win32" and runner is None:
+        return None, None
+    run_ = runner or (lambda args: subprocess.run(args, capture_output=True, text=True, timeout=8,
+                                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout)
+    try:
+        qc, q = run_(["sc", "qc", name]) or "", run_(["sc", "query", name]) or ""
+    except Exception:
+        return None, None
+    st = "auto" if "AUTO_START" in qc else ("manual" if "DEMAND_START" in qc else ("disabled" if "DISABLED" in qc else None))
+    return st, ("RUNNING" in q) if q else None
+
+
+def server_bg_items(db, get, svc=sql_service_state, autostart=None):
+    out = []
+    if getattr(db, "kind", "") == "mssql":
+        st, running = svc()
+        if st is not None:
+            ok = st == "auto" and running
+            out.append(_item("sql_service", "قاعدة البيانات", "خدمة SQL Server بالخلفية", OK if ok else BAD,
+                             "تعمل دائماً بالخلفية وتبدأ تلقائياً مع ويندوز" if ok else
+                             "نوع التشغيل: %s · %s — يجب أن تكون «تلقائي» وشغّالة (services.msc ← SQL Server (SQLEXPRESS))"
+                             % ({"manual": "يدوي", "disabled": "معطّلة"}.get(st, st), "شغّالة" if running else "متوقفة")))
+    if (get("run_bg", "") or "") == "1":
+        if autostart is None:
+            try:
+                from .gui import bgmode
+                autostart = bgmode.autostart_enabled() if bgmode.is_windows() else None
+            except Exception:
+                autostart = None
+        if autostart is not None:
+            out.append(_item("bg_mode", "البرنامج", "تشغيل السيرفر مع ويندوز", OK if autostart else WARN,
+                             "مفعّل — يبدأ بالخلفية مع ويندوز ويبقى شغّالاً" if autostart else "غير مفعّل — فعّله من التفضيلات «يعمل بالخلفية دائماً»"))
+    return out
+
+
 def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     """يرجع قائمة نتائج مرتبة حسب المجموعة."""
     get = get or (lambda k, d="": repo.setting(k, d))
@@ -217,6 +255,9 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
         st = OK if age < th["alert_backup_days"] else WARN
         res.append(_item("backup", "قاعدة البيانات", "النسخ الاحتياطي", st, "آخر نسخة قبل %s" % (
             "أقل من يوم" if age < 1 else "%d يوم" % int(age)), "backup" if st != OK else ""))
+    # 1ب) 100.15.0: السيرفر يعمل بالخلفية دائماً — خدمة SQL Server تلقائية وشغّالة، والبرنامج يبدأ مع ويندوز
+    for it in server_bg_items(db, get):
+        res.append(it)
     # 2) الشبكة وأجهزة البصمة
     devs = check_devices(repo, probe)
     if not devs:
