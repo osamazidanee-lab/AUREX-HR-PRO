@@ -184,8 +184,28 @@ def sql_service_state(name="MSSQL$SQLEXPRESS", runner=None):
     return st, ("RUNNING" in q) if q else None
 
 
+def os_item(build=None, name=None):
+    """100.15.1: نظام التشغيل ودعمه (Windows Server 2016 / Windows 10 1607 فما فوق)."""
+    import platform, sys
+    if build is None:
+        if sys.platform != "win32":
+            return None
+        try:
+            build = int(sys.getwindowsversion().build)
+        except Exception:
+            return None
+    name = name or ("Windows %s" % platform.release())
+    if build < 14393:
+        return _item("os", "البرنامج", "نظام التشغيل", BAD, "%s (بناء %d) — غير مدعوم: الحد الأدنى Windows 10 1607 أو Windows Server 2016" % (name, build))
+    note = " · قاعدة السيرفر عليه: SQL Server 2022 Express" if build < 17763 else ""
+    return _item("os", "البرنامج", "نظام التشغيل", OK, "%s (بناء %d) — مدعوم%s" % (name, build, note))
+
+
 def server_bg_items(db, get, svc=sql_service_state, autostart=None):
     out = []
+    it = os_item()
+    if it:
+        out.append(it)
     if getattr(db, "kind", "") == "mssql":
         st, running = svc()
         if st is not None:

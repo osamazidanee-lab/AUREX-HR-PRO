@@ -94,3 +94,21 @@ def test_health_sql_service_items():
     assert bad[0]["status"] == health.BAD and "يدوي" in bad[0]["detail"]
     st = health.sql_service_state(runner=lambda a: "START_TYPE : 2 AUTO_START" if a[1] == "qc" else "STATE : 4 RUNNING")
     assert st == ("auto", True)
+
+
+def test_sql_plan_by_windows_build():
+    from zkdesk import netsys
+    assert netsys.sql_plan(14393)[0] == "2022" and netsys.sql_plan(14393)[2] is True      # Server 2016 / Win10 1607
+    assert netsys.sql_plan(17763)[0] == "2025" and netsys.sql_plan(26100)[0] == "2025"   # Server 2019+ / Win10 1809+ / Win11
+    s22 = netsys.install_script("w", "w/s.exe", "w/o.msi", "pw", "acct", "w/st", sql_ver="2022", net48="w/n.exe")
+    s25 = netsys.install_script("w", "w/s.exe", "w/o.msi", "pw", "acct", "w/st", sql_ver="2025")
+    assert "NET Framework" in s22 and "RebootRequiredCheck" in s22 and "AZUREEXTENSIONENABLED" not in s22
+    assert "NET Framework" not in s25 and "AZUREEXTENSIONENABLED" in s25
+
+
+def test_os_item_support():
+    from zkdesk import health
+    assert health.os_item(14393, "Windows Server 2016")["status"] == health.OK
+    assert "2022" in health.os_item(14393, "Windows Server 2016")["detail"]
+    assert health.os_item(9600, "Windows 8.1")["status"] == health.BAD
+    assert health.os_item(22631, "Windows 11")["status"] == health.OK

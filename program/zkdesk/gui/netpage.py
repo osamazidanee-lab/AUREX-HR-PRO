@@ -42,7 +42,7 @@ class _Bridge(QObject):
 class InstallDialog(QDialog):
     """تحويل هذا الجهاز إلى السيرفر الرئيسي، خطوة بخطوة مع شريط تقدّم:
     1) تنزيل الملفات الرسمية من مايكروسوفت  2) تثبيت صامت (موافقة ويندوز مرة واحدة)  3) إنشاء القاعدة ونقل البيانات."""
-    STEPS = ("تنزيل الملفات من مايكروسوفت", "تثبيت SQL Server 2025 Express", "إنشاء القاعدة ونقل البيانات", "جاهز للشبكة")
+    STEPS = ("تنزيل الملفات من مايكروسوفت", "تثبيت SQL Server Express", "إنشاء القاعدة ونقل البيانات", "جاهز للشبكة")
 
     def __init__(self, parent, repo=None, master_key=None, migrate=True):
         super().__init__(parent); self.repo, self.key, self.migrate_after = repo, master_key, migrate
@@ -54,7 +54,7 @@ class InstallDialog(QDialog):
         from . import theme
         ic = QLabel(); ic.setPixmap(theme.lux("db", 70, ("#3B82F6", "#7C3AED")).pixmap(70, 70)); ic.setAlignment(Qt.AlignCenter); v.addWidget(ic)
         t = QLabel(T("تحويل هذا الجهاز إلى السيرفر الرئيسي")); t.setAlignment(Qt.AlignCenter); t.setStyleSheet("font-size:20px;font-weight:900;color:#0B1B3F"); v.addWidget(t)
-        s = QLabel(T("يُنزَّل SQL Server 2025 Express المجاني من موقع مايكروسوفت الرسمي ويُثبَّت تلقائياً، ثم تُنقل بياناتك كاملة. بياناتك الحالية تبقى نسخة أمان كما هي."))
+        s = QLabel(T("يُنزَّل SQL Server Express المجاني (2025، أو 2022 على Windows Server 2016) من موقع مايكروسوفت الرسمي ويُثبَّت تلقائياً، ثم تُنقل بياناتك كاملة. بياناتك الحالية تبقى نسخة أمان كما هي."))
         s.setWordWrap(True); s.setAlignment(Qt.AlignCenter); s.setStyleSheet("color:#475569"); v.addWidget(s)
         self.step_lbl = []
         box = QFrame(); box.setObjectName("stp"); box.setStyleSheet("QFrame#stp{background:#fff;border:1px solid #E0E7FF;border-radius:16px}")
@@ -295,7 +295,7 @@ class NetworkPage(Page):
                 w.deleteLater()
         if r == "single":
             self._info("هذا الجهاز يعمل بقاعدة محلية. لتشغيل البرنامج على أكثر من جهاز: اجعل جهازاً واحداً «رئيسياً» (يبقى شغّالاً طوال الدوام)، ثم اربط الباقي كأجهزة فرعية.")
-            self._btn("تحويل هذا الجهاز إلى سيرفر رئيسي", self.promote, True, "تنزيل وتثبيت SQL Server 2025 Express ونقل كل البيانات")
+            self._btn("تحويل هذا الجهاز إلى سيرفر رئيسي", self.promote, True, "تنزيل وتثبيت SQL Server Express المناسب لنظامك ونقل كل البيانات")
             self._btn("ربط هذا الجهاز بسيرفر موجود (فرعي)", self.join)
         elif r == "main":
             self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses())), "#1D4ED8")
@@ -422,7 +422,7 @@ class NetworkPage(Page):
         from .syscenter import require_owner_code                 # 100.15.0: التحويل لسيرفر بكود المالك فقط (تيليجرام/بريد)
         if not require_owner_code(self, self.repo):
             self.log("إلغاء التحويل إلى سيرفر — بلا كود المالك"); return
-        if not ask(self, "سيُنزَّل SQL Server 2025 Express (مجاني من مايكروسوفت، يحتاج إنترنت ونحو 300 ميغا) ويُثبَّت على هذا الجهاز، ثم تُنقل كل بياناتك إليه.\n"
+        if not ask(self, "سيُنزَّل SQL Server Express (مجاني من مايكروسوفت: 2025، أو 2022 على Windows Server 2016؛ يحتاج إنترنت ونحو 300 ميغا) ويُثبَّت على هذا الجهاز، ثم تُنقل كل بياناتك إليه.\n"
                          "اجعل هذا الجهاز هو الذي يبقى شغّالاً طوال الدوام. متابعة؟"):
             return
         key = ask_db_password(self, "أدخل كلمة سر قاعدة البيانات لتأكيد التحويل:")
