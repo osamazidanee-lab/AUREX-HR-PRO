@@ -604,7 +604,7 @@ class SqlServerPage(Page):
 # ============================================================ 100.14.0: صفحات داخل «الإعدادات العامة»
 # ============================================================ 100.14.0: تفضيلات البرنامج
 UI_SCALES = ((90, "صغير 90%"), (100, "عادي 100%"), (110, "كبير 110%"), (125, "كبير جداً 125%"))
-START_PAGES = (("home", "الرئيسية"), ("reports", "الحضور والتقارير"), ("employees", "الموظفون"), ("payroll", "كشف الرواتب"), ("attsearch", "فهرس الحضور"))
+START_PAGES = (("home", "الرئيسية"), ("last", "آخر صفحة كانت مفتوحة"), ("reports", "الحضور والتقارير"), ("employees", "الموظفون"), ("payroll", "كشف الرواتب"), ("attsearch", "فهرس الحضور"))
 
 
 def ui_scale_file():
@@ -652,8 +652,11 @@ class PrefsPanel(QWidget):
         self.anim = QCheckBox(T("حركة الخلفية بالشاشة الرئيسية (أوقفها على الأجهزة الضعيفة)")); self.anim.setChecked(repo.setting("bg_anim", "1") != "0")
         self.confirm = QCheckBox(T("اسأل قبل إغلاق البرنامج")); self.confirm.setChecked(repo.setting("confirm_exit", "1") != "0")
         self.cur = QLineEdit(repo.setting("currency_symbol", "") or ""); self.cur.setPlaceholderText("₪"); self.cur.setMaximumWidth(80)
+        self.h12 = QCheckBox(T("الساعة بنظام 12 ساعة (ص / م)")); self.h12.setChecked(repo.setting("clock_12h", "0") == "1")
+        self.bk = QCheckBox(T("نسخة احتياطية تلقائية عند إغلاق البرنامج")); self.bk.setChecked(repo.setting("auto_backup", "1") == "1")
+        self.hs = QCheckBox(T("فحص النظام تلقائياً بعد فتح البرنامج")); self.hs.setChecked(repo.setting("alert_on_start", "1") == "1")
         for lbl, w in (("حجم الواجهة والخطوط", self.scale), ("الصفحة عند التشغيل", self.start), ("قفل تلقائي بعد عدم الاستعمال", self.idle),
-                       ("", self.anim), ("", self.confirm), ("رمز العملة", self.cur)):
+                       ("", self.anim), ("", self.confirm), ("", self.h12), ("", self.bk), ("", self.hs), ("رمز العملة", self.cur)):
             f.addRow(T(lbl), w)
         note = QLabel(T("حجم الواجهة يتطبّق بعد إعادة تشغيل البرنامج. باقي الإعدادات فوراً.")); note.setObjectName("hint"); note.setWordWrap(True); cv.addWidget(note)
         b = QPushButton(T("حفظ التفضيلات")); b.setObjectName("primary"); b.clicked.connect(self.save); cv.addWidget(b, 0, Qt.AlignLeft)
@@ -665,8 +668,13 @@ class PrefsPanel(QWidget):
         st = self.repo.set_setting
         st("start_page", self.start.currentData()); st("idle_min", self.idle.value()); st("bg_anim", "1" if self.anim.isChecked() else "0")
         st("confirm_exit", "1" if self.confirm.isChecked() else "0"); st("currency_symbol", self.cur.text().strip())
+        st("clock_12h", "1" if self.h12.isChecked() else "0"); st("auto_backup", "1" if self.bk.isChecked() else "0")
+        st("alert_on_start", "1" if self.hs.isChecked() else "0")
         if self.win:
-            self.win.idle_min = self.idle.value()
+            self.win.idle_min = self.idle.value(); self.win._remember_last = (self.start.currentData() == "last")
+            ck = getattr(self.win, "clock", None)
+            if ck is not None:
+                ck.h12 = self.h12.isChecked(); ck.tick()
             bg = getattr(self.win, "bg", None)
             if bg is not None:
                 bg.allow = self.anim.isChecked(); bg.set_theme("home" if getattr(self.win, "cur", "home") == "home" else "page")

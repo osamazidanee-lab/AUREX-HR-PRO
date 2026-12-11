@@ -91,7 +91,7 @@ def auth_card(dlg, title, sub):
 
 def auth_field(v, label, w, ic):
     l = QLabel(label); l.setObjectName("authfield"); v.addWidget(l)
-    w.setMinimumHeight(42); w.addAction(theme.lux(ic, 24), QLineEdit.LeadingPosition); v.addWidget(w)
+    w.setMinimumHeight(34 if v.parentWidget() is not None and v.parentWidget().objectName() == "loginform" else 42); w.addAction(theme.lux(ic, 24), QLineEdit.LeadingPosition); v.addWidget(w)
 
 
 def auth_buttons(v, ok_text, on_ok, on_cancel):
@@ -552,6 +552,7 @@ class MainWindow(QMainWindow):
         self.netb.clicked.connect(lambda: self.open("network")); bl.addWidget(self.netb); self._paint_net(None)
         self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
         self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
+        self.clock.h12 = repo.setting("clock_12h", "0") == "1"; self.clock.tick()
         who = QLabel(T("👤 %s") % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
         langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40); langb.setObjectName("iconbtn")
         langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
@@ -652,6 +653,9 @@ class MainWindow(QMainWindow):
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
+        if sp == "last":
+            sp = self.repo.setting("last_page", "home") or "home"
+        self._remember_last = (self.repo.setting("start_page", "home") == "last")
         if sp != "home" and sp in self.pages:
             QTimer.singleShot(0, lambda: self.open(sp))
 
@@ -1196,6 +1200,11 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can(SECTIONS[key][4]):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
+        if key not in ("home",) and getattr(self, "_remember_last", False):
+            try:
+                self.repo.set_setting("last_page", key)
+            except Exception:
+                pass
         if hasattr(self, "nav_group_of"):
             self._show_group(self.nav_group_of.get(key, -1))
         if key != "home":
