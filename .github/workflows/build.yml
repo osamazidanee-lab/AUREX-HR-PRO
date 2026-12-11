@@ -85,6 +85,15 @@ jobs:
         env:
           QT_QPA_PLATFORM: offscreen
         run: python -m pytest -v tests
+      - name: Run desktop tests again on the newest Qt (the modern build)
+        working-directory: program
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          python -m pip install --upgrade PySide6 PySide6-Essentials PySide6-Addons shiboken6
+          python -c "import PySide6; print('PySide6', PySide6.__version__)"
+          python -m pytest -q tests
 
   desktop-build:
     needs: desktop-tests
@@ -95,7 +104,7 @@ jobs:
         with: { python-version: '3.11' }
       - name: Install build dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow pefile
+        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow pefile
       - name: Embed owner key / email / bot
         shell: pwsh
         run: |
@@ -116,10 +125,6 @@ jobs:
         env:
           UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
         run: python tools/sign_build.py integrity .
-      - name: Windows Server 2016 compatibility guard (no system ICU, no SetThreadDescription)
-        working-directory: program
-        shell: pwsh
-        run: python tools/check_oldwin.py
       - name: Build desktop EXE
         working-directory: program
         shell: pwsh
@@ -134,6 +139,19 @@ jobs:
           $env:AUREX_SELFTEST = '1'
           $p = Start-Process dist\AUREX_HR_PRO.exe -PassThru -Wait -NoNewWindow
           if ($p.ExitCode -ne 0) { Write-Error "protected EXE self-test failed ($($p.ExitCode))"; exit 1 }
+      - name: Server 2016 build — switch to the compatible Qt (6.7.3) and build again
+        working-directory: program
+        shell: pwsh
+        run: |
+          python -m pip install --force-reinstall --no-deps PySide6==6.7.3 PySide6-Essentials==6.7.3 PySide6-Addons==6.7.3 shiboken6==6.7.3
+          python tools/check_oldwin.py
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $mods = Get-Content hidden_mods.txt
+          $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          $env:AUREX_SELFTEST = '1'
+          $p = Start-Process dist_legacy\AUREX_HR_PRO.exe -PassThru -Wait -NoNewWindow
+          if ($p.ExitCode -ne 0) { Write-Error "Server 2016 EXE self-test failed ($($p.ExitCode))"; exit 1 }
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
       - name: Build desktop installer
@@ -141,8 +159,10 @@ jobs:
         shell: pwsh
         run: |
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" installer_desktop.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /DLEGACY installer_desktop.iss
           $ver = [regex]::Match((Get-Content installer_desktop.iss -Raw), '#define AppVer "([\d.]+)"').Groups[1].Value
           if (-not (Test-Path "installer_output\AUREX_HR_PRO_Setup_$ver.exe")) { Write-Error 'installer not produced'; exit 1 }
+          if (-not (Test-Path "installer_output\AUREX_HR_PRO_Setup_${ver}_Server2016.exe")) { Write-Error 'Server 2016 installer not produced'; exit 1 }
       - name: Publish signed update to the public releases repo (no source code there)
         shell: pwsh
         env:
@@ -164,6 +184,11 @@ jobs:
           Copy-Item "program/installer_output/$name" $rel
           $url = "https://raw.githubusercontent.com/osamazidanee-lab/AUREX-HR-PRO-Releases/main/$name"
           python program/tools/sign_build.py manifest (Join-Path $rel $name) $ver $url program/RELEASE_NOTES.txt (Join-Path $rel 'latest.json')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $lname = "AUREX_HR_PRO_Setup_${ver}_Server2016.exe"
+          Copy-Item "program/installer_output/$lname" $rel
+          $lurl = "https://raw.githubusercontent.com/osamazidanee-lab/AUREX-HR-PRO-Releases/main/$lname"
+          python program/tools/sign_build.py legacy (Join-Path $rel $lname) $ver $lurl (Join-Path $rel 'latest.json')
           if ($LASTEXITCODE -ne 0) { exit 1 }
           Set-Location $rel
           git init -q; git checkout -q -b main

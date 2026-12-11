@@ -5,6 +5,8 @@ import gc
 import os
 import sys
 
+import pytest
+
 faulthandler.enable()
 _STATUS = [0]
 
@@ -15,6 +17,7 @@ def pytest_sessionfinish(session, exitstatus):
         gc.disable()
 
 
+@pytest.hookimpl(tryfirst=True)
 def pytest_unconfigure(config):
     if os.name == "nt":
         try:

@@ -192,34 +192,43 @@ def is_private(addr):
     return False
 
 
-def publish_update(db, path, version, sha256, notes="", forced=False):
+def publish_update(db, path, version, sha256, notes="", forced=False, slot=1):
     """الرئيسي يحفظ مثبّت النسخة الجديدة داخل القاعدة المشتركة، فتأخذه الأجهزة الفرعية منه مباشرة عبر الشبكة
     (لا تحتاج إنترنت). يتحقق من بصمة SHA-256 قبل الحفظ."""
     data = open(path, "rb").read()
     if hashlib.sha256(data).hexdigest().lower() != (sha256 or "").lower():
         raise ValueError("بصمة ملف التحديث غير مطابقة — لن يُنشر")
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    db.x("DELETE FROM net_update WHERE id=1")
-    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data) VALUES(1,?,?,?,?,?,?,?)",
-         (version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data))
+    db.x("DELETE FROM net_update WHERE id=?", (slot,))
+    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data) VALUES(?,?,?,?,?,?,?,?)",
+         (slot, version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data))
     return len(data)
 
 
-def update_info(db):
-    """معلومات التحديث المنشور من الرئيسي (بدون الملف نفسه)، أو None."""
+LEGACY_SLOT = 2                          # 100.15.1: نسخة Server 2016 تُنشر بجانب الحديثة (id=1) في net_update
+
+
+def _slot(build=None):
+    """أي نسخة تناسب هذا الجهاز: 1 = الحديثة، 2 = نسخة Server 2016 / Windows 10 قبل 1809."""
+    b = win_build() if build is None else build
+    return LEGACY_SLOT if (b and b < BUILD_1809) else 1
+
+
+def update_info(db, build=None):
+    """معلومات التحديث المنشور من الرئيسي والمناسب لنظام هذا الجهاز (بدون الملف نفسه)، أو None."""
     try:
-        return db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=1")
+        return db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=?", (_slot(build),))
     except Exception:
         return None
 
 
 def set_forced(db, forced):
-    db.x("UPDATE net_update SET forced=? WHERE id=1", (1 if forced else 0,))
+    db.x("UPDATE net_update SET forced=?", (1 if forced else 0,))
 
 
-def fetch_update(db, dest_dir=None):
-    """الجهاز الفرعي يأخذ المثبّت من القاعدة، يتحقق من بصمته، ويحفظه بملف مؤقت. يرجع المسار."""
-    r = db.one("SELECT version, sha256, data FROM net_update WHERE id=1")
+def fetch_update(db, dest_dir=None, build=None):
+    """الجهاز الفرعي يأخذ المثبّت المناسب لنظامه من القاعدة، يتحقق من بصمته، ويحفظه بملف مؤقت. يرجع المسار."""
+    r = db.one("SELECT version, sha256, data FROM net_update WHERE id=?", (_slot(build),))
     if not r or not r["data"]:
         raise ValueError("لا يوجد تحديث منشور من الجهاز الرئيسي")
     data = bytes(r["data"])
@@ -604,9 +613,13 @@ def auto_publish(db, my_version, check=None, download=None, forced=False):
     info = update_info(db)
     if info and not is_newer(my_version, info["version"]):
         return None                                           # المنشور = نسختي أو أحدث
-    latest = (check or selfupdate.check)("0")
-    if not latest or str(latest.get("version")) != str(my_version):
+    raw = (check or selfupdate.check_raw)("0")
+    if not raw or str(raw.get("version")) != str(my_version):
         return None                                           # لا نوزّع إلا نسخة الرئيسي نفسها
-    path = (download or selfupdate.download)(latest)
-    publish_update(db, path, latest["version"], latest["sha256"], latest.get("notes", ""), forced)
-    return latest["version"]
+    # 100.15.1: ننشر النسختين (الحديثة + Server 2016) فيأخذ كل جهاز فرعي الأحدث المناسب لنظامه
+    for slot, b in ((1, 30000), (LEGACY_SLOT, 14393)):
+        pick = selfupdate.pick_build(raw, b)
+        if pick and str(pick.get("version")) == str(my_version):
+            path = (download or selfupdate.download)(pick)
+            publish_update(db, path, pick["version"], pick["sha256"], raw.get("notes", ""), forced, slot)
+    return raw["version"]
