@@ -22,7 +22,13 @@ WizardStyle=modern
 WizardImageFile=assets\oz_wizard_large.bmp
 WizardSmallImageFile=assets\oz_wizard_small.bmp
 OutputDir=installer_output
+#ifdef LEGACY
+; 100.15.1: نسخة Windows Server 2016 / Windows 10 قبل 1809 (مكتبة واجهة متوافقة) — تعمل أيضاً على الأحدث
+OutputBaseFilename=AUREX_HR_PRO_Setup_{#AppVer}_Server2016
+#else
 OutputBaseFilename=AUREX_HR_PRO_Setup_{#AppVer}
+#endif
+MinVersion=10.0.14393
 Compression=lzma2/max
 SolidCompression=yes
 PrivilegesRequired=admin
@@ -66,7 +72,11 @@ Name: "netmain"; Description: "{cm:NetMain}"; GroupDescription: "{cm:NetGroup}";
 Name: "netbranch"; Description: "{cm:NetBranch}"; GroupDescription: "{cm:NetGroup}"; Flags: exclusive unchecked
 
 [Files]
+#ifdef LEGACY
+Source: "dist_legacy\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
+#else
 Source: "dist\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 Source: "assets\oz_uninstall.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\oz_network.ico"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -140,8 +150,22 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
+#ifndef LEGACY
+var V: TWindowsVersion;
+#endif
 begin
   Result := True;
+#ifndef LEGACY
+  { 100.15.1: النسخة الحديثة تحتاج Windows 10 1809 / Server 2019 فما فوق؛ الأقدم (مثل Server 2016) لها مثبّت خاص }
+  GetWindowsVersionEx(V);
+  if V.Build < 17763 then
+  begin
+    MsgBox('هذا الجهاز يعمل على Windows Server 2016 أو Windows 10 قديم (بناء ' + IntToStr(V.Build) + ').' + #13#10 +
+           'استعمل المثبّت الخاص به: AUREX_HR_PRO_Setup_{#AppVer}_Server2016.exe' + #13#10 +
+           'وبعدها التحديثات تختار النسخة المناسبة لهذا الجهاز تلقائياً.', mbInformation, MB_OK);
+    Result := False;
+  end;
+#endif
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

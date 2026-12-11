@@ -88,9 +88,9 @@ def test_health_sql_service_items():
 
     class D:
         kind = "mssql"
-    auto = health.server_bg_items(D(), lambda k, d="": "1", svc=lambda: ("auto", True), autostart=True)
+    auto = [i for i in health.server_bg_items(D(), lambda k, d="": "1", svc=lambda: ("auto", True), autostart=True) if i["key"] != "os"]
     assert [i["status"] for i in auto] == [health.OK, health.OK]
-    bad = health.server_bg_items(D(), lambda k, d="": "", svc=lambda: ("manual", False))
+    bad = [i for i in health.server_bg_items(D(), lambda k, d="": "", svc=lambda: ("manual", False)) if i["key"] == "sql_service"]
     assert bad[0]["status"] == health.BAD and "يدوي" in bad[0]["detail"]
     st = health.sql_service_state(runner=lambda a: "START_TYPE : 2 AUTO_START" if a[1] == "qc" else "STATE : 4 RUNNING")
     assert st == ("auto", True)
@@ -112,3 +112,16 @@ def test_os_item_support():
     assert "2022" in health.os_item(14393, "Windows Server 2016")["detail"]
     assert health.os_item(9600, "Windows 8.1")["status"] == health.BAD
     assert health.os_item(22631, "Windows 11")["status"] == health.OK
+
+
+def test_update_picks_build_for_this_windows(monkeypatch):
+    from zkdesk import selfupdate, protect
+    data = {"version": "9.9.9", "url": "u-modern", "sha256": "a" * 64, "sig": "s1", "notes": "n",
+            "legacy": {"version": "9.9.9", "url": "u-2016", "sha256": "b" * 64, "sig": "s2"}}
+    monkeypatch.setattr(protect, "verify_update", lambda m, pub=None: m.get("sig") in ("s1", "s2"))
+    assert selfupdate.pick_build(data, 14393)["url"] == "u-2016"          # Server 2016 / Win10 1607
+    assert selfupdate.pick_build(data, 17763)["url"] == "u-modern"        # Server 2019+ / Win10 1809+
+    assert selfupdate.pick_build(data, 26100)["url"] == "u-modern"
+    assert selfupdate.pick_build(data, 14393)["notes"] == "n"
+    del data["legacy"]
+    assert selfupdate.pick_build(data, 14393) is None                     # لا نرسل نسخة حديثة لجهاز قديم
