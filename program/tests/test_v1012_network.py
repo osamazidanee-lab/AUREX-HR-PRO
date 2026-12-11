@@ -31,24 +31,24 @@ def test_roles(tmp_path):
 
 def test_join_code_roundtrip_and_wrong_pin(tmp_path):
     cf = _main_conf(tmp_path)
-    code = netsys.make_join_code(cf, KEY, "4321", ["192.168.1.10,1433"])
+    code = netsys.make_join_code(cf, KEY, "654321", ["192.168.1.10,1433"])
     assert code.startswith(netsys.JOIN_MAGIC) and "S3cret" not in code
-    d = netsys.read_join_code(code[:40] + "\n" + code[40:], "4321")        # يتحمّل فواصل الأسطر عند اللصق
+    d = netsys.read_join_code(code[:40] + "\n" + code[40:], "654321")        # يتحمّل فواصل الأسطر عند اللصق
     assert d["master"] == KEY and d["login"] == "zkapp_1" and d["servers"] == ["192.168.1.10,1433"]
     with pytest.raises(ValueError, match="الرقم السري"):
         netsys.read_join_code(code, "0000")
     with pytest.raises(ValueError):
-        netsys.read_join_code("hello", "4321")
+        netsys.read_join_code("hello", "654321")
     with pytest.raises(ValueError):
-        netsys.make_join_code(cf, KEY, "12")                                  # رقم سري قصير
+        netsys.make_join_code(cf, KEY, "1234")                                # رقم سري أقل من 6 خانات (100.12.1)
     lf = str(tmp_path / "l.json"); netsys.write_conf(lf, {"kind": "sqlite", "file": "x.db"})
     with pytest.raises(ValueError):
-        netsys.make_join_code(lf, KEY, "4321")                                # جهاز منفرد لا يصدر رموزاً
+        netsys.make_join_code(lf, KEY, "654321")                                # جهاز منفرد لا يصدر رموزاً
 
 
 def test_join_network_tries_addresses_and_saves_branch(tmp_path):
-    cf = _main_conf(tmp_path); code = netsys.make_join_code(cf, KEY, "9999", ["10.0.0.1,1433", "10.0.0.2,1433"])
-    data = netsys.read_join_code(code, "9999")
+    cf = _main_conf(tmp_path); code = netsys.make_join_code(cf, KEY, "999999", ["10.0.0.1,1433", "10.0.0.2,1433"])
+    data = netsys.read_join_code(code, "999999")
     bf, kf = str(tmp_path / "b" / "conn.json"), str(tmp_path / "b" / "dbkey.json")
     tried = []
 
@@ -124,8 +124,8 @@ def test_network_page_and_dialogs(tmp_path, monkeypatch):
     pg = netpage.NetworkPage(r, L, None, "10.12.0"); pg.resize(1300, 800); pg.show(); pg.refresh(); app.processEvents()
     assert pg.h_role.big.text() == "رئيسي" and pg.act_box.count() >= 3
     netsys.set_role(cf, "branch"); pg.refresh(); assert pg.h_role.big.text() == "فرعي"
-    pd = netpage.PairDialog(None, KEY); pd.pin.setText("2468"); pd.make()
-    assert netsys.read_join_code(pd.code.toPlainText(), "2468")["master"] == KEY
+    pd = netpage.PairDialog(None, KEY); pd.pin.setText("246810"); pd.make()
+    assert netsys.read_join_code(pd.code.toPlainText(), "246810")["master"] == KEY
     jd = netpage.JoinDialog(); jd.code.setPlainText("bad"); jd.pin.setText("1"); jd.pw.setText("abcdef"); jd.pw2.setText("abcdef"); jd.go()
     assert jd.err.text() and jd.db is None
     netpage.InstallDialog(None, migrate=False)

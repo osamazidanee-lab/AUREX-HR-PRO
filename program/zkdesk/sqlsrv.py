@@ -284,4 +284,36 @@ def open_db(conn_file, master_key):
         QUERY_TIMEOUT = max(5, min(300, int(cfg.get("timeout") or QUERY_TIMEOUT)))
     except (TypeError, ValueError):
         pass
-    return Db.mssql(conn_string(cfg["server"], cfg["database"], cred["login"], cred["pwd"]))
+    return _open_with_fallback(conn_file, cfg, cred)
+
+
+def _open_with_fallback(conn_file, cfg, cred, connect=None):
+    """100.12.1: الجهاز الفرعي يحفظ كل عناوين الرئيسي من رمز الربط (IP، اسم الجهاز، اسم النسخة). قبل هيك كان يجرّب
+    العنوان الأول المحفوظ فقط، فلو تغيّر IP الجهاز الرئيسي (DHCP بعد إعادة تشغيل الراوتر) يتوقف الفرع كلياً. الآن يجرّب
+    المحفوظ أولاً ثم الباقي، ويحفظ العنوان الذي نجح ليبدأ به المرة القادمة. connect(server) قابل للاستبدال بالاختبارات."""
+    def _default(sv):
+        hp = str(sv).split("\\")[0]
+        if "," in hp:                                       # فحص سريع للمنفذ (3 ثوان) بدل انتظار مهلة ODBC (15 ثانية) لعنوان ميت
+            import socket
+            h, _, p = hp.partition(",")
+            socket.create_connection((h.strip(), int(p.strip() or 1433)), timeout=3).close()
+        return Db.mssql(conn_string(sv, cfg["database"], cred["login"], cred["pwd"]))
+    connect = connect or _default
+    first = cfg["server"]
+    others = [s for s in (cfg.get("servers") or []) if s and s != first] if cfg.get("role") == "branch" else []
+    last = None
+    for sv in [first] + others:
+        try:
+            db = connect(sv)
+        except Exception as e:
+            last = e
+            continue
+        if sv != first:
+            try:
+                cfg = dict(cfg); cfg["server"] = sv
+                tmp = conn_file + ".tmp"
+                open(tmp, "w", encoding="utf-8").write(json.dumps(cfg, ensure_ascii=False)); os.replace(tmp, conn_file)
+            except OSError:
+                pass
+        return db
+    raise last
