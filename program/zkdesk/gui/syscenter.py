@@ -674,11 +674,13 @@ class PrefsPanel(QWidget):
         st("confirm_exit", "1" if self.confirm.isChecked() else "0"); st("currency_symbol", self.cur.text().strip())
         st("clock_12h", "1" if self.h12.isChecked() else "0"); st("auto_backup", "1" if self.bk.isChecked() else "0")
         st("alert_on_start", "1" if self.hs.isChecked() else "0")
-        st("run_bg", "1" if self.bgm.isChecked() else "0")
+        from . import bgmode                                       # 100.15.2: إعداد الخلفية خاص بهذا الجهاز فقط
+        bgmode.set_wanted(self.repo, self.bgm.isChecked(),
+                          (self.win.user or {}).get("username") if self.win is not None and getattr(self.win, "user", None) else None)
         if self.win is not None:
             try:
                 if self.bgm.isChecked():
-                    st("bg_user", self.win.user["username"]); self.win.enable_background()
+                    self.win.enable_background()
                 else:
                     self.win.disable_background()
             except Exception:

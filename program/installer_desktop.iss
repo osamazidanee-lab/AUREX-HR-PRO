@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.15.1"
+#define AppVer "100.15.2"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -26,6 +26,7 @@ OutputBaseFilename=AUREX_HR_PRO_Setup_{#AppVer}
 Compression=lzma2/max
 SolidCompression=yes
 PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=yes
 RestartApplications=no
@@ -72,12 +73,12 @@ Source: "assets\oz_network.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"
-Name: "{autoprograms}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\uninstall.ico"
+Name: "{autoprograms}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\oz_uninstall.ico"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"; Tasks: desktopicon
 ; أيقونة «إعداد الشبكة»: تفتح البرنامج مباشرة على صفحة الشبكة والسيرفر
 Name: "{autoprograms}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=page"; IconFilename: "{app}\oz_network.ico"
 Name: "{autodesktop}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=page"; IconFilename: "{app}\oz_network.ico"; Tasks: desktopicon
-Name: "{autodesktop}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\uninstall.ico"; Tasks: uninstallicon
+Name: "{autodesktop}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\oz_uninstall.ico"; Tasks: uninstallicon
 
 [InstallDelete]
 Type: files; Name: "{userdesktop}\ZKAttendancePro4.exe"
@@ -160,7 +161,12 @@ begin
   { إزالة يدوية = يُحذف ترخيص هذا الجهاز؛ الكود المستهلك يبقى مسجلاً فيطلب التثبيت القادم كوداً جديداً.
     الترقية تتم بإزالة صامتة (/VERYSILENT) فلا يُحذف الترخيص عند التحديث. }
   if (CurUninstallStep = usUninstall) and (not UninstallSilent()) then
+  begin
     DeleteFile(ExpandConstant('{userappdata}\ZKAttendancePro4\license.dat'));
+    { 100.15.2: إيقاف تشغيل السيرفر مع ويندوز (bgmode.RUN_NAME) — وإلا يبقى أمر تشغيل لملف محذوف.
+      الإزالة الصامتة (الترقية) تبقيه لأن البرنامج الجديد يستعمل نفس الأمر. }
+    RegDeleteValue(HKEY_CURRENT_USER, 'Software\Microsoft\Windows\CurrentVersion\Run', 'AUREX HR PRO Server');
+  end;
   if CurUninstallStep = usPostUninstall then
   begin
     if (not UninstallSilent()) and

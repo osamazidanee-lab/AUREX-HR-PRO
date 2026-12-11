@@ -8,7 +8,7 @@
   5) إلغاء أي جهاز فوراً، وكل عملية كتابة تُسجَّل في سجل التدقيق.
 لا علاقة لهذه الوحدة بالتفعيل/الترخيص إطلاقاً (لا تقرأ ولا تكتب أي شيء منه).
 """
-import hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, threading, time
+import copy, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, threading, time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -27,6 +27,16 @@ def app_cert_ok(cert):
         return True
     c = (cert or "").lower().encode()
     return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256,) if x)
+
+
+def unscoped(repo, scope=None):
+    """نسخة سطحية من المستودع بنطاق أقسام مستقل (None = كل الموظفين). repo.scope يضبطه البرنامج لمستخدم سطح المكتب
+    الحالي، فلا يجوز أن يحجب موظفي الأقسام الأخرى عن خادم الجوال وتيليجرام والتنبيهات (تعمل بخيوط أخرى).
+    لا نغيّر repo.scope مؤقتاً (غير آمن مع الخيوط)؛ النسخة تتشارك اتصال القاعدة وذاكرة فك التشفير نفسها."""
+    if getattr(repo, "scope", None) == scope:
+        return repo
+    r = copy.copy(repo); r.scope = scope
+    return r
 
 
 class ApiError(Exception):
@@ -133,6 +143,15 @@ class State:
         self.hits, self.fails, self.blocked = {}, {}, {}
         self.emp_qr = {}                 # token -> {eid, exp} لتفعيل تطبيق حضور الموظف بمسح QR من البرنامج
 
+    @property
+    def repo(self):
+        """المستودع بلا نطاق أقسام مستخدم سطح المكتب: الخادم يخدم كل الموظفين."""
+        return unscoped(self._repo)
+
+    @repo.setter
+    def repo(self, r):
+        self._repo = r
+
     # ---------- الأجهزة (تُحفظ في الإعدادات؛ أسرارها مشفّرة بمفتاح القاعدة)
     def devices(self):
         try:
@@ -144,9 +163,11 @@ class State:
         self.repo.set_setting("mobile_devices", json.dumps(devs, ensure_ascii=False))
 
     def revoke(self, did):
-        devs = self.devices()
+        with self.lock:
+            devs = self.devices()
+            if did in devs:
+                devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
         if did in devs:
-            devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
             self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
 
     # ---------- جوالات الموظفين لتسجيل الدخول/الخروج (صفحة /checkin — منفصلة عن تطبيق المدير أعلاه)
@@ -167,9 +188,10 @@ class State:
             self.fail(ip); raise ApiError(403, "رقم الموظف أو الرمز الشخصي غير صحيح")
         e = self.repo.employee(eid)
         did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
-        devs = self.emp_devices()
-        devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
-        self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
+        with self.lock:
+            devs = self.emp_devices()
+            devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+            self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
         self.repo.audit("mobile", "ربط جوال حضور للموظف: %s" % e["name"])
         return {"emp_device_id": did, "secret": secret, "name": e["name"]}
 
@@ -200,16 +222,19 @@ class State:
         if not e or not e["active"]:
             raise ApiError(404, "الموظف غير موجود أو معطَّل")
         did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
-        devs = self.emp_devices()
-        devs[did] = {"emp_id": e["id"], "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
-        self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
+        with self.lock:
+            devs = self.emp_devices()
+            devs[did] = {"emp_id": e["id"], "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+            self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
         self.repo.audit("mobile", "ربط جوال حضور عبر QR للموظف: %s" % e["name"])
         return {"emp_device_id": did, "secret": secret, "name": e["name"]}
 
     def revoke_emp(self, did):
-        devs = self.emp_devices()
+        with self.lock:
+            devs = self.emp_devices()
+            if did in devs:
+                devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
         if did in devs:
-            devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
             self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
 
     def verify_emp(self, method, path, headers, body, ip):
@@ -233,12 +258,7 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
-        try:
-            self._save_emp(devs)
-        except Exception:
-            pass
-        return did, d
+            return did, self._touch(self.emp_devices, self._save_emp, did, ip)
 
     # ---------- الكود
     def new_code(self):
@@ -337,12 +357,21 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
-        try:
-            self._save(devs)
-        except Exception:
-            pass
-        return did, d
+            return did, self._touch(self.devices, self._save, did, ip)
+
+    def _touch(self, load, save, did, ip):
+        """يحدّث آخر ظهور للجهاز بقراءة حديثة تحت القفل (لا يكتب فوق اقتران أو إلغاء متزامن).
+        إن أُلغي الجهاز بين التحقق والتحديث يُرفض الطلب."""
+        with self.lock:
+            devs = load(); d = devs.get(did)
+            if not d or not d.get("active"):
+                raise ApiError(401, "غير مصرّح")
+            d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip
+            try:
+                save(devs)
+            except Exception:
+                pass
+            return d
 
 
 # ---------------------------------------------------------------- بيانات الواجهة
@@ -604,6 +633,32 @@ def emp_day(repo, e):
             **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "now": datetime.now().strftime(A.FMT)}
 
 
+def errand_request(repo, e, data, need_in=True):
+    """طلب إذن خروج بكل قيود الإدارة (مفتاح الخدمة، الاستراحة، أقصى مدة، الحد الشهري، الموافقة التلقائية).
+    مشترك بين تطبيق الجوال وتيليجرام (need_in=False هناك: الطلب قد يسبق الحضور). يرجع رقم الطلب."""
+    eid = e["id"]
+    if not appctl.can(repo, eid, "errand"):
+        raise ApiError(403, "الخروج بإذن غير مفعّل لحسابك")
+    if need_in and day_state(repo, e["code"]) == "none":
+        raise ValueError("سجّل حضورك أولاً")
+    if break_info(repo, e)["open"]:
+        raise ValueError("أنت في استراحة — سجّل رجوعك أولاً")
+    c = appctl.cfg(repo); now = datetime.now()
+    exp = str(data.get("expected", "")).strip()
+    if c["errand_max_min"] and len(exp) == 5 and exp[2] == ":" and exp.replace(":", "").isdigit():
+        mins = int(exp[:2]) * 60 + int(exp[3:]) - (now.hour * 60 + now.minute)
+        if mins > c["errand_max_min"]:
+            raise ValueError("أقصى مدة للإذن %d دقيقة" % c["errand_max_min"])
+    if c["errand_month_max"]:
+        n = repo.db.one("SELECT COUNT(*) AS n FROM errands WHERE emp_id=? AND day LIKE ? AND status IN ('pending','approved','out','done')", (eid, now.strftime("%Y-%m") + "%"))
+        if int((n or {}).get("n") or 0) >= c["errand_month_max"]:
+            raise ValueError("وصلت الحد الشهري للأذونات (%d)" % c["errand_month_max"])
+    rid = errands.request(repo, eid, data.get("kind", ""), data.get("place", ""), data.get("expected", ""), data.get("note", ""))
+    if not c["errand_approval"]:
+        errands.decide(repo, rid, True, "تلقائي (لا يحتاج موافقة)")
+    return rid
+
+
 def do_errand(repo, eid, action, data):
     """طلب مشوار أو بدؤه أو الرجوع منه أو إلغاؤه، من جوال الموظف."""
     e = repo.employee(eid)
@@ -611,29 +666,19 @@ def do_errand(repo, eid, action, data):
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
     try:
         if action == "request":
-            if not appctl.can(repo, eid, "errand"):
-                raise ApiError(403, "الخروج بإذن غير مفعّل لحسابك")
-            if day_state(repo, e["code"]) == "none":
-                raise ValueError("سجّل حضورك أولاً")
-            if break_info(repo, e)["open"]:
-                raise ValueError("أنت في استراحة — سجّل رجوعك أولاً")
-            c = appctl.cfg(repo); now = datetime.now()
-            exp = str(data.get("expected", "")).strip()
-            if c["errand_max_min"] and len(exp) == 5 and exp[2] == ":" and exp.replace(":", "").isdigit():
-                mins = int(exp[:2]) * 60 + int(exp[3:]) - (now.hour * 60 + now.minute)
-                if mins > c["errand_max_min"]:
-                    raise ValueError("أقصى مدة للإذن %d دقيقة" % c["errand_max_min"])
-            if c["errand_month_max"]:
-                n = repo.db.one("SELECT COUNT(*) AS n FROM errands WHERE emp_id=? AND day LIKE ? AND status IN ('pending','approved','out','done')", (eid, now.strftime("%Y-%m") + "%"))
-                if int((n or {}).get("n") or 0) >= c["errand_month_max"]:
-                    raise ValueError("وصلت الحد الشهري للأذونات (%d)" % c["errand_month_max"])
-            rid = errands.request(repo, eid, data.get("kind", ""), data.get("place", ""), data.get("expected", ""), data.get("note", ""))
-            if not c["errand_approval"]:
-                errands.decide(repo, rid, True, "تلقائي (لا يحتاج موافقة)")
+            errand_request(repo, e, data)
         else:
             if action == "start" and break_info(repo, e)["open"]:
                 raise ValueError("أنت في استراحة — سجّل رجوعك أولاً")
-            errands.move(repo, eid, action, event_time(data["t"]) if data.get("t") and action in ("start", "back") else None)
+            when = None
+            if data.get("t") and action in ("start", "back"):
+                if not appctl.can(repo, eid, "offline"):
+                    raise ApiError(403, "التسجيل دون اتصال غير مفعّل لحسابك")
+                when = event_time(data["t"])
+                er = errands.latest(repo, eid, when)
+                if action == "back" and er and er.get("out_ts") and when.strftime(A.FMT) < str(er["out_ts"])[:19]:
+                    raise ValueError("وقت الرجوع قبل وقت الخروج")
+            errands.move(repo, eid, action, when)
     except ValueError as ex:
         raise ApiError(400, str(ex))
     repo.audit("mobile", "مشوار (%s) من جوال الموظف: %s" % (action, e["name"]))
@@ -951,8 +996,10 @@ def emp_team(repo, eid):
     """«فريقي» للمشرف: حالة زملاء القسم اليوم."""
     me = repo.employee(eid)
     out = []
+    if not me or not me.get("dept_id"):            # مشرف بلا قسم: لا فريق (لا يرى كل الموظفين)
+        return {"items": [], "in": 0, "total": 0}
     for x in repo.employees(False):
-        if not x["active"] or x["id"] == eid or (me.get("dept_id") and x.get("dept_id") != me.get("dept_id")):
+        if not x["active"] or x["id"] == eid or x.get("dept_id") != me.get("dept_id"):
             continue
         st_ = day_state(repo, x["code"]); er = errands.latest(repo, x["id"]); br = break_info(repo, x)
         lab = {"none": "لم يحضر", "in": "على رأس عمله", "out": "انصرف"}[st_]
@@ -967,6 +1014,7 @@ def emp_team(repo, eid):
 
 
 DASH_TTL = 12 * 3600
+DASH_MAX_FAILS = 5
 
 
 def dash_allowed(u):
@@ -977,7 +1025,7 @@ def dash_allowed(u):
 
 def dash_route(st, method, path, body, headers, ip, J):
     """لوحة المدير على الجوال (100.10.1): صفحة + دخول بحساب مستخدم البرنامج + بيانات اليوم."""
-    from . import dashdata
+    from . import dashdata, perms
     from zkapp import security
     if method == "GET" and path in ("/dash", "/dash/"):
         return 200, "text/html; charset=utf-8", dashdata.DASH_HTML.encode("utf-8")
@@ -991,12 +1039,33 @@ def dash_route(st, method, path, body, headers, ip, J):
             raise ApiError(429, "محاولات كثيرة — حاول بعد دقائق")
         r = st.repo.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
         r = dict(r) if r else None
+        if r and perms.lock_minutes(r.get("locked_until")):          # نفس قفل الحساب في دخول البرنامج
+            raise ApiError(429, "الحساب مقفل مؤقتاً بسبب محاولات دخول خاطئة")
         if not r or not security.check_pw(pw, r["pass_hash"]):
             security.fail("dash:" + u, "daship:" + ip); st.fail(ip)
+            if r:                                                       # 5 محاولات خاطئة = قفل 15 دقيقة (مثل البرنامج)
+                fc = int(r.get("fail_count") or 0) + 1
+                lock = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M") if fc >= DASH_MAX_FAILS else ""
+                try:
+                    st.repo.db.x("UPDATE users SET fail_count=?, locked_until=? WHERE id=?", (0 if lock else fc, lock, r["id"]))
+                except Exception:
+                    pass
+                if lock:
+                    try:
+                        from . import protect
+                        protect.record_incident("قفل حساب «%s» بعد %d محاولات دخول خاطئة (لوحة الجوال)" % (u, fc))
+                    except Exception:
+                        pass
             raise ApiError(401, "بيانات الدخول غير صحيحة")
+        if not perms.hours_ok(r.get("login_hours")):
+            raise ApiError(403, "حسابك مسموح له بالدخول فقط بين %s" % str(r.get("login_hours")).replace("-", " و "))
         if not dash_allowed(r):
             raise ApiError(403, "هذا الحساب لا يملك صلاحية تقارير الدوام")
         security.ok_login("dash:" + u, "daship:" + ip)
+        try:
+            st.repo.db.x("UPDATE users SET fail_count=0, locked_until='' WHERE id=?", (r["id"],))
+        except Exception:
+            pass
         tok = secrets.token_urlsafe(32)
         with st.lock:
             t = st.now(); st.dash = {k: v for k, v in getattr(st, "dash", {}).items() if v["exp"] > t}
@@ -1015,7 +1084,7 @@ def dash_route(st, method, path, body, headers, ip, J):
         r = st.repo.db.one("SELECT * FROM users WHERE id=? AND active=1", (ses["uid"],))
         if not r or not dash_allowed(dict(r)):
             raise ApiError(401, "الحساب لم يعد مسموحاً")
-        return J(dashdata.today_summary(st.repo))
+        return J(dashdata.today_summary(unscoped(st.repo, perms.scope(dict(r)))))   # نطاق أقسام مستخدم اللوحة نفسه، لا مستخدم سطح المكتب
     raise ApiError(404, "غير موجود")
 
 
@@ -1043,16 +1112,10 @@ def handle(st, method, raw_path, body, headers, ip):
             st.fail(ip); raise
     if method == "POST" and path == API + "/pair/status":
         return J(st.poll(str(data.get("pair_id", "")), str(data.get("poll", ""))))
-    if method == "POST" and path == API + "/pair/emp":
-        try:
-            return J(st.emp_pair(str(data.get("code", "")), str(data.get("pin", "")), str(data.get("dev", "")), ip))
-        except ApiError:
-            st.fail(ip); raise
+    if method == "POST" and path == API + "/pair/emp":                # emp_pair يعدّ المحاولة الخاطئة بنفسه (مرة واحدة)
+        return J(st.emp_pair(str(data.get("code", "")), str(data.get("pin", "")), str(data.get("dev", "")), ip))
     if method == "POST" and path == API + "/pair/emp/qr":
-        try:
-            return J(st.emp_pair_qr(str(data.get("token", "")), str(data.get("dev", "")), str(data.get("cert", "")), ip))
-        except ApiError:
-            st.fail(ip); raise
+        return J(st.emp_pair_qr(str(data.get("token", "")), str(data.get("dev", "")), str(data.get("cert", "")), ip))
     if method == "POST" and path == API + "/checkin":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         return J(do_checkin(st.repo, info["emp_id"], data))
@@ -1179,8 +1242,11 @@ class _H(BaseHTTPRequestHandler):
     def _do(self, method):
         st = self.server.state
         try:
-            n = int(self.headers.get("Content-Length") or 0)
-            if n > MAX_BODY:
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise ApiError(400, "Content-Length غير صالح")
+            if n < 0 or n > MAX_BODY:
                 raise ApiError(413, "كبير")
             body = self.rfile.read(n) if n else b""
             code, ctype, out = handle(st, method, self.path, body, self.headers, self.client_address[0])
@@ -1201,6 +1267,22 @@ class _H(BaseHTTPRequestHandler):
         self._do("POST")
 
 
+class _TLSServer(ThreadingHTTPServer):
+    """مقبس الاستماع عادي؛ مصافحة TLS تتم داخل خيط كل اتصال وبمهلة، فاتصال خامل واحد لا يجمّد الخادم."""
+    daemon_threads = True
+    ctx = None
+    HANDSHAKE_TIMEOUT = 10
+
+    def process_request_thread(self, request, client_address):
+        try:
+            request.settimeout(self.HANDSHAKE_TIMEOUT)
+            request = self.ctx.wrap_socket(request, server_side=True)
+        except (OSError, ValueError):              # ssl.SSLError فرع من OSError
+            self.shutdown_request(request)
+            return
+        super().process_request_thread(request, client_address)
+
+
 class Server:
     def __init__(self, repo, port=8787):
         self.repo, self.port, self.state, self.httpd, self.thread = repo, port, State(repo), None, None
@@ -1210,9 +1292,8 @@ class Server:
         if self.httpd:
             return
         cp, kp, self.fingerprint = ensure_cert()
-        h = ThreadingHTTPServer(("0.0.0.0", self.port), _H); h.state = self.state; h.daemon_threads = True
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2; ctx.load_cert_chain(cp, kp)
-        h.socket = ctx.wrap_socket(h.socket, server_side=True)
+        h = _TLSServer(("0.0.0.0", self.port), _H); h.state = self.state; h.ctx = ctx
         self.httpd = h; self.thread = threading.Thread(target=h.serve_forever, daemon=True); self.thread.start()
 
     def stop(self):

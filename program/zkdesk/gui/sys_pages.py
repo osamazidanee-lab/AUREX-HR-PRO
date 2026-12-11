@@ -53,8 +53,7 @@ def do_backup(parent, repo, tables=None, label="all", user=""):
         path, _ = QFileDialog.getSaveFileName(parent, "حفظ النسخة الاحتياطية", path, "نسخة احتياطية (*.zkbak)")
         if not path:
             return None
-    with open(path, "wb") as f:
-        f.write(backup.make(repo, pw, tables))
+    backup.write_file(path, backup.make(repo, pw, tables))     # تُبنى أولاً ثم كتابة ذرّية: الفشل لا يترك ملفاً فارغاً
     try:
         repo.audit(user, "نسخة احتياطية: %s" % label)
     except Exception:

@@ -88,9 +88,12 @@ def test_health_sql_service_items():
 
     class D:
         kind = "mssql"
-    auto = health.server_bg_items(D(), lambda k, d="": "1", svc=lambda: ("auto", True), autostart=True)
+    # بند نظام التشغيل (os) يظهر على ويندوز فقط، فنستبعده ليبقى الاختبار نفسه على كل الأنظمة
+    def items(*a, **k):
+        return [i for i in health.server_bg_items(*a, **k) if i["key"] != "os"]
+    auto = items(D(), lambda k, d="": "1", svc=lambda: ("auto", True), autostart=True)
     assert [i["status"] for i in auto] == [health.OK, health.OK]
-    bad = health.server_bg_items(D(), lambda k, d="": "", svc=lambda: ("manual", False))
+    bad = items(D(), lambda k, d="": "", svc=lambda: ("manual", False))
     assert bad[0]["status"] == health.BAD and "يدوي" in bad[0]["detail"]
     st = health.sql_service_state(runner=lambda a: "START_TYPE : 2 AUTO_START" if a[1] == "qc" else "STATE : 4 RUNNING")
     assert st == ("auto", True)

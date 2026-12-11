@@ -64,7 +64,10 @@ def _reads(repo):
 
 
 def ack(repo, emp_id, bid):
-    r = _reads(repo); k = str(int(bid))
+    k = str(int(bid))
+    if k not in {str(x.get("id")) for x in _load(repo, "bc_list") if isinstance(x, dict)}:
+        raise ValueError("التعميم غير موجود")
+    r = _reads(repo)
     if emp_id not in r.setdefault(k, []):
         r[k].append(emp_id)
     keep = sorted(r, key=int)[-CAP:]
@@ -108,6 +111,8 @@ def decide_fix(repo, fid, approve, by=""):
         raise ValueError("الطلب غير موجود أو بُتّ فيه")
     if approve:
         e = repo.employee(x["emp_id"])
+        if not e:
+            raise ValueError("الموظف صاحب الطلب غير موجود (ربما حُذف أو خارج أقسامك) — لا يمكن اعتماده")
         repo.add_punches(0, [(e["code"], "%s %s:00" % (x["day"], x["t"]), 0, 0)], "mobile-fix")
     x["status"] = "approved" if approve else "rejected"; x["by"] = by
     _save(repo, "fix_list", items)
@@ -190,6 +195,8 @@ def geo_check(repo, g):
     except ValueError:
         return True, ""
     try:
+        if not isinstance(g, (list, tuple)) or len(g) < 2:
+            raise ValueError
         lat, lon = float(g[0]), float(g[1])
         if not (-90 <= lat <= 90 and -180 <= lon <= 180):
             raise ValueError

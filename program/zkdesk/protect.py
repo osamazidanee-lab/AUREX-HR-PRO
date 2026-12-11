@@ -185,7 +185,9 @@ def check_revoked(db, serial, owner_pub, doc=None):
         old = get("revoked_ts")
         if str(doc.get("ts", "")) >= old:                 # لا نقبل قائمة أقدم من المحفوظة (منع إرجاع قائمة قديمة)
             put("revoked_doc", json.dumps(doc)); put("revoked_ts", str(doc.get("ts", "")))
-    else:
+        else:
+            serials = None                                # 100.15.2: قائمة أقدم موقّعة لا تُستعمل أبداً — نعتمد المحفوظة الأحدث
+    if serials is None:
         try:
             serials = parse_revoked(json.loads(get("revoked_doc") or "{}"), owner_pub) or set()
         except ValueError:

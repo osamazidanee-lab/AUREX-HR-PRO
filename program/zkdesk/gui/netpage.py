@@ -433,9 +433,8 @@ class NetworkPage(Page):
             self.log("تحويل الجهاز إلى سيرفر رئيسي (SQL Server)")
             from . import bgmode                                      # 100.15.0: السيرفر يعمل بالخلفية دائماً ومع تشغيل ويندوز
             try:
-                self.repo.set_setting("run_bg", "1")
-                if self.win is not None and getattr(self.win, "user", None):
-                    self.repo.set_setting("bg_user", self.win.user["username"])
+                u = self.win.user["username"] if self.win is not None and getattr(self.win, "user", None) else None
+                bgmode.set_wanted(self.repo, True, u)                  # 100.15.2: إعداد خاص بهذا الجهاز
             except Exception:
                 pass
             bgmode.set_autostart(True)

@@ -2306,7 +2306,7 @@ class PayrollPage(Page):
         path, _ = QFileDialog.getSaveFileName(self, "كل القسائم", "payslips_%s.pdf" % month, "PDF (*.pdf)")
         if not path:
             return
-        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        company = self._company()
         from . import pdf
         html = slips_bulk_html(month, items, company, self.repo)
         pdf.write(path, html)
@@ -2352,6 +2352,18 @@ class PayrollPage(Page):
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(d.reject); bb.accepted.connect(d.accept); v.addWidget(bb)
         d.exec()
 
+    def _company(self):
+        """اسم الشركة للقسائم: اسم العميل في الترخيص (المفتاح «customer» — كان يُقرأ «name» الغائب فيظهر فارغاً)،
+        وإلا اسم الشركة من الإعدادات."""
+        info = getattr(self.lc, "info", None) or {}
+        name = str(info.get("customer") or "").strip()
+        if not name:
+            try:
+                name = self.repo.setting("company_name", "") or ""
+            except Exception:
+                name = ""
+        return name
+
     def slip(self):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
@@ -2360,7 +2372,7 @@ class PayrollPage(Page):
             return
         x = self.res[i]; path, _ = QFileDialog.getSaveFileName(self, "قسيمة الراتب", "payslip_%s_%s.pdf" % (x["emp"]["code"], self.m.currentText()), "PDF (*.pdf)")
         if path:
-            save_slip(path, self.m.currentText(), x, self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
+            save_slip(path, self.m.currentText(), x, self._company()); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
 
     def weekly(self):
         i = self.t.currentRow()
@@ -2369,7 +2381,7 @@ class PayrollPage(Page):
         if not self.need("export"):
             return
         from . import more
-        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        company = self._company()
         more.week_dialog(self, self.repo, self.res[i]["emp"], company, self.log).exec()
 
     def annual(self):
@@ -2383,7 +2395,7 @@ class PayrollPage(Page):
         path, _ = QFileDialog.getSaveFileName(self, "قسيمة سنوية", "payslip_%s_%s.pdf" % (e["code"], year), "PDF (*.pdf)")
         if not path:
             return
-        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        company = self._company()
 
         def work():
             from . import pdf

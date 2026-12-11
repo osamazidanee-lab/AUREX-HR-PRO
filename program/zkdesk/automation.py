@@ -125,9 +125,15 @@ def sync_clocks(repo, factory=None, opener=None, now=None):
     return res
 
 
+def _unscoped(repo):
+    from .mobile import unscoped
+    return unscoped(repo)
+
+
 def tick(repo, limit=0, factory=None, opener=None, now=None):
     """يُستدعى كل دقيقة من النافذة الرئيسية (في خيط): يسحب ما حان من الأجهزة (كل جهاز بفترته)، يضبط الساعات يومياً،
     يكشف التلاعب، ويرسل التقارير المستحقة."""
+    repo = _unscoped(repo)          # التقارير والتنبيهات وطلبات تيليجرام لكل الموظفين، لا لأقسام مستخدم سطح المكتب
     out = {"sync": None, "reports": []}
     now = now or datetime.now()
     due = due_devices(repo, now)
@@ -159,6 +165,7 @@ def tick(repo, limit=0, factory=None, opener=None, now=None):
 def attendance_alerts(repo, now=None, opener=None):
     """تنبيهات فورية: (1) موظف وصل متأخراً، (2) لم يبصم بعد مرور N ساعة على بداية دوامه. مرة واحدة لكل موظف في اليوم."""
     from . import attendance as A
+    repo = _unscoped(repo)
     c = tgreport.conf(repo); now = now or datetime.now()
     if not (c["token"] and c["chat"]):
         return []

@@ -8,15 +8,17 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 MAGIC = b"ZKBK2"
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
-TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands"]
+TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts"]
 # اسم الحقل المشفّر لكل عمود (AAD)
-ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "hourly_rate", "base_salary", "allowances", "ot_rate")},
+ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no",
+                                    "hourly_rate", "base_salary", "allowances", "ot_rate")},
+       "contracts": {"salary": "salary"},
        "loans": {"amount": "loan_amount", "installment": "loan_inst"}, "adjustments": {"amount": "adj_amount"},
        "hr_files": {"data": "file_data"}, "hr_loan_requests": {"amount": "loan_amount"}}
 # أقسام النسخة الجزئية: اسم القسم -> جداوله (الأب أولاً)
 SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays"], "leaves": ["leaves", "errands"], "loans": ["loans", "hr_loan_requests"],
             "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches"], "users": ["users"], "audit": ["audit"],
-            "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"], "files": ["hr_files"]}
+            "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"], "files": ["hr_files"], "contracts": ["contracts"]}
 
 
 class BackupError(Exception):
@@ -73,7 +75,25 @@ def make(repo, pw, tables=None):
 
 
 def default_name(label="all"):
-    return "ZK-backup-%s-%s.zkbak" % (label, datetime.now().strftime("%Y%m%d-%H%M"))
+    return "ZK-backup-%s-%s.zkbak" % (label, datetime.now().strftime("%Y%m%d-%H%M%S"))
+
+
+def write_file(path, blob):
+    """كتابة ذرّية: ملف مؤقت ثم استبدال — لا يبقى ملف فارغ/مقطوع ولا تُتلف نسخة سابقة بنفس الاسم عند الفشل."""
+    tmp = path + ".tmp"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(blob)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+    return path
 
 
 def restore(repo, blob, pw, tables=None):
@@ -176,9 +196,8 @@ def auto_backup(repo, keep=10):
     if not pw:
         return None
     d = backup_dir()
-    path = os.path.join(d, "ZK-auto-%s.zkbak" % datetime.now().strftime("%Y%m%d-%H%M"))
-    with open(path, "wb") as f:
-        f.write(make(repo, pw))
+    path = os.path.join(d, "ZK-auto-%s.zkbak" % datetime.now().strftime("%Y%m%d-%H%M%S"))
+    write_file(path, make(repo, pw))          # تُبنى النسخة أولاً؛ أي فشل لا يترك ملفاً فارغاً
     autos = sorted(x for x in os.listdir(d) if x.startswith("ZK-auto-") and x.endswith(".zkbak"))
     for old in autos[:-keep]:
         try:

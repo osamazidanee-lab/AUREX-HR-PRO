@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.15.1"
+VERSION = "100.15.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -765,16 +765,32 @@ class MainWindow(QMainWindow):
         self.health_btn.setToolTip(T("فحص النظام: الشبكة والأجهزة والسرعة وقاعدة البيانات") + ("\n" + "\n".join("• " + T(a) for a in self._health_alerts) if n else ""))
 
     def _health_tick(self):
-        """فحص خفيف بالخلفية كل نصف ساعة: أي مشكلة تظهر على زر 🩺 فوراً."""
-        if self._health_busy or self._locked or not self.isVisible():     # نافذة مخفية/مغلقة (أو اختبار) = لا فحص بالخلفية
+        """فحص خفيف بالخلفية كل نصف ساعة: أي مشكلة تظهر على زر 🩺 فوراً.
+        100.15.2: فحص إلغاء الترخيص يعمل دائماً — حتى والنافذة مخفية/مقفلة (وضع السيرفر بالخلفية بالضبط)؛
+        باقي الفحص (التنبيهات وتيليجرام) فقط والنافذة ظاهرة أو السيرفر بالخلفية."""
+        if self._health_busy:
             return
+        full = (self.isVisible() and not self._locked) or getattr(self, "_bg_mode", False)
         from .. import health
         self._health_busy = True
 
         def done(res, err):
             self._health_busy = False
-            self.set_health_alerts(["تعذّر فحص النظام"] if err else (res or []))
+            if full:
+                self.set_health_alerts(["تعذّر فحص النظام"] if err else (res or []))
+
+        def lic_check():
+            out = []
+            try:                                                   # 100.13.0: إلغاء التراخيص عن بعد
+                if hasattr(self.lc, "check_revoked") and self.lc.check_revoked():
+                    out.append("أُلغي ترخيص هذا الجهاز من المالك")
+            except Exception:
+                pass
+            return out
+
         def work():
+            if not full:
+                return lic_check()
             alerts = health.quick_alerts(self.repo)
             try:                                                   # 100.13.0: محاولات الاختراق المسجلة → تيليجرام فوراً
                 from .. import protect
@@ -786,11 +802,7 @@ class MainWindow(QMainWindow):
                     alerts = ["محاولات تلاعب مسجلة: %d" % len(inc)] + alerts
             except Exception:
                 pass
-            try:                                                   # 100.13.0: إلغاء التراخيص عن بعد
-                if hasattr(self.lc, "check_revoked") and self.lc.check_revoked():
-                    alerts = ["أُلغي ترخيص هذا الجهاز من المالك"] + alerts
-            except Exception:
-                pass
+            alerts = lic_check() + alerts
             try:
                 if getattr(self, "net_role", "single") != "branch":
                     health.telegram_alert(self.repo, alerts)
@@ -1353,10 +1365,8 @@ class MainWindow(QMainWindow):
             self.repo.db.close()
         except Exception:
             pass
-        import subprocess, sys as _sys
         try:
-            env = os.environ.copy(); env.pop("_MEIPASS2", None)
-            subprocess.Popen([_sys.executable] + [a for a in _sys.argv if not a.startswith("--netsetup")], close_fds=True, env=env)
+            relaunch(lambda a: not a.startswith("--netsetup"))
         except Exception:
             pass
         os._exit(0)
@@ -1378,7 +1388,6 @@ class MainWindow(QMainWindow):
             self.repo.db.close()
         except Exception:
             pass
-        import subprocess, sys as _sys
         try:
             # عطل خطير اكتُشف بالتجربة الفعلية على جهاز حقيقي: نسخة exe المجمَّعة onefile (PyInstaller) تضبط
             # متغيّر بيئة داخلي _MEIPASS2 يشير لمجلد الاستخراج المؤقّت الخاص بهذه العملية بالذات. subprocess.Popen
@@ -1388,14 +1397,95 @@ class MainWindow(QMainWindow):
             # "No module named '_sqlite3'" لأنه ملف .pyd صار لحظياً غير قابل للقراءة/مؤشّر على مجلد انحذف.
             # الحل الموثّق من PyInstaller نفسه لإعادة تشغيل نفس البرنامج: شطب _MEIPASS2 من البيئة قبل Popen
             # حتى تستخرج العملية الجديدة نسخة مستقلة بمجلد مؤقّت خاص فيها، بلا أي اعتماد على العملية القديمة.
-            env = os.environ.copy(); env.pop("_MEIPASS2", None)
-            subprocess.Popen([_sys.executable] + _sys.argv, close_fds=True, env=env)
+            # 100.15.2: PyInstaller 6 لم يعد يستعمل _MEIPASS2؛ الطريقة الموثّقة الآن PYINSTALLER_RESET_ENVIRONMENT=1 (راجع relaunch).
+            relaunch()
         except Exception:
             pass
         os._exit(0)  # إنهاء فوري ومضمون للعملية الحالية (بعد التنظيف فوق) بدل الاعتماد على حلقة أحداث Qt
 
 
 # ------------------------------------------------------------------ التشغيل
+_INSTANCE = {"server": None, "win": None}       # 100.15.2: حارس النسخة الواحدة + النافذة التي تُظهَر عند تشغيل ثانٍ
+_OWNER_GATE = {"ok": None}                        # 100.15.2: نتيجة سؤال كود المالك بهذا التشغيل (None = لم يُسأل)
+
+
+def relaunch(keep=lambda a: True):
+    """إعادة تشغيل البرنامج نفسه بعملية مستقلة. 100.15.2: PyInstaller 6 يعتمد PYINSTALLER_RESET_ENVIRONMENT=1
+    (وليس _MEIPASS2) كي تستخرج العملية الجديدة مجلدها المؤقت الخاص بدل مجلد العملية المنتهية؛ والنسخة المجمّعة
+    sys.argv[0] فيها هو مسار exe نفسه فلا يُمرَّر مرتين."""
+    import subprocess
+    args = [a for a in sys.argv[1:] if keep(a)]
+    cmd = [sys.executable] + args if getattr(sys, "frozen", False) else [sys.executable] + sys.argv[:1] + args
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1"); env.pop("_MEIPASS2", None)
+    release_single_instance()                      # النسخة الجديدة تأخذ الحارس فوراً ولا تظن أن هذه ما زالت تعمل
+    return subprocess.Popen(cmd, close_fds=True, env=env)
+
+
+def instance_name():
+    """اسم حارس النسخة الواحدة: خاص بكل مستخدم ويندوز (الأنابيب المسمّاة مشتركة بين جلسات الجهاز)."""
+    import getpass, hashlib
+    try:
+        u = getpass.getuser()
+    except Exception:
+        u = os.environ.get("USERNAME") or os.environ.get("USER") or "user"
+    return "AUREX_HR_PRO-%s" % hashlib.sha256(u.lower().encode("utf-8")).hexdigest()[:16]
+
+
+def _show_existing():
+    win = _INSTANCE.get("win")
+    if win is not None:
+        QTimer.singleShot(0, win.show_from_tray)
+        return
+    for w in QApplication.topLevelWidgets():                 # ما زال عند حوار الدخول/التفعيل
+        if w.isVisible():
+            w.raise_(); w.activateWindow()
+
+
+def single_instance(name=None):
+    """True إن كانت هذه أول نسخة لهذا المستخدم (وتصبح هي الحارس)، وFalse إن كانت هناك نسخة تعمل — تُطلب منها
+    الظهور (show_from_tray) وعلى هذه أن تخرج. يتعافى من اسم عالق لنسخة انهارت (QLocalServer.removeServer)."""
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+    name = name or instance_name()
+    sock = QLocalSocket()
+    sock.connectToServer(name)
+    if sock.waitForConnected(700):
+        sock.write(b"show\n"); sock.flush(); sock.waitForBytesWritten(700); sock.disconnectFromServer()
+        return False
+    srv = QLocalServer()
+    srv.setSocketOptions(QLocalServer.UserAccessOption)
+    if not srv.listen(name):
+        QLocalServer.removeServer(name)                   # اسم عالق من نسخة سابقة انتهت فجأة
+        if not srv.listen(name):
+            return True                                   # تعذّر الحارس: لا نمنع التشغيل
+
+    def on_conn():
+        while srv.hasPendingConnections():
+            c = srv.nextPendingConnection()
+            c.readyRead.connect(c.readAll); c.disconnected.connect(c.deleteLater)
+        _show_existing()
+    srv.newConnection.connect(on_conn)
+    _INSTANCE["server"] = srv
+    return True
+
+
+def release_single_instance():
+    srv = _INSTANCE.get("server")
+    if srv is not None:
+        try:
+            srv.close()
+        except Exception:
+            pass
+        _INSTANCE["server"] = None
+
+
+def owner_gate():
+    """100.15.2: كود المالك قبل جعل هذا الجهاز سيرفر SQL — يُسأل مرة واحدة بكل تشغيل."""
+    if _OWNER_GATE["ok"] is None:
+        from .syscenter import require_owner_code
+        _OWNER_GATE["ok"] = bool(require_owner_code(None, None))
+    return _OWNER_GATE["ok"]
+
+
 def start_db(app):
     """يفتح قاعدة البيانات بكلمة السر؛ أول مرة ينشئها. يرجع (db, master_key) أو None."""
     first = not (os.path.exists(CONN_FILE) and dbpass.exists(DBKEY_FILE))
@@ -1428,6 +1518,11 @@ def start_db(app):
                 key = os.urandom(32)
                 want = dlg.server.text().strip() or DEFAULT_SERVER
                 sv, err = sqlsrv.detect_server(want)
+                if sv and not owner_gate():
+                    # 100.15.2: وجود SQL Server على الجهاز لا يكفي — بلا كود المالك يعمل كجهاز منفرد (قاعدة محلية)
+                    msg(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
+                        "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.", False)
+                    sv = None
                 if sv:
                     sqlsrv.provision(sv, "ZKAttendancePro4", key, CONN_FILE)
                 else:
@@ -1509,16 +1604,19 @@ def main():
     if sc != 100 and "QT_SCALE_FACTOR" not in os.environ:
         os.environ["QT_SCALE_FACTOR"] = "%.2f" % (sc / 100.0)
     app = QApplication(sys.argv)
+    if not single_instance():                                     # 100.15.2: نسخة واحدة لكل مستخدم — تُظهر الموجودة وتخرج
+        return 0
     app.setApplicationName("AUREX HR PRO"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); fonts.apply(app); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
     # من المثبّت: --netsetup main (تثبيت SQL Server قبل إنشاء القاعدة) أو --netsetup branch (ربط بسيرفر مباشرة)
     ns = next((a.split("=", 1)[-1] for a in sys.argv if a.startswith("--netsetup")), "")
-    if ns.endswith("main") and netsys.is_windows() and not netsys.sql_installed() and not os.path.exists(CONN_FILE):
-        from .syscenter import require_owner_code                 # 100.15.0: نسخة السيرفر بكود المالك فقط
-        if require_owner_code(None, None):
-            netpage.InstallDialog(None, migrate=False).exec()
+    if ns.endswith("main") and netsys.is_windows() and not os.path.exists(CONN_FILE):
+        # 100.15.0: نسخة السيرفر بكود المالك فقط — 100.15.2: حتى لو كان SQL Server مثبّتاً مسبقاً
+        if owner_gate():
+            if not netsys.sql_installed():
+                netpage.InstallDialog(None, migrate=False).exec()
             bgmode.set_autostart(True)
         else:
             QMessageBox.information(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
@@ -1577,7 +1675,7 @@ def main():
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     splash.hide()
     if bg_user is not None:
-        win = MainWindow(repo, lc, user)
+        win = MainWindow(repo, lc, user); _INSTANCE["win"] = win
         if not win.enable_background(start_hidden=True):              # لا توجد منطقة أيقونات: افتح عادي بعد الدخول
             ld = LoginDialog(db, False, lock_user=user["username"])
             if ld.exec() != QDialog.Accepted:
@@ -1586,15 +1684,15 @@ def main():
         return app.exec()
     loader = brandfx.LoadingCard(_loading_steps(repo)); loader.run()
     loader.status.setText("جارِ تجهيز الواجهة..."); QApplication.processEvents()
-    win = MainWindow(repo, lc, user)
+    win = MainWindow(repo, lc, user); _INSTANCE["win"] = win
     loader.close()
     # فتح النافذة مكبّرة دائماً بدل الاعتماد على حجم افتراضي قد يكون صغيراً على بعض الشاشات (طلب المستخدم:
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     center_main(win); win._shown_once = True
     if bgmode.wanted(repo, win.net_role):                          # السيرفر: يبقى شغّالاً بالخلفية دائماً
-        if repo.setting("run_bg", "") == "" :
-            repo.set_setting("run_bg", "1"); repo.set_setting("bg_user", user["username"])
+        if not bgmode.is_set(repo):                                # 100.15.2: الإعداد خاص بهذا الجهاز
+            bgmode.set_wanted(repo, True, user["username"])
         win.enable_background()
     elif bgmode.autostart_enabled():
         bgmode.set_autostart(False)
