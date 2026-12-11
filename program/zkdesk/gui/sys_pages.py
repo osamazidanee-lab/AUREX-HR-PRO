@@ -243,8 +243,8 @@ class AutoPage(Page):
         from PySide6.QtCore import QTime
         from . import uikit
         self.uk = uikit
-        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #075985,stop:.55 #0EA5E9,stop:1 #16A34A);border:none;border-radius:20px}"
-                                 "QPushButton#herobtn2{background:#fff;color:#075985;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border:none;border-radius:20px}"
+                                 "QPushButton#herobtn2{background:#fff;color:#1E3A8A;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
         self.h_next, self.h_devs, self.h_every = hero_stat(self, "للسحب التالي", "—"), hero_stat(self, "جهاز مربوط", "0"), hero_stat(self, "السحب كل", "—")
         sv = QPushButton(T("حفظ كل الإعدادات")); sv.setObjectName("herobtn2"); sv.setMinimumHeight(38); sv.setProperty("perm", "automation"); sv.clicked.connect(self.save); self._head.layout().addWidget(sv)
         tabs = uikit.panel(margins=(8, 8, 8, 8)); th, self._tabs = uikit.seg_row([(i, t) for i, t in enumerate(("السحب من الأجهزة", "التقارير المجدولة", "التنبيهات الفورية", "البوت والأوامر", "سجل الإرسال"))], 0, self._tab, self)
@@ -1070,7 +1070,7 @@ class DoorGatesPage(Page):
         super().__init__(repo, lc, "بوابات الدخول", "من دخل الشركة اليوم ومن أي باب — أجهزة فتح أبواب فقط، لا تدخل في حساب الدوام والرواتب")
         from . import uikit
         self.uk = uikit
-        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0B1B3F,stop:1 #334155);border:none;border-radius:20px}"
+        self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border:none;border-radius:22px}"
                                  "QPushButton#herobtn2{background:#fff;color:#0B1B3F;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
         self.h_g, self.h_o, self.h_p = hero_stat(self, "بوابات"), hero_stat(self, "مرة فتح اليوم"), hero_stat(self, "شخص مختلف")
         b = QPushButton(T("تحديث الآن")); b.setObjectName("herobtn2"); b.setMinimumHeight(38); b.clicked.connect(self.refresh); self._head.layout().addWidget(b)

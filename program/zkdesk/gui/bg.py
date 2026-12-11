@@ -30,33 +30,134 @@ def _lerp(a, b, t):
 
 
 class AnimatedBackground(QWidget):
-    """خلفية: تدرّج داكن + 4 كرات ضوئية تتحرك ببطء، وتنتقل بسلاسة بين لوحات الألوان.
-    FPS 20 بدل 30 (أخف على المعالج بشكل ملحوظ، والفرق البصري غير محسوس عملياً لحركة بطيئة كهاي)، وتوقّف
-    الرسم تماماً لما تكون النافذة مصغّرة (Minimize) أو غير ظاهرة — قبل هيك كان الرسم يستمر حتى لو الشاشة
-    مصغّرة، وهذا كان يستهلك معالج بلا داعي طول فترة فتح البرنامج (أحد أسباب "البرنامج ثقيل")."""
-    FPS = 20
+    """خلفية «ملكي ذهبي» (100.11.0): أبيض لؤلؤي بلمسة كحلي من فوق وذهبي من تحت، وبقع ضوء تطوف ببطء
+    وفقاعات صاعدة. الحركة تعمل بالشاشة الرئيسية فقط (الصفحات الداخلية فيها جداول كبيرة، وإعادة رسمها
+    15 مرة بالثانية تثقّل البرنامج)، وتتوقّف تماماً والنافذة مصغّرة أو مخفية."""
+    FPS = 15
+    BUBBLES = ((.06, 14, 13, 0), (.14, 22, 17, 3), (.22, 10, 11, 6), (.31, 18, 15, 1.5), (.40, 12, 12, 8), (.52, 26, 19, 4), (.61, 9, 10, 2),
+               (.69, 16, 14, 7), (.77, 20, 16, .5), (.85, 11, 12, 5), (.92, 24, 18, 9), (.47, 8, 9, 10), (.27, 13, 13, 11), (.73, 10, 11, 12))
 
     def __init__(self, parent=None, theme_name="home"):
         super().__init__(parent)
-        self.t = 0.0
-        self.cur = [QColor(c) for c in PALETTES[theme_name]]
-        self.tgt = list(self.cur)
+        self.t = 0.0; self.moving = False
         self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.setInterval(int(1000 / self.FPS))
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
+        self.set_theme(theme_name)
 
     def set_theme(self, name):
-        self.tgt = [QColor(c) for c in PALETTES.get(name, PALETTES["home"])]
+        """الحركة بالرئيسية فقط؛ باقي الأقسام خلفية ثابتة بنفس الألوان."""
+        self.moving = (name == "home")
+        if self.moving and not self.timer.isActive():
+            self.timer.start()
+        elif not self.moving and self.timer.isActive():
+            self.timer.stop()
+        self.update()
 
     def tick(self):
         w = self.window()
         if not self.isVisible() or (w and w.isMinimized()):
             return
-        self.t += 0.012
-        self.cur = [_lerp(a, b, 0.07) for a, b in zip(self.cur, self.tgt)]
-        self.update()
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QRegion
+        old = self._bubble_rects(); self.t += 1.0 / self.FPS
+        reg = QRegion()
+        for r in old + self._bubble_rects():         # يُعاد رسم مواضع الفقاعات فقط (لا الشاشة كلها) — خفيف جداً
+            reg += QRect(int(r.x()) - 3, int(r.y()) - 3, int(r.width()) + 6, int(r.height()) + 6)
+        self.update(reg)
+
+    def _bubble_rects(self):
+        import math
+        W, H = self.width(), self.height(); out = []
+        for x, size, dur, delay in self.BUBBLES:
+            k = ((self.t + delay) % dur) / dur
+            y = H + 30 - k * (H + 80); bx = x * W + 14 * math.sin(k * 6.28)
+            out.append(QRectF(bx - size / 2, y - size / 2, size, size))
+        return out
+
+    def _cache(self):
+        """الخلفية الثابتة وبقع الضوء تُرسم مرة واحدة لكل مقاس نافذة، وكل إطار يكتفي بنسخها (أخف بكثير)."""
+        from PySide6.QtGui import QPixmap, QRadialGradient
+        key = (self.width(), self.height(), theme.DARK)
+        if getattr(self, "_ck", None) == key:
+            return
+        W, H = max(1, self.width()), max(1, self.height())
+        base = QPixmap(W, H); p = QPainter(base)
+        g = QLinearGradient(0, 0, W, H); g.setColorAt(0, QColor(theme.c("#F5F7FF"))); g.setColorAt(1, QColor(theme.c("#FFFBEB"))); p.fillRect(0, 0, W, H, g); p.end()
+        blobs = []
+        for col, a, rr in (("#C7D2FE", 210, .42), ("#FDE68A", 190, .40), ("#EEF2FF", 160, .22)):
+            r = int(max(W, H) * rr); pm = QPixmap(2 * r, 2 * r); pm.fill(Qt.transparent); q = QPainter(pm); q.setRenderHint(QPainter.Antialiasing)
+            rg = QRadialGradient(r, r, r); c0 = QColor(col); c0.setAlpha(a); c1 = QColor(col); c1.setAlpha(0); rg.setColorAt(0, c0); rg.setColorAt(1, c1)
+            q.setPen(Qt.NoPen); q.setBrush(rg); q.drawEllipse(0, 0, 2 * r, 2 * r); q.end(); blobs.append((pm, r))
+        self._base, self._blobs, self._ck = base, blobs, key
 
     def paintEvent(self, e):
-        p = QPainter(self); g = QLinearGradient(0, 0, self.width(), self.height()); g.setColorAt(0, QColor(theme.c("#F5F8FF"))); g.setColorAt(1, QColor(theme.c("#F7F3FF"))); p.fillRect(self.rect(), g); p.end()
+        import math
+        from PySide6.QtGui import QRadialGradient
+        self._cache()
+        p = QPainter(self); W, H = self.width(), self.height(); t = self.t
+        p.drawPixmap(e.rect(), self._base, e.rect())
+        if theme.DARK:
+            p.end(); return
+        (b1, r1), (b2, r2), (b3, r3) = self._blobs
+        p.drawPixmap(int(W * .92 - r1), int(H * -.05 - r1), b1)
+        p.drawPixmap(int(W * .02 - r2), int(H * 1.02 - r2), b2)
+        p.drawPixmap(int(W * .45 - r3), int(H * .45 - r3), b3)
+        if self.moving:
+            p.setRenderHint(QPainter.Antialiasing)
+            for x, size, dur, delay in self.BUBBLES:
+                k = ((t + delay) % dur) / dur
+                y = H + 30 - k * (H + 80); bx = x * W + 14 * math.sin(k * 6.28)
+                a = int(200 * min(1.0, k * 8) * min(1.0, (1 - k) * 3))
+                rg = QRadialGradient(bx - size * .15, y - size * .15, size * .6); rg.setColorAt(0, QColor(255, 255, 255, a)); rg.setColorAt(1, QColor(255, 255, 255, a // 6))
+                p.setBrush(rg); pen = QPen(QColor(30, 58, 138, a // 3)); pen.setWidthF(1.2); p.setPen(pen)
+                p.drawEllipse(QRectF(bx - size / 2, y - size / 2, size, size))
+        p.end()
+
+
+class BannerFX(QWidget):
+    """حركة أشكال فوق لافتة كل قسم (100.11.0): دوائر شفافة تدور وتطفو ولمعة ضوء تعبر اللافتة.
+    ودجت شفاف لا يستقبل الفأرة، يرسم 20 مرة بالثانية فوق اللافتة وحدها (رخيص)، ويتوقف إذا اللافتة مخفية."""
+    def __init__(self, host):
+        super().__init__(host)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents, True); self.setAttribute(Qt.WA_NoSystemBackground, True)
+        self.t = 0.0; host.installEventFilter(self); self.setGeometry(host.rect()); self.lower()
+        self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.setInterval(50)
+
+    def showEvent(self, e):                            # تعمل فقط واللافتة ظاهرة فعلاً
+        self.timer.start(); super().showEvent(e)
+
+    def hideEvent(self, e):
+        self.timer.stop(); super().hideEvent(e)
+
+    def eventFilter(self, o, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.Resize:
+            self.setGeometry(o.rect())
+        return False
+
+    def _tick(self):
+        w = self.window()
+        if not self.isVisible() or (w and w.isMinimized()):
+            return
+        self.t += .05; self.update()
+
+    def paintEvent(self, e):
+        import math
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        W, H = self.width(), self.height(); t = self.t
+        clip = QPainterPath(); clip.addRoundedRect(QRectF(self.rect()), 22, 22); p.setClipPath(clip)
+        pen = QPen(QColor(255, 255, 255, 46)); pen.setWidthF(2); p.setPen(pen); p.setBrush(Qt.NoBrush)
+        cx = W * .40 + 22 * math.sin(t / 1.4); cy = -H * .55 + 10 * math.cos(t / 1.4); r = H * 1.15
+        p.save(); p.translate(cx, cy); p.rotate((t * 20) % 360); p.drawEllipse(QRectF(-r, -r, 2 * r, 2 * r * .96)); p.restore()
+        p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 20))
+        p.drawEllipse(QRectF(W * .52 + 18 * math.sin(t / 1.1), H * .55 + 6 * math.cos(t / 1.1), H * .9, H * .9))
+        k = (t % 5.0) / 5.0
+        if k < .6:
+            x = W * (1.1 - k / .6 * 1.4)
+            sg = QLinearGradient(x - 70, 0, x + 70, 0); sg.setColorAt(0, QColor(255, 255, 255, 0)); sg.setColorAt(.5, QColor(255, 255, 255, 52)); sg.setColorAt(1, QColor(255, 255, 255, 0))
+            path = QPainterPath(); path.moveTo(x - 40, 0); path.lineTo(x + 70, 0); path.lineTo(x + 40, H); path.lineTo(x - 70, H); path.closeSubpath()
+            p.fillPath(path, sg)
+        p.end()
 
 
 class GlassTile(QAbstractButton):
@@ -105,9 +206,65 @@ class GlassTile(QAbstractButton):
         # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
         # تماماً متل باقي البرنامج، وهذا أهم مكان كانت تظهر فيه (كل بلاطات الشاشة الرئيسية).
         sz = max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + 10 * self.scale, sz, sz)
-        bm = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2)
+        ck = (int(sz), theme.DARK)
+        if getattr(self, "_icon_key", None) != ck:     # 100.11.0: الأيقونة تُرسم مرة واحدة (كانت تُعاد مع كل إطار حركة بالخلفية)
+            self._icon_pm, self._icon_key = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2), ck
+        bm = self._icon_pm
         p.drawPixmap(QRectF(badge.x(), badge.y(), sz, sz), bm, QRectF(bm.rect()))
         # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
         p.setPen(QColor(theme.ink("#1E293B"))); f = QFont(self.font()); f.setPointSizeF(max(6.8, 8 * self.scale)); f.setBold(True); p.setFont(f)
         p.drawText(QRectF(r.x() + 3, badge.bottom() + 4, r.width() - 6, 28), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
+        p.end()
+
+
+class StatusTile(QAbstractButton):
+    """بلاطة حالة بالشاشة الرئيسية (100.11.0): أيقونة بمربع ملوّن + رقم كبير + اسم الحالة + سطر شرح.
+    الضغط عليها يفتح قائمة الموظفين بهذه الحالة بالضبط."""
+    def __init__(self, key, title, hint, icon, color, parent=None):
+        super().__init__(parent)
+        self.key, self.title, self.hint, self.icon_name, self.color = key, title, hint, icon, QColor(color)
+        self.value = "—"; self.hover = 0.0; self.target = 0.0
+        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(96); self.setMinimumWidth(130)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setToolTip(title)
+        self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
+
+    def set_value(self, v):
+        self.value = str(v); self.setAccessibleName("%s %s" % (self.title, self.value)); self.update()
+
+    def enterEvent(self, e):
+        self.target = 1.0; self.timer.start(16); super().enterEvent(e)
+
+    def leaveEvent(self, e):
+        self.target = 0.0; self.timer.start(16); super().leaveEvent(e)
+
+    def _anim(self):
+        self.hover += (self.target - self.hover) * 0.25
+        if abs(self.target - self.hover) < 0.01:
+            self.hover = self.target; self.timer.stop()
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        hv = self.hover; rtl = self.layoutDirection() == Qt.RightToLeft
+        r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2)
+        path = QPainterPath(); path.addRoundedRect(r, 20, 20)
+        p.fillPath(path, QColor(theme.c("#FFFFFF")))
+        edge = QColor(self.color); edge.setAlpha(int(40 + 180 * hv)); pen = QPen(edge); pen.setWidthF(1.2 + hv); p.setPen(pen); p.drawPath(path)
+        s = 42; ix = r.right() - 14 - s if rtl else r.left() + 14
+        box = QRectF(ix, r.top() + 12, s, s); bp = QPainterPath(); bp.addRoundedRect(box, 13, 13); p.fillPath(bp, self.color)
+        if getattr(self, "_gl", None) is None:
+            self._gl = theme._pix(theme.ICONS[self.icon_name], 96, "#ffffff").scaled(26, 26, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        gl = self._gl
+        p.drawPixmap(int(box.center().x() - gl.width() / 2), int(box.center().y() - gl.height() / 2), gl)
+        f = QFont(self.font()); f.setPixelSize(30); f.setBold(True); p.setFont(f); p.setPen(self.color)
+        nr = QRectF(r.left() + 12, r.top() + 10, r.width() - 24 - s - 10, s + 4)
+        if rtl:
+            nr.moveRight(ix - 10)
+        else:
+            nr.moveLeft(ix + s + 10)
+        p.drawText(nr, (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.value)
+        f.setPixelSize(14); p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
+        p.drawText(QRectF(r.left() + 14, r.top() + 58, r.width() - 28, 20), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.title)
+        f.setPixelSize(11); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
+        p.drawText(QRectF(r.left() + 14, r.top() + 76, r.width() - 28, 16), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.hint)
         p.end()
