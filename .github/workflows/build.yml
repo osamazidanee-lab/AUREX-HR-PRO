@@ -53,7 +53,7 @@ jobs:
         with: { python-version: '3.11' }
       - name: Install test dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow
+        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow
       - name: Start SQL Server LocalDB
         shell: pwsh
         run: |
@@ -86,7 +86,7 @@ jobs:
         with: { python-version: '3.11' }
       - name: Install build dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow
+        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow pefile
       - name: Embed owner key / email / bot
         shell: pwsh
         run: |
@@ -107,6 +107,10 @@ jobs:
         env:
           UPDATE_SIGN_KEY: ${{ secrets.UPDATE_SIGN_KEY }}
         run: python tools/sign_build.py integrity .
+      - name: Windows Server 2016 compatibility guard (no system ICU, no SetThreadDescription)
+        working-directory: program
+        shell: pwsh
+        run: python tools/check_oldwin.py
       - name: Build desktop EXE
         working-directory: program
         shell: pwsh
@@ -193,7 +197,7 @@ jobs:
         with: { python-version: '3.11' }
       - name: Install build dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk openpyxl pyinstaller qrcode
+        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc cryptography pyzk openpyxl pyinstaller qrcode
       - name: Embed owner key
         shell: pwsh
         run: |

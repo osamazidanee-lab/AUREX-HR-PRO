@@ -751,5 +751,5 @@ def apply(app, dark=False):
     app.setPalette(_palette(app, DARK))
     app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS)
     for w in app.allWidgets():
-        _restyle(w); w.update()
+        _restyle(w); QWidget.update(w)
 
