@@ -264,6 +264,26 @@ class Db:
                 self.raw.rollback()
                 raise
 
+    def retarget(self, server):
+        """100.19.0: السيرفر تغيّر عنوانه — نحوّل كل الاتصالات للعنوان الجديد بلا إعادة تشغيل البرنامج."""
+        if self._pool is None:
+            return False
+        import re as _re
+        new = _re.sub(r"SERVER=[^;]*;", "SERVER=%s;" % server, self._pool.connstr, count=1)
+        self._pool.connstr = new; self._pool.closeall()
+        with self.lock:
+            try:
+                self.raw.close()
+            except Exception:
+                pass
+            try:
+                import pyodbc
+                self.raw = pyodbc.connect(new, autocommit=False, timeout=15)
+                self.raw.timeout = QUERY_TIMEOUT
+            except Exception:
+                pass
+        return True
+
     def close(self):
         try:
             self.raw.close()
