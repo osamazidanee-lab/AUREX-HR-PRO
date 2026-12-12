@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.17.5"
+VERSION = "100.17.6"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -1465,8 +1465,7 @@ def start_db(app):
         if rc == 2:
             jd = netpage.JoinDialog()
             if jd.exec() == QDialog.Accepted and jd.db is not None:
-                (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
-                return jd.db, jd.key
+                return jd.db, jd.key                 # 100.17.6: كلمة سر الجهاز حُفظت داخل JoinDialog (remember_local)
             continue
         if rc == 3:
             from . import dbrec_ui
@@ -1583,8 +1582,7 @@ def main():
                                     "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.")
     if ns.endswith("branch") and not os.path.exists(CONN_FILE):
         jd = netpage.JoinDialog()
-        if jd.exec() == QDialog.Accepted:
-            (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
+        jd.exec()                                    # 100.17.6: كلمة سر الجهاز تُحفظ داخل JoinDialog
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
     splash.show_status("جارِ الاتصال بقاعدة البيانات...")
     splash.hide()

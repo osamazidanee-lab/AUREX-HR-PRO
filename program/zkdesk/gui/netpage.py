@@ -208,12 +208,23 @@ class JoinDialog(QDialog):
         fb = QPushButton(T("فتح ملف .aurexnet")); fb.clicked.connect(self.open_file); v.addWidget(fb)
         g = QGridLayout(); g.setSpacing(6)
         self.pin, self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
+        # 100.17.6 (طلب المالك): لا «كلمة سر هذا الجهاز» — يولّد البرنامج كلمة قوية ويحفظها مشفّرة بحساب ويندوز (DPAPI)
+        # فيفتح الجهاز الفرعي مباشرة على شاشة اسم المستخدم وكلمة السر. على غير ويندوز تبقى الحقول كالسابق.
+        from .. import vault as _vault
+        import secrets as _secrets
+        self.auto_pw = _vault.supported()
+        self.local_pw = (_secrets.token_urlsafe(24) + "aA1!") if self.auto_pw else ""
         for w in (self.pin, self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
         self.server.setPlaceholderText(T("اختياري — مثال 192.168.1.10,1433")); self.server.setLayoutDirection(Qt.LeftToRight)
         for i, (lbl, w) in enumerate((("الرقم السري للربط", self.pin), ("كلمة سر هذا الجهاز", self.pw), ("تأكيد كلمة السر", self.pw2), ("عنوان السيرفر (يدوي)", self.server))):
-            g.addWidget(QLabel(T(lbl)), i, 0); g.addWidget(w, i, 1)
+            lb = QLabel(T(lbl)); g.addWidget(lb, i, 0); g.addWidget(w, i, 1)
+            if w in (self.pw, self.pw2) and self.auto_pw:
+                lb.hide(); w.hide()
         v.addLayout(g)
+        if self.auto_pw:
+            n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر» — كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
+            n.setWordWrap(True); n.setStyleSheet("color:#047857;font-weight:700;font-size:11.5px"); v.addWidget(n)
         self.err = QLabel(""); self.err.setWordWrap(True); self.err.setStyleSheet("color:#B91C1C;font-weight:700"); v.addWidget(self.err)
         r = QHBoxLayout(); self.ok = QPushButton(T("ربط الآن")); self.ok.setObjectName("primary"); self.ok.setMinimumHeight(42); self.ok.clicked.connect(self.go)
         c = QPushButton(T("إلغاء")); c.setMinimumHeight(42); c.clicked.connect(self.reject); r.addWidget(self.ok, 2); r.addWidget(c, 1); v.addLayout(r)
@@ -225,15 +236,17 @@ class JoinDialog(QDialog):
 
     def go(self):
         conn_file, key_file = _paths()
-        if self.pw.text() != self.pw2.text():
-            return self.err.setText(T("كلمتا السر غير متطابقتين"))
+        if not self.auto_pw:
+            if self.pw.text() != self.pw2.text():
+                return self.err.setText(T("كلمتا السر غير متطابقتين"))
+            self.local_pw = self.pw.text()
         try:
             data = netsys.read_join_code(self.code.toPlainText(), self.pin.text())
         except ValueError as e:
             return self.err.setText(str(e))
         self.err.setText(T("جارِ الاتصال بالسيرفر…")); self.ok.setEnabled(False)
         # 100.17.5: الاتصال بخيط خلفي — النافذة لا «تتجمّد» (لا يستجيب)، وتظهر العناوين أثناء تجربتها
-        pw, manual = self.pw.text(), netsys.normalize_server(self.server.text()) or None
+        pw, manual = self.local_pw, netsys.normalize_server(self.server.text()) or None
         if manual:
             self.server.setText(manual)
         self._br = _Bridge(); self._br.msg.connect(lambda t, _p: self.err.setText(t)); self._br.done.connect(self._joined); self._data = data
@@ -250,12 +263,22 @@ class JoinDialog(QDialog):
                 self._br.done.emit(None, T("تعذّر الربط: ") + str(e)[:300])
         threading.Thread(target=work, daemon=True).start()
 
+    def remember_local(self):
+        """يحفظ كلمة سر الجهاز المولَّدة بحساب ويندوز؛ إن تعذّر الحفظ تُعرض مرة واحدة ليحتفظ بها المستخدم."""
+        from .. import vault as _vault
+        if not self.local_pw:
+            return
+        ok = _vault.remember("dbpass", self.local_pw) if _vault.supported() else False
+        if self.auto_pw and not ok:
+            say(self, T("تعذّر حفظ كلمة سر الجهاز تلقائياً. احتفظ بها — يطلبها البرنامج عند الفتح:") + "\n\n" + self.local_pw, True, "كلمة سر الجهاز")
+
     def _joined(self, res, err):
         if err:
             self.ok.setEnabled(True); self.err.setText(err); return
         data = self._data
         self.db, self.key, sv = res
-        say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s" % (sv, data.get("main", "")))
+        self.remember_local()
+        say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s\n\nسجّل الدخول الآن باسم المستخدم وكلمة السر." % (sv, data.get("main", "")))
         self.accept()
 
 
