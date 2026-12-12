@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""100.22.0 — التحليلات التنبؤية، الجدول الذكي، اسأل AUREX، المحفظة، التوقيع الإلكتروني."""
+"""100.22.0 — التحليلات التنبؤية، الجدول الذكي، اسأل AUREX، التوقيع الإلكتروني."""
 import base64
 import json
 import random
@@ -122,11 +122,10 @@ def test_esign_flow_and_tamper_detection(repo):
     docs = json.loads(repo.setting("esign_docs")); docs[0]["body"] = "نص معدّل"; repo.set_setting("esign_docs", json.dumps(docs))
     assert esign.listing(repo, "signed")[0]["valid"] is False                               # التلاعب ينكشف
     assert esign.reject(repo, e2["id"], ids[1], "غير موافق")["ok"]
-    w = esign.wallet(repo, e1["id"])
-    assert {"net", "leave_left", "points", "level", "to_sign"} <= set(w) and w["to_sign"] == 0
+    assert not hasattr(esign, "wallet")                                                     # «محفظتي» أُلغيت بطلب المالك
 
 
 def test_mobile_routes_exist():
     src = open(__import__("zkdesk.mobile", fromlist=["x"]).__file__, encoding="utf-8").read()
-    for p in ("/analytics", "/ask", "/checkin/wallet", "/checkin/sign/list", "/checkin/sign/doc", "/checkin/sign\"", "/checkin/sign/reject"):
+    for p in ("/analytics", "/ask", "/checkin/sign/list", "/checkin/sign/doc", "/checkin/sign\"", "/checkin/sign/reject"):
         assert p in src
