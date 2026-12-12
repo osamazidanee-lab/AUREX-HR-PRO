@@ -293,7 +293,7 @@ def read_join_code(code, pin):
     return data
 
 
-def join_network(conn_file, key_file, data, local_pw, server=None, connect=None):
+def join_network(conn_file, key_file, data, local_pw, server=None, connect=None, progress=None, probe=None):
     """يربط هذا الجهاز كجهاز فرعي: يجرّب عناوين السيرفر حتى ينجح أحدها، ثم يحفظ الاتصال (مشفّراً) ومفتاح البيانات
     محمياً بكلمة سر محلية لهذا الجهاز. connect(server, database, login, pwd) يرجع Db (قابل للاستبدال بالاختبارات).
     يرجع (db, master_key, العنوان الذي نجح)."""
@@ -302,15 +302,26 @@ def join_network(conn_file, key_file, data, local_pw, server=None, connect=None)
     if bad:
         raise ValueError(bad)
     connect = connect or (lambda sv, d, l, p: sqlsrv.Db.mssql(sqlsrv.conn_string(sv, d, l, p)))
-    tried, last = ([server] if server else []) + [s for s in data["servers"] if s != server], None
+    server = normalize_server(server) if server else server
+    tried, last = ([server] if server else []) + [normalize_server(s) for s in data["servers"] if normalize_server(s) != server], None
+    report = []
     for sv in tried:
+        if progress:
+            progress(sv)
+        host, port = _hostport(sv)
+        if port and probe and not probe(host, port):              # 100.17.5: فحص سريع (3 ث) بدل انتظار 15 ث لكل عنوان مغلق
+            report.append("%s — %s" % (sv, "لا يرد (الجهاز مطفأ، أو شبكة مختلفة، أو الجدار الناري يمنع المنفذ %s)" % port)); continue
         try:
             db = connect(sv, data["database"], data["login"], data["pwd"])
             db.one("SELECT 1 AS ok")
             break
         except Exception as e:
-            last = e
+            last = e; report.append("%s — %s" % (sv, str(e)[:120]))
     else:
+        if report:
+            raise ConnectionError("تعذّر الوصول للسيرفر:\n" + "\n".join("• " + r for r in report) +
+                                  "\n\nتأكد: الجهاز الرئيسي شغّال والبرنامج يعمل عليه، الجهازان على نفس الشبكة، شبكة ويندوز على الرئيسي «خاصة/Private»، "
+                                  "واضغط على الرئيسي «فحص منفذ الشبكة 1433». العنوان اليدوي يُكتب بفاصلة: 192.168.1.10,1433")
         raise ConnectionError("تعذّر الوصول للسيرفر على أي عنوان (%s). تأكد أن الجهاز الرئيسي يعمل وعلى نفس الشبكة.\n%s" % ("، ".join(tried), str(last)[:200]))
     master = data["master"]
     blob = crypto.seal(crypto.subkey(master, "sqlpw"), json.dumps({"login": data["login"], "pwd": data["pwd"]}), b"conn")
@@ -586,6 +597,19 @@ def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
     ps1 = os.path.join(work, "install.ps1")
     open(ps1, "w", encoding="utf-8-sig").write(install_script(work, ssei, msi, sa, sysadmin_account(), status, with_sql=with_sql, sql_ver=ver, net48=net))
     return ps1, status, sa
+
+
+def normalize_server(s):
+    """100.17.5: «172.18.18.252:1433» (نقطتان كالمتصفح) ← «172.18.18.252,1433» كما يفهمه SQL Server؛ وتنظيف الفاصلة العربية والمسافات."""
+    import re
+    s = str(s or "").strip().replace("،", ",").replace(" ", "")
+    m = re.fullmatch(r"([A-Za-z0-9.\-_]+):(\d{2,5})", s)
+    return "%s,%s" % m.groups() if m else s
+
+
+def _hostport(sv):
+    host, _, port = str(sv).partition(",")
+    return host.split("\\")[0], (int(port) if port.isdigit() else None)
 
 
 def test_tcp(host, port=SQL_PORT, timeout=3):
