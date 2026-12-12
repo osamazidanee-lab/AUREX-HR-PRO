@@ -222,11 +222,45 @@ def maint_due(get, now=None):
     return get("maint_last", "") != now.date().isoformat()
 
 
-def nightly(repo, now=None, checkdb_fn=None, ex=None):
+HEAL_KEYS = ("indexes", "stats", "log", "multi")
+
+
+def auto_heal(repo, check_fn=None, ex=None, fixer=None):
+    """100.20.0: صيانة تلقائية أثناء العمل (كل 30 دقيقة على السيرفر): فحص خفيف بلا CHECKDB، وإصلاح فوري لكل ما
+    لا يزعج المستخدمين (فهارس، إحصائيات، سجل متضخّم، إعدادات الحماية والسرعة، وضع مستخدم واحد عالق).
+    التلف أو «قراءة بلا انتظار» تُؤجَّل للصيانة الليلية (تحتاج فصل الأجهزة لحظات) ← (ما أُصلح، تنبيه أو None)."""
+    from . import sqldoctor
+    db = repo.db
+    res = (check_fn or (lambda: sqldoctor.check(db, False, checkdb_fn=lambda d, deep: (True, ""))))()
+    keys = set(sqldoctor.fix_keys(res))
+    alert = None
+    if keys & {"repair"} or any(r["key"] == "state" and r["status"] == sqldoctor.BAD for r in res):
+        repo.set_setting("heal_repair", "1")
+        alert = "⚠️ <b>مشكلة في قاعدة SQL</b> — %s\nسيتم إصلاحها تلقائياً الليلة (مع نسخة احتياطية أولاً)." % "، ".join(
+            r["title"] for r in res if r["status"] == sqldoctor.BAD)
+    if "options" in keys:
+        repo.set_setting("heal_options", "1")
+    now_keys = [k for k in HEAL_KEYS if k in keys]
+    done = []
+    if now_keys:
+        done = (fixer or (lambda k: sqldoctor.repair(db, k, ex=ex)))(now_keys)
+    if "options" in keys and db.kind == "mssql":                  # بلا «قراءة بلا انتظار» (تحتاج انفراد) — تلك ليلاً
+        n, _ = sqldoctor.apply_options_safe(db, ex)
+        done.append(("إعدادات الحماية والسرعة", "طُبّق %d" % n))
+    return done, alert
+
+
+def nightly(repo, now=None, checkdb_fn=None, ex=None, backup_fn=None):
     """صيانة ليلية بلا حذف أي بيانات ← (عناوين، نص تقرير)."""
     from . import health, sqldoctor
     now = now or datetime.now(); db = repo.db
     t0 = time.perf_counter(); lines = []
+    if db.kind == "mssql":
+        try:
+            n, fail = sqldoctor.apply_options(db, ex)               # تشمل «قراءة بلا انتظار» — الليل الوقت المناسب
+            lines.append("إعدادات الحماية والسرعة: %d%s" % (n, (" (تعذّر: %s)" % "؛ ".join(fail)[:100]) if fail else ""))
+        except Exception as e:
+            lines.append("إعدادات الحماية والسرعة: تعذّر (%s)" % str(e)[:60])
     try:
         lines.append("الفهارس الناقصة: أُنشئ %d" % health.create_indexes(db))
     except Exception as e:
@@ -243,9 +277,15 @@ def nightly(repo, now=None, checkdb_fn=None, ex=None):
         lines.append("الإحصائيات: تعذّر")
     lines.append("سجل جودة الشبكة: حُذفت قياسات أقدم من %d يوم (%d)" % (KEEP_DAYS, trim(db, now) or 0))
     weekly = now.weekday() == 4                              # الجمعة: فحص سلامة كامل
-    if weekly:
+    need = (repo.setting("heal_repair", "0") or "0") == "1"
+    if weekly or need:
         ok, msg = (checkdb_fn or sqldoctor.checkdb)(db, True)
-        lines.append("فحص السلامة الكامل: " + ("سليم ✔" if ok else ("لا صلاحية" if ok is None else "⚠ يوجد تلف — افتح «فحص قاعدة SQL Server» واضغط «إصلاح وتسريع»: %s" % msg[:120])))
+        if ok is False and db.kind == "mssql":
+            out = sqldoctor.repair(db, ["repair"], backup_fn, ex)                 # 100.20.0: إصلاح آمن تلقائي (نسخة أولاً)
+            lines.append("فحص السلامة: وُجد تلف ← " + " · ".join("%s: %s" % (t, r) for t, r in out))
+        else:
+            lines.append("فحص السلامة الكامل: " + ("سليم ✔" if ok else ("لا صلاحية" if ok is None else "⚠ " + msg[:120])))
+        repo.set_setting("heal_repair", "0")
     lines.append("المدة: %.0f ثانية" % (time.perf_counter() - t0))
     repo.set_setting("maint_last", now.date().isoformat())
     repo.set_setting("maint_report", now.strftime("%Y-%m-%d %H:%M") + " | " + " · ".join(lines))

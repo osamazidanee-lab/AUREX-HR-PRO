@@ -44,9 +44,12 @@ class AnimatedBackground(QWidget):
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
         self.set_theme(theme_name)
 
+    RUN_SECONDS = 25                                  # 100.20.0: الحركة تعمل ثوانٍ عند فتح الرئيسية ثم تثبت (لا استهلاك دائم)
+
     def set_theme(self, name):
         """الحركة بالرئيسية فقط؛ باقي الأقسام خلفية ثابتة بنفس الألوان."""
-        self.moving = (name == "home") and self.allow
+        self._frames = 0
+        self.moving = (name == "home") and self.allow and BannerFX.ENABLED
         if self.moving and not self.timer.isActive():
             self.timer.start()
         elif not self.moving and self.timer.isActive():
@@ -59,6 +62,9 @@ class AnimatedBackground(QWidget):
             return
         from PySide6.QtCore import QRect
         from PySide6.QtGui import QRegion
+        self._frames = getattr(self, "_frames", 0) + 1
+        if self._frames > self.FPS * self.RUN_SECONDS:
+            self.timer.stop(); return
         old = self._bubble_rects(); self.t += 1.0 / self.FPS
         reg = QRegion()
         for r in old + self._bubble_rects():         # يُعاد رسم مواضع الفقاعات فقط (لا الشاشة كلها) — خفيف جداً
@@ -117,14 +123,23 @@ class AnimatedBackground(QWidget):
 class BannerFX(QWidget):
     """حركة أشكال فوق لافتة كل قسم (100.11.0): دوائر شفافة تدور وتطفو ولمعة ضوء تعبر اللافتة.
     ودجت شفاف لا يستقبل الفأرة، يرسم 20 مرة بالثانية فوق اللافتة وحدها (رخيص)، ويتوقف إذا اللافتة مخفية."""
+    ENABLED = True                                     # يتبع إعداد «حركة الخلفية» (وضع الأداء الفائق = مطفأ)
+    RUN_TICKS = 100                                    # 100.20.0: 5 ثوانٍ عند فتح الصفحة أو مرور الفأرة ثم تثبت (كانت دائمة)
+
     def __init__(self, host):
         super().__init__(host)
         self.setAttribute(Qt.WA_TransparentForMouseEvents, True); self.setAttribute(Qt.WA_NoSystemBackground, True)
-        self.t = 0.0; host.installEventFilter(self); self.setGeometry(host.rect()); self.lower()
+        self.t = 0.0; self._left = 0; host.installEventFilter(self); self.setGeometry(host.rect()); self.lower()
         self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.setInterval(50)
 
+    def _play(self):
+        if BannerFX.ENABLED:
+            self._left = self.RUN_TICKS
+            if not self.timer.isActive():
+                self.timer.start()
+
     def showEvent(self, e):                            # تعمل فقط واللافتة ظاهرة فعلاً
-        self.timer.start(); super().showEvent(e)
+        self._play(); super().showEvent(e)
 
     def hideEvent(self, e):
         self.timer.stop(); super().hideEvent(e)
@@ -133,12 +148,17 @@ class BannerFX(QWidget):
         from PySide6.QtCore import QEvent
         if e.type() == QEvent.Resize:
             self.setGeometry(o.rect())
+        elif e.type() == QEvent.Enter:
+            self._play()
         return False
 
     def _tick(self):
         w = self.window()
         if not self.isVisible() or (w and w.isMinimized()):
             return
+        self._left -= 1
+        if self._left <= 0:
+            self.timer.stop()
         self.t += .05; self.update()
 
     def paintEvent(self, e):

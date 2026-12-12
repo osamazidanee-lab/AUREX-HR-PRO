@@ -46,8 +46,8 @@ def read_reply(master_key, nonce, data):
 
 # ------------------------------------------------------------------ السيرفر: الرد على النداء
 class Responder:
-    def __init__(self, master_key, database, port=PORT):
-        self.key, self.db, self.port = master_key, database, port
+    def __init__(self, master_key, database, port=PORT, sql_port=None):
+        self.key, self.db, self.port, self.sql_port = master_key, database, port, sql_port
         self.sock, self.alive = None, False
 
     def start(self):
@@ -78,7 +78,8 @@ class Responder:
                 nonce, db = parts[1].decode("ascii")[:40], parts[2].decode("utf-8", "ignore")[:128]
                 if db != self.db:
                     continue
-                self.sock.sendto(make_reply(self.key, nonce, self.db), addr)
+                sp = self.sql_port() if callable(self.sql_port) else netsys.SQL_PORT      # 100.20.0: المنفذ الحالي (لو غيّرته)
+                self.sock.sendto(make_reply(self.key, nonce, self.db, port=sp), addr)
             except Exception:
                 continue
 

@@ -117,6 +117,16 @@ def lan_ips():
     return out
 
 
+def conf_port(conn_file):
+    """100.20.0: منفذ SQL الحالي لهذا السيرفر (لو غيّرته من «حماية السيرفر»)."""
+    cfg = read_conf(conn_file)
+    _, p = _hostport(normalize_server(cfg.get("server", "")))
+    try:
+        return int(p or cfg.get("sql_port") or SQL_PORT)
+    except (TypeError, ValueError):
+        return SQL_PORT
+
+
 def server_addresses(port=SQL_PORT):
     """عناوين يجرّبها الجهاز الفرعي بالترتيب: IP ثابت بالمنفذ، ثم اسم الجهاز بالمنفذ، ثم اسم النسخة (SQL Browser)."""
     host = hostname()
@@ -262,7 +272,7 @@ def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
     if cfg.get("kind") == "sqlite" or "cred" not in cfg:
         raise ValueError("هذا الجهاز ليس سيرفراً بعد — حوّله إلى «جهاز رئيسي» أولاً")
     cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
-    servers = list(addresses or server_addresses())
+    servers = list(addresses or server_addresses(conf_port(conn_file)))
     for p in public or []:                                  # عنوان خارجي/VPN للفروع البعيدة — يُجرَّب بعد العناوين المحلية
         p = (p or "").strip()
         if p and p not in servers:

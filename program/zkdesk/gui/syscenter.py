@@ -649,7 +649,7 @@ class PrefsPanel(QWidget):
         i = self.start.findData(repo.setting("start_page", "home") or "home"); self.start.setCurrentIndex(max(0, i))
         self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSuffix(T(" دقيقة")); self.idle.setSpecialValueText(T("بدون قفل"))
         self.idle.setValue(int(repo.num_setting("idle_min", 15)))
-        self.anim = QCheckBox(T("حركة الخلفية بالشاشة الرئيسية (أوقفها على الأجهزة الضعيفة)")); self.anim.setChecked(repo.setting("bg_anim", "1") != "0")
+        self.anim = QCheckBox(T("حركات الواجهة (أطفئها لوضع الأداء الفائق)")); self.anim.setChecked(repo.setting("bg_anim", "1") != "0")
         self.confirm = QCheckBox(T("اسأل قبل إغلاق البرنامج")); self.confirm.setChecked(repo.setting("confirm_exit", "1") != "0")
         self.cur = QLineEdit(repo.setting("currency_symbol", "") or ""); self.cur.setPlaceholderText("₪"); self.cur.setMaximumWidth(80)
         self.h12 = QCheckBox(T("الساعة بنظام 12 ساعة (ص / م)")); self.h12.setChecked(repo.setting("clock_12h", "0") == "1")

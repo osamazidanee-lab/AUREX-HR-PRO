@@ -540,7 +540,24 @@ class Repo:
 
 
     # ---------------- إعدادات عامة
+    SETTINGS_TTL = 15.0
+
     def setting(self, k, default=""):
+        """100.20.0: على SQL Server كل الإعدادات تُقرأ باستعلام واحد كل 15 ثانية (كانت رحلة شبكة لكل إعداد —
+        عشرات الرحلات لكل صفحة). تغيير إعداد من هذا الجهاز يظهر فوراً، ومن جهاز آخر خلال 15 ثانية."""
+        if self.db.kind == "mssql":
+            import time as _t
+            c = self.__dict__.get("_cfg")
+            if c is None or _t.monotonic() - c[0] > self.SETTINGS_TTL:
+                try:
+                    rows = self.db.q("SELECT k, v FROM meta WHERE k LIKE 'cfg[_]%'")
+                    c = (_t.monotonic(), {str(r["k"])[4:]: r["v"] for r in rows})
+                    self.__dict__["_cfg"] = c
+                except Exception:
+                    if c is None:
+                        raise
+            v = c[1].get(k)
+            return default if v is None else v
         r = self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_" + k,))
         return r["v"] if r else default
 
@@ -549,6 +566,9 @@ class Repo:
             self.db.x("UPDATE meta SET v=? WHERE k=?", (str(v), "cfg_" + k))
         else:
             self.db.insert("meta", {"k": "cfg_" + k, "v": str(v)})
+        c = self.__dict__.get("_cfg")
+        if c is not None:
+            c[1][k] = str(v)
 
     def backup_pw(self):
         """كلمة سر النسخ الاحتياطي (تُحفظ مشفّرة بمفتاح القاعدة ولا تدخل داخل النسخ نفسها)."""
