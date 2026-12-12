@@ -143,9 +143,17 @@ class Alerts:
         last = self.sent.get(key)
         if last and (now - last).total_seconds() < 6 * 3600:
             return False
-        if not self.conf:
-            return False
         self.sent[key] = now
+        try:                                                     # 100.21.0: نفس التنبيه يصل لجوال المدير كإشعار
+            import re as _re
+            from . import events
+            plain = _re.sub(r"<[^>]+>", "", text)
+            title, _, rest = plain.partition("\n")
+            events.push(self.repo, "server", title.strip(" 🔴🟠🟡✅⚠️🛠"), rest.strip(), now)
+        except Exception:
+            pass
+        if not self.conf:
+            return True
         try:
             if self.sender:
                 self.sender(text)
