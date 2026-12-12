@@ -178,7 +178,7 @@ class PairDialog(QDialog):
     def make(self):
         conn_file, _ = _paths()
         try:
-            pub = [x.strip() for x in self.pub.text().replace("،", ";").split(";") if x.strip()]
+            pub = [netsys.normalize_server(x) for x in self.pub.text().replace("،", ";").split(";") if x.strip()]
             cfg = netsys.read_conf(conn_file); cfg["public"] = "; ".join(pub); netsys.write_conf(conn_file, cfg)
             code = netsys.make_join_code(conn_file, self.key, self.pin.text().strip(), public=pub or None)
         except ValueError as e:
@@ -231,13 +231,30 @@ class JoinDialog(QDialog):
             data = netsys.read_join_code(self.code.toPlainText(), self.pin.text())
         except ValueError as e:
             return self.err.setText(str(e))
-        self.err.setText(T("جارِ الاتصال بالسيرفر…")); self.ok.setEnabled(False); QGuiApplication.processEvents()
-        try:
-            self.db, self.key, sv = netsys.join_network(conn_file, key_file, data, self.pw.text(), self.server.text().strip() or None)
-        except (ValueError, ConnectionError) as e:
-            self.ok.setEnabled(True); return self.err.setText(str(e))
-        except Exception as e:
-            self.ok.setEnabled(True); return self.err.setText(T("تعذّر الربط: ") + str(e)[:300])
+        self.err.setText(T("جارِ الاتصال بالسيرفر…")); self.ok.setEnabled(False)
+        # 100.17.5: الاتصال بخيط خلفي — النافذة لا «تتجمّد» (لا يستجيب)، وتظهر العناوين أثناء تجربتها
+        pw, manual = self.pw.text(), netsys.normalize_server(self.server.text()) or None
+        if manual:
+            self.server.setText(manual)
+        self._br = _Bridge(); self._br.msg.connect(lambda t, _p: self.err.setText(t)); self._br.done.connect(self._joined); self._data = data
+
+        def work():
+            try:
+                res = netsys.join_network(conn_file, key_file, data, pw, manual,
+                                          progress=lambda sv: self._br.msg.emit(T("جارِ تجربة العنوان") + " " + sv + " …", -1),
+                                          probe=lambda h, p: netsys.test_tcp(h, p, 3))
+                self._br.done.emit(res, None)
+            except (ValueError, ConnectionError) as e:
+                self._br.done.emit(None, str(e))
+            except Exception as e:
+                self._br.done.emit(None, T("تعذّر الربط: ") + str(e)[:300])
+        threading.Thread(target=work, daemon=True).start()
+
+    def _joined(self, res, err):
+        if err:
+            self.ok.setEnabled(True); self.err.setText(err); return
+        data = self._data
+        self.db, self.key, sv = res
         say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s" % (sv, data.get("main", "")))
         self.accept()
 
@@ -493,7 +510,7 @@ class NetworkPage(Page):
         conn_file, _ = _paths(); cfg = netsys.read_conf(conn_file)
         sv, ok = QInputDialog.getItem(self, T("عنوان السيرفر"), T("اختر أو اكتب عنوان السيرفر (IP,1433 أو اسم الجهاز):"), cfg.get("servers") or [cfg.get("server", "")], 0, True)
         if ok and sv.strip():
-            cfg["server"] = sv.strip(); netsys.write_conf(conn_file, cfg); self.log("تغيير عنوان السيرفر إلى %s" % sv.strip())
+            sv = netsys.normalize_server(sv); cfg["server"] = sv; netsys.write_conf(conn_file, cfg); self.log("تغيير عنوان السيرفر إلى %s" % sv.strip())
             say(self, "حُفظ العنوان. أعد تشغيل البرنامج ليتصل به."); self.refresh()
 
     def _elevated_only(self, with_sql):
