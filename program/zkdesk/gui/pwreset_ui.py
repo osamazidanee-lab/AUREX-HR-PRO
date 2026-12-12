@@ -24,6 +24,8 @@ class ForgotDialog(QDialog):
         t = QLabel("🔑 " + T("نسيت كلمة السر؟")); t.setStyleSheet("font-size:18px;font-weight:900"); v.addWidget(t)
         h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير» — يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 6 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة السر الجديدة هنا."))
         h.setWordWrap(True); h.setObjectName("hint"); v.addWidget(h)
+        h2 = QLabel(T("مالك البرنامج ونسيت اسم المستخدم وكلمة السر؟ اكتب اسم مستخدم جديداً وكلمة سر جديدة وتأكيدها، ثم اضغط «أنا مدير النظام ولا يوجد مدير آخر» واطلب كود المالك عبر تيليجرام — يُنشأ لك حساب مدير جديد وتبقى كل البيانات كما هي."))
+        h2.setWordWrap(True); h2.setStyleSheet("color:#6D28D9;font-weight:700;font-size:11.5px"); v.addWidget(h2)
         self.u = QLineEdit(username); self.u.setPlaceholderText(T("اسم المستخدم")); v.addWidget(self.u)
         b1 = QPushButton(T("إرسال الطلب للمدير")); b1.setObjectName("primary"); b1.clicked.connect(self.ask); v.addWidget(b1)
         self.code = QLineEdit(); self.code.setPlaceholderText(T("كود الاسترجاع (6 أرقام)")); self.code.setMaxLength(8); self.code.setAlignment(Qt.AlignCenter)
@@ -33,7 +35,7 @@ class ForgotDialog(QDialog):
             w.setEchoMode(QLineEdit.Password); w.setPlaceholderText(T(ph)); v.addWidget(w)
         self.msg = QLabel(""); self.msg.setWordWrap(True); self.msg.setStyleSheet("font-weight:700"); v.addWidget(self.msg)
         r = QHBoxLayout()
-        own = QPushButton(T("أنا مدير النظام ولا يوجد مدير آخر")); own.setToolTip(T("استرجاع حساب المدير بكود المالك لهذا الجهاز (تيليجرام أو البريد)")); own.clicked.connect(self.owner); r.addWidget(own)
+        own = QPushButton("👑 " + T("أنا مدير النظام ولا يوجد مدير آخر")); own.setToolTip(T("استرجاع حساب المدير بكود المالك لهذا الجهاز (تيليجرام أو البريد) — حتى لو نسيت اسم المستخدم")); own.clicked.connect(self.owner); r.addWidget(own)
         r.addStretch()
         ok = QPushButton(T("تغيير كلمة السر")); ok.setObjectName("primary"); ok.clicked.connect(self.change); r.addWidget(ok)
         no = QPushButton(T("إغلاق")); no.clicked.connect(self.reject); r.addWidget(no); v.addLayout(r)
@@ -74,21 +76,46 @@ class ForgotDialog(QDialog):
         QMessageBox.information(self, T("استرجاع كلمة السر"), T("تم تغيير كلمة السر. سجّل دخولك بالكلمة الجديدة.")); self.accept()
 
     def owner(self):
-        """المدير الوحيد نسي كلمته: كود المالك لهذا الجهاز (نفس كود [ZK-SQL] من «مدير التراخيص»، يُطلب بتيليجرام أو البريد)."""
-        if not self._name():
-            return self._say("اكتب اسم مستخدم المدير أولاً")
+        """100.17.1: المالك نسي اسم المستخدم وكلمة السر: كود المالك لهذا الجهاز ([ZK-SQL] من «مدير التراخيص»، يُطلب
+        بتيليجرام أو البريد) ← اسم جديد = حساب مدير جديد، اسم مدير موجود = كلمة سر جديدة، بلا اسم = حساب المدير الموجود.
+        كل بيانات الجهاز تبقى كما هي."""
         pw = self._new_pw()
         if pw is None:
-            return self._say("اكتب كلمة السر الجديدة وتأكيدها أولاً، ثم اضغط هذا الزر")
+            return self._say("اكتب اسم مستخدم جديداً وكلمة سر جديدة وتأكيدها أولاً، ثم اضغط هذا الزر")
+        name = self._name()
+        if name:
+            try:
+                from zkapp import security
+                bad = security.strong_enough(pw, name)
+            except Exception:
+                bad = ""
+            if bad:
+                return self._say(bad)
         from . import syscenter
-        if syscenter.OwnerCodeDialog(self, None, "استرجاع كلمة سر مدير النظام").exec() != QDialog.Accepted:
+        if syscenter.OwnerCodeDialog(self, None, "إنشاء حساب مدير جديد أو استرجاع حساب المدير").exec() != QDialog.Accepted:
             return
+        if not name:
+            ad = pwreset.admins(self.db)
+            if not ad:
+                return self._say("اكتب اسم مستخدم جديداً لإنشاء حساب مدير")
+            if len(ad) == 1:
+                name = ad[0][0]
+            else:
+                from PySide6.QtWidgets import QInputDialog
+                items = ["%s — %s" % (a, f) if f else a for a, f in ad]
+                it, ok = QInputDialog.getItem(self, T("حساب مدير النظام"), T("اختر حساب المدير الذي تريد تغيير كلمة سره:"), items, 0, False)
+                if not ok:
+                    return
+                name = ad[items.index(it)][0]
         try:
-            pwreset.owner_reset(self.db, self._name(), pw)
+            how, name = pwreset.owner_account(self.db, name, pw)
         except ValueError as e:
             return self._say(str(e))
-        self.done_user = self._name()
-        QMessageBox.information(self, T("استرجاع كلمة السر"), T("تم تغيير كلمة السر. سجّل دخولك بالكلمة الجديدة.")); self.accept()
+        self.done_user = name; self.u.setText(name)
+        head = T("تم إنشاء حساب مدير نظام جديد ✓") if how == "new" else T("تم تغيير كلمة السر ✓")
+        QMessageBox.information(self, T("استرجاع كلمة السر"), head + "\n\n" + T("اسم المستخدم:") + "  " + name + "\n" +
+                                T("كل بيانات الجهاز كما هي. سجّل دخولك بهذا الاسم وكلمة السر الجديدة، واحفظهما في مكان آمن."))
+        self.accept()
 
 
 def show_code(parent, username, code):

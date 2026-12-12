@@ -16,7 +16,8 @@ from .pages import Page, run_bg
 
 GREEN, GOLD, AMBER, ORANGE, RED, BLUE, GREY, NAVY = "#10B981", "#C9973A", "#F59E0B", "#EA580C", "#E11D48", "#3B82F6", "#94A3B8", "#0B1430"
 AVATARS = ("#2563EB", "#7C3AED", "#0D9488", "#DB2777", "#EA580C", "#0891B2")
-CARD_H, GAP, MIN_W, HEAD_H = 232, 14, 300, 40
+CARD_H, GAP, MIN_W, HEAD_H = 232, 12, 226, 40
+SMALL = 0.88          # 100.17.1: بطاقات أصغر — خمس بطاقات بالصف على شاشة لابتوب عادية
 
 
 def _dark():
@@ -81,9 +82,9 @@ class LiveGrid(QWidget):
         super().resizeEvent(e); self.relayout()
 
     def relayout(self):
-        W = max(MIN_W + 2 * GAP, self.width()); mw = MIN_W * (1.18 if self.big else 1.0)
+        W = max(MIN_W + 2 * GAP, self.width()); mw = MIN_W * (1.3 if self.big else 1.0)
         cols = max(1, int((W - GAP) // (mw + GAP))); cw = (W - GAP * (cols + 1)) / cols
-        ch = CARD_H * (1.12 if self.big else 1.0)
+        ch = CARD_H * (1.12 if self.big else SMALL)
         self.rects, self.heads = [], []
         y = GAP; col = 0; last = object()
         for it in self.items:
@@ -139,7 +140,7 @@ class LiveGrid(QWidget):
                    "%s %d / %d  ·  %s %s" % (T("مداوم الآن"), n_in, len(grp), T("ساعات اليوم"), L.fmt_hms(hrs, False)))
 
     def _card(self, p, r, i, now, fam, dark):
-        k = 1.12 if self.big else 1.0
+        k = 1.12 if self.big else SMALL
         acc = QColor(accent(i)); on = i["state"] == "in"
         bg = QColor("#111827" if dark else "#FFFFFF")
         if not on and not i["month_over"]:
@@ -156,9 +157,9 @@ class LiveGrid(QWidget):
             tint = QColor(AMBER); tint.setAlpha(20 if not dark else 34); p.fillPath(path, tint)
         pen = QPen(QColor("#334155" if dark else "#E2E8F0")); pen.setWidthF(1); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(path)
         p.save(); p.setClipPath(path); p.fillRect(QRectF(r.x(), r.y(), r.width(), 5), acc); p.restore()
-        pad = 14; R = r.right() - pad; Lx = r.left() + pad
+        pad = 14 * k; R = r.right() - pad; Lx = r.left() + pad
         # ---- الصورة (الأحرف الأولى) + حلقة التنبيه الشهري التي تومض
-        ar = 21 * k; c = QPointF(R - ar, r.top() + 14 + ar + 4)
+        ar = 21 * k; c = QPointF(R - ar, r.top() + 14 * k + ar + 4)
         if i["month_over"]:
             for rad, al in ((ar + 9, 70 if self.blink else 20), (ar + 5, 255 if self.blink else 110)):
                 ring = QColor(RED); ring.setAlpha(al); pn = QPen(ring); pn.setWidthF(3.2); p.setPen(pn); p.setBrush(Qt.NoBrush); p.drawEllipse(c, rad, rad)
@@ -171,7 +172,7 @@ class LiveGrid(QWidget):
         self._font(p, fam, 14 * k); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(c.x() - ar, c.y() - ar, 2 * ar, 2 * ar), Qt.AlignCenter, ini)
         p.setPen(QPen(bg, 2.4)); p.setBrush(acc); p.drawEllipse(QPointF(c.x() - ar + 5, c.y() + ar - 5), 6, 6)
         # ---- الشارات (يسار)
-        by = r.top() + 16; bw_max = 0
+        by = r.top() + 16 * k; bw_max = 0
         for text, bgc, fg in badges(i, self.cur):
             f = self._font(p, fam, 10.5 * k); w = QFontMetricsF(f).horizontalAdvance(text) + 18
             br = QRectF(Lx, by, w, 20 * k); bp = QPainterPath(); bp.addRoundedRect(br, 10, 10); p.fillPath(bp, QColor(bgc))
@@ -179,9 +180,9 @@ class LiveGrid(QWidget):
         # ---- الاسم والقسم
         nx2 = c.x() - ar - 10; nx1 = Lx + bw_max + 8
         f = self._font(p, fam, 15 * k); name = QFontMetricsF(f).elidedText(i["name"], Qt.ElideLeft, max(40, nx2 - nx1))
-        p.setPen(ink); p.drawText(QRectF(nx1, r.top() + 14, nx2 - nx1, 24 * k), Qt.AlignRight | Qt.AlignVCenter, name)
+        p.setPen(ink); p.drawText(QRectF(nx1, r.top() + 14 * k, nx2 - nx1, 24 * k), Qt.AlignRight | Qt.AlignVCenter, name)
         f = self._font(p, fam, 11.5 * k, False); line = i["dept"] + ((" · " + T("دخل") + " " + i["first"].strftime("%H:%M")) if i["first"] else "")
-        p.setPen(sub); p.drawText(QRectF(nx1, r.top() + 14 + 24 * k, nx2 - nx1, 20 * k), Qt.AlignRight | Qt.AlignVCenter, QFontMetricsF(f).elidedText(line, Qt.ElideLeft, max(40, nx2 - nx1)))
+        p.setPen(sub); p.drawText(QRectF(nx1, r.top() + 14 * k + 24 * k, nx2 - nx1, 20 * k), Qt.AlignRight | Qt.AlignVCenter, QFontMetricsF(f).elidedText(line, Qt.ElideLeft, max(40, nx2 - nx1)))
         # ---- حلقة اليوم + العدّاد
         my = r.top() + 74 * k; rr = 27 * k; rc = QPointF(R - rr, my + rr)
         base = QPen(QColor("#1F2937" if dark else "#E2E8F0")); base.setWidthF(6); p.setPen(base); p.setBrush(Qt.NoBrush); p.drawEllipse(rc, rr - 3, rr - 3)
@@ -252,6 +253,22 @@ class _Kpi(QFrame):
             "2px solid #E11D48" if (on and self._hot) else ("1px solid #334155" if d else "1px solid #E5D7AE"), "#CBD5E1" if d else "#475569"))
 
 
+class _HeadKpi(QFrame):
+    """100.17.1: رقم صغير داخل شريط اللوحة الملوّن (رقم ملوّن + عنوان تحته). hot: يتحوّل لأحمر عند وجود تجاوز."""
+    def __init__(self, title, color, hot=False):
+        super().__init__(); self.setObjectName("headkpi"); self._hot, self._col = hot, color
+        v = QVBoxLayout(self); v.setContentsMargins(10, 3, 10, 4); v.setSpacing(0)
+        self.v = QLabel("—"); self.v.setAlignment(Qt.AlignCenter); v.addWidget(self.v)
+        t = QLabel(T(title)); t.setAlignment(Qt.AlignCenter); t.setStyleSheet("font-size:10.5px;font-weight:700;color:rgba(255,255,255,.82);background:transparent"); v.addWidget(t)
+        self.mark(False)
+
+    def mark(self, on):
+        hot = on and self._hot
+        self.setStyleSheet("QFrame#headkpi{background:%s;border:%s;border-radius:12px}" % (
+            "rgba(225,29,72,.92)" if hot else "rgba(255,255,255,.10)", "1px solid rgba(255,255,255,.55)" if hot else "1px solid rgba(255,255,255,.18)"))
+        self.v.setStyleSheet("font-size:19px;font-weight:900;color:%s;background:transparent" % ("#FFFFFF" if hot else self._col))
+
+
 class DetailDialog(QDialog):
     """تفاصيل موظف: بصمات اليوم، ساعاته يوماً بيوم، وحدّه الشهري الخاص."""
     def __init__(self, parent, repo, item, can_edit=True):
@@ -312,47 +329,52 @@ class LivePage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "لوحة الدوام المباشرة", "كل الموظفين، المداوم وغير المداوم: عدّاد يمشي لساعات اليوم، وساعات وأيام الدوام من بداية الفترة")
         self.win, self.items, self._shown, self._busy, self.mode = win, [], [], False, "all"
-        kr = QHBoxLayout(); kr.setSpacing(10); self.k = {}
-        for key, title, col, hot in (("in", "داخل الدوام الآن", "#059669", False), ("left", "غادروا اليوم", "#1E3A8A", False), ("none", "لم يبصموا", "#BE123C", False),
-                                     ("leave", "في إجازة", "#2563EB", False), ("day_done", "أكملوا ساعات اليوم", "#B45309", False),
-                                     ("month_over", "تجاوزوا ساعات الشهر", "#E11D48", True), ("over_cost", "تكلفة الزيادة", "#7C3AED", False)):
-            w = _Kpi(title, col, hot); self.k[key] = w; kr.addWidget(w)
-        self.v.addLayout(kr)
-        tr = QHBoxLayout(); tr.setSpacing(8)
+        # 100.17.1: الأرقام داخل شريط اللوحة الملوّن نفسه (بدل صف بطاقات كبير) والشريط أنحف — مساحة أكبر للبطاقات
+        hl = self._head.layout(); hl.setContentsMargins(16, 8, 16, 8); hl.setSpacing(8)
+        for lb in self._head.findChildren(QLabel):
+            if lb.objectName() == "pagehint":
+                lb.hide()
+        self.k = {}
+        for key, title, col, hot in (("in", "داخل الدوام الآن", "#34D399", False), ("left", "غادروا اليوم", "#93C5FD", False), ("none", "لم يبصموا", "#FDA4AF", False),
+                                     ("leave", "في إجازة", "#BFDBFE", False), ("day_done", "أكملوا ساعات اليوم", "#FCD34D", False),
+                                     ("month_over", "تجاوزوا ساعات الشهر", "#FFFFFF", True), ("over_cost", "تكلفة الزيادة", "#DDD6FE", False)):
+            w = _HeadKpi(title, col, hot); self.k[key] = w; hl.addWidget(w)
+        tr = QHBoxLayout(); tr.setSpacing(6)                      # 100.17.1: كل أدوات اللوحة بصف واحد
         self.seg = {}
-        for key, text in (("all", "الكل"), ("in", "مداوم الآن"), ("out", "غير مداوم")):
-            b = QPushButton(T(text)); b.setObjectName("seg"); b.setCheckable(True); b.setChecked(key == "all"); b.setMinimumHeight(34); b.setCursor(Qt.PointingHandCursor)
+        for key, text in (("all", "الكل"), ("in", "مداوم"), ("out", "غير مداوم")):
+            b = QPushButton(T(text)); b.setObjectName("seg"); b.setCheckable(True); b.setChecked(key == "all"); b.setMinimumHeight(32); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, kk=key: self._seg(kk)); tr.addWidget(b); self.seg[key] = (b, text)
         self.dept = QComboBox(); self.dept.addItem(T("كل الأقسام"), None)
         for d in repo.departments():
             self.dept.addItem(d["name_ar"], d["id"])
         self.sort = QComboBox()
         for kk, t in L.SORTS:
-            self.sort.addItem(T("ترتيب العرض") + ": " + T(t), kk)
+            self.sort.addItem(T(t), kk)
+        self.sort.setToolTip(T("ترتيب العرض"))
         self.period = QComboBox()
         for kk, t in L.PERIODS:
-            self.period.addItem(T("الفترة") + ": " + T(t), kk)
-        self.bydept = QCheckBox(T("تجميع حسب القسم"))
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث بالاسم أو الرقم…")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(210)
+            self.period.addItem(T(t), kk)
+        self.period.setToolTip(T("الفترة"))
+        self.bydept = QCheckBox(T("حسب القسم")); self.bydept.setToolTip(T("تجميع حسب القسم"))
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث بالاسم أو الرقم…")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(170); self.q.setMinimumWidth(110)
         for w in (self.dept, self.sort):
             w.currentIndexChanged.connect(lambda *_: self.apply())
         self.period.currentIndexChanged.connect(lambda *_: self.reload())
         self.bydept.toggled.connect(lambda *_: self.apply()); self.q.textChanged.connect(lambda *_: self.apply())
-        tr.addStretch(); tr.addWidget(self.q); self.v.addLayout(tr)
-        tr2 = QHBoxLayout(); tr2.setSpacing(8); tr2.addWidget(self.dept); tr2.addWidget(self.sort); tr2.addWidget(self.period); tr2.addWidget(self.bydept); tr2.addStretch()
-        wb = QPushButton(T("🖥 شاشة العرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr2.addWidget(wb)
+        for w in (self.dept, self.sort, self.period):
+            w.setMinimumHeight(32); w.setMinimumWidth(0); w.setMaximumWidth(150); w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); w.setMinimumContentsLength(7); tr.addWidget(w)
+        tr.addWidget(self.bydept); tr.addStretch(); tr.addWidget(self.q)
+        wb = QPushButton(T("🖥 عرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr.addWidget(wb)
         for text, kind in (("PDF", "pdf"), ("Excel", "xlsx")):
-            b = QPushButton(text); b.clicked.connect(lambda _=False, kk=kind: self.export(kk)); tr2.addWidget(b)
-        self.v.addLayout(tr2)
-        lg = QLabel("<b>%s</b> &nbsp; <span style='color:#F59E0B'>●</span> %s &nbsp; <span style='color:#EA580C'>●</span> %s &nbsp; <span style='color:#E11D48'>●</span> %s &nbsp; <span style='color:#10B981'>●</span> %s" % (
-            T("دليل التنبيهات:"), T("ذهبي: أكمل ساعات اليوم"), T("برتقالي: اقترب من حد الشهر أو نسي بصمة الخروج"),
-            T("أحمر يومض على صورة الموظف: تجاوز ساعات الشهر ويستحق زيادة"), T("أخضر: ضمن الحد")))
-        lg.setObjectName("hint"); lg.setWordWrap(True); self.v.addWidget(lg)
+            b = QPushButton(text); b.clicked.connect(lambda _=False, kk=kind: self.export(kk)); tr.addWidget(b)
+        self.v.addLayout(tr)
+        self._legend = "<span style='color:#F59E0B'>●</span> %s &nbsp; <span style='color:#EA580C'>●</span> %s &nbsp; <span style='color:#E11D48'>●</span> %s &nbsp; <span style='color:#10B981'>●</span> %s" % (
+            T("أكمل ساعات اليوم"), T("اقترب من حد الشهر أو نسي بصمة الخروج"), T("يومض: تجاوز ساعات الشهر"), T("ضمن الحد"))
         self.grid = LiveGrid(); self.grid.clicked.connect(self.detail)
-        self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.sc.setFrameShape(QFrame.NoFrame); self.sc.setWidget(self.grid); self.sc.setMinimumHeight(360); self.sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.sc.setFrameShape(QFrame.NoFrame); self.sc.setWidget(self.grid); self.sc.setMinimumHeight(300); self.sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent")
         self.v.addWidget(self.sc, 1)
-        self.status = QLabel(""); self.status.setObjectName("hint"); self.v.addWidget(self.status)
+        self.status = QLabel(""); self.status.setObjectName("hint"); self.status.setWordWrap(True); self.status.setMinimumWidth(0); self.v.addWidget(self.status)
         self._sec = QTimer(self); self._sec.timeout.connect(self._second); self._sec.start(1000)
         self._min = QTimer(self); self._min.timeout.connect(self.reload); self._min.start(60000)
 
@@ -375,7 +397,7 @@ class LivePage(Page):
             if err:
                 self.status.setText(T("تعذّر تحديث اللوحة") + ": " + str(err)[:160]); return
             self.items = res or []; self.grid.cur = repo.setting("currency_symbol", "") or "₪"
-            self.status.setText(T("آخر تحديث من قاعدة البيانات") + ": " + datetime.now().strftime("%H:%M:%S") + " · " + T("العدّاد يتحدّث كل ثانية، والبصمات الجديدة كل دقيقة"))
+            self.status.setText(self._legend + " &nbsp;&nbsp;|&nbsp;&nbsp; " + T("آخر تحديث") + ": " + datetime.now().strftime("%H:%M:%S") + " · " + T("العدّاد كل ثانية، والبصمات كل دقيقة"))
             self.apply()
             if self.win is not None and getattr(self.win, "net_role", "") != "branch":      # الفروع لا ترسل: السيرفر/الجهاز الرئيسي فقط
                 try:

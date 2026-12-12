@@ -29,6 +29,9 @@ def app_cert_ok(cert):
     return any(hmac.compare_digest(c, x.lower().encode()) for x in (CERT_APP_SHA256,) if x)
 
 
+UNLINKED_MSG = "تم إلغاء ربط هذا الجوال من برنامج AUREX HR PRO — اطلب من المدير ربطه من جديد"
+
+
 class ApiError(Exception):
     def __init__(self, status, msg):
         super().__init__(msg); self.status, self.msg = status, msg
@@ -191,16 +194,37 @@ class State:
 
     def set_perms(self, did, perms):
         """صلاحيات جوال مدير محدد (None = كل شيء)."""
-        devs = self.devices()
-        if did in devs:
+        with self.lock:
+            devs = self.devices()
+            if did not in devs:
+                return
             devs[did]["perms"] = None if perms is None else [k for k in _MGR_KEYS if k in perms]
-            self._save(devs); self.repo.audit("mobile", "تعديل صلاحيات جوال: %s" % devs[did]["name"])
+            self._save(devs)
+        self.repo.audit("mobile", "تعديل صلاحيات جوال: %s" % devs[did]["name"])
+
+    def _touch(self, load, save, did, ip):
+        """100.17.1: تحديث «آخر ظهور» لجهاز واحد فقط على نسخة حديثة من القائمة وتحت القفل. قبل هذا كان كل طلب من
+        الجوال يحمّل القائمة كاملة ثم يكتبها كاملة — فإن ضغط المدير «إلغاء الربط» بين التحميل والكتابة، رجعت النسخة
+        القديمة وظهر الجوال مربوطاً من جديد. يرجع None إن أُلغي ربط الجهاز."""
+        with self.lock:
+            devs = load(); d = devs.get(did)
+            if not d or not d.get("active"):
+                return None
+            d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+            try:
+                save(devs)
+            except Exception:
+                pass
+            return d
 
     def revoke(self, did):
-        devs = self.devices()
-        if did in devs:
+        with self.lock:
+            devs = self.devices()
+            if did not in devs:
+                return False
             devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
-            self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
+        self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
+        return True
 
     # ---------- جوالات الموظفين لتسجيل الدخول/الخروج (صفحة /checkin — منفصلة عن تطبيق المدير أعلاه)
     def emp_devices(self):
@@ -260,10 +284,13 @@ class State:
         return {"emp_device_id": did, "secret": secret, "name": e["name"]}
 
     def revoke_emp(self, did):
-        devs = self.emp_devices()
-        if did in devs:
+        with self.lock:
+            devs = self.emp_devices()
+            if did not in devs:
+                return False
             devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
-            self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
+        self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
+        return True
 
     def verify_emp(self, method, path, headers, body, ip):
         """نفس آلية verify() (توقيع HMAC + طابع زمني + nonce لمرة واحدة) لكن لجوالات الموظفين
@@ -274,6 +301,8 @@ class State:
         except ValueError:
             self.fail(ip); raise ApiError(401, "طلب غير موقّع")
         devs = self.emp_devices(); d = devs.get(did)
+        if d and not d.get("active"):
+            raise ApiError(410, UNLINKED_MSG)
         secret = self.repo.secret("medev_" + did) if d and d.get("active") else ""
         if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
             self.fail(ip); raise ApiError(401, "غير مصرّح")
@@ -286,11 +315,9 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
-        try:
-            self._save_emp(devs)
-        except Exception:
-            pass
+        d = self._touch(self.emp_devices, self._save_emp, did, ip)
+        if d is None:
+            raise ApiError(410, UNLINKED_MSG)
         return did, d
 
     # ---------- الكود
@@ -378,6 +405,8 @@ class State:
         except ValueError:
             self.fail(ip); raise ApiError(401, "طلب غير موقّع")
         devs = self.devices(); d = devs.get(did)
+        if d and not d.get("active"):                                # 100.17.1: جوال أُلغي ربطه — رسالة واضحة بلا احتساب محاولة فاشلة
+            raise ApiError(410, UNLINKED_MSG)
         secret = self.repo.secret("mdev_" + did) if d and d.get("active") else ""
         if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
             self.fail(ip); raise ApiError(401, "غير مصرّح")
@@ -390,11 +419,9 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-        d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
-        try:
-            self._save(devs)
-        except Exception:
-            pass
+        d = self._touch(self.devices, self._save, did, ip)
+        if d is None:                                                # أُلغي الربط أثناء هذا الطلب
+            raise ApiError(410, UNLINKED_MSG)
         return did, d
 
 

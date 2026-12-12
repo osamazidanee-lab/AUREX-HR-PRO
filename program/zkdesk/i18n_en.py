@@ -1919,3 +1919,35 @@ for _l in _P5.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P6 = """
+مالك البرنامج ونسيت اسم المستخدم وكلمة السر معاً؟ اكتب كلمة سر جديدة وتأكيدها ثم اضغط «أنا مدير النظام ولا يوجد مدير آخر» — بعد كود المالك يظهر لك اسم المستخدم.|Program owner and forgot both the username and password? Type a new password and confirm it, then click «I am the system admin and there is no other admin» — after the owner code your username is shown.
+حساب مدير النظام|System admin account
+اختر حساب المدير الذي تريد تغيير كلمة سره:|Choose the admin account whose password you want to change:
+تم تغيير كلمة السر ✓|Password changed ✓
+اسم المستخدم:|Username:
+سجّل دخولك بهذا الاسم وكلمة السر الجديدة. احفظ اسم المستخدم في مكان آمن.|Sign in with this username and the new password. Keep the username somewhere safe.
+"""
+for _l in _P6.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+_P7 = """
+مداوم|On duty
+حسب القسم|By department
+🖥 عرض|🖥 Display
+آخر تحديث|Last update
+العدّاد كل ثانية، والبصمات كل دقيقة|Timer every second, punches every minute
+أكمل ساعات اليوم|Completed today's hours
+اقترب من حد الشهر أو نسي بصمة الخروج|Near the monthly limit or forgot to clock out
+يومض: تجاوز ساعات الشهر|Blinking: over the monthly hours
+ضمن الحد|Within the limit
+تم إنشاء حساب مدير نظام جديد ✓|New system admin account created ✓
+كل بيانات الجهاز كما هي. سجّل دخولك بهذا الاسم وكلمة السر الجديدة، واحفظهما في مكان آمن.|All data on this PC is unchanged. Sign in with this username and the new password, and keep them somewhere safe.
+مالك البرنامج ونسيت اسم المستخدم وكلمة السر؟ اكتب اسم مستخدم جديداً وكلمة سر جديدة وتأكيدها، ثم اضغط «أنا مدير النظام ولا يوجد مدير آخر» واطلب كود المالك عبر تيليجرام — يُنشأ لك حساب مدير جديد وتبقى كل البيانات كما هي.|Program owner and forgot the username and password? Type a new username and a new password with confirmation, then click «I am the system admin and there is no other admin» and request the owner code via Telegram — a new admin account is created and all data stays as it is.
+"""
+for _l in _P7.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

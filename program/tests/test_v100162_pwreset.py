@@ -85,3 +85,43 @@ def test_login_forgot_dialog_and_admin_requests(monkeypatch):
     d.code.setText(code); d.p1.setText("New-Passw0rd!9"); d.p2.setText("nope"); d.change(); assert d.done_user is None
     d.p2.setText("New-Passw0rd!9"); d.change(); assert d.done_user == "sara" and _ok(r, "sara", "New-Passw0rd!9")
     ld.u.setText("sara"); ld.p.setText("New-Passw0rd!9"); ld.go(); assert ld.user and ld.user["username"] == "sara"
+
+
+def test_owner_forgot_username_too(monkeypatch):
+    """100.17.1: المالك نسي اسم المستخدم وكلمة السر معاً — بعد كود المالك يُختار حساب المدير تلقائياً."""
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    from zkdesk.gui import pwreset_ui, syscenter
+    r = _repo()
+    assert pwreset.admins(r.db) == [("admin", "مدير النظام")]
+    d = pwreset_ui.ForgotDialog(None, r.db, "")
+    d.p1.setText("Brand-New-Pass9"); d.p2.setText("Brand-New-Pass9")
+    monkeypatch.setattr(syscenter.OwnerCodeDialog, "exec", lambda self: QDialog.Accepted)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    d.owner()
+    assert d.done_user == "admin" and d.u.text() == "admin" and _ok(r, "admin", "Brand-New-Pass9")
+    d2 = pwreset_ui.ForgotDialog(None, r.db, ""); d2.p1.setText("x"); d2.p2.setText("y")
+    called = []
+    monkeypatch.setattr(syscenter.OwnerCodeDialog, "exec", lambda self: called.append(1) or QDialog.Accepted)
+    d2.owner(); assert not called                                         # بلا كلمة سر جديدة صحيحة لا يُطلب الكود
+
+
+def test_owner_new_account_keeps_data(monkeypatch):
+    """100.17.1: اسم مستخدم جديد + كلمة سر جديدة بكود المالك ← حساب مدير جديد، والبيانات كما هي."""
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    from zkdesk.gui import pwreset_ui, syscenter
+    r = _repo(); n_emp = len(r.employees())
+    with pytest.raises(ValueError):
+        pwreset.owner_account(r.db, "sara", "Brand-New-Pass9")                # اسم موظف غير مدير
+    with pytest.raises(ValueError):
+        pwreset.owner_account(r.db, "أسامة", "Brand-New-Pass9")               # أحرف عربية
+    d = pwreset_ui.ForgotDialog(None, r.db, "Osama.Owner")
+    d.p1.setText("Brand-New-Pass9"); d.p2.setText("Brand-New-Pass9")
+    monkeypatch.setattr(syscenter.OwnerCodeDialog, "exec", lambda self: QDialog.Accepted)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    d.owner()
+    u = r.db.one("SELECT role, perms, active FROM users WHERE username='osama.owner'")
+    assert d.done_user == "osama.owner" and u["role"] == "admin" and u["perms"] == "*" and _ok(r, "osama.owner", "Brand-New-Pass9")
+    assert _ok(r, "admin", PW) and len(r.employees()) == n_emp                                  # الحساب القديم والبيانات كما هي
+    assert pwreset.owner_account(r.db, "osama.owner", "Another-Pass77")[0] == "reset" and _ok(r, "osama.owner", "Another-Pass77")
