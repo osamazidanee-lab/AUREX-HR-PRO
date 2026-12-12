@@ -466,8 +466,9 @@ class UsersPage(Page):
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="users"))
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users"))
-        self.reset_btn = icon_btn("طلبات استرجاع كلمة السر", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); r.addWidget(self.reset_btn)
-        r.addWidget(icon_btn("كود استرجاع للمحدد", self.reset_code, "lock", "#0ea5e9", "#0284c7", perm="users"))
+        # 100.17.4: الاسترجاع عبر مالك البرنامج فقط (كود جديد من برنامج التفعيل) — أزرار كود الـ 6 أرقام مخفية
+        self.reset_btn = icon_btn("طلبات استرجاع كلمة السر", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); self.reset_btn.hide()
+        self.code_btn = icon_btn("كود استرجاع للمحدد", self.reset_code, "lock", "#0ea5e9", "#0284c7", perm="users"); self.code_btn.hide()
         r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
 
     def _by(self):
