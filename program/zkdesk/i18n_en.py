@@ -1094,6 +1094,23 @@ for _l in _P3.strip().splitlines():
 
 # 100.16.0: استكمال الترجمة الإنجليزية (تدقيق كل الشاشات) + لوحة الدوام المباشرة. «#» = أي رقم (يُعاد وضعه بالترتيب).
 _P4 = """
+طلب استرجاع كلمة سر التطبيق|App password recovery request
+كود استرجاع كلمة السر|Password recovery code
+إن نسي المدير كلمة سر التطبيق: أصدر له كوداً لمرة واحدة|If the manager forgot the app password: issue a one-time code
+هذا الجوال غير مرتبط|This phone is not linked
+الجوال|Phone
+أعطِ صاحب الجوال هذا الكود ليكتبه في شاشة «نسيت كلمة السر» بتطبيق المدير:|Give the phone owner this code to type in the “Forgot password” screen of the manager app:
+صالح 10 دقائق ولمرة واحدة. لا تعطه إلا لصاحب الجوال نفسه بعد التأكد من هويته.|Valid for 10 minutes, one time. Give it only to the phone owner after confirming their identity.
+صلاحيات الجوال|Phone permissions
+ما الذي يراه ويفعله هذا الجوال بتطبيق المدير|What this phone can see and do in the manager app
+علّم ما يُسمح لهذا الجوال برؤيته وفعله في تطبيق المدير:|Tick what this phone may see and do in the manager app:
+الموظفون وبطاقاتهم|Employees and their cards
+الطلبات والموافقات|Requests and approvals
+التقارير الشهرية|Monthly reports
+مبالغ الرواتب والسلف|Salary and loan amounts
+إرسال التعاميم|Send announcements
+تعديل حد ساعات الموظف|Edit employee hours limit
+اختر جوالاً من القائمة أولاً|Pick a phone from the list first
 من # ساعات|of # hours
 ترتيب العرض|Sort
 تعذّر تحديث اللوحة|Could not refresh the board
