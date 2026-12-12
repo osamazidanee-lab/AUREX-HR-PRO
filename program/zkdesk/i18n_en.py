@@ -1094,6 +1094,41 @@ for _l in _P3.strip().splitlines():
 
 # 100.16.0: استكمال الترجمة الإنجليزية (تدقيق كل الشاشات) + لوحة الدوام المباشرة. «#» = أي رقم (يُعاد وضعه بالترتيب).
 _P4 = """
+استرجاع كلمة السر|Password recovery
+نسيت كلمة السر؟|Forgot password?
+① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير» — يصله الطلب على أي جهاز (الرئيسي أو الفرعي).|① Type the username and click «Send request to admin» — it reaches him on any PC (main or branch).
+② المدير يعطيك كوداً من 6 أرقام (من صفحة «المستخدمون»).|② The admin gives you a 6-digit code (from the «Users» page).
+③ اكتب الكود وكلمة السر الجديدة هنا.|③ Type the code and the new password here.
+إرسال الطلب للمدير|Send request to admin
+كود الاسترجاع (6 أرقام)|Recovery code (6 digits)
+كلمة السر الجديدة|New password
+تأكيد كلمة السر الجديدة|Confirm new password
+أنا مدير النظام ولا يوجد مدير آخر|I am the system admin and there is no other admin
+استرجاع حساب المدير بكود المالك لهذا الجهاز (تيليجرام أو البريد)|Recover the admin account with the owner code for this PC (Telegram or email)
+تغيير كلمة السر|Change password
+اكتب اسم المستخدم أولاً|Type the username first
+أُرسل الطلب. اطلب الكود من مدير النظام ثم اكتبه هنا مع كلمة السر الجديدة.|Request sent. Ask the system admin for the code, then type it here with the new password.
+اكتب كلمة السر الجديدة|Type the new password
+تم تغيير كلمة السر. سجّل دخولك بالكلمة الجديدة.|Password changed. Sign in with the new password.
+اكتب اسم مستخدم المدير أولاً|Type the admin username first
+اكتب كلمة السر الجديدة وتأكيدها أولاً، ثم اضغط هذا الزر|Type the new password and its confirmation first, then click this button
+استرجاع كلمة سر مدير النظام|Recovering the system admin password
+المستخدم|User
+أعطِ المستخدم هذا الكود ليكتبه في «نسيت كلمة السر؟» بشاشة الدخول:|Give the user this code to type in «Forgot password?» on the login screen:
+صالح 15 دقيقة ولمرة واحدة. لا تعطه إلا لصاحب الحساب نفسه بعد التأكد من هويته.|Valid for 15 minutes, one time. Give it only to the account owner after confirming their identity.
+طلبات استرجاع كلمة السر|Password recovery requests
+اختر الطلب واضغط «إصدار كود» ثم أعطِ الكود لصاحب الحساب (هاتفياً أو وجهاً لوجه). تأكد من هويته أولاً.|Pick the request and click «Issue code», then give the code to the account owner (by phone or in person). Confirm their identity first.
+إصدار كود|Issue code
+رفض الطلب|Reject request
+لا توجد طلبات استرجاع الآن|No recovery requests now
+كود استرجاع للمحدد|Recovery code for selected
+طلب استرجاع كلمة السر|Password recovery request
+افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود.|Open «Users & permissions» ← «Password recovery requests» to issue the code.
+لا يوجد كود استرجاع صالح لهذا المستخدم — اطلب كوداً جديداً من مدير النظام|No valid recovery code for this user — ask the system admin for a new one
+محاولات كثيرة خاطئة — أُلغي الكود. اطلب كوداً جديداً من مدير النظام|Too many wrong attempts — the code was cancelled. Ask the system admin for a new one
+الكود غير صحيح (المحاولة # من #)|Wrong code (attempt # of #)
+المستخدم غير موجود أو معطّل|The user does not exist or is disabled
+كود المالك يُستعمل لحساب مدير النظام فقط — باقي المستخدمين يصدر لهم المدير كوداً|The owner code is for the system admin account only — the admin issues codes for other users
 طلب استرجاع كلمة سر التطبيق|App password recovery request
 كود استرجاع كلمة السر|Password recovery code
 إن نسي المدير كلمة سر التطبيق: أصدر له كوداً لمرة واحدة|If the manager forgot the app password: issue a one-time code
