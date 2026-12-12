@@ -604,6 +604,42 @@ class Repo:
             return float(default)
 
     # ---------------- أنظمة التناوب
+    # ---------------- 100.22.0: الجدول الذكي (وردية يوم محدد)
+    def roster_map(self, a=None, b=None):
+        """{emp_id: {iso: shift_id}} — 0 = راحة."""
+        try:
+            if a and b:
+                rows = self.db.q("SELECT emp_id, day, shift_id FROM roster WHERE day>=? AND day<=?", (str(a), str(b)))
+            else:
+                rows = self.db.q("SELECT emp_id, day, shift_id FROM roster")
+        except Exception:
+            return {}
+        out = {}
+        for r in rows:
+            out.setdefault(r["emp_id"], {})[str(r["day"])] = int(r["shift_id"] or 0)
+        return out
+
+    def save_roster(self, cells, clear_from=None, clear_to=None, emp_ids=None):
+        """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين."""
+        with self.db.tx():
+            if clear_from and clear_to:
+                ids = list(emp_ids or {c[0] for c in cells})
+                for i in ids:
+                    self.raw_x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(clear_from), str(clear_to)))
+            for eid, iso, sid in cells:
+                self.raw_x("DELETE FROM roster WHERE emp_id=? AND day=?", (eid, iso))
+                self.raw_x("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", (eid, iso, int(sid or 0)))
+
+    def raw_x(self, sql, params=()):
+        cur = self.db.raw.cursor(); cur.execute(sql, tuple(params)); return cur.rowcount
+
+    def clear_roster(self, a, b, emp_ids=None):
+        if emp_ids:
+            for i in emp_ids:
+                self.db.x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(a), str(b)))
+        else:
+            self.db.x("DELETE FROM roster WHERE day>=? AND day<=?", (str(a), str(b)))
+
     def patterns(self):
         out = []
         for r in self.db.q("SELECT id,name,cycle FROM patterns ORDER BY name"):
