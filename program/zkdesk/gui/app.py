@@ -12,12 +12,12 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, bgmode, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
+from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.15.1"
+VERSION = "100.16.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -385,6 +385,7 @@ SECTIONS = {
     "reportdesign": ("تصميم التقارير", "print", "#B8892B", "#0B1F3A", "backup", "قوالب فخمة وتخصيص كامل"),
     "contactus": ("اتصل بنا", "telegram", "#2563EB", "#22c55e", "guide", "الدعم الفني والتواصل"),
     "company": ("بيانات الشركة", "settings", "#2563EB", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
+    "liveboard": ("لوحة الدوام المباشرة", "shift", "#059669", "#C9973A", "reports", "عدّاد حي لكل موظف وتنبيه تجاوز الساعات"),
     "employees": ("الموظفون", "emp", "#2563EB", "#DBEAFE", "employees", "الملفات والرواتب"),
     "departments": ("الأقسام", "dept", "#2563EB", "#2563EB", "departments", "هيكل الشركة"),
     "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#2563EB", "shifts", "ثابت أو تناوب"),
@@ -427,12 +428,15 @@ SECTIONS = {
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
-GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
+GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "network", "doors", "mobile", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+
+
+perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items()})      # 100.16.0: صلاحية ظهور لكل قسم
 
 
 class _NavTab(QToolButton):
@@ -575,7 +579,7 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         self.sections, self.index, self.pages = {}, {}, _LazyPages(self._build_page)
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
-        factory = {"employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
+        factory = {"liveboard": lambda: livepage.LivePage(repo, lc, self), "employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
                    "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
@@ -599,7 +603,7 @@ class MainWindow(QMainWindow):
                 title, ic, c1, c2, perm, sub = SECTIONS[key]
                 # 100.10.2: الصفحة تُبنى عند أول فتح لها فقط (كانت تُبنى كل الـ 40 عند الدخول) — مكانها محجوز بعنصر فارغ.
                 self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
-                if self.can(perm):
+                if self.can_sec(key):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
@@ -662,7 +666,7 @@ class MainWindow(QMainWindow):
     def _build_page(self, key, make):
         """يبني صفحة عند أول طلب لها ويضعها مكان العنصر المحجوز بنفس الترتيب."""
         title, ic, c1, c2, perm, sub = SECTIONS[key]
-        w = make(); w.can = self.can; w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
+        w = make(); w.can = (lambda k, _s=key: k == "guide" or perms.page_can(self.granted, _s, k)); w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):
             w.set_icon(ic, c1, c2)
@@ -833,6 +837,10 @@ class MainWindow(QMainWindow):
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)
+
+    def can_sec(self, key):
+        """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
+        return perms.can_section(self.granted, key)
 
     def section_title(self, key):
         return T(SECTIONS[key][0]) if key in SECTIONS else key
@@ -1089,7 +1097,8 @@ class MainWindow(QMainWindow):
                 tile = DockItem(key, T(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
                 self.dock.add(tile); self.status_tiles[key] = tile
             self.dock.separator()
-            for key, text, ic, col, fn in (("best", "الأكثر التزاماً", "check", "#B45309", lambda: more.committed_dialog(self, self.repo).exec()),
+            for key, text, ic, col, fn in ((("live", "الدوام المباشر", "shift", "#059669", lambda: self.open("liveboard")),) if self.can_sec("liveboard") else ()) + (
+                                           ("best", "الأكثر التزاماً", "check", "#B45309", lambda: more.committed_dialog(self, self.repo).exec()),
                                            ("pdf", "تقرير اليوم", "print", "#1E3A8A", self._daily_pdf)):
                 a = DockItem(key, T(text), "", ic, col, action=True); a.clicked.connect(lambda _=False, f=fn: f()); self.dock.add(a)
             v.addWidget(self.dock)
@@ -1104,7 +1113,7 @@ class MainWindow(QMainWindow):
         v.addLayout(self.alert_row)
 
         def group(gname, keys):
-            allowed = [k for k in keys if self.can(SECTIONS[k][4])]
+            allowed = [k for k in keys if self.can_sec(k)]
             if not allowed:
                 return None
             c_a, c_b = QColor(SECTIONS[allowed[0]][2]), QColor(SECTIONS[allowed[0]][3])
@@ -1130,7 +1139,7 @@ class MainWindow(QMainWindow):
         for i, gp in enumerate(panels):
             grid.addWidget(gp, i // 3, i % 3)
         self.home_rows = max(1, (len(panels) + 2) // 3)
-        self.home_tile_rows = max([(len([k for k in ks if self.can(SECTIONS[k][4])]) + 4) // 5 for _, ks in GROUPS] or [2])
+        self.home_tile_rows = max([(len([k for k in ks if self.can_sec(k)]) + 4) // 5 for _, ks in GROUPS] or [2])
         for c_ in range(3):
             grid.setColumnStretch(c_, 1)
         v.addLayout(grid)
@@ -1234,7 +1243,7 @@ class MainWindow(QMainWindow):
         v.addWidget(tb, 1)
         bl = QHBoxLayout()
         target = {"in": "attsearch", "left": "attsearch", "late": "followup", "absent": "followup", "leave": "leaves", "errand": "appctl"}[key]
-        if self.can(SECTIONS[target][4]):
+        if self.can_sec(target):
             go = QPushButton(T("فتح %s") % T(SECTIONS[target][0])); go.setObjectName("primary"); go.clicked.connect(lambda: (d.accept(), self.open(target))); bl.addWidget(go)
         bl.addStretch(); cl = QPushButton(T("إغلاق")); cl.clicked.connect(d.reject); bl.addWidget(cl); v.addLayout(bl)
         d.exec()
@@ -1252,7 +1261,7 @@ class MainWindow(QMainWindow):
                 "loanreq": "💰 طلبات سلف من الجوال: %d", "occasions": "🎂 مناسبات قريبة: %d"}
         for name, (b, target) in self.alert_btns.items():
             b.setText(T(text[name]) % counts[name])
-            b.setVisible(bool(counts[name]) and self.can(SECTIONS[target][4]))
+            b.setVisible(bool(counts[name]) and self.can_sec(target))
 
     def _loan_requests(self):
         def changed():
@@ -1272,7 +1281,7 @@ class MainWindow(QMainWindow):
             self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)
 
     def open(self, key):
-        if key != "home" and not self.can(SECTIONS[key][4]):
+        if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
         if key not in ("home",) and getattr(self, "_remember_last", False):

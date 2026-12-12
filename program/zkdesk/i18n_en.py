@@ -1091,3 +1091,748 @@ for _l in _P3.strip().splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.16.0: استكمال الترجمة الإنجليزية (تدقيق كل الشاشات) + لوحة الدوام المباشرة. «#» = أي رقم (يُعاد وضعه بالترتيب).
+_P4 = """
+من # ساعات|of # hours
+ترتيب العرض|Sort
+تعذّر تحديث اللوحة|Could not refresh the board
+آخر تحديث من قاعدة البيانات|Last refresh from the database
+أزل العلامة عن أي قسم ليختفي عن هذا المستخدم، أو علّم قسماً واحداً ليظهر له وحده حتى بلا صلاحيته العامة.|Untick any section to hide it from this user, or tick a single section to show it alone even without its general permission.
+أزل العلامة عن أي قسم ليختفي عن هذا المستخدم|Untick any section to hide it from this user
+أو علّم قسماً واحداً ليظهر له وحده حتى بلا صلاحيته العامة|or tick a single section to show it alone even without its general permission
+أقصى مبلغ لسلفة أو بند رواتب|Maximum amount for a loan or payroll item
+إضافة موظف جديد|Add a new employee
+إعدادات قاعدة البيانات (كلمة السر والنسخ والاسترجاع)|Database settings (password, backup and restore)
+اعتماد/رفض الإجازات|Approve/reject leaves
+الإجازات والسلف|Leaves and loans
+التصدير (Excel/PDF/CSV)|Export (Excel/PDF/CSV)
+التقارير الآلية (تيليجرام) والسحب التلقائي|Automatic reports (Telegram) and auto pull
+الحساب|Account
+الحضور والأجهزة|Attendance and devices
+المكافآت والخصومات والساعات الإضافية|Bonuses, deductions and overtime hours
+الهيكل والدوام|Structure and shifts
+الورديات ونظام التناوب والعطل (عرض وتعديل)|Shifts, rotation and holidays (view and edit)
+تعديل بيانات الموظفين|Edit employee data
+تعديل وقت دوام موظف محدد|Edit a specific employee's working time
+تقارير الحضور|Attendance reports
+تقييد ساعات الدخول|Restrict login hours
+حذف موظف|Delete an employee
+رؤية الهوية والهاتف والبريد والعنوان|See ID, phone, email and address
+رؤية وتعديل الأجور والرواتب الأساسية|See and edit wages and basic salaries
+صفحة الترخيص|License page
+عرض أجهزة البصمة|View fingerprint devices
+عرض الإجازات وتسجيلها|View and record leaves
+عرض الموظفين|View employees
+عمليات الجهاز (سحب/إرسال/ضبط الوقت)|Device operations (pull/send/set time)
+قواعد الرواتب (تأمين/ضريبة/رصيد الإجازة)|Payroll rules (insurance/tax/leave balance)
+قيود الحساب|Account restrictions
+محاسب رواتب|Payroll accountant
+مخصّص|Custom
+مدير النظام (كل شيء)|System admin (everything)
+مدير موارد بشرية|HR manager
+مشاهدة فقط|View only
+مشرف حضور|Attendance supervisor
+نطاق الأقسام|Department scope
+حفظ الصلاحيات كقالب دور|Save permissions as a role template
+حذف القالب المحدد|Delete the selected template
+استلام إشعارات واتساب|Receive WhatsApp notifications
+استلام كشف الراتب بالبريد|Receive the payslip by email
+اسم الأم|Mother's name
+اسم الشهرة|Known-as name
+الأسماء|Names
+التعيين والقسم|Hiring and department
+التواصل|Contact
+الحالة والملاحظات|Status and notes
+العمر|Age
+الهوية والأرقام|ID and numbers
+بداية دورة التناوب|Rotation cycle start
+بيانات شخصية|Personal data
+رقم البصمة على الجهاز (UID)|Fingerprint number on the device (UID)
+رقم البطاقة / الشارة|Card / badge number
+فارغ = نفس الهاتف|Empty = same as phone
+فصيلة الدم|Blood type
+مدة الخدمة|Length of service
+هاتف إضافي|Additional phone
+البيانات الحساسة مشفّرة داخل قاعدة البيانات|Sensitive data is encrypted inside the database
+هذا الجهاز لتسجيل دخول وخروج الموظفين: بصماته تُحتسب في الحضور وكشف الرواتب كالمعتاد.|This device records employee check-in and check-out: its punches count in attendance and payroll as usual.
+تلقائي (دخول/خروج حسب الترتيب)|Automatic (in/out by order)
+خروج استراحة|Break out
+دخول من استراحة|Back from break
+رجوع من إذن|Back from permission
+نوع البصمة|Punch type
+إضافي # س (يدوي #)|Overtime # h (manual #)
+تأخر # يوم|Late # days
+صافي راتب الشهر|Net salary of the month
+قسط الشهر #|Month's installment #
+جديدة: #|new: #
+من البصمات # س|From punches # h
+اصنع نظاماً يتكرر تلقائياً. ثم اختره للموظف في بطاقته مع تاريخ أول يوم من الدورة (يمكن تحريك البداية بين الموظفين ليتبادلوا).|Create a scheme that repeats automatically. Then choose it for the employee in his card with the date of the first day of the cycle (you can shift the start between employees so they alternate).
+لوحة المدير على الجوال|Manager dashboard on the phone
+حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً|today's attendance, late employees, absence, departments and device status live
+الدخول بحساب مستخدم البرنامج (مدير أو صلاحية التقارير)|Sign in with a program user account (admin or reports permission)
+صفحة الويب (بلا تطبيق)|Web page (no app)
+على نفس شبكة الواي فاي|on the same Wi-Fi network
+حاضرون|Present
+يوم فيه تأخير كثير|A day with much lateness
+الأسبوع|Week
+ممتاز|Excellent
+جيد جداً|Very good
+جيد|Good
+يحتاج متابعة|Needs follow-up
+أعلى من الشهر الماضي بـ # نقاط|# points above last month
+أقل من الشهر الماضي بـ # نقاط|# points below last month
+مثل الشهر الماضي|Same as last month
+%d تنبيه — اضغط «إصلاح كل المشاكل»|%d alerts — click «Fix all problems»
+كل شيء سليم ✔|Everything is healthy ✔
+يرى الآن: |Currently sees: 
+الدخول والخروج فقط|Check-in and check-out only
+أفضل شهر|Best month
+الورديات|Shifts
+الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال|Network & server — this PC's role and connection status
+نسخة|Backup
+مدير النظام|System admin
+تغيير اللغة / Switch language|Switch language / تغيير اللغة
+بحث|Search
+فحص النظام: الشبكة والأجهزة والسرعة وقاعدة البيانات|System check: network, devices, speed and database
+فحص النظام|System check
+فحص النظام · #|System check · #
+الإعدادات — كل إعدادات البرنامج بمكان واحد|Settings — every program setting in one place
+الإعدادات|Settings
+أحدث تصاميم القسائم والتقارير المعتمدة — اختر القالب، غيّر اللون أو الخط، وأضف أو شيل أي جزء، والمعاينة مباشرة|The latest approved payslip and report designs — pick a template, change the color or font, add or remove any part, with a live preview
+القالب|Template
+التصميم المعتمد يتبع ألوان البرنامج تلقائياً. اختر غيره أو عدّل أي لون.|The approved design follows the program colors automatically. Pick another or change any color.
+ألوان البرنامج (ملكي ذهبي أو اللوحة المختارة)|Program colors (Royal Gold or the selected palette)
+المعتمد ★|Approved ★
+ملكي|Royal
+زمرّدي|Emerald
+أونيكس|Onyx
+كلاسيكي|Classic
+رسمي مبسّط|Simple formal
+ألوانك أنت|Your own colors
+الألوان والخط|Colors and font
+لون التمييز|Accent color
+شعار الشركة في رأس التقارير|Company logo in the report header
+محتوى القسيمة|Payslip content
+رمز التحقق + QR|Verification code + QR
+المقارنة بصافي الشهر الماضي|Comparison with last month's net
+رصيد الإجازات والمتبقي من السلف|Leave balance and remaining loans
+تواقيع القسيمة|Payslip signatures
+توقيع الموظف، المحاسب، الختم والاعتماد|Employee signature, Accountant, Stamp and approval
+تواقيع كشف الرواتب|Payroll sheet signatures
+المحاسب، المدير المالي، المدير العام|Accountant, Finance manager, General manager
+ملاحظة القسيمة|Payslip note
+هذه القسيمة سرية وخاصة بالموظف|This payslip is confidential and for the employee only
+تذييل كل صفحة|Footer of every page
+فارغ = الافتراضي|Empty = default
+افصل بين التواقيع بالفاصلة «،»|Separate signatures with the comma «،»
+العملة|Currency
+الرمز|Symbol
+شيكل|Shekel
+الجزء|Subunit
+أغورة|Agora
+↺  رجوع للتصميم المعتمد|↺  Back to the approved design
+رجوع للتصميم المعتمد|Back to the approved design
+المعاينة|Preview
+قسيمة الراتب الشهرية|Monthly payslip
+كشف الرواتب الشهري|Monthly payroll sheet
+تقرير الحضور الشهري|Monthly attendance report
+تقرير عام (جدول)|General report (table)
+حفظ المعاينة PDF|Save preview as PDF
+نسعد بتواصلك|We are happy to hear from you
+للدعم الفني وطلب الميزات الجديدة — يسعدنا تواصلك.|For technical support and feature requests — we are happy to hear from you.
+اتصال مباشر|Direct call
+واتساب — رد سريع|WhatsApp — quick reply
+محادثة|Chat
+إرسال|Send
+كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة|All your team's data in one place — phone, ID and wages are encrypted
+اضغط للتصفية|Click to filter
+بصموا اليوم|Punched today
+ابحث بالاسم، رقم الموظف، رقم البصمة، الهاتف أو المسمى...|Search by name, employee no., fingerprint no., phone or job title...
+حذف المحدَّد نهائياً من كل البرنامج (زر Delete)|Permanently delete the selection from the whole program (Delete key)
+تصدير الجدول كما يظهر|Export the table as shown
+كل بيانات كل الموظفين — تصلح للاستيراد|All data of all employees — suitable for import
+يُعرض # من # موظف|Showing # of # employees
+حسب جهاز البصمة:|By fingerprint device:
+بلا بصمة|No fingerprint
+بلا بصمة   #|No fingerprint   #
+التحقق|Verification
+اختر موظفاً من القائمة|Pick an employee from the list
+تظهر هنا كل تفاصيله: العمل، التواصل، البصمة والراتب.|All his details show here: work, contact, fingerprint and salary.
+حدّد أكثر من موظف (Ctrl / Shift) لحذفهم معاً.|Select several employees (Ctrl / Shift) to delete them together.
+ساعات الدوام، سماح التأخير، الاستراحة، الإضافي، العطلة الأسبوعية، وأنظمة التناوب|Working hours, late grace, break, overtime, weekly day off, and rotation schemes
+الورديات (#)|Shifts (#)
+صباحية|Morning
+# ساعات|# hours
+# موظف|# employees
+سماح التأخير # د|Late grace # min
+استراحة # د|Break # min
+الإضافي × #|Overtime × #
+العطلة: الجمعة، السبت|Day off: Friday, Saturday
+لا توجد أنظمة تناوب بعد — اضغط «+ نظام تناوب».|No rotation schemes yet — click «+ Rotation scheme».
+العطل الرسمية القادمة|Upcoming public holidays
+لا توجد عطل قادمة مسجّلة.|No upcoming holidays registered.
+المخالصة ونهاية الخدمة|Final settlement & end of service
+حساب تقديري حسب قانون العمل الفلسطيني رقم 7 لسنة 2000 (المادتان 42 و45) — راجع المحاسب أو المحامي قبل الصرف|An estimate according to Palestinian Labor Law No. 7 of 2000 (Articles 42 and 45) — consult the accountant or lawyer before paying
+صافي المخالصة|Net settlement
+① الموظف وسبب الانتهاء|① Employee and reason for leaving
+آخر يوم عمل|Last working day
+فترة الإشعار|Notice period
+② المستحقات|② Entitlements
+أيام راتب غير مدفوعة|Unpaid salary days
+رصيد إجازات غير مستعمل|Unused leave balance
+مستحقات أخرى|Other entitlements
+③ الاستقطاعات|③ Deductions
+سلف متبقية|Remaining loans
+عهدة غير مسلّمة|Unreturned custody
+استقطاعات أخرى|Other deductions
+④ إخلاء الطرف|④ Clearance
+تسليم العهدة والأدوات|Return custody and tools
+تسليم بطاقة الدخول|Return access card
+تسوية السلف والذمم|Settle loans and dues
+تسليم ملفات العمل|Hand over work files
+إغلاق الحسابات والصلاحيات|Close accounts and permissions
+⑤ ملخص المخالصة|⑤ Settlement summary
+مكافأة نهاية الخدمة (#%)|End-of-service gratuity (#%)
+راتب الأيام غير المدفوعة|Salary for unpaid days
+بدل رصيد الإجازات|Leave balance allowance
+إجمالي الاستقطاعات|Total deductions
+الصافي المستحق|Net due
+لا تُستحق المكافأة قبل إتمام سنة.|The gratuity is not due before completing one year.
+بنود إخلاء طرف لم تُستكمل|Clearance items not completed
+طباعة المخالصة|Print settlement
+اعتماد المخالصة|Approve settlement
+عقود الموظفين: تبدأ باسم الشركة وبياناتها وتُملأ من ملف الموظف — طباعة وPDF وصورة|Employee contracts: start with the company name and details and are filled from the employee file — print, PDF and image
+لوحة التحليلات|Analytics dashboard
+مرّر الماوس على أي نقطة لترى قيمتها|Hover over any point to see its value
+نسبة الحضور|Attendance rate
+التأخير|Lateness
+العمل الإضافي|Overtime
+▼ # عن الشهر الماضي|▼ # vs last month
+▲ # عن الشهر الماضي|▲ # vs last month
+ساعات التأخير|Late hours
+▼ # س|▼ # h
+▲ # س|▲ # h
+# س|# h
+▼ # س عن الشهر الماضي|▼ # h vs last month
+▲ # س عن الشهر الماضي|▲ # h vs last month
+▼ # أيام|▼ # days
+▲ # أيام|▲ # days
+نسبة الحضور شهرياً|Monthly attendance rate
+المتوسط #%|Average #%
+خريطة حضور|Attendance map
+كل مربع يوم. كلما كان أغمق كان الحضور أعلى.|Each square is a day. The darker, the higher the attendance.
+الحضور حسب القسم|Attendance by department
+■ الشهر الماضي  ■ هذا الشهر|■ Last month  ■ This month
+مؤشر الالتزام العام|Overall commitment index
+يُحسب من الحضور والتأخير والغياب معاً|Calculated from attendance, lateness and absence together
+عقود وهويات وشهادات — تُحفظ مشفّرة داخل قاعدة البيانات (حتى 5 ميجابايت للملف)|Contracts, IDs and certificates — stored encrypted inside the database (up to 5 MB per file)
+وردية كل موظف في كل يوم، مع الراحة والإجازات والعطل الرسمية|Every employee's shift on every day, with rest days, leaves and public holidays
+› السابق|› Previous
+السابق|Previous
+التالي ‹|Next ‹
+التالي|Next
+أسبوع تاريخ|Week of date
+الموظف|Employee
+المجدولون للعمل|Scheduled to work
+أجهزة ZKTeco أو Hikvision على الشبكة: اختبار الاتصال، سحب الحضور والمستخدمين، إرسال الموظفين، ضبط الوقت|ZKTeco or Hikvision devices on the network: test connection, pull attendance and users, send employees, set the time
+ترتيب أرقام البصمة|Renumber fingerprint IDs
+التسجيل على الجهاز:|Enroll on device:
+ابحث عن موظف بالاسم أو الرقم...|Search for an employee by name or number...
+بصمة الإصبع|Fingerprint
+بصمة الوجه|Face
+كلمة المرور|Password
+تقرير العمليات|Operations log
+مسح التقرير|Clear log
+من دخل الشركة اليوم ومن أي باب — أجهزة فتح أبواب فقط، لا تدخل في حساب الدوام والرواتب|Who entered the company today and from which door — door-only devices, not counted in attendance and payroll
+بوابات|Gates
+مرة فتح اليوم|Openings today
+شخص مختلف|Different people
+لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط».|No device is currently set as «Door only». To add a gate: open «Fingerprint devices» ← add/edit a device ← choose the purpose «Door only».
+مدى بالتواريخ|Date range
+كل الموظفين (ملخص)|All employees (summary)
+# يوم حضور|# attendance days
+موزعة على # موظفاً|Across # employees
+# مرة|# times
+بمجموع # ساعة|Total # hours
+متوسط # س يومياً|Average # h per day
+الرقم|No.
+أيام الحضور|Days present
+الغياب|Absence
+أيام التأخير|Late days
+دقائق التأخير|Late minutes
+الساعات|Hours
+الإضافي|Overtime
+إجازات|Leaves
+بصمات ناقصة|Missing punches
+انقر مرتين على موظف لعرض حضوره بمدى تواريخ تختاره — حدّد عدة صفوف (Ctrl/Shift) لطباعة/تصدير المحدد فقط.|Double-click an employee to view his attendance for a date range you choose — select several rows (Ctrl/Shift) to print/export the selection only.
+الحضور يوماً بيوم|Attendance day by day
+■ حاضرون &nbsp; ■ يوم فيه تأخير كثير|■ Present &nbsp; ■ A day with much lateness
+الأكثر تأخيراً هذا الشهر|Most late this month
+# مرات|# times
+# د|# min
+ابحث عن أي موظف، اعرف متى حضر وانصرف، حدّد من تريد واطبع التقرير الذي تختاره|Search for any employee, see when he arrived and left, select whom you want and print the report you choose
+نوع التقرير:|Report type:
+# سطر|# rows
+كل الموظفين (#)|All employees (#)
+كل ما يحتاج انتباهك هذا الشهر: غياب وتأخير متكرر، وثائق تقترب من الانتهاء، عقود وفترات تجربة|Everything that needs your attention this month: repeated absence and lateness, documents about to expire, contracts and probation periods
+حضور يحتاج متابعة|Attendance needing follow-up
+وثائق قريبة الانتهاء|Documents expiring soon
+عقود وتجربة|Contracts & probation
+نبّهني إذا تجاوز الموظف:|Alert me if the employee exceeds:
+مرات تأخير|late times
+يوماً قبل انتهاء الوثيقة|days before the document expires
+تصدير الكل|Export all
+غياب أو تأخير متكرر|Repeated absence or lateness
+لا يوجد غياب أو تأخير متكرر هذا الشهر ✓|No repeated absence or lateness this month ✓
+وثائق تقترب من الانتهاء|Documents about to expire
+لا توجد وثائق تقترب من الانتهاء ✓|No documents about to expire ✓
+العقود وفترات التجربة|Contracts and probation periods
+لا توجد عقود أو فترات تجربة تنتهي قريباً ✓|No contracts or probation periods ending soon ✓
+إجمالي الصافي|Total net
+قسيمة سنوية|Annual slip
+كل القسائم (PDF واحد)|All payslips (one PDF)
+تحقق من قسيمة|Verify a payslip
+ملف تحويل البنك|Bank transfer file
+انقر اسم الموظف لفتح تقريره الكامل (حضور، غياب، راتب، خصومات) — حدّد عدة صفوف بـ Ctrl/Shift أو ابحث/اختر قسماً ثم اطبع المحدد.|Click the employee name to open his full report (attendance, absence, salary, deductions) — select several rows with Ctrl/Shift or search/pick a department, then print the selection.
+التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك.|Insurance = rate × (basic after absence deduction + allowances). Tax = rate × (income after insurance including overtime and bonuses). For complex tax brackets consult your accountant.
+رقم الجهاز|Device ID
+المرخّص له|Licensed to
+الانتهاء|Expiry
+دائم|Permanent
+الميزات|Features
+الموارد البشرية (أقسام، إجازات، سلف)|Human resources (departments, leaves, loans)
+حد الموظفين / الأجهزة|Employees / devices limit
+رقم الكود (تسلسلي)|Code number (serial)
+بصمة مفتاح البرنامج|Program key fingerprint
+التعاميم والإشعارات|Notices & notifications
+اكتب رسالة وأرسلها فوراً لجوالات الموظفين، وتابع من اطّلع عليها|Write a message and send it instantly to employees' phones, and track who has seen it
+تعميم مُرسل|Announcements sent
+نسبة الاطّلاع|Read rate
+طلب بانتظار قرارك|Requests awaiting your decision
+نص الرسالة|Message text
+نص التعميم (حتى 500 حرف)|Announcement text (up to 500 characters)
+قسم محدد|Specific department
+مع صوت وإشعار|With sound and notification
+إرسال داخل الشبكة|Send inside the network
+واي فاي الشركة|Company Wi-Fi
+إرسال خارج الشبكة|Send outside the network
+عبر الإنترنت|Over the internet
+داخل الشبكة: يصل للجوالات المتصلة بواي فاي الشركة. خارج الشبكة: للجوالات المتصلة عبر الإنترنت. يستلمها الجوال خلال دقائق، ويظهر للموظف إشعار وصوت.|Inside the network: reaches phones connected to the company Wi-Fi. Outside the network: for phones connected over the internet. The phone receives it within minutes, and the employee gets a notification and sound.
+التعميم|Announcement
+المسار|Route
+وصل/قرأ|Delivered/read
+لم يقرأ|Not read
+التعاميم|Announcements
+طلبات الموظفين|Employee requests
+حدود الموقع|Location limits
+اتصال مشفّر مباشر بين هذا الكمبيوتر وجوالات المدير والموظفين، بكود لمرة واحدة|A direct encrypted connection between this computer and the manager's and employees' phones, with a one-time code
+جوال متصل الآن|Phones connected now
+جوال مرتبط|Phones paired
+طلب ربط بانتظارك|Pairing requests waiting
+صفحة الويب (بلا تطبيق) — على نفس شبكة الواي فاي|Web page (no app) — on the same Wi-Fi network
+📊 لوحة المدير على الجوال — حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً. الدخول بحساب مستخدم البرنامج (مدير أو صلاحية التقارير).|📊 Manager dashboard on the phone — today's attendance, late employees, absence, departments and device status live. Sign in with a program user account (admin or reports permission).
+QR لوحة المدير|Manager dashboard QR
+أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.|First time: the employee enters his number and personal PIN (from his card ← «Attendance phone»). The «connection is not private» warning is expected because the server certificate is self-signed.
+تطبيق الحضور (APK)|Attendance app (APK)
+QR داخلي|Internal QR
+QR خارجي|External QR
+آخر ظهور|Last seen
+نسخة تطبيق الحضور المنشورة للتحديث: لا يوجد|Attendance app version published for update: none
+نسخة تطبيق الحضور المنشورة للتحديث|Attendance app version published for update
+تحكم تطبيق الموظفين|Employee app control
+حدّد من يرى كل خدمة، وكيف تعمل البصمات والاستراحة والإذن — تصل التغييرات للجوالات مع المزامنة التالية|Decide who sees each service, and how punches, breaks and permissions work — changes reach the phones at the next sync
+حفظ وإرسال للجوالات|Save and send to phones
+صلاحيات الأدوار|Role permissions
+تسجيل الدخول والخروج والتعاميم متاحة للجميع دائماً|Check-in, check-out and announcements are always available to everyone
+موظف|Employee
+مشرف|Supervisor
+إداري|Admin staff
+دور واستثناءات لموظف|Role and exceptions for an employee
+الاستثناء يتقدّم على صلاحيات الدور|The exception overrides the role permissions
+خروج بإذن ورجوع|Leave with permission and return
+حسب الدور|By role
+مسموح له دائماً|Always allowed
+ممنوع عنه دائماً|Always denied
+الاستراحة|Break
+طلب إجازة|Leave request
+طلب سلفة|Advance request
+كشف الراتب|Payslip
+حضوري الشهري|My monthly attendance
+تصحيح بصمة|Fix a punch
+تبديل وردية|Swap shift
+طلب للإدارة|Request to management
+التسجيل دون اتصال|Offline punching
+فريقي (حضور القسم)|My team (department attendance)
+حفظ للموظف|Save for employee
+يرى الآن|Currently sees
+البصمات الظاهرة للموظف|Punches shown to the employee
+صوت عند كل بصمة|Sound on every punch
+تأكيد بالبصمة أو الوجه قبل كل تسجيل|Confirm with fingerprint or face before every punch
+إظهار الخروج بإذن والاستراحة لكل دور يتم من جدول الصلاحيات. وحدود الموقع من صفحة «التعاميم والإشعارات»، ووقت الدوام من «الورديات».|Showing leave-with-permission and break for each role is done from the permissions table. Location limits are on the «Announcements & notifications» page, and working time in «Shifts».
+عدد الاستراحات يومياً|Breaks per day
+مدة كل استراحة|Length of each break
+تنبيه قبل نهاية الاستراحة|Alert before the break ends
+الاستراحة مدفوعة|Break is paid
+تجاوز مدة الاستراحة يُخصم من الساعات|Exceeding the break is deducted from hours
+الخروج بإذن|Leave with permission
+الخروج بإذن يحتاج موافقة المدير|Leave with permission needs manager approval
+أقصى مدة للإذن (0 = بلا حد)|Maximum permission length (0 = no limit)
+أقصى عدد أذونات في الشهر (0 = بلا حد)|Maximum permissions per month (0 = no limit)
+العدّاد والتذكيرات|Counter and reminders
+العدّاد الكبير يعرض|The big counter shows
+المتبقي من الدوام|Time left in the shift
+تذكير قبل بداية الدوام (0 = بلا تذكير)|Reminder before shift start (0 = none)
+تذكير عند نهاية الدوام|Reminder at shift end
+تذكير إن لم يسجّل الموظف دخوله|Reminder if the employee has not checked in
+للسحب التالي|Until next pull
+جهاز مربوط|Devices linked
+معطّل|Disabled
+السحب كل|Pull every
+حفظ كل الإعدادات|Save all settings
+السحب من الأجهزة|Pulling from devices
+التقارير المجدولة|Scheduled reports
+التنبيهات الفورية|Instant alerts
+البوت والأوامر|Bot and commands
+سجل الإرسال|Send log
+السحب لكل جهاز|Pull per device
+يُسحب كل|Pulled every
+آخر نتيجة|Last result
+قواعد السحب|Pull rules
+لم يُنفّذ بعد|Not run yet
+كل جهاز يمكن أن يُسحب بفترة خاصة من عمود «يُسحب كل» (مثلاً جهاز المدخل كل 5 دقائق والمخزن كل ساعة). «عام» = يتبع الفترة أعلاه.|Each device can be pulled at its own interval from the «Pulled every» column (e.g. the entrance device every 5 minutes and the warehouse every hour). «General» = follows the interval above.
+ضبط ساعة الأجهزة|Set device clocks
+ضبط ساعة كل الأجهزة يومياً الساعة|Set all device clocks daily at
+ضبط الساعة الآن|Set the clock now
+يمنع انحراف ساعة جهاز البصمة الذي يسبب تأخيراً وهمياً أو حضوراً مبكراً خاطئاً.|Prevents fingerprint-device clock drift that causes false lateness or wrong early attendance.
+إعدادات قاعدة البيانات|Database settings
+لا يتغيّر شيء هنا إلا بكلمة سر القاعدة|Nothing changes here without the database password
+أدخل كلمة سر قاعدة البيانات لفتح الإعدادات|Enter the database password to open the settings
+فتح الإعدادات|Open settings
+اربط هذا المجلد بمجلد Google Drive أو OneDrive المتزامن على جهازك لرفع النسخ المشفّرة للسحابة تلقائياً، دون أي حساب إضافي في البرنامج.|Link this folder to a synced Google Drive or OneDrive folder on your PC to upload encrypted backups to the cloud automatically, with no extra account in the program.
+المجلد|Folder
+النسخة الحالية|Current version
+شروحات مصوّرة خفيفة خطوة بخطوة|Light illustrated step-by-step guides
+تفعيل البرنامج أول مرة|Activating the program the first time
+افتح القسم المعني ليظهر هنا بلقطته الحيّة.|Open the section concerned to show it here with a live snapshot.
+◀ السابق|◀ Previous
+التالي ▶|Next ▶
+حفظ اللقطة كصورة|Save the snapshot as an image
+شجرة الترابط|Connection tree
+# من # أجزاء تعمل|# of # parts working
+اضغط «فحص الاتصال الآن» لفحص حيّ|click «Check connection now» for a live check
+آخر الأحداث|Latest events
+متصلة|Connected
+فعّال|Active
+صالح حتى دائم|Valid: permanent
+لا يوجد جهاز|No device
+أضف جهازاً من «أجهزة البصمة»|Add a device from «Fingerprint devices»
+خادم الجوال|Mobile server
+غير مفعّل|Not enabled
+بوت تيليجرام|Telegram bot
+غير مضبوط|Not configured
+السحب التلقائي|Auto pull
+متوقف|Stopped
+لا توجد نسخة بعد|No backup yet
+نسخ مشفّرة بكلمة سر النسخ|Backups encrypted with the backup password
+الإصدار #|Version #
+اضغط للتحقق من شاشة «التحديث»|Click to check from the «Update» screen
+كشف التلاعب|Tamper detection
+كشف التلاعب بالبصمة|Fingerprint tamper detection
+أنماط مشبوهة من سجل البصمات: بصمة عن زميل، تنقّل مستحيل بين جهازين، وبصمات كثيرة غير منطقية — للمراجعة لا للحكم|Suspicious patterns from the punch log: buddy punching, impossible travel between two devices, and many illogical punches — for review, not judgment
+حالات|Cases
+عالية الخطورة|High risk
+بصمة عن زميل|Buddy punching
+تنقّل مستحيل|Impossible travel
+زميل خلال|Colleague within
+جهازين خلال|Two devices within
+أكثر من|More than
+خطورة عالية إذا تكرر الزوج|High risk if the pair repeats
+تنبيه فوري على تيليجرام بالحالات عالية الخطورة بعد كل سحب تلقائي|Instant Telegram alert for high-risk cases after every auto pull
+الحالات المكتشفة|Detected cases
+الخطورة|Risk
+الموظف/الموظفون|Employee(s)
+التفاصيل|Details
+أزواج متكررة (بصمة عن زميل)|Repeated pairs (buddy punching)
+الموظفان|The two employees
+مرات|Times
+أيام التزامن|Coinciding days
+نسبة التزامن|Coincidence rate
+الشبكة والسيرفر|Network & server
+جهاز رئيسي عليه SQL Server وأجهزة فرعية على نفس الشبكة — كل جهاز حسب صلاحيات مستخدمه|A main PC with SQL Server and branch PCs on the same network — each PC according to its user's permissions
+منفرد|Standalone
+دور هذا الجهاز|This PC's role
+أجهزة متصلة الآن|PCs connected now
+محلية|Local
+محلي|Local
+جهاز منفرد|Standalone PC
+قاعدة محلية على هذا الجهاز فقط — الوضع الافتراضي|A local database on this PC only — the default mode
+هذا الجهاز ✓|This PC ✓
+الجهاز الرئيسي|Main PC
+عليه SQL Server والقاعدة، ويقوم بالسحب التلقائي وتيليجرام وخادم الجوال والنسخ|Hosts SQL Server and the database, and runs auto pull, Telegram, the mobile server and backups
+جهاز فرعي|Branch PC
+يتصل بالرئيسي عبر الشبكة؛ كل الشاشات حسب صلاحية المستخدم، بلا أعمال آلية مكررة|Connects to the main PC over the network; all screens by user permission, with no duplicated automatic jobs
+ماذا تريد أن تفعل؟|What do you want to do?
+هذا الجهاز يعمل بقاعدة محلية. لتشغيل البرنامج على أكثر من جهاز: اجعل جهازاً واحداً «رئيسياً» (يبقى شغّالاً طوال الدوام)، ثم اربط الباقي كأجهزة فرعية.|This PC runs on a local database. To run the program on more than one PC: make one PC the «main» (kept running during working hours), then link the rest as branch PCs.
+تنزيل وتثبيت SQL Server Express المناسب لنظامك ونقل كل البيانات|Download and install the SQL Server Express that suits your system and move all the data
+تحويل هذا الجهاز إلى سيرفر رئيسي|Convert this PC into a main server
+ربط هذا الجهاز بسيرفر موجود (فرعي)|Link this PC to an existing server (branch)
+الأجهزة المتصلة بالسيرفر|PCs connected to the server
+تُحدَّث كل دقيقة|Refreshed every minute
+الموقع/الفرع|Site/branch
+الإصدار|Version
+آخر اتصال|Last contact
+تظهر هنا الأجهزة المتصلة عند تشغيل البرنامج على SQL Server.|Connected PCs show here when the program runs on SQL Server.
+مركز الإعدادات|Settings center
+كل إعدادات AUREX HR PRO بمكان واحد|All AUREX HR PRO settings in one place
+الشركة والتقارير|Company and reports
+اسم الشركة والشعار والعنوان تظهر على كل القسائم والتقارير. «تصميم التقارير» يحدد شكل الطباعة.|The company name, logo and address appear on all payslips and reports. «Report design» sets the print layout.
+التنبيهات التلقائية|Automatic alerts
+البرنامج يفحص نفسه كل نصف ساعة بالخلفية، وأي مشكلة تظهر فوراً على زر 🩺 فحص النظام بالأعلى.|The program checks itself every half hour in the background, and any problem shows immediately on the 🩺 System check button at the top.
+نبّهني إذا بطؤ الاتصال بالقاعدة أكثر من|Alert me if the database connection is slower than
+نبّهني إذا امتلأت قاعدة البيانات أكثر من|Alert me if the database is fuller than
+نبّهني إذا مرّ على آخر نسخة احتياطية|Alert me if the last backup is older than
+نبّهني إذا تجاوز سجل التدقيق|Alert me if the audit log exceeds
+نبّهني إذا توقف جهاز بصمة عن الرد|Alert me if a fingerprint device stops responding
+افحص النظام عند فتح البرنامج|Check the system when the program opens
+أرسل التنبيهات لتيليجرام المدير (من إعدادات «تقارير آلية»)|Send alerts to the manager's Telegram (from the «Automatic reports» settings)
+حفظ التنبيهات|Save alerts
+معلومات SQL Server الكاملة، وإدارته (بكود المالك فقط)، وكلمة سر القاعدة والنسخ الاحتياطي.|Full SQL Server information, its management (owner code only), the database password and backup.
+حالة قاعدة البيانات وحجمها — الإدارة بكود المالك|Database status and size — management by owner code
+الفتح، كلمة السر، النسخ والاسترجاع|Unlock, password, backup and restore
+جهاز رئيسي وأجهزة فرعية على SQL Server|Main PC and branch PCs on SQL Server
+الفحص والصيانة|Check and maintenance
+فحص الشبكة والأجهزة وسرعة البرنامج وقاعدة البيانات، وإصلاح المشاكل بكبسة واحدة.|Check the network, devices, program speed and database, and fix problems with one click.
+فحص النظام والصيانة|System check & maintenance
+الشبكة والأجهزة والسرعة وإصلاح المشاكل|Network, devices, speed and fixing problems
+المستخدمون والأمان|Users and security
+الصلاحيات، سجل كل العمليات، والترخيص.|Permissions, the log of all operations, and the license.
+بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية|Buddy punching, impossible travel and illogical punches
+الأجهزة والربط|Devices and linking
+أجهزة البصمة، البوابات، تطبيق الجوال، والتقارير الآلية على تيليجرام.|Fingerprint devices, gates, the mobile app, and automatic Telegram reports.
+الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات|Permissions, break, permission, counter and reminders
+رسائل للموظفين وطلبات التصحيح والتبديل|Messages to employees and correction and swap requests
+رقم هذا الجهاز|This PC's ID
+قاعدة البيانات|Database
+SQLite (مدمجة)|SQLite (built-in)
+تطوير|Developed by
+المساعدة|Help
+المظهر والألوان|Appearance and colors
+يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة — يتطبّق فوراً|Manual or automatic, 7 ready designs or your own colors — applied instantly
+تفضيلات البرنامج|Program preferences
+حجم الخطوط والواجهة، الصفحة التي تفتح أولاً، القفل التلقائي، والعملة.|Font and interface size, the page that opens first, auto lock, and currency.
+حجم الواجهة والخطوط|Interface and font size
+صغير #%|Small #%
+عادي #%|Normal #%
+كبير #%|Large #%
+كبير جداً #%|Very large #%
+الصفحة عند التشغيل|Start page
+آخر صفحة كانت مفتوحة|The last open page
+قفل تلقائي بعد عدم الاستعمال|Auto lock when idle
+إغلاق النافذة يخفيها لأيقونة بجانب الساعة، والسحب التلقائي وتيليجرام والجوال تبقى تعمل، والجهاز لا ينام.|Closing the window hides it to an icon next to the clock; auto pull, Telegram and mobile keep running, and the PC does not sleep.
+يعمل بالخلفية دائماً ويبدأ مع تشغيل ويندوز (مهم للسيرفر)|Always runs in the background and starts with Windows (important for the server)
+حركة الخلفية بالشاشة الرئيسية (أوقفها على الأجهزة الضعيفة)|Home screen background animation (turn off on weak PCs)
+اسأل قبل إغلاق البرنامج|Ask before closing the program
+الساعة بنظام 12 ساعة (ص / م)|12-hour clock (AM / PM)
+نسخة احتياطية تلقائية عند إغلاق البرنامج|Automatic backup when the program closes
+فحص النظام تلقائياً بعد فتح البرنامج|Check the system automatically after the program opens
+رمز العملة|Currency symbol
+حجم الواجهة يتطبّق بعد إعادة تشغيل البرنامج. باقي الإعدادات فوراً.|Interface size applies after restarting the program. Other settings apply instantly.
+حفظ التفضيلات|Save preferences
+وضع العرض|Display mode
+يدوي: أنت تختار نهاري أو ليلي. تلقائي: يتبدّل البرنامج وحده حسب الوقت أو حسب إعداد ويندوز.|Manual: you choose day or night. Automatic: the program switches by itself according to the time or the Windows setting.
+نهاري (يدوي)|Day (manual)
+ليلي (يدوي)|Night (manual)
+تلقائي حسب الوقت|Automatic by time
+حسب ويندوز|Follow Windows
+الليلي من الساعة|Night from
+إلى الساعة|Until
+ألوان البرنامج|Program colors
+اختر تصميماً جاهزاً، أو «ألوانك» وعدّل اللون الأساسي والمميِّز والخلفية كما تحب. يتغيّر البرنامج فوراً.|Pick a ready design, or «Your colors» and adjust the primary, accent and background colors as you like. The program changes instantly.
+ملكي ذهبي|Royal Gold
+سماوي هادئ|Calm Sky
+نعناعي|Mint
+لافندر|Lavender
+خوخي|Peach
+رمادي أنيق|Elegant Grey
+وردي|Pink
+ألوانك|Your colors
+اللون المميِّز|Accent color
+لون الخلفية|Background color
+القسائم والتقارير تطبع بنفس ألوان البرنامج|Payslips and reports print in the program colors
+تطبيق وحفظ|Apply and save
+رجوع للتصميم الافتراضي (ملكي ذهبي)|Back to the default design (Royal Gold)
+SQL Server — قاعدة البيانات|SQL Server — database
+الحالة والمعلومات الكاملة · الإدارة بكود المالك فقط|Status and full information · management by owner code only
+الحالة والمعلومات الكاملة|Status and full information
+الإدارة بكود المالك فقط|management by owner code only
+قاعدة مدمجة (SQLite)|Built-in database (SQLite)
+للشبكة والأجهزة الفرعية ثبّت SQL Server من «الشبكة والسيرفر»|For networking and branch PCs install SQL Server from «Network & server»
+بلا حد للحجم|No size limit
+معلومات الخادم|Server information
+المحرّك|Engine
+النسخة|Edition
+رقم الإصدار|Version number
+اسم الخادم|Server name
+عنوان الاتصال|Connection address
+زمن الاستجابة|Response time
+الجلسات المفتوحة|Open sessions
+مجمع الاتصالات|Connection pool
+البيانات|Data
+# بصمة|# punches
+# سجل|# log entries
+أجهزة البرنامج المتصلة بهذا السيرفر|Program PCs connected to this server
+إدارة SQL Server — خاصة بالمالك|SQL Server management — owner only
+لا يمكن تغيير إعدادات SQL Server إلا بكود يصدره المالك من «مدير التراخيص» لهذا الجهاز بالذات، وصالح 48 ساعة.|SQL Server settings can only be changed with a code issued by the owner from «License Manager» for this specific PC, valid for 48 hours.
+الصق كود المالك [ZK-SQL] أو الرسالة كاملة هنا|Paste the owner code [ZK-SQL] or the whole message here
+فتح الإدارة بكود المالك|Open management with the owner code
+سرعة استجابة الواجهة|Interface response speed
+الشبكة، أجهزة البصمة، سرعة البرنامج، وقاعدة البيانات — مع إصلاح تلقائي|Network, fingerprint devices, program speed, and database — with automatic repair
+صحة النظام|System health
+# تنبيه — اضغط «إصلاح كل المشاكل»|# alerts — click «Fix all problems»
+الإجراءات|Actions
+الفحص لا يغيّر شيئاً. «إصلاح كل المشاكل» ينشئ الفهارس، يرتّب القاعدة، يحدّث الإحصائيات، ويأخذ نسخة احتياطية عند الحاجة.|The check changes nothing. «Fix all problems» creates indexes, tidies the database, updates statistics, and takes a backup when needed.
+افحص الآن|Check now
+إصلاح كل المشاكل|Fix all problems
+أرشفة البصمات القديمة…|Archive old punches…
+الفحص|Check
+سليم|Healthy
+معلومة|Info
+تنبيه|Alert
+الموجودون الآن|Present now
+داخل الدوام حالياً|On duty right now
+غادروا|Left
+بصموا خروج اليوم|Punched out today
+تأخروا|Late
+بعد بداية الوردية|After shift start
+بدون أي بصمة اليوم|No punch at all today
+إجازات معتمدة|Approved leaves
+في مهمة عمل|On a work errand
+خارج المكتب الآن|Out of the office now
+# أقسام|# sections
+مخالصة وإخلاء طرف|Settlement and clearance
+كل إعدادات البرنامج بمكان واحد|Every program setting in one place
+يدوي/تلقائي، 7 تصاميم أو ألوانك|Manual/automatic, 7 designs or your colors
+لوحة الدوام المباشرة|Live attendance board
+عدّاد حي لكل موظف وتنبيه تجاوز الساعات|A live counter for every employee and over-hours alerts
+الدوام المباشر|Live board
+كل الموظفين، المداوم وغير المداوم: عدّاد يمشي لساعات اليوم، وساعات وأيام الدوام من بداية الفترة|All employees, on duty or not: a running counter for today's hours, plus hours and days worked since the start of the period
+داخل الدوام الآن|On duty now
+غادروا اليوم|Left today
+لم يبصموا|Not punched
+في إجازة|On leave
+أكملوا ساعات اليوم|Completed today's hours
+تجاوزوا ساعات الشهر|Over monthly hours
+تكلفة الزيادة|Extra-hours cost
+الكل|All
+مداوم الآن|On duty now
+غير مداوم|Not on duty
+كل الأقسام|All departments
+الترتيب|Sort
+المداومون أولاً|On duty first
+الأطول دواماً اليوم|Longest on duty today
+الأكثر ساعات بالفترة|Most hours in the period
+التنبيهات أولاً|Alerts first
+الاسم|Name
+الفترة|Period
+من بداية الشهر|Since the start of the month
+هذا الأسبوع|This week
+الشهر الماضي|Last month
+تجميع حسب القسم|Group by department
+ابحث بالاسم أو الرقم…|Search by name or number…
+شاشة العرض|Display screen
+اللوحة على كامل الشاشة بلا قوائم|The board in full screen without menus
+دليل التنبيهات:|Alert guide:
+ذهبي: أكمل ساعات اليوم|Gold: completed today's hours
+برتقالي: اقترب من حد الشهر أو نسي بصمة الخروج|Orange: close to the monthly limit or forgot to punch out
+أحمر يومض على صورة الموظف: تجاوز ساعات الشهر ويستحق زيادة|Red blinking on the employee's avatar: exceeded the monthly hours and is due extra pay
+أخضر: ضمن الحد|Green: within the limit
+تجاوز ساعات الشهر|Over monthly hours
+ما بصم خروج؟|No punch-out?
+أكمل ساعات اليوم|Today's hours done
+اقترب من حد الشهر|Near monthly limit
+غادر|Left
+لم يبصم|Not punched
+إجازة|Leave
+عطلة / راحة|Day off / rest
+تأخر|Late
+د|min
+س|h
+على الوقت|On time
+ناقص|Short
+دخل|In
+اليوم|Today
+تجاوز دوام اليوم بـ|Over today's shift by
+من|of
+ساعات|hours
+انتهى دوام اليوم|Today's shift ended
+لا توجد بصمة اليوم|No punch today
+في إجازة معتمدة|On approved leave
+يوم عطلة أو راحة|Day off or rest day
+ساعات الفترة|Period hours
+زيادة|Extra
+تكلفتها|cost
+أيام الدوام|Days worked
+ساعات اليوم|Today's hours
+تفاصيل الدوام|Attendance details
+دوام اليوم|Today
+تكلفة تقديرية|estimated cost
+التاريخ|Date
+دخول|In
+خروج|Out
+الحالة|Status
+تلقائي من الوردية|Automatic from shift
+حد ساعات الشهر الخاص بهذا الموظف|Monthly hours limit for this employee
+حفظ الحد|Save limit
+إغلاق|Close
+خروج (Esc)|Exit (Esc)
+تعذّر تحديث اللوحة: |Could not refresh the board:
+آخر تحديث من قاعدة البيانات: |Last refresh from the database:
+العدّاد يتحدّث كل ثانية، والبصمات الجديدة كل دقيقة|The counter updates every second, new punches every minute
+حفظ PDF|Save PDF
+ظهور الأقسام (تحكم تفصيلي بكل قسم)|Section visibility (fine control per section)
+تحديد الكل|Select all
+إلغاء الكل|Clear all
+داخل الدوام|On duty
+حاضر|Present
+غائب|Absent
+متأخر|Late
+بصمة ناقصة|Missing punch
+عمل في عطلة|Worked on day off
+عطلة|Day off
+السبت|Saturday
+الأحد|Sunday
+الاثنين|Monday
+الثلاثاء|Tuesday
+الأربعاء|Wednesday
+الخميس|Thursday
+الجمعة|Friday
+يناير|January
+فبراير|February
+مارس|March
+أبريل|April
+مايو|May
+يونيو|June
+يوليو|July
+أغسطس|August
+سبتمبر|September
+أكتوبر|October
+نوفمبر|November
+ديسمبر|December
+كانون الثاني|January
+شباط|February
+آذار|March
+نيسان|April
+أيار|May
+حزيران|June
+تموز|July
+آب|August
+أيلول|September
+تشرين الأول|October
+تشرين الثاني|November
+كانون الأول|December
+"""
+for _l in _P4.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

@@ -361,9 +361,25 @@ class UserDialog(QDialog):
         # --- الصلاحيات
         self.cb = {}
         for gname, items in perms.GROUPS:
-            g = QGroupBox(gname); gg = QVBoxLayout(g)
-            for k, t in items:
-                c = QCheckBox(t); self.cb[k] = c; gg.addWidget(c)
+            g = QGroupBox(T(gname)); gg = QVBoxLayout(g)
+            # 100.16.0: «تحديد الكل / إلغاء الكل» لكل مجموعة، ومجموعة الأقسام بثلاثة أعمدة
+            tr0 = QHBoxLayout(); ba, bn = QPushButton(T("تحديد الكل")), QPushButton(T("إلغاء الكل"))
+            keys = [k for k, _ in items]
+            ba.clicked.connect(lambda _=False, ks=keys: [self.cb[k].setChecked(True) for k in ks if self.cb[k].isEnabled()])
+            bn.clicked.connect(lambda _=False, ks=keys: [self.cb[k].setChecked(False) for k in ks if self.cb[k].isEnabled()])
+            for b_ in (ba, bn):
+                b_.setCursor(Qt.PointingHandCursor); b_.setMaximumWidth(120); tr0.addWidget(b_)
+            tr0.addStretch(); gg.addLayout(tr0)
+            if gname == perms.SECTION_GROUP:
+                note = QLabel(T("أزل العلامة عن أي قسم ليختفي عن هذا المستخدم، أو علّم قسماً واحداً ليظهر له وحده حتى بلا صلاحيته العامة."))
+                note.setWordWrap(True); note.setObjectName("hint"); gg.addWidget(note)
+                from PySide6.QtWidgets import QGridLayout
+                grid = QGridLayout(); gg.addLayout(grid)
+                for i, (k, t) in enumerate(items):
+                    c = QCheckBox(T(t[5:]) if t.startswith("قسم: ") else T(t)); self.cb[k] = c; grid.addWidget(c, i // 3, i % 3)
+            else:
+                for k, t in items:
+                    c = QCheckBox(T(t)); self.cb[k] = c; gg.addWidget(c)
             gl.addWidget(g)
         have = perms.parse(user) if user else set()
         key = (user or {}).get("role", "viewer")

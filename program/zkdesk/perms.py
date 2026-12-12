@@ -26,6 +26,48 @@ IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edi
 EXT = tuple(IMPLIED)
 
 
+# ---- 100.16.0: تحكم تفصيلي بظهور كل قسم لكل مستخدم («sec.<القسم>»).
+# كل مفتاح مشتق من صلاحية القسم الأصلية فيبقى المستخدمون الحاليون كما هم؛ المدير يسحب قسماً بعينه (يُخزَّن «-sec.x»)
+# أو يمنح قسماً واحداً دون صلاحيته الأصلية (يُخزَّن «sec.x») فيعمل ذلك القسم وحده.
+SECTION_GROUP = "ظهور الأقسام (تحكم تفصيلي بكل قسم)"
+FREE_SECTIONS = ("guide", "help", "contactus")          # متاحة للجميع دائماً
+SECTION_BASE = {}
+
+
+def sec(key):
+    return "sec." + key
+
+
+def register_sections(sections):
+    """sections: {مفتاح القسم: (العنوان، الصلاحية الأصلية)} — تستدعيها الواجهة مرة عند التحميل."""
+    global GROUPS, ALL, LABEL, EXT
+    items = []
+    for k, (title, base) in sections.items():
+        if k in FREE_SECTIONS:
+            continue
+        SECTION_BASE[k] = base; IMPLIED[sec(k)] = base; items.append((sec(k), "قسم: %s" % title))
+    GROUPS = [g for g in GROUPS if g[0] != SECTION_GROUP] + [(SECTION_GROUP, items)]
+    ALL = [k for _, it in GROUPS for k, _ in it]
+    LABEL = {k: t for _, it in GROUPS for k, t in it}
+    EXT = tuple(IMPLIED)
+
+
+def can_section(granted, key):
+    """هل يظهر القسم لهذا المستخدم؟"""
+    if key in FREE_SECTIONS or key == "home":
+        return True
+    if sec(key) in IMPLIED:
+        return can(granted, sec(key))
+    return can(granted, SECTION_BASE.get(key, key))
+
+
+def page_can(granted, section, key):
+    """صلاحية إجراء داخل صفحة قسم: الصلاحية نفسها، أو — إن مُنح القسم وحده صراحةً — صلاحيته الأصلية داخله فقط."""
+    if can(granted, key):
+        return True
+    return bool(section) and key == SECTION_BASE.get(section) and sec(section) in granted and ("-" + key) not in granted
+
+
 def encode(checked):
     """من المفاتيح المؤشَّرة بالنافذة إلى (perms، perms_x)."""
     if "*" in checked:
