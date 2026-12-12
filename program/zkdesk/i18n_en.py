@@ -1968,6 +1968,7 @@ _P9 = """
 اطلب كوداً جديداً من «برنامج التفعيل» — بدون أي شيء قبله:|Request a new code from the activation program — nothing needed first:
 الصق رسالة الكود التي وصلتك:|Paste the code message you received:
 اختر اسم مستخدم جديداً وكلمة سر جديدة:|Choose a new username and a new password:
+الاسترجاع عبر مالك البرنامج فقط — كود جديد عبر تيليجرام أو البريد|Recovery only through the program owner — a new code via Telegram or email
 اسم المستخدم الجديد (أحرف إنجليزية وأرقام)|New username (English letters and digits)
 تأكيد الكود وإنشاء الحساب الجديد|Confirm the code and create the new account
 موظف — كود من المدير|Employee — code from the admin

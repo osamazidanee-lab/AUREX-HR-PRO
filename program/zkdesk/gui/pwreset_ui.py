@@ -44,7 +44,7 @@ class ForgotDialog(QDialog):
         from PySide6.QtWidgets import QFrame, QPlainTextEdit
         box = QFrame(); box.setObjectName("ownbox"); box.setStyleSheet("QFrame#ownbox{background:#F5F3FF;border:1.5px solid #C4B5FD;border-radius:14px}QLabel{background:transparent}")
         bv = QVBoxLayout(box); bv.setContentsMargins(14, 10, 14, 12); bv.setSpacing(6)
-        ot = QLabel("👑 " + T("أنت المدير أو مالك البرنامج؟ استرجع عبر تيليجرام أو البريد")); ot.setStyleSheet("font-weight:900;color:#4C1D95;font-size:13px"); ot.setWordWrap(True); bv.addWidget(ot)
+        ot = QLabel("👑 " + T("الاسترجاع عبر مالك البرنامج فقط — كود جديد عبر تيليجرام أو البريد")); ot.setStyleSheet("font-weight:900;color:#4C1D95;font-size:13px"); ot.setWordWrap(True); bv.addWidget(ot)
         def step(n, text):
             l = QLabel("%s  %s" % (n, T(text))); l.setStyleSheet("font-weight:800;color:#5B21B6;font-size:12px"); l.setWordWrap(True); bv.addWidget(l)
         step("①", "اطلب كوداً جديداً من «برنامج التفعيل» — بدون أي شيء قبله:")
@@ -66,7 +66,10 @@ class ForgotDialog(QDialog):
         oc = QPushButton(T("تأكيد الكود وإنشاء الحساب الجديد")); oc.setObjectName("primary"); oc.setMinimumHeight(40); oc.clicked.connect(self.owner_confirm); bv.addWidget(oc)
         po = QWidget(); vo = QVBoxLayout(po); vo.setContentsMargins(6, 8, 6, 6); vo.addWidget(box); vo.addStretch()
         self.tabs.addTab(po, "👑 " + T("المدير / المالك — تيليجرام أو بريد"))
-        self.tabs.setCurrentIndex(1 if not username else 0)
+        # 100.17.4 (طلب المالك): لا «إرسال الطلب للمدير» ولا كود 6 أرقام — الاسترجاع فقط عبر مالك البرنامج بكود جديد
+        # من «برنامج التفعيل» (تيليجرام أو البريد) للتأكد من عدم اختراق البرنامج. حقول المسار القديم تبقى مخفية للتوافق.
+        self.tabs.removeTab(0); self.tabs.tabBar().hide(); pu.setParent(self); pu.hide()
+        self.setMinimumWidth(500)
 
     def _say(self, text, ok=False):
         self.msg.setStyleSheet("font-weight:700;color:%s" % ("#047857" if ok else "#B91C1C")); self.msg.setText(T(text))
