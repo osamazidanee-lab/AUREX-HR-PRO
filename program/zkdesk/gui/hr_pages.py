@@ -465,7 +465,35 @@ class UsersPage(Page):
                 ("تعديل / صلاحيات", self.edit, "edit", "#f59e0b", "#ca8a04"),
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="users"))
-        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users"))
+        self.reset_btn = icon_btn("طلبات استرجاع كلمة السر", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); r.addWidget(self.reset_btn)
+        r.addWidget(icon_btn("كود استرجاع للمحدد", self.reset_code, "lock", "#0ea5e9", "#0284c7", perm="users"))
+        r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+
+    def _by(self):
+        w = self.window(); return (getattr(w, "user", None) or {}).get("username", "admin")
+
+    def reset_requests(self):
+        """100.16.2: طلبات «نسيت كلمة السر؟» الواردة من شاشات الدخول على كل الأجهزة."""
+        if not self.need("users"):
+            return
+        from . import pwreset_ui
+        pwreset_ui.RequestsDialog(self, self.repo, self._by()).exec(); self.refresh()
+
+    def reset_code(self):
+        """كود استرجاع للمستخدم المحدد مباشرة (بلا طلب منه)."""
+        if not self.need("users"):
+            return
+        u = self.cur()
+        if not u:
+            return
+        from .. import pwreset
+        from . import pwreset_ui
+        try:
+            code = pwreset.issue(self.repo.db, u["username"], self._by())
+        except ValueError as e:
+            say(self, str(e), False); return
+        pwreset_ui.show_code(self, u["username"], code)
 
     def export(self):
         export_table(self, "المستخدمون والصلاحيات", self.HEAD, self._disp, "users")
@@ -475,6 +503,11 @@ class UsersPage(Page):
         for u in self.rows:
             g = perms.parse(u); out.append((u["username"], u["full_name"], perms.ROLES.get(u["role"], ("", 0))[0] or u["role"], "كل الصلاحيات" if "*" in g else "%d صلاحية" % len(g), "نشط" if u["active"] else "موقوف", u["last_login"]))
         self._disp = out; fill(self.t, out, [None if u["active"] else "#2563EB" for u in self.rows])
+        try:
+            from .. import pwreset
+            n = len(pwreset.pending(self.repo.db)); self.reset_btn.setText(T("طلبات استرجاع كلمة السر") + (" (%d)" % n if n else ""))
+        except Exception:
+            pass
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None

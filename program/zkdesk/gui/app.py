@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.16.1"
+VERSION = "100.16.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -288,10 +288,25 @@ class LoginDialog(QDialog):
         ok.clicked.connect(self.go); v.addWidget(ok)
         cancel = QPushButton(T("خروج")); cancel.setObjectName("logincancel"); cancel.setCursor(Qt.PointingHandCursor); cancel.clicked.connect(self.reject)
         v.addWidget(cancel, 0, Qt.AlignHCenter)
+        if not first:                                    # 100.16.2: استرجاع كلمة السر بكود من المدير (أو كود المالك لمدير النظام)
+            fg = QPushButton(T("نسيت كلمة السر؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
+            v.addWidget(fg, 0, Qt.AlignHCenter)
         v.addStretch(1)
         foot = QLabel("🛡  " + T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة")); foot.setObjectName("loginfoot"); foot.setAlignment(Qt.AlignCenter); foot.setWordWrap(True)
         v.addWidget(foot)
         (self.u if not self.u.text() else self.p).setFocus()
+
+    def forgot(self):
+        from . import pwreset_ui
+        d = pwreset_ui.ForgotDialog(self, self.db, self.u.text().strip())
+        if d.exec() == QDialog.Accepted and d.done_user:
+            if not self.u.isReadOnly():
+                self.u.setText(d.done_user)
+            self.p.clear(); self.p.setFocus()
+            try:
+                vault.forget("login_pass") if hasattr(vault, "forget") else None      # كلمة السر المحفوظة صارت قديمة
+            except Exception:
+                pass
 
     def go(self):
         from datetime import datetime
@@ -654,6 +669,8 @@ class MainWindow(QMainWindow):
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
+        self._pwr_seen = set()
+        self._pwr_timer = QTimer(self); self._pwr_timer.timeout.connect(self._pwreset_tick); self._pwr_timer.start(60000); QTimer.singleShot(4000, self._pwreset_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
@@ -1310,6 +1327,26 @@ class MainWindow(QMainWindow):
         col = "#64748B" if self.net_role == "single" else ("#059669" if ok in (True, None) else "#DC2626")
         self.netb.setText("  ● " + T(name)); self.netb.setToolTip(T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
         self.netb.setStyleSheet("QPushButton#netbtn{background:#FFFFFF;color:%s;border:1.5px solid %s;border-radius:12px;padding:0 12px;font-weight:900}" % (col, col))
+
+    def _pwreset_tick(self):
+        """100.16.2: ينبّه مدير المستخدمين (على أي جهاز) عند وصول طلب استرجاع كلمة سر من شاشة دخول — مرة لكل طلب."""
+        if not self.can("users"):
+            return
+        try:
+            from .. import pwreset
+            new = [p for p in pwreset.pending(self.repo.db) if (p["username"], p["asked"]) not in self._pwr_seen]
+        except Exception:
+            return
+        if not new:
+            return
+        for p in new:
+            self._pwr_seen.add((p["username"], p["asked"]))
+        text = T("طلب استرجاع كلمة السر") + ": " + "، ".join(p["username"] for p in new)
+        tray = getattr(getattr(self, "tray", None), "tray", None)
+        if tray is not None and not self.isVisible():
+            tray.showMessage("AUREX HR PRO", text); return
+        box = QMessageBox(QMessageBox.Information, T("طلب استرجاع كلمة السر"), text + "\n\n" + T("افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود."), QMessageBox.Ok, self)
+        box.setModal(False); box.show(); self._pwr_box = box
 
     def _net_beat(self):
         """نبضة كل دقيقة لجدول الأجهزة المتصلة (SQL Server فقط) + تلوين زر الشبكة حسب نجاح الاتصال."""
