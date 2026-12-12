@@ -49,7 +49,7 @@ class _ConnPool:
 
     def _new_conn(self):
         import pyodbc
-        c = pyodbc.connect(self.connstr, autocommit=False, timeout=15)
+        c = pyodbc.connect(self.connstr, autocommit=False, timeout=CONNECT_TIMEOUT)
         try:
             c.timeout = self.query_timeout
         except Exception:
@@ -115,6 +115,8 @@ LINK_ERRORS = ("08S01", "08001", "08003", "08004", "08007", "01000", "HYT00", "C
 
 
 RETRY_WAITS = (0.3,)
+CONNECT_TIMEOUT = int(os.environ.get("ZK_DB_CONNECT_TIMEOUT", "6") or 6)   # 100.21.1: فتح اتصال جديد (كان 15 ث)
+BREAKER_SEC = 15                                                            # 100.21.1: نافذة «الفشل السريع» للواجهة بعد انقطاع
 LINK_MSG = "انقطع الاتصال بالسيرفر (إطفاء مفاجئ أو انقطاع كهرباء أو شبكة). البيانات المحفوظة سليمة — أعد المحاولة بعد رجوع السيرفر."
 
 
@@ -134,6 +136,7 @@ class Db:
 
     def __init__(self, raw, kind, pool=None):
         self.raw, self.kind = raw, kind
+        self._down_until = 0.0
         self.lock = threading.RLock()
         self._pool = pool
 
@@ -174,14 +177,19 @@ class Db:
         تُفرّغ الاتصالات الميتة وتفتح اتصالاً جديداً — بدل ما تظهر رسائل خطأ متكررة للمستخدم."""
         if self._pool is None:
             return self._q(sql, params)
+        self._gate()
         for wait in RETRY_WAITS + (None,):
             try:
-                return self._q(sql, params)
+                r = self._q(sql, params)
+                if self._down_until:
+                    self._mark(True)
+                return r
             except Exception as e:
                 if not link_error(e):
                     raise
                 self._pool.closeall()
                 if wait is None:
+                    self._mark(False)
                     raise ConnectionError(LINK_MSG) from e
                 time.sleep(wait)
 
@@ -203,12 +211,17 @@ class Db:
         SQL Server يتراجع عن المعاملة كاملة (لا بيانات ناقصة) ويظهر الخطأ للمستخدم ليعيد الحفظ."""
         if self._pool is None:
             return self._x(sql, params)
+        self._gate()
         try:
-            return self._x(sql, params)
+            r = self._x(sql, params)
+            if self._down_until:
+                self._mark(True)
+            return r
         except Exception as e:
             if not link_error(e):
                 raise
             self._pool.closeall()                   # الاتصالات الميتة تُرمى؛ الحفظ التالي يفتح اتصالاً سليماً
+            self._mark(False)
             raise ConnectionError(LINK_MSG) from e
 
     def _x(self, sql, params=()):
@@ -263,6 +276,20 @@ class Db:
             except Exception:
                 self.raw.rollback()
                 raise
+
+    # -------- 100.21.1: منع تعليق الواجهة عند انقطاع السيرفر
+    def _gate(self):
+        """واجهة البرنامج (الخيط الرئيسي) لا تنتظر سيرفراً منقطعاً: بعد أول انقطاع ترفض فوراً لمدة 15 ثانية، بينما
+        نبضة الخلفية (خيط آخر) تستمر بالمحاولة وأول نجاح يرجّع كل شيء — فلا تجمّد للشاشة أبداً."""
+        if self._down_until and time.time() < self._down_until and threading.current_thread() is threading.main_thread():
+            raise ConnectionError(LINK_MSG)
+
+    def _mark(self, ok):
+        self._down_until = 0.0 if ok else time.time() + BREAKER_SEC
+
+    @property
+    def link_down(self):
+        return bool(self._down_until and time.time() < self._down_until)
 
     def retarget(self, server):
         """100.19.0: السيرفر تغيّر عنوانه — نحوّل كل الاتصالات للعنوان الجديد بلا إعادة تشغيل البرنامج."""

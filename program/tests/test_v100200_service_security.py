@@ -225,3 +225,33 @@ def test_banner_animation_stops_by_itself():
     assert not bg.timer.isActive()
     from zkdesk.gui import glassui
     glassui.shadow(f); assert f.graphicsEffect() is None                         # لا ظل ثقيل على البطاقات
+
+
+def test_ui_never_waits_on_dead_server(monkeypatch):
+    """100.21.1: بعد انقطاع، الواجهة ترفض فوراً 15 ثانية بدل انتظار مهلة الاتصال مع كل شاشة؛ الخلفية تعيد الاتصال."""
+    import threading, time
+    from zkdesk import sqlsrv
+    monkeypatch.setattr(sqlsrv, "RETRY_WAITS", (0,))
+    pool = sqlsrv._ConnPool("x", 2); calls = []
+
+    class Dead:
+        def cursor(self):
+            raise RuntimeError("('08S01', 'Communication link failure')")
+        def rollback(self):
+            raise RuntimeError("dead")
+        def close(self):
+            pass
+    state = {"up": False}
+    import test_v100180_net_units as T
+    pool._new_conn = lambda: calls.append(1) or (T._Conn(dead=False) if state["up"] else Dead())
+    db = Db(None, "mssql", pool)
+    with pytest.raises(ConnectionError):
+        db.q("SELECT 1")
+    n = len(calls); t0 = time.time()
+    with pytest.raises(ConnectionError):
+        db.q("SELECT 1")                                          # فوري — بلا محاولة اتصال جديدة
+    assert len(calls) == n and time.time() - t0 < 0.1 and db.link_down
+    state["up"] = True; out = {}
+    th = threading.Thread(target=lambda: out.setdefault("r", db.q("SELECT 1"))); th.start(); th.join()
+    assert out["r"] == [{"x": 1}] and not db.link_down                # نبضة الخلفية رجّعت الاتصال
+    assert db.q("SELECT 1") == [{"x": 1}]
