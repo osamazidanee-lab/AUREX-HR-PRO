@@ -125,3 +125,21 @@ def test_owner_new_account_keeps_data(monkeypatch):
     assert d.done_user == "osama.owner" and u["role"] == "admin" and u["perms"] == "*" and _ok(r, "osama.owner", "Brand-New-Pass9")
     assert _ok(r, "admin", PW) and len(r.employees()) == n_emp                                  # الحساب القديم والبيانات كما هي
     assert pwreset.owner_account(r.db, "osama.owner", "Another-Pass77")[0] == "reset" and _ok(r, "osama.owner", "Another-Pass77")
+
+
+def test_owner_code_box_with_real_code(monkeypatch):
+    """100.17.2: المدير يطلب الكود عبر تيليجرام ويلصقه في مربع المالك — كود حقيقي من مفتاح المالك."""
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from zkapp import license as lic, licformat as lf
+    from zkdesk.gui import pwreset_ui
+    pr = Ed25519PrivateKey.generate(); mid = lic.machine_id()
+    monkeypatch.setattr(lic, "_pub", lambda: pr.public_key())
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    r = _repo(); d = pwreset_ui.ForgotDialog(None, r.db, "new.boss")
+    d.p1.setText("Brand-New-Pass9"); d.p2.setText("Brand-New-Pass9")
+    d.ocode.setPlainText("[ZK-SQL]\nAAAAA-BBBBB"); d.owner_confirm(); assert d.done_user is None          # كود خاطئ
+    msg = lf.owner_code_message(lf.TAG_SQL, lf.make_sqlcode(pr, mid), lf.pub_key_id(pr.public_key()), "كود المالك")
+    d.ocode.setPlainText(msg); d.owner_confirm()
+    assert d.done_user == "new.boss" and _ok(r, "new.boss", "Brand-New-Pass9") and _ok(r, "admin", PW)

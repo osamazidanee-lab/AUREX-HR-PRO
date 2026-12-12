@@ -1951,3 +1951,15 @@ for _l in _P7.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P8 = """
+أنت المدير أو مالك البرنامج؟ استرجع عبر تيليجرام أو البريد|Admin or program owner? Recover via Telegram or email
+أرسل لي الكود عبر تيليجرام|Send me the code via Telegram
+أرسل لي الكود بالبريد|Send me the code by email
+الصق هنا رسالة الكود [ZK-SQL] التي وصلتك|Paste the [ZK-SQL] code message you received here
+تأكيد الكود والدخول بالحساب الجديد|Confirm the code and use the new account
+"""
+for _l in _P8.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
