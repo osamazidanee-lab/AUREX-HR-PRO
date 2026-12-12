@@ -1986,3 +1986,18 @@ for _l in _P10.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P11 = """
+فحص الاتصال بالسيرفر|Test server connection
+يتأكد أن السيرفر يرد على الشبكة قبل الربط|Checks that the server answers on the network before linking
+اكتب عنوان السيرفر، أو الصق رمز الربط مع الرقم السري، ثم اضغط «فحص الاتصال».|Type the server address, or paste the link code with the PIN, then press «Test connection».
+جارِ فحص الاتصال…|Testing connection…
+متصل|Connected
+لا يرد|No response
+السيرفر متاح — يمكنك الربط الآن.|Server is reachable — you can link now.
+السيرفر لا يرد. تأكد أن جهاز السيرفر يعمل وعلى نفس الشبكة، وأن الجدار الناري يسمح بالمنفذ 1433، وأن العنوان صحيح.|The server does not respond. Make sure the server PC is on, on the same network, the firewall allows port 1433, and the address is correct.
+"""
+for _l in _P11.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

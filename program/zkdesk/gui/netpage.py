@@ -226,6 +226,8 @@ class JoinDialog(QDialog):
             n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر» — كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
             n.setWordWrap(True); n.setStyleSheet("color:#047857;font-weight:700;font-size:11.5px"); v.addWidget(n)
         self.err = QLabel(""); self.err.setWordWrap(True); self.err.setStyleSheet("color:#B91C1C;font-weight:700"); v.addWidget(self.err)
+        self.test_btn = QPushButton("🔌 " + T("فحص الاتصال بالسيرفر")); self.test_btn.setMinimumHeight(38)
+        self.test_btn.setToolTip(T("يتأكد أن السيرفر يرد على الشبكة قبل الربط")); self.test_btn.clicked.connect(self.test_conn); v.addWidget(self.test_btn)
         r = QHBoxLayout(); self.ok = QPushButton(T("ربط الآن")); self.ok.setObjectName("primary"); self.ok.setMinimumHeight(42); self.ok.clicked.connect(self.go)
         c = QPushButton(T("إلغاء")); c.setMinimumHeight(42); c.clicked.connect(self.reject); r.addWidget(self.ok, 2); r.addWidget(c, 1); v.addLayout(r)
 
@@ -234,7 +236,37 @@ class JoinDialog(QDialog):
         if p:
             self.code.setPlainText(open(p, encoding="utf-8").read().strip())
 
+    def _servers(self):
+        svs = [netsys.normalize_server(self.server.text())]
+        if self.code.toPlainText().strip() and self.pin.text().strip():
+            try:
+                svs += list(netsys.read_join_code(self.code.toPlainText(), self.pin.text()).get("servers") or [])
+            except ValueError:
+                pass
+        return [x for x in svs if x]
+
+    def test_conn(self):
+        """100.17.7: زر «فحص الاتصال» — يفحص عنوان السيرفر (اليدوي و/أو من رمز الربط) قبل الربط، بخيط خلفي."""
+        svs = self._servers()
+        if not svs:
+            return self._show(T("اكتب عنوان السيرفر، أو الصق رمز الربط مع الرقم السري، ثم اضغط «فحص الاتصال»."), "#B91C1C")
+        self._show(T("جارِ فحص الاتصال…"), "#1D4ED8"); self.test_btn.setEnabled(False)
+        self._tb = _Bridge(); self._tb.done.connect(self._tested)
+        threading.Thread(target=lambda: self._tb.done.emit(netsys.check_servers(svs), None), daemon=True).start()
+
+    def _tested(self, res, _e):
+        self.test_btn.setEnabled(True)
+        lines = [("✅ " if ok else "❌ ") + sv + "  —  " + T("متصل" if ok else "لا يرد") for sv, ok in res]
+        if any(ok for _, ok in res):
+            self._show(T("السيرفر متاح — يمكنك الربط الآن.") + "\n" + "\n".join(lines), "#047857")
+        else:
+            self._show(T("السيرفر لا يرد. تأكد أن جهاز السيرفر يعمل وعلى نفس الشبكة، وأن الجدار الناري يسمح بالمنفذ 1433، وأن العنوان صحيح.") + "\n" + "\n".join(lines), "#B91C1C")
+
+    def _show(self, text, col):
+        self.err.setStyleSheet("color:%s;font-weight:700" % col); self.err.setText(text)
+
     def go(self):
+        self.err.setStyleSheet("color:#B91C1C;font-weight:700")
         conn_file, key_file = _paths()
         if not self.auto_pw:
             if self.pw.text() != self.pw2.text():

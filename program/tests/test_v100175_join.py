@@ -49,3 +49,24 @@ def test_join_without_device_password(monkeypatch):
     while jd.db is None and time.time() - t < 5:
         app.processEvents(); time.sleep(0.02)
     assert jd.db == "DB" and len(got["pw"]) >= 30 and saved["dbpass"] == got["pw"]
+
+
+def test_check_connection_button(monkeypatch):
+    """100.17.7: زر فحص الاتصال قبل الربط."""
+    import time
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from zkdesk.gui import netpage
+    assert netsys.check_servers(["10.0.0.1:1433", "10.0.0.1,1433", "h"], probe=lambda h, p: p == 1433 and h == "10.0.0.1") == [("10.0.0.1,1433", True), ("h", False)]
+    monkeypatch.setattr(netsys, "test_tcp", lambda h, p, t=3: h == "10.0.0.9")
+    jd = netpage.JoinDialog(); jd.test_conn(); assert "اكتب عنوان" in jd.err.text()
+    jd.server.setText("10.0.0.9:1433"); jd.test_conn()
+    t = time.time()
+    while not jd.test_btn.isEnabled() and time.time() - t < 5:
+        app.processEvents(); time.sleep(0.02)
+    app.processEvents(); assert "✅ 10.0.0.9,1433" in jd.err.text()
+    jd.server.setText("10.0.0.5"); jd.test_conn()
+    t = time.time()
+    while "جارِ" in jd.err.text() and time.time() - t < 5:
+        app.processEvents(); time.sleep(0.02)
+    assert "❌ 10.0.0.5" in jd.err.text()

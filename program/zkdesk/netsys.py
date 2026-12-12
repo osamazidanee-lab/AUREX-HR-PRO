@@ -619,6 +619,19 @@ def test_tcp(host, port=SQL_PORT, timeout=3):
         return False
 
 
+def check_servers(servers, probe=None, timeout=3):
+    """100.17.7: فحص الاتصال قبل الربط — يرجع [(العنوان، يعمل؟)] لكل عنوان سيرفر."""
+    probe = probe or (lambda h, p: test_tcp(h, p, timeout))
+    out, seen = [], set()
+    for sv in servers:
+        sv = normalize_server(sv)
+        if not sv or sv in seen:
+            continue
+        seen.add(sv); h, p = _hostport(sv)
+        out.append((sv, bool(probe(h, p or SQL_PORT))))
+    return out
+
+
 def run_quiet(cmd):
     """تشغيل أمر نظام بلا نافذة (ويندوز)؛ يرجع (رمز الخروج، المخرجات)."""
     kw = {"creationflags": 0x08000000} if is_windows() else {}
