@@ -1963,3 +1963,17 @@ for _l in _P8.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P9 = """
+اطلب كوداً جديداً من «برنامج التفعيل» — بدون أي شيء قبله:|Request a new code from the activation program — nothing needed first:
+الصق رسالة الكود التي وصلتك:|Paste the code message you received:
+اختر اسم مستخدم جديداً وكلمة سر جديدة:|Choose a new username and a new password:
+اسم المستخدم الجديد (أحرف إنجليزية وأرقام)|New username (English letters and digits)
+تأكيد الكود وإنشاء الحساب الجديد|Confirm the code and create the new account
+موظف — كود من المدير|Employee — code from the admin
+المدير / المالك — تيليجرام أو بريد|Admin / owner — Telegram or email
+"""
+for _l in _P9.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
