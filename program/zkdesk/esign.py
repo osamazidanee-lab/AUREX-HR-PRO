@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""100.22.0 — التوقيع الإلكتروني ومحفظة الموظف.
+"""100.22.0 — التوقيع الإلكتروني.
 
 التوقيع: الإدارة ترسل مستنداً (عقد، إنذار، استلام عهدة، سياسة) لموظف أو أكثر ← يظهر في تطبيق البصمة ←
 الموظف يقرأ ويرسم توقيعه ويكتب اسمه للتأكيد ← يُحفظ مع وقت التوقيع وعنوان الجهاز وجهاز الجوال الموثّق،
@@ -105,34 +105,3 @@ def listing(repo, status=None):
     rows = [d for d in _all(repo) if not status or d["status"] == status]
     return [{**{k: d.get(k) for k in ("id", "emp_id", "title", "kind", "created", "status", "signed_at", "hash")}, "name": names.get(d["emp_id"], "#%s" % d["emp_id"]),
              "valid": verify(d) if d["status"] == "signed" else None} for d in sorted(rows, key=lambda x: x["id"], reverse=True)]
-
-
-# ------------------------------------------------------------ المحفظة
-def wallet(repo, eid, month=None):
-    """كل ما يخص الموظف مالياً بمكان واحد: الراتب، الإجازات، السلف، نقاط الالتزام، والمستندات بانتظار توقيعه."""
-    from . import attendance as A, summary
-    month = month or date.today().strftime("%Y-%m")
-    out = {"month": month, "net": None, "remaining": 0, "installment": 0, "currency": repo.setting("currency_symbol", "") or "₪"}
-    if repo.setting("mobile_payslip", "1") == "1":
-        c = summary.employee_card(repo, eid, month)
-        if c:
-            out.update(net=c["net"], remaining=c["loan_remaining"], installment=c["loan_installment"], ot_pay=c["ot_pay"], bonus=c["bonus"], deduct=c["deduct_other"])
-    ent, used, left = repo.annual_balance(eid, date.today().year)
-    out.update(leave_entitled=ent, leave_used=used, leave_left=left)
-    pts = 0; streak = 0; best = 0
-    try:
-        res = A.month_all(repo, month, eid)
-        rows = res[0]["rows"] if res else []
-        for r in rows:
-            k = r.get("kind")
-            if k in ("present", "offwork"):
-                pts += 10; streak += 1; best = max(best, streak)
-            elif k in ("late", "incomplete"):
-                pts += 3; streak = 0
-            elif k == "absent":
-                pts -= 5; streak = 0
-    except Exception:
-        pass
-    level = "ذهبي" if pts >= 200 else "فضي" if pts >= 120 else "برونزي"
-    out.update(points=max(0, pts), streak=best, level=level, to_sign=sum(1 for d in for_emp(repo, eid) if d["status"] == "pending"))
-    return out

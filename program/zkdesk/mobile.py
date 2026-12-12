@@ -1427,10 +1427,6 @@ def handle(st, method, raw_path, body, headers, ip):
         need(st.repo, info["emp_id"], {"month": "month", "leaves": "leave", "payslip": "payslip"}[path.rsplit("/", 1)[1]])
         fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip}[path.rsplit("/", 1)[1]]
         return J(fn(st.repo, info["emp_id"], *([data.get("month")] if path.rsplit("/", 1)[1] in ("month", "payslip") else [])))
-    if method == "POST" and path == API + "/checkin/wallet":                # 100.22.0: محفظة الموظف
-        did, info = st.verify_emp(method, raw_path, headers, body, ip)
-        from . import esign
-        return J(esign.wallet(st.repo, info["emp_id"], data.get("month")))
     if method == "POST" and path in (API + "/checkin/sign/list", API + "/checkin/sign/doc", API + "/checkin/sign", API + "/checkin/sign/reject"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)     # 100.22.0: التوقيع الإلكتروني
         from . import esign
