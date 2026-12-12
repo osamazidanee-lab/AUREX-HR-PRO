@@ -268,7 +268,41 @@ def _upgrade(db, table, new_cols):
                 db.x("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, l))
 
 
-def create(db):
+def stamp():
+    """100.17.8: بصمة شكل القاعدة (الجداول + الأعمدة + الفهارس). تتغيّر تلقائياً مع أي تعديل على الشكل."""
+    import hashlib
+    from . import netsys, health
+    parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9,
+             USER_NEW, DEPT_NEW, DEV_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
+    return hashlib.sha1(repr(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def up_to_date(db):
+    """100.17.8: تشغيل سريع على الشبكة — لو القاعدة مجهّزة مسبقاً بنفس الشكل يكفي استعلام واحد بدل ~120 أمر
+    (فحص جداول/أعمدة/فهارس) في كل تشغيل لكل جهاز. أول جهاز يُحدَّث يجهّزها مرة واحدة وكل الباقي يدخل فوراً."""
+    try:
+        r = db.one("SELECT v FROM meta WHERE k=?", ("schema_stamp",))
+        return bool(r) and str(r["v"]) == stamp()
+    except Exception:
+        return False
+
+
+def create(db, force=False):
+    if not force and db.kind == "mssql" and up_to_date(db):
+        return False
+    _create(db)
+    try:
+        st = stamp()
+        if not db.one("SELECT v FROM meta WHERE k=?", ("schema_stamp",)):
+            db.insert("meta", {"k": "schema_stamp", "v": st})
+        else:
+            db.x("UPDATE meta SET v=? WHERE k=?", (st, "schema_stamp"))
+    except Exception:
+        pass
+    return True
+
+
+def _create(db):
     for stmt in (MSSQL if db.kind == "mssql" else SQLITE):
         db.x(stmt)
     _upgrade(db, "employees", EMP_NEW)

@@ -1314,7 +1314,7 @@ class ConnectionStatusPage(Page):
         from .. import schema, vault
         msgs = []
         try:
-            schema.create(self.repo.db)
+            schema.create(self.repo.db, force=True)
             msgs.append("✅ " + T("تم التحقق من كل جداول القاعدة وإصلاح أي نقص فيها"))
         except Exception as e:
             msgs.append("❌ " + (T("تعذّر فحص/إصلاح الجداول: %s") % e))
