@@ -128,18 +128,25 @@ def test_owner_new_account_keeps_data(monkeypatch):
 
 
 def test_owner_code_box_with_real_code(monkeypatch):
-    """100.17.2: المدير يطلب الكود عبر تيليجرام ويلصقه في مربع المالك — كود حقيقي من مفتاح المالك."""
+    """100.17.3: ① طلب الكود بلا أي شرط ② لصق الكود ③ اسم مستخدم وكلمة سر جديدة ← حساب مدير جديد، البيانات كما هي."""
     from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtGui import QDesktopServices
     app = QApplication.instance() or QApplication([])
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     from zkapp import license as lic, licformat as lf
     from zkdesk.gui import pwreset_ui
     pr = Ed25519PrivateKey.generate(); mid = lic.machine_id()
     monkeypatch.setattr(lic, "_pub", lambda: pr.public_key())
+    monkeypatch.setattr(lic, "telegram_bot", lambda: "OsamaZidanIT_bot")
+    opened = []; monkeypatch.setattr(QDesktopServices, "openUrl", lambda u: opened.append(u.toString()))
     monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
-    r = _repo(); d = pwreset_ui.ForgotDialog(None, r.db, "new.boss")
-    d.p1.setText("Brand-New-Pass9"); d.p2.setText("Brand-New-Pass9")
-    d.ocode.setPlainText("[ZK-SQL]\nAAAAA-BBBBB"); d.owner_confirm(); assert d.done_user is None          # كود خاطئ
-    msg = lf.owner_code_message(lf.TAG_SQL, lf.make_sqlcode(pr, mid), lf.pub_key_id(pr.public_key()), "كود المالك")
-    d.ocode.setPlainText(msg); d.owner_confirm()
-    assert d.done_user == "new.boss" and _ok(r, "new.boss", "Brand-New-Pass9") and _ok(r, "admin", PW)
+    r = _repo(); n_emp = len(r.employees()); d = pwreset_ui.ForgotDialog(None, r.db, "")
+    d.req_tg()                                                                    # ① بلا اسم ولا كلمة سر
+    assert opened and opened[-1].endswith("start=sql" + mid.replace("-", "")) and "Start" in d.omsg.text()
+    d.owner_confirm(); assert "الخطوة ②" in d.omsg.text() and d.done_user is None
+    d.ocode.setPlainText("[ZK-SQL]\nAAAAA-BBBBB"); d.ou.setText("new.boss"); d.op1.setText("Brand-New-Pass9"); d.op2.setText("Brand-New-Pass9")
+    d.owner_confirm(); assert d.done_user is None                                 # كود خاطئ
+    d.ocode.setPlainText(lf.owner_code_message(lf.TAG_SQL, lf.make_sqlcode(pr, mid), lf.pub_key_id(pr.public_key()), "كود المالك"))
+    d.op2.setText("x"); d.owner_confirm(); assert "متطابقتين" in d.omsg.text() and d.done_user is None
+    d.op2.setText("Brand-New-Pass9"); d.owner_confirm()
+    assert d.done_user == "new.boss" and _ok(r, "new.boss", "Brand-New-Pass9") and _ok(r, "admin", PW) and len(r.employees()) == n_emp
