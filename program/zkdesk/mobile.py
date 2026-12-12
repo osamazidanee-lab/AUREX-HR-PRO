@@ -601,7 +601,16 @@ def emp_shift(repo, e):
 def emp_day(repo, e):
     """كل ما تحتاجه شاشة تطبيق الموظف."""
     return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e),
-            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "now": datetime.now().strftime(A.FMT)}
+            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "hours": emp_hours(repo, e), "now": datetime.now().strftime(A.FMT)}
+
+
+def emp_hours(repo, e):
+    """100.16.0: ساعات دوام الموظف (اليوم + من بداية الشهر + المطلوب) لشاشة الدوام بالتطبيق. لا يُفشل الشاشة أبداً."""
+    try:
+        from . import liveboard
+        return liveboard.employee_hours(repo, e["id"])
+    except Exception:
+        return {}
 
 
 def do_errand(repo, eid, action, data):

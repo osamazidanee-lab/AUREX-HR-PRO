@@ -33,7 +33,7 @@ class Clock(QWidget):
             self.t.setText("%d:%s %s" % ((n.hour % 12) or 12, n.strftime("%M:%S"), "ص" if n.hour < 12 else "م"))
         else:
             self.t.setText(n.strftime("%H:%M:%S"))
-        self.d.setText("%s %d %s %d" % (AR_DAYS[n.weekday()], n.day, AR_MON[n.month - 1], n.year))
+        self.d.setText(T("%s %d %s %d" % (AR_DAYS[n.weekday()], n.day, AR_MON[n.month - 1], n.year)))      # T: بالإنجليزي «Saturday 12 December 2026»
 
 
 def ask_password(parent, title, label):
