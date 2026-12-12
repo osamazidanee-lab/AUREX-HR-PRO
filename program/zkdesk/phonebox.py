@@ -180,13 +180,15 @@ def distance_m(lat1, lon1, lat2, lon2):
     return 2 * r * math.asin(math.sqrt(a))
 
 
-def geo_check(repo, g):
+def geo_check(repo, g, area=None):
     """يرجع (مسموح، رسالة). الوضع: off | warn (يسجّل تحذيراً فقط) | block (يمنع). g = [lat, lon] أو None."""
     mode = repo.setting("geo_mode", "off")
+    if area and mode == "off":
+        mode = "block"                                   # 100.18.0: نطاق خاص بفرع مستقل = مفعّل دائماً
     if mode == "off":
         return True, ""
     try:
-        clat, clon, rad = float(repo.setting("geo_lat", "")), float(repo.setting("geo_lon", "")), float(repo.setting("geo_radius", "150") or 150)
+        clat, clon, rad = area if area else (float(repo.setting("geo_lat", "")), float(repo.setting("geo_lon", "")), float(repo.setting("geo_radius", "150") or 150))
     except ValueError:
         return True, ""
     try:

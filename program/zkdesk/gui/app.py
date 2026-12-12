@@ -12,12 +12,13 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
+from . import netdiag_page, units_page
 from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.17.8"
+VERSION = "100.18.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -446,13 +447,15 @@ SECTIONS = {
     "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
+    "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
+    "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("devices", "network", "doors", "mobile", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
+          ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "doors", "mobile", "appctl", "bcast", "auto", "status")),
+          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
 
@@ -612,6 +615,7 @@ class MainWindow(QMainWindow):
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
                    "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION),
                    "sqlserver": lambda: syscenter.SqlServerPage(repo, lc, self), "health": lambda: syscenter.HealthPage(repo, lc, self),
+                   "netdiag": lambda: netdiag_page.NetDiagPage(repo, lc, self, CONN_FILE), "units": lambda: units_page.UnitsPage(repo, lc, self),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
@@ -862,6 +866,8 @@ class MainWindow(QMainWindow):
 
     def can_sec(self, key):
         """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
+        if key == "netdiag" and getattr(self, "net_role", "single") == "single":
+            return False                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
         return perms.can_section(self.granted, key)
 
     def section_title(self, key):

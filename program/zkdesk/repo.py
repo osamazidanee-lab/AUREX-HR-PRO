@@ -42,6 +42,8 @@ class Repo:
         for i, d in enumerate(rows):
             if not d.get("color"):
                 d["color"] = self.DEPT_PALETTE[i % len(self.DEPT_PALETTE)]
+        if self.scope:                                   # 100.18.0: مستخدم مقيّد بأقسام يرى أقسامه فقط
+            rows = [d for d in rows if d["id"] in self.scope]
         return rows
 
     def add_department(self, name_ar, name_en="", manager="", color=""):
@@ -402,7 +404,11 @@ class Repo:
 
     # ---------------- أجهزة
     def devices(self):
-        return self.db.q("SELECT * FROM devices ORDER BY name")
+        rows = self.db.q("SELECT * FROM devices ORDER BY name")
+        if self.scope:                                   # 100.18.0: مستخدم فرع مستقل يرى أجهزة فرعه فقط
+            from . import workunits
+            rows = workunits.scope_devices(workunits.load(self), self.scope, rows)
+        return rows
 
     def device(self, did):
         return self.db.one("SELECT * FROM devices WHERE id=?", (did,))
