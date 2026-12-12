@@ -357,7 +357,7 @@ class EmployeesPage(Page):
         def work():
             r = self.repo
             return (r.employees(active_only=False), r.departments(), r.shifts(), r.device_palette(), r.primary_devices(), r.primary_methods(),
-                    [(d["id"], d["name"]) for d in r.db.q("SELECT id,name FROM devices ORDER BY id")],
+                    sorted((d["id"], d["name"]) for d in r.devices()),            # 100.18.0: مستخدم الفرع يرى أجهزة فرعه فقط
                     {x["code"] for x in r.db.q("SELECT DISTINCT code FROM punches WHERE ts>=?", (today + " 00:00:00",))})
 
         def done(res, err):

@@ -722,7 +722,10 @@ def do_checkin(repo, eid, data=None):
     e = repo.employee(eid)
     if not e or not e["active"]:
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
-    ok, why = phonebox.geo_check(repo, (data or {}).get("g"))
+    from . import workunits                               # 100.18.0: طرق البصمة ونطاق الموقع حسب فرع الموظف
+    if not workunits.mobile_allowed(repo, e):
+        raise ApiError(403, "بصمة الجوال غير مفعّلة لفرعك — سجّل على جهاز البصمة")
+    ok, why = phonebox.geo_check(repo, (data or {}).get("g"), workunits.geo_for(repo, e))
     if not ok:
         raise ApiError(403, "لا يمكن التسجيل: " + why)
     if why:

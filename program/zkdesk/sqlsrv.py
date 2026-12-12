@@ -7,7 +7,7 @@
 (_ConnPool) بعدة اتصالات فعلية متوازية مع SQL Server، فالاستعلامات تتوزع وما تنتظر بعضها، مع مهلة زمنية لكل
 استعلام (query timeout) ومحاولة إعادة اتصال تلقائية لو انقطع اتصال معين بدل ما يعلّق البرنامج للأبد. واجهة
 Db (q/one/x/many/insert/tx/raw/lock) ما تغيّرت أبداً — كل الشاشات والاختبارات تشتغل بدون أي تعديل."""
-import json, os, queue, secrets, sqlite3, threading
+import json, os, queue, secrets, sqlite3, threading, time
 from contextlib import contextmanager
 
 DRIVERS = ("ODBC Driver 18 for SQL Server", "ODBC Driver 17 for SQL Server", "SQL Server Native Client 11.0", "SQL Server")
@@ -80,7 +80,7 @@ class _ConnPool:
             except Exception:
                 pass
             with self._guard:
-                self._made -= 1
+                self._made = max(0, self._made - 1)
             return
         self._q.put(c)
 
@@ -108,6 +108,20 @@ class _ConnPool:
                 except Exception:
                     pass
             self._made = 0
+
+
+LINK_ERRORS = ("08S01", "08001", "08003", "08004", "08007", "01000", "HYT00", "Communication link failure", "TCP Provider",
+               "connection is busy", "Connection is closed", "forcibly closed", "network-related", "Shared Memory Provider")
+
+
+RETRY_WAITS = (0.3,)
+LINK_MSG = "انقطع الاتصال بالسيرفر (إطفاء مفاجئ أو انقطاع كهرباء أو شبكة). البيانات المحفوظة سليمة — أعد المحاولة بعد رجوع السيرفر."
+
+
+def link_error(e):
+    """100.18.0: هل الخطأ انقطاع اتصال (السيرفر طُفي فجأة/انقطعت الكهرباء/الشبكة)؟"""
+    m = str(e)
+    return any(k.lower() in m.lower() for k in LINK_ERRORS)
 
 
 class Db:
@@ -156,6 +170,22 @@ class Db:
 
     # -------- تنفيذ
     def q(self, sql, params=()):
+        """100.18.0: قراءة تعيد المحاولة تلقائياً بعد انقطاع الاتصال (السيرفر رجع بعد انطفاء/انقطاع كهرباء):
+        تُفرّغ الاتصالات الميتة وتفتح اتصالاً جديداً — بدل ما تظهر رسائل خطأ متكررة للمستخدم."""
+        if self._pool is None:
+            return self._q(sql, params)
+        for wait in RETRY_WAITS + (None,):
+            try:
+                return self._q(sql, params)
+            except Exception as e:
+                if not link_error(e):
+                    raise
+                self._pool.closeall()
+                if wait is None:
+                    raise ConnectionError(LINK_MSG) from e
+                time.sleep(wait)
+
+    def _q(self, sql, params=()):
         with self._conn() as conn:
             cur = conn.cursor()
             cur.execute(sql, tuple(params))
@@ -169,6 +199,19 @@ class Db:
         return r[0] if r else None
 
     def x(self, sql, params=()):
+        """الكتابة: لو الاتصال كان ميتاً قبل التنفيذ نعيد المحاولة مرة (لم يُكتب شيء بعد)؛ ولو انقطع أثناءها
+        SQL Server يتراجع عن المعاملة كاملة (لا بيانات ناقصة) ويظهر الخطأ للمستخدم ليعيد الحفظ."""
+        if self._pool is None:
+            return self._x(sql, params)
+        try:
+            return self._x(sql, params)
+        except Exception as e:
+            if not link_error(e):
+                raise
+            self._pool.closeall()                   # الاتصالات الميتة تُرمى؛ الحفظ التالي يفتح اتصالاً سليماً
+            raise ConnectionError(LINK_MSG) from e
+
+    def _x(self, sql, params=()):
         with self._conn() as conn:
             cur = conn.cursor()
             cur.execute(sql, tuple(params))

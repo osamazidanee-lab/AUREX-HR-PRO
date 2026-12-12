@@ -343,6 +343,10 @@ class NetworkPage(Page):
         body.addWidget(lst, 1); self.v.addLayout(body, 1)
         self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_clients); self._timer.start(60000)
 
+    def _diag(self):
+        if self.win and hasattr(self.win, "open"):
+            self.win.open("netdiag")
+
     def _btn(self, text, fn, primary=False, tip=""):
         b = QPushButton(T(text)); b.setMinimumHeight(44); b.setToolTip(T(tip)); b.setProperty("perm", "dbsettings")
         if primary:
@@ -372,6 +376,7 @@ class NetworkPage(Page):
         elif r == "main":
             self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses())), "#1D4ED8")
             self._btn("إنشاء رمز ربط لجهاز فرعي", self.pair, True)
+            self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag, tip="الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server")
             self._btn("نشر التحديث للأجهزة الفرعية", self.publish, tip="يضع مثبّت نسختك الحالية في القاعدة فتتحدث كل الأجهزة الفرعية منه بدون إنترنت")
             self._upd_line()
             self._btn("اسم هذا الموقع / الفرع", self.site)
@@ -382,6 +387,7 @@ class NetworkPage(Page):
         else:
             self._info("مرتبط بالسيرفر: %s\nالجهاز الرئيسي: %s\nالأعمال الآلية (السحب التلقائي، تيليجرام، خادم الجوال، النسخ المجدول) يقوم بها الرئيسي فقط." % (cfg.get("server", ""), cfg.get("main", "")), "#047857")
             self._btn("فحص الاتصال بالسيرفر", self.check_conn, True)
+            self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag)
             info = netsys.branch_needs_update(self.repo.db, self.version) if self.repo.db.kind == "mssql" else None
             if info:
                 self._btn("⬆ تحديث من الجهاز الرئيسي إلى %s" % info["version"], lambda: self.update_from_main(info), True)
