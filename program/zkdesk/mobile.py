@@ -131,6 +131,7 @@ class State:
         self.pending = {}                # pair_id -> {name, dev, ip, exp, secret_poll, status, device_id, secret}
         self.nonces = {}                 # nonce -> expiry
         self.hits, self.fails, self.blocked = {}, {}, {}
+        self.resets = {}                 # did -> {asked, code, exp, bad} استرجاع كلمة سر تطبيق المدير
         self.emp_qr = {}                 # token -> {eid, exp} لتفعيل تطبيق حضور الموظف بمسح QR من البرنامج
 
     # ---------- الأجهزة (تُحفظ في الإعدادات؛ أسرارها مشفّرة بمفتاح القاعدة)
@@ -142,6 +143,51 @@ class State:
 
     def _save(self, devs):
         self.repo.set_setting("mobile_devices", json.dumps(devs, ensure_ascii=False))
+
+    # ---------- 100.16.1: استرجاع كلمة سر تطبيق المدير عبر البرنامج (طلب من الجوال ← كود من البرنامج ← إدخاله بالجوال)
+    def reset_request(self, did):
+        """الجوال (ما زال مرتبطاً وموقّعاً) يطلب الاسترجاع: يظهر الطلب بصفحة «ربط الجوال» ليصدر المدير الكود."""
+        t = self.now()
+        with self.lock:
+            r = self.resets.get(did) or {}
+            if r.get("asked") and t - r["asked"] < 20:
+                return                                           # لا تكرار خلال ثوانٍ
+            self.resets[did] = {"asked": t, "code": "", "exp": 0, "bad": 0}
+        self.repo.audit("mobile", "طلب استرجاع كلمة سر التطبيق من جوال: %s" % self.devices().get(did, {}).get("name", did))
+
+    def reset_list(self):
+        """طلبات استرجاع لم يُصدر لها كود بعد (تنتهي بعد 30 دقيقة)."""
+        t = self.now(); devs = self.devices()
+        with self.lock:
+            for k in [k for k, v in self.resets.items() if (t > v["exp"] if v.get("code") else t - v.get("asked", t) > 1800)]:
+                self.resets.pop(k)
+            return [{"did": k, "name": devs.get(k, {}).get("name", k)} for k, v in self.resets.items() if v.get("asked") and not v.get("code")]
+
+    def reset_code(self, did):
+        """المدير يصدر كوداً من 6 أرقام لهذا الجوال: صالح 10 دقائق ولمرة واحدة. يُعطى لصاحب الجوال هاتفياً/وجهاً لوجه."""
+        devs = self.devices()
+        if did not in devs or not devs[did].get("active"):
+            return ""
+        code = "%06d" % secrets.randbelow(10 ** 6)
+        with self.lock:
+            self.resets[did] = {"asked": 0, "code": code, "exp": self.now() + 600, "bad": 0}
+        self.repo.audit("mobile", "إصدار كود استرجاع كلمة سر لجوال: %s" % devs[did]["name"])
+        return code
+
+    def reset_confirm(self, did, code):
+        t = self.now()
+        with self.lock:
+            r = self.resets.get(did)
+            if not r or not r.get("code") or t > r["exp"]:
+                raise ApiError(403, "لا يوجد كود استرجاع صالح — اطلب كوداً جديداً من مدير النظام")
+            if not hmac.compare_digest(str(code or "").strip(), r["code"]):
+                r["bad"] += 1
+                if r["bad"] >= 5:
+                    self.resets.pop(did, None); raise ApiError(403, "محاولات كثيرة خاطئة — اطلب كوداً جديداً")
+                raise ApiError(403, "الكود غير صحيح")
+            self.resets.pop(did, None)                           # لمرة واحدة
+        self.repo.audit("mobile", "استُرجعت كلمة سر التطبيق لجوال: %s" % self.devices().get(did, {}).get("name", did))
+        return {"ok": True}
 
     def set_perms(self, did, perms):
         """صلاحيات جوال مدير محدد (None = كل شيء)."""
@@ -1246,6 +1292,10 @@ def handle(st, method, raw_path, body, headers, ip):
     did, dev = st.verify(method, raw_path, headers, body, ip)
     repo = st.repo
     money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
+    if method == "POST" and path == API + "/pin-reset/request":
+        st.reset_request(did); return J({"ok": True})
+    if method == "POST" and path == API + "/pin-reset/confirm":
+        return J(st.reset_confirm(did, data.get("code")))
     if method == "GET" and path == API + "/me":
         return J(me_data(repo, dev))
     if method == "GET" and path == API + "/live":

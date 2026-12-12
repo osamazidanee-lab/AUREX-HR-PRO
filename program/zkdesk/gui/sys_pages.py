@@ -490,6 +490,7 @@ class MobilePage(Page):
         self.devs_sum = QLabel(""); left.addWidget(self.devs_sum)
         self.devs = self._devtable(left, ("الرقم", "الاسم", "الجهاز", "آخر ظهور", "الحالة", "العنوان"))
         r3 = QHBoxLayout()
+        r3.addWidget(icon_btn("كود استرجاع كلمة السر", self.reset_pin_code, "lock", "", "إن نسي المدير كلمة سر التطبيق: أصدر له كوداً لمرة واحدة", perm="automation"))
         r3.addWidget(icon_btn("صلاحيات الجوال", self.device_perms, "lock", "", "ما الذي يراه ويفعله هذا الجوال بتطبيق المدير", perm="automation"))
         r3.addWidget(icon_btn("إلغاء الربط", self.revoke, "trash", "", "", perm="automation"))
         r3.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_apk, "upload", "", "", perm="automation")); r3.addStretch(); left.addLayout(r3)
@@ -593,10 +594,12 @@ class MobilePage(Page):
         self.pend.clear()
         for p in s.state.pending_list():
             self.pend.addItem("%s — %s [%s]" % (p["name"], p["ip"], p["pair_id"]))
+        for r in s.state.reset_list():                    # 100.16.1: جوال مدير نسي كلمة سر التطبيق
+            self.pend.addItem("🔑 %s — %s [reset:%s]" % (T("طلب استرجاع كلمة سر التطبيق"), r["name"], r["did"]))
         self._fill_devs(self.devs, self.devs_sum, s.state.devices(), False)
         self._fill_devs(self.emp_devs, self.emp_sum, s.state.emp_devices(), True)
         allv = [d for d in list(s.state.devices().values()) + list(s.state.emp_devices().values()) if d.get("active")]
-        self.st_all.set(len(allv)); self.st_conn.set(sum(1 for d in allv if self._online(d.get("last_seen", "")))); self.st_pend.set(len(s.state.pending_list()))
+        self.st_all.set(len(allv)); self.st_conn.set(sum(1 for d in allv if self._online(d.get("last_seen", "")))); self.st_pend.set(len(s.state.pending_list()) + len(s.state.reset_list()))
 
     @staticmethod
     def _id(item):
@@ -674,8 +677,33 @@ class MobilePage(Page):
         if not self.need("automation"):
             return
         pid = self._id(self.pend.currentItem()); s = self.srv()
+        if pid and s and pid.startswith("reset:"):
+            if ok:
+                self._show_reset_code(s, pid[6:])
+            else:
+                s.state.resets.pop(pid[6:], None)
+            self.tick(); return
         if pid and s:
             s.state.decide(pid, ok); self.tick()
+
+    def _show_reset_code(self, s, did):
+        code = s.state.reset_code(did)
+        if not code:
+            say(self, "هذا الجوال غير مرتبط", False); return
+        name = s.state.devices().get(did, {}).get("name", "")
+        from PySide6.QtWidgets import QMessageBox
+        QMessageBox.information(self, T("كود استرجاع كلمة السر"), "%s: %s\n\n%s\n\n        %s  %s\n\n%s" % (
+            T("الجوال"), name, T("أعطِ صاحب الجوال هذا الكود ليكتبه في شاشة «نسيت كلمة السر» بتطبيق المدير:"), code[:3], code[3:],
+            T("صالح 10 دقائق ولمرة واحدة. لا تعطه إلا لصاحب الجوال نفسه بعد التأكد من هويته.")))
+
+    def reset_pin_code(self):
+        """كود استرجاع كلمة سر تطبيق المدير للجوال المحدد (حتى بلا طلب من الجوال)."""
+        if not self.need("automation"):
+            return
+        did = self._did(self.devs); s = self.srv()
+        if not (did and s):
+            say(self, "اختر جوالاً من القائمة أولاً", False); return
+        self._show_reset_code(s, did); self.tick()
 
     def device_perms(self):
         """100.16.1: صلاحيات جوال المدير المحدد (لوحة مباشرة، موظفون، طلبات، تقارير، مبالغ، تعاميم، حدود الساعات)."""

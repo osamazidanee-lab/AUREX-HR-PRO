@@ -117,3 +117,29 @@ def test_device_perms_dialog(monkeypatch):
     monkeypatch.setattr(QDialog, "__init__", lambda self, parent=None, *a: orig(self))        # الصفحة الوهمية ليست QWidget
     cls.device_perms(page)
     assert mobile.dev_perms(st.devices()[dev["device_id"]]) == ["live", "employees"]
+
+
+def test_pin_reset_flow():
+    """نسيان كلمة سر تطبيق المدير: طلب من الجوال ← كود من البرنامج (10 دقائق، مرة واحدة، 5 محاولات) ← تأكيد."""
+    r = _repo(); r.set_setting("mobile_enabled", "1"); st, dev = _paired(r); did = dev["device_id"]
+    with pytest.raises(mobile.ApiError):
+        _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": "000000"})                 # لا كود بعد
+    assert _call(st, dev, "POST", "/api/v1/pin-reset/request", {}) == {"ok": True}
+    assert st.reset_list() == [{"did": did, "name": "جوال المدير"}]
+    code = st.reset_code(did); assert len(code) == 6 and code.isdigit() and st.reset_list() == []
+    with pytest.raises(mobile.ApiError) as ex:
+        _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": "x" + code[1:]})
+    assert ex.value.status == 403
+    assert _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": code}) == {"ok": True}
+    with pytest.raises(mobile.ApiError):
+        _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": code})                      # لمرة واحدة
+    code = st.reset_code(did)
+    for _ in range(5):
+        with pytest.raises(mobile.ApiError):
+            _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": "999999" if code != "999999" else "111111"})
+    with pytest.raises(mobile.ApiError):
+        _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": code})                      # أُلغي بعد 5 محاولات
+    code = st.reset_code(did); st.resets[did]["exp"] = st.now() - 1
+    with pytest.raises(mobile.ApiError):
+        _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": code})                      # انتهت صلاحيته
+    assert st.reset_code("nope") == ""
