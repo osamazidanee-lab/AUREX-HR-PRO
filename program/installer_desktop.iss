@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.18.0"
+#define AppVer "100.19.0"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -96,6 +96,8 @@ Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Mobile"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=TCP profile=private enable=yes"; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Discovery"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Discovery"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=UDP localport=47431 profile=private,domain enable=yes"; Flags: runhidden
 Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netsingle
 Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=main"; Description: "{cm:NetMain}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netmain
 Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=branch"; Description: "{cm:NetBranch}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netbranch
@@ -104,6 +106,7 @@ Filename: "{app}\AUREX_HR_PRO.exe"; Flags: nowait runasoriginaluser; Check: Wiza
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden; RunOnceId: "DelFwMobile"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Discovery"""; Flags: runhidden; RunOnceId: "DelFwDisc"
 ; SQL Server نفسه لا يُزال مع البرنامج (فيه بيانات الشركة) — يُزال يدوياً من «إضافة/إزالة البرامج» إن لزم
 
 [Code]

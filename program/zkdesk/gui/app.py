@@ -6,7 +6,7 @@ from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QC
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
-from .. import backup, crypto, dbpass, dbsettings, netsys, schema, sqlsrv, vault
+from .. import backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
 from .. import hrx, i18n
 from ..i18n import T
 from ..licensing import Licensing
@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.18.0"
+VERSION = "100.19.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -680,6 +680,13 @@ class MainWindow(QMainWindow):
         self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
         self._pwr_seen = set()
         self._pwr_timer = QTimer(self); self._pwr_timer.timeout.connect(self._pwreset_tick); self._pwr_timer.start(60000); QTimer.singleShot(4000, self._pwreset_tick)
+        self._alerts = self._disc = None
+        if self.net_role == "main" and self.repo.db.kind == "mssql":
+            from .. import netdisc, netwatch
+            self._alerts = netwatch.Alerts(self.repo)                    # 100.19.0: تنبيهات الشبكة على تيليجرام
+            if getattr(self.repo, "master_key", None):                   # 100.19.0: يرد على الأجهزة الفرعية لو تغيّر عنوانه
+                self._disc = netdisc.Responder(self.repo.master_key, netsys.read_conf(CONN_FILE).get("database", ""))
+                self._disc.start()
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
@@ -1332,11 +1339,23 @@ class MainWindow(QMainWindow):
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
 
-    def _paint_net(self, ok):
-        """زر الشبكة بالشريط العلوي: دور الجهاز ولون حالة الاتصال (أخضر متصل، أحمر منقطع، رمادي محلي)."""
+    def _paint_net(self, ok, ms=None):
+        """زر الشبكة بالشريط العلوي = مؤشر اتصال مباشر (100.19.0): أخضر سريع، أصفر بطيء، أحمر منقطع، رمادي محلي + زمن الرد."""
         name = {"single": "محلي", "main": "سيرفر رئيسي", "branch": "فرعي"}.get(self.net_role, "")
-        col = "#64748B" if self.net_role == "single" else ("#059669" if ok in (True, None) else "#DC2626")
-        self.netb.setText("  ● " + T(name)); self.netb.setToolTip(T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
+        if self.net_role == "single":
+            col, lvl = "#64748B", "ok"
+        else:
+            from .. import netwatch
+            lvl = "ok" if ok is None else netwatch.level(ms if ms is not None else 0.0, ok)
+            col = {"ok": "#059669", "slow": "#D97706", "down": "#DC2626"}[lvl]
+        txt = "  ● " + T(name)
+        if self.net_role != "single" and ok is False:
+            txt += "  ·  " + T("منقطع")
+        elif self.net_role != "single" and ms is not None:
+            txt += "  ·  %s ms" % (("%.0f" % ms) if ms >= 10 else ("%.1f" % ms))
+        self.netb.setText(txt)
+        tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن — افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع — يعيد الاتصال تلقائياً"}
+        self.netb.setToolTip(T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
         self.netb.setStyleSheet("QPushButton#netbtn{background:#FFFFFF;color:%s;border:1.5px solid %s;border-radius:12px;padding:0 12px;font-weight:900}" % (col, col))
 
     def _pwreset_tick(self):
@@ -1360,16 +1379,54 @@ class MainWindow(QMainWindow):
         box.setModal(False); box.show(); self._pwr_box = box
 
     def _net_beat(self):
-        """نبضة كل دقيقة لجدول الأجهزة المتصلة (SQL Server فقط) + تلوين زر الشبكة حسب نجاح الاتصال."""
-        if self.repo.db.kind != "mssql":
-            return
+        """نبضة كل دقيقة: جدول الأجهزة المتصلة + مؤشر الاتصال المباشر + سجل جودة الشبكة (كل 5 دقائق) +
+        اكتشاف السيرفر لو تغيّر عنوانه (فرعي) + تنبيهات تيليجرام والصيانة الليلية (رئيسي)."""
         import threading
+        if self.repo.db.kind != "mssql":
+            if self.net_role != "branch":
+                threading.Thread(target=self._maint_tick, daemon=True).start()
+            return
+        if getattr(self, "_beat_busy", False):
+            return
+        self._beat_busy = True
+        from .. import netwatch
 
         def work():
-            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
-            QTimer.singleShot(0, lambda: self._paint_net(ok))
+            ok, sql = False, None
+            try:
+                ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
+                if not ok and self.net_role == "branch":
+                    self._net_fails = getattr(self, "_net_fails", 0) + 1
+                    if self._net_fails >= 2 and getattr(self.repo, "master_key", None):
+                        from .. import netdisc
+                        new = netdisc.rediscover(CONN_FILE, self.repo.master_key)       # 100.19.0: السيرفر غيّر عنوانه
+                        if new and self.repo.db.retarget(new):
+                            self.repo.audit("network", "السيرفر غيّر عنوانه — الاتصال التلقائي بالعنوان الجديد %s" % new)
+                            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
+                if ok:
+                    self._net_fails = 0
+                    host, port = netdiag.server_target(CONN_FILE) if self.net_role == "branch" else (None, None)
+                    tcp, sql = netwatch.measure(self.repo.db, host, port)
+                    self._beat_n = getattr(self, "_beat_n", 0) + 1
+                    if self._beat_n == 1:
+                        netwatch.ensure(self.repo.db)
+                    if self._beat_n % netwatch.SAMPLE_MIN == 1:
+                        netwatch.record(self.repo.db, netsys.hostname(), tcp, sql)
+                if self.net_role == "main" and getattr(self, "_alerts", None):
+                    self._alerts.beat(ok)
+                    if ok:
+                        self._alerts.check(self.repo.db)
+                if ok and self.net_role == "main":
+                    self._maint_tick()
+            except Exception:
+                pass
+            finally:
+                self._beat_busy = False
+            QTimer.singleShot(0, lambda: self._paint_net(ok, sql))
             upd = None
             try:
+                if not ok:
+                    return
                 if self.net_role == "branch":
                     upd = netsys.branch_needs_update(self.repo.db, VERSION)      # 100.10.1: تحديث الفروع من الرئيسي
                 elif self.net_role == "main" and self.repo.setting("net_autopub", "1") == "1":
@@ -1385,6 +1442,27 @@ class MainWindow(QMainWindow):
             if upd:
                 QTimer.singleShot(0, lambda: self._net_update_prompt(upd))
         threading.Thread(target=work, daemon=True).start()
+
+    def _maint_tick(self):
+        """100.19.0: الصيانة الليلية التلقائية (السيرفر الرئيسي أو النسخة المنفردة) + تقرير تيليجرام."""
+        from .. import netwatch
+        if getattr(self, "_maint_busy", False):
+            return
+        try:
+            if not netwatch.maint_due(self.repo.setting):
+                return
+            self._maint_busy = True
+            lines, text = netwatch.nightly(self.repo)
+            self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
+            if (self.repo.setting("maint_tg", "1") or "1") == "1":
+                from .. import tgreport
+                c = tgreport.conf(self.repo)
+                if c.get("token") and c.get("chat"):
+                    tgreport.send(c["token"], c["chat"], text)
+        except Exception:
+            pass
+        finally:
+            self._maint_busy = False
 
     def _net_update_prompt(self, info):
         """جهاز فرعي: نسخة أحدث منشورة على الرئيسي — نعرضها مرة لكل نسخة في الجلسة (والإلزامي في كل مرة)."""
@@ -1453,6 +1531,21 @@ class MainWindow(QMainWindow):
 
 
 # ------------------------------------------------------------------ التشغيل
+def _open_db(key):
+    """100.19.0: فتح القاعدة؛ لو السيرفر غيّر عنوانه (IP) يكتشفه الجهاز الفرعي تلقائياً على الشبكة ويحفظه ثم يتصل."""
+    try:
+        return sqlsrv.open_db(CONN_FILE, key)
+    except Exception:
+        from .. import netdisc
+        try:
+            new = netdisc.rediscover(CONN_FILE, key)
+        except Exception:
+            new = None
+        if not new:
+            raise
+        return sqlsrv.open_db(CONN_FILE, key)
+
+
 def start_db(app):
     """يفتح قاعدة البيانات بكلمة السر؛ أول مرة ينشئها. يرجع (db, master_key) أو None."""
     first = not (os.path.exists(CONN_FILE) and dbpass.exists(DBKEY_FILE))
@@ -1461,7 +1554,7 @@ def start_db(app):
         key = dbsettings.silent_unlock(DBKEY_FILE)
         if key is not None:
             try:
-                return sqlsrv.open_db(CONN_FILE, key), key
+                return _open_db(key), key
             except Exception:
                 pass
     fails = 0
@@ -1505,7 +1598,7 @@ def start_db(app):
         try:
             key = dbpass.unlock(DBKEY_FILE, pw)
             (vault.remember("dbpass", pw) if dlg.remember_pw.isChecked() else vault.forget("dbpass"))
-            return sqlsrv.open_db(CONN_FILE, key), key
+            return _open_db(key), key
         except crypto.BadKey:
             fails += 1
             if fails >= UnlockDialog.MAX_FAILS:
@@ -1630,7 +1723,7 @@ def main():
         user = ld.user
     if bg_user is None:
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
-    repo = Repo(db, key)
+    repo = Repo(db, key); repo.master_key = key
     if not repo.backup_pw() and bg_user is None:     # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
         splash.hide()
         bd = BackupPwDialog()
