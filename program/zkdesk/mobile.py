@@ -1427,6 +1427,28 @@ def handle(st, method, raw_path, body, headers, ip):
         need(st.repo, info["emp_id"], {"month": "month", "leaves": "leave", "payslip": "payslip"}[path.rsplit("/", 1)[1]])
         fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip}[path.rsplit("/", 1)[1]]
         return J(fn(st.repo, info["emp_id"], *([data.get("month")] if path.rsplit("/", 1)[1] in ("month", "payslip") else [])))
+    if method == "POST" and path == API + "/checkin/wallet":                # 100.22.0: محفظة الموظف
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        from . import esign
+        return J(esign.wallet(st.repo, info["emp_id"], data.get("month")))
+    if method == "POST" and path in (API + "/checkin/sign/list", API + "/checkin/sign/doc", API + "/checkin/sign", API + "/checkin/sign/reject"):
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)     # 100.22.0: التوقيع الإلكتروني
+        from . import esign
+        what = path.rsplit("/", 1)[1]
+        try:
+            if what == "list":
+                return J({"docs": esign.for_emp(st.repo, info["emp_id"])})
+            if what == "doc":
+                d = esign.get(st.repo, data.get("id") or 0)
+                if not d or d["emp_id"] != info["emp_id"]:
+                    raise ApiError(404, "المستند غير موجود")
+                return J({k: d.get(k) for k in ("id", "title", "body", "kind", "created", "status", "signed_at")})
+            if what == "reject":
+                return J(esign.reject(st.repo, info["emp_id"], data.get("id"), data.get("reason")))
+            with st.lock:
+                return J(esign.sign(st.repo, info["emp_id"], data.get("id"), data.get("sig"), data.get("name"), ip, did))
+        except (ValueError, PermissionError) as e:
+            raise ApiError(400, str(e))
     if method == "POST" and path == API + "/checkin/loan":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         need(st.repo, info["emp_id"], "loan")
@@ -1469,6 +1491,22 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "GET" and path == API + "/events":                       # 100.21.0: إشعارات النظام والحماية
         from . import events
         return J({"events": events.since(repo, q.get("since") or 0, dev_perms(dev)), "last": events.last_id(repo)})
+    if method == "GET" and path == API + "/analytics":                      # 100.22.0: التحليلات التنبؤية
+        dev_need(dev, "reports")
+        from . import analytics
+        a = analytics.build(repo, q.get("month") or None)
+        if not money:
+            a["ot_cost"] = None; a["forecast"] = {k: (v if k in ("end_hours", "trend_pct") else None) for k, v in a["forecast"].items()}
+            for r in a["top_late"]:
+                r.pop("late_cost", None)
+            for r in a["top_ot"]:
+                r.pop("ot_cost", None)
+            a["history"] = [{k: v for k, v in h.items() if k != "ot_cost"} for h in a["history"]]
+        return J(a)
+    if method == "POST" and path == API + "/ask":                           # 100.22.0: اسأل AUREX
+        dev_need(dev, "reports")
+        from . import assistant
+        return J(assistant.ask(repo, str(data.get("q", ""))[:500], money, repo.secret("ai_key") or None))
     if method == "GET" and path == API + "/system":
         dev_need(dev, "server"); return J(system_data(repo))
     if method == "GET" and path == API + "/devices":

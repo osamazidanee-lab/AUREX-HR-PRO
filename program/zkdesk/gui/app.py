@@ -12,13 +12,13 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import guard_pages, netdiag_page, secsrv_page, units_page
+from . import guard_pages, netdiag_page, secsrv_page, smart_pages, units_page
 from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.21.1"
+VERSION = "100.22.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -451,11 +451,15 @@ SECTIONS = {
     "secsrv": ("حماية السيرفر والتشغيل التلقائي", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
     "extacc": ("الجوال من خارج الشركة", "phone", "#0EA5E9", "#059669", "automation", "تطبيق الجوال من أي مكان على الإنترنت بحماية عالية"),
+    "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
+    "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
+    "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
+    "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
-GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
-          ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
+GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
+          ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
@@ -626,6 +630,8 @@ class MainWindow(QMainWindow):
                    "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
                    "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE), "extacc": lambda: guard_pages.ExtAccessPage(repo, lc, self, CONN_FILE),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
+                   "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc),
+                   "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
