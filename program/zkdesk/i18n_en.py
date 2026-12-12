@@ -1978,3 +1978,11 @@ for _l in _P9.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P10 = """
+بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر» — كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته.|After linking, the program opens straight to the «username and password» screen — each employee signs in with the account the admin created, with its permissions.
+"""
+for _l in _P10.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

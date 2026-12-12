@@ -27,3 +27,25 @@ def test_join_skips_closed_ports_fast_and_reports(tmp_path):
                             connect=connect, probe=lambda h, p: False)
     msg = str(e.value)
     assert "172.18.18.252,1433" in msg and "10.0.0.9,1433" in msg and "Private" in msg and used == ["172.18.18.252,1433"]   # لم يُنتظر أي اتصال SQL
+
+
+def test_join_without_device_password(monkeypatch):
+    """100.17.6: على ويندوز لا تُطلب «كلمة سر هذا الجهاز» — تُولَّد وتُحفظ بحساب ويندوز، ويفتح البرنامج على شاشة الدخول."""
+    import time
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from zkdesk import vault
+    from zkdesk.gui import netpage
+    saved = {}
+    monkeypatch.setattr(vault, "supported", lambda: True)
+    monkeypatch.setattr(vault, "remember", lambda n, t: saved.setdefault(n, t) or True)
+    monkeypatch.setattr(netpage, "say", lambda *a, **k: None)
+    monkeypatch.setattr(netsys, "read_join_code", lambda c, p: {"servers": ["10.0.0.9,1433"], "database": "D", "login": "l", "pwd": "p", "master": b"k" * 32, "main": "MAIN"})
+    got = {}
+    monkeypatch.setattr(netsys, "join_network", lambda cf, kf, data, pw, sv, **kw: got.update(pw=pw) or ("DB", b"k" * 32, "10.0.0.9,1433"))
+    jd = netpage.JoinDialog(); assert jd.auto_pw and jd.pw.isHidden() and jd.pw2.isHidden()
+    jd.code.setPlainText("AUREXNET1:x"); jd.pin.setText("2468"); jd.go()
+    t = time.time()
+    while jd.db is None and time.time() - t < 5:
+        app.processEvents(); time.sleep(0.02)
+    assert jd.db == "DB" and len(got["pw"]) >= 30 and saved["dbpass"] == got["pw"]
