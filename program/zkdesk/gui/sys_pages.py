@@ -10,7 +10,7 @@ from .. import backup, dbpass, selfupdate
 from . import glassui, guide
 from . import pages
 from . import fonts, theme
-from .pages import Page, btn, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
+from .pages import Page, ask, btn, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
 from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -589,7 +589,9 @@ class MobilePage(Page):
 
     def tick(self):
         s = self.srv()
-        if not s:
+        if not s:                                            # 100.17.1: الخادم متوقف هنا — الجداول تظهر والإلغاء يعمل مع ذلك
+            st = self._state()
+            self._fill_devs(self.devs, self.devs_sum, st.devices(), False); self._fill_devs(self.emp_devs, self.emp_sum, st.emp_devices(), True)
             return
         self.pend.clear()
         for p in s.state.pending_list():
@@ -724,19 +726,33 @@ class MobilePage(Page):
         if d.exec() == QDialog.Accepted:
             s.state.set_perms(did, [k for k, c in boxes.items() if c.isChecked()]); self.tick()
 
-    def revoke(self):
+    def _state(self):
+        """100.17.1: حالة الجوالات حتى لو خادم الجوال متوقف على هذا الجهاز (كان «إلغاء الربط» لا يفعل شيئاً بصمت)."""
+        s = self.srv()
+        if s:
+            return s.state
+        from .. import mobile
+        return mobile.State(self.repo)
+
+    def _unlink(self, table, emp):
         if not self.need("automation"):
             return
-        did = self._did(self.devs); s = self.srv()
-        if did and s:
-            s.state.revoke(did); self.tick()
+        did = self._did(table)
+        if not did:
+            return say(self, "اختر الجوال من الجدول أولاً ثم اضغط «إلغاء الربط».", True, "إلغاء الربط")
+        st = self._state(); devs = st.emp_devices() if emp else st.devices(); name = devs.get(did, {}).get("name", did)
+        if not ask(self, "إلغاء ربط جوال «%s»؟\nلن يستطيع هذا الجوال الاتصال بالبرنامج حتى يُربط من جديد." % name):
+            return
+        ok = st.revoke_emp(did) if emp else st.revoke(did)
+        self.log("إلغاء ربط %s: %s" % ("جوال حضور" if emp else "جوال مدير", name))
+        self.tick() if self.srv() else self._fill_devs(table, self.emp_sum if emp else self.devs_sum, st.emp_devices() if emp else st.devices(), emp)
+        say(self, ("تم إلغاء ربط «%s» ✓ — سيظهر على الجوال أن الربط أُلغي." % name) if ok else "هذا الجوال غير موجود في القائمة.", not ok, "إلغاء الربط")
+
+    def revoke(self):
+        self._unlink(self.devs, False)
 
     def revoke_emp_device(self):
-        if not self.need("automation"):
-            return
-        did = self._did(self.emp_devs); s = self.srv()
-        if did and s:
-            s.state.revoke_emp(did); self.tick()
+        self._unlink(self.emp_devs, True)
 
     def _checkin_ready(self):
         if not self.need("automation"):

@@ -133,6 +133,13 @@ def redeem(db, username, code, new_password, now=None):
     return True
 
 
+def admins(db):
+    """100.17.1: حسابات مدير النظام النشطة [(username, full_name)] — تُعرض فقط بعد التحقق من كود المالك
+    (المالك نسي اسم المستخدم نفسه)."""
+    rows = db.q("SELECT username, full_name FROM users WHERE active=1 AND (role='admin' OR perms='*') ORDER BY id")
+    return [(r["username"], r["full_name"] or "") for r in rows]
+
+
 def owner_reset(db, username, new_password, now=None):
     """مدير النظام نسي كلمته ولا مدير آخر يصدر له كوداً: بعد التحقق من «كود المالك» لهذا الجهاز (خارج هذه الدالة)."""
     now = now or datetime.now(); u = _user(db, username)
@@ -142,3 +149,26 @@ def owner_reset(db, username, new_password, now=None):
         raise ValueError("كود المالك يُستعمل لحساب مدير النظام فقط — باقي المستخدمين يصدر لهم المدير كوداً")
     _set_password(db, u, new_password, now, "كود المالك")
     return True
+
+
+def owner_account(db, username, new_password, now=None):
+    """100.17.1: بعد التحقق من «كود المالك» (خارج هذه الدالة): المالك نسي اسم المستخدم وكلمة السر.
+    اسم موجود لمدير ← تُغيَّر كلمة سره. اسم جديد ← يُنشأ حساب «مدير النظام» جديد بكل الصلاحيات.
+    البيانات كلها تبقى كما هي (نفس القاعدة). يرجع ("reset"|"new", username)."""
+    from zkapp import security
+    now = now or datetime.now(); name = str(username or "").strip().lower()
+    if not name or not name.replace("_", "").replace(".", "").isalnum() or not name.isascii():
+        raise ValueError("اسم المستخدم: أحرف إنجليزية وأرقام فقط (مثل osama أو admin2)")
+    u = _user(db, name)
+    if u:
+        if not u["active"] or not (u["role"] == "admin" or u["perms"] == "*"):
+            raise ValueError("هذا الاسم مستخدم لحساب غير مدير — اختر اسماً جديداً")
+        _set_password(db, u, new_password, now, "كود المالك")
+        return "reset", name
+    bad = security.strong_enough(new_password, name)
+    if bad:
+        raise ValueError(bad)
+    db.insert("users", {"username": name, "full_name": "مالك البرنامج", "pass_hash": security.hash_pw(new_password), "role": "admin", "perms": "*",
+                        "created": now.strftime("%Y-%m-%d %H:%M")})
+    _audit(db, name, "إنشاء حساب مدير نظام جديد بكود المالك (نسيان اسم المستخدم وكلمة السر)", now)
+    return "new", name
