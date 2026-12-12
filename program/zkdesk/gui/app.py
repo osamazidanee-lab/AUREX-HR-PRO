@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.21.0"
+VERSION = "100.21.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -606,6 +606,7 @@ class MainWindow(QMainWindow):
         bv.addWidget(self.navrow)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         root.addWidget(self._footer())                                 # 100.21.0: شريط سفلي فيه تسجيل الخروج
+        self._install_link_hook()
         self.sections, self.index, self.pages = {}, {}, _LazyPages(self._build_page)
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"liveboard": lambda: livepage.LivePage(repo, lc, self), "employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
@@ -1049,7 +1050,8 @@ class MainWindow(QMainWindow):
         h = QHBoxLayout(f); h.setContentsMargins(14, 4, 10, 4); h.setSpacing(8)
         role = T("مدير النظام") if (self.user.get("role") == "admin" or self.user.get("perms") == "*") else T("مستخدم")
         h.addWidget(QLabel("👤 %s  ·  %s" % (self.user.get("full_name") or self.user.get("username", ""), role)))
-        h.addWidget(QLabel("   AUREX HR PRO %s" % VERSION)); h.addStretch()
+        h.addWidget(QLabel("   AUREX HR PRO %s" % VERSION))
+        self.foot_msg = QLabel(""); self.foot_msg.setStyleSheet("color:#B91C1C;font-weight:800"); h.addWidget(self.foot_msg); h.addStretch()
         lk = QPushButton("🔒 " + T("قفل")); lk.setObjectName("footbtn"); lk.setCursor(Qt.PointingHandCursor); lk.setToolTip(T("قفل الشاشة — يرجع بكلمة سرك"))
         lk.clicked.connect(self.lock_now); h.addWidget(lk)
         lo = QPushButton("🚪 " + T("تسجيل الخروج")); lo.setObjectName("footout"); lo.setCursor(Qt.PointingHandCursor)
@@ -1058,6 +1060,28 @@ class MainWindow(QMainWindow):
         ex.clicked.connect(self._exit_program); h.addWidget(ex)
         self.foot_logout, self.foot_lock, self.foot_exit = lo, lk, ex
         return f
+
+    def _install_link_hook(self):
+        """100.21.1: انقطاع السيرفر أثناء فتح أي شاشة لا يُظهر أخطاء برمجية ولا يعلّق: رسالة هادئة بالشريط السفلي
+        وزر الشبكة أحمر، والبرنامج يعيد الاتصال وحده بالخلفية."""
+        import sys as _sys
+        prev = _sys.excepthook
+
+        def hook(t, v, tb):
+            if isinstance(v, ConnectionError) or (v and sqlsrv.link_error(v)):
+                try:
+                    self._link_lost()
+                except Exception:
+                    pass
+                return
+            prev(t, v, tb)
+        _sys.excepthook = hook
+
+    def _link_lost(self):
+        self._paint_net(False)
+        if getattr(self, "foot_msg", None) is not None:
+            self.foot_msg.setText("⚠ " + T("الاتصال بالسيرفر منقطع — يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"))
+            QTimer.singleShot(20000, lambda: self.foot_msg.setText("") if not self.repo.db.__dict__.get("_down_until") else None)
 
     def lock_now(self):
         """قفل فوري: تختفي الشاشة وترجع بكلمة سر نفس المستخدم."""
@@ -1440,13 +1464,24 @@ class MainWindow(QMainWindow):
 
     def _pwreset_tick(self):
         """100.16.2: ينبّه مدير المستخدمين (على أي جهاز) عند وصول طلب استرجاع كلمة سر من شاشة دخول — مرة لكل طلب."""
-        if not self.can("users"):
+        if not self.can("users") or getattr(self, "_pwr_busy", False):
             return
-        try:
-            from .. import pwreset
-            new = [p for p in pwreset.pending(self.repo.db) if (p["username"], p["asked"]) not in self._pwr_seen]
-        except Exception:
-            return
+        import threading                                      # 100.21.1: قراءة الطلبات بالخلفية (لا تعليق لو السيرفر بطيء)
+        self._pwr_busy = True
+
+        def work():
+            try:
+                from .. import pwreset
+                rows = pwreset.pending(self.repo.db)
+            except Exception:
+                rows = None
+            self._pwr_busy = False
+            if rows:
+                QTimer.singleShot(0, lambda: self._pwreset_show(rows))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pwreset_show(self, rows):
+        new = [p for p in rows if (p["username"], p["asked"]) not in self._pwr_seen]
         if not new:
             return
         for p in new:
