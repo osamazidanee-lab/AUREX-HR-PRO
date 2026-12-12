@@ -203,6 +203,18 @@ def apply_options(db, ex=None):
     return done, fail
 
 
+def apply_options_safe(db, ex=None):
+    """الإعدادات التي لا تحتاج انفراداً بالقاعدة (آمنة أثناء عمل المستخدمين)."""
+    ex = ex or (lambda s: admin_exec(db, s))
+    done, fail = 0, []
+    for s in OPTIONS_SQL:
+        try:
+            ex(s); done += 1
+        except Exception as e:
+            fail.append(str(e)[:120])
+    return done, fail
+
+
 def shrink_log(db, ex=None):
     ex = ex or (lambda s: admin_exec(db, s))
     o = db_options(db) or {}

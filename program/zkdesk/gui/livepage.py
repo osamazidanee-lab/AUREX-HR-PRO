@@ -68,7 +68,7 @@ class LiveGrid(QWidget):
     def __init__(self, big=False):
         super().__init__(); self.items, self.rects, self.heads, self.group, self.big = [], [], [], False, big
         self.blink = False; self.cur = "₪"; self.setMouseTracking(True)
-        self._t = QTimer(self); self._t.timeout.connect(self._tick); self._t.start(500)
+        self._t = QTimer(self); self._t.timeout.connect(self._tick); self._t.start(1000)     # 100.20.0: مرة بالثانية (العدّاد بالثواني) بدل مرتين
 
     def _tick(self):
         self.blink = not self.blink

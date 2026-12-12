@@ -184,7 +184,7 @@ class PairDialog(QDialog):
         except ValueError as e:
             return say(self, str(e), True)
         self.code.setPlainText(code); self.cp.setEnabled(True); self.sv.setEnabled(True)
-        self.addr.setText(T("عناوين السيرفر داخل الرمز: ") + "  ·  ".join(netsys.server_addresses() + pub))
+        self.addr.setText(T("عناوين السيرفر داخل الرمز: ") + "  ·  ".join(netsys.server_addresses(netsys.conf_port(_paths()[0])) + pub))
 
     def save(self):
         p, _ = QFileDialog.getSaveFileName(self, T("حفظ رمز الربط"), "AUREX-%s.aurexnet" % netsys.hostname(), "AUREX (*.aurexnet)")
@@ -374,7 +374,7 @@ class NetworkPage(Page):
             self._btn("تحويل هذا الجهاز إلى سيرفر رئيسي", self.promote, True, "تنزيل وتثبيت SQL Server Express المناسب لنظامك ونقل كل البيانات")
             self._btn("ربط هذا الجهاز بسيرفر موجود (فرعي)", self.join)
         elif r == "main":
-            self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses())), "#1D4ED8")
+            self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses(netsys.conf_port(_paths()[0])))), "#1D4ED8")
             self._btn("إنشاء رمز ربط لجهاز فرعي", self.pair, True)
             self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag, tip="الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server")
             self._btn("نشر التحديث للأجهزة الفرعية", self.publish, tip="يضع مثبّت نسختك الحالية في القاعدة فتتحدث كل الأجهزة الفرعية منه بدون إنترنت")
@@ -555,7 +555,7 @@ class NetworkPage(Page):
                 self.win.restart_app()
 
     def check_port(self):
-        ok = any(netsys.test_tcp(a.split(",")[0]) for a in netsys.server_addresses() if "," in a)
+        ok = any(netsys.test_tcp(a.split(",")[0]) for a in netsys.server_addresses(netsys.conf_port(_paths()[0])) if "," in a)
         say(self, "المنفذ 1433 مفتوح ويستقبل الاتصال ✓" if ok else "المنفذ 1433 لا يستقبل الاتصال — استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.", not ok)
 
     def check_conn(self):

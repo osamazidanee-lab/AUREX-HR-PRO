@@ -12,13 +12,13 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import netdiag_page, units_page
+from . import netdiag_page, secsrv_page, units_page
 from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.19.0"
+VERSION = "100.20.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -448,13 +448,14 @@ SECTIONS = {
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
+    "secsrv": ("حماية السيرفر والتشغيل التلقائي", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "doors", "mobile", "appctl", "bcast", "auto", "status")),
+          ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "secsrv", "doors", "mobile", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
@@ -560,7 +561,9 @@ class MainWindow(QMainWindow):
         # إلا بالضغط على زر ☰ الجانبي. هذا يحل المشكلتين الأساسيتين اللي اشتكى منهم المستخدم بالفحص المباشر:
         # (أ) حجم الواجهة أكبر من اللازم دائماً، (ب) الأيقونات تطلع برا حدود الشريط وتختفي تحت الشاشة.
         fit_window(self, 1180, 720, cap_max=False)
-        self.bg = AnimatedBackground(); self.bg.allow = repo.setting("bg_anim", "1") != "0"; self.setCentralWidget(self.bg)
+        from .bg import BannerFX
+        BannerFX.ENABLED = repo.setting("bg_anim", "1") != "0"           # 100.20.0: «وضع الأداء الفائق» يطفئ كل الحركات
+        self.bg = AnimatedBackground(); self.bg.allow = BannerFX.ENABLED; self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي رفيع: زر القائمة الجانبية + الرئيسية + العنوان + الساعة والمستخدم فقط — بلا أي شبكة
         # أيقونات ضخمة هنا بعد اليوم (انتقلت بالكامل للدرج الجانبي self.drawer تحت).
@@ -616,6 +619,7 @@ class MainWindow(QMainWindow):
                    "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION),
                    "sqlserver": lambda: syscenter.SqlServerPage(repo, lc, self), "health": lambda: syscenter.HealthPage(repo, lc, self),
                    "netdiag": lambda: netdiag_page.NetDiagPage(repo, lc, self, CONN_FILE), "units": lambda: units_page.UnitsPage(repo, lc, self),
+                   "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
@@ -670,6 +674,9 @@ class MainWindow(QMainWindow):
         self._look_timer = QTimer(self); self._look_timer.timeout.connect(self._appearance_tick); self._look_timer.start(60000)
         self._health_busy = False
         self._health_timer = QTimer(self); self._health_timer.timeout.connect(self._health_tick); self._health_timer.start(30 * 60000)
+        from .. import svcmode                                         # 100.20.0: وضع الخدمة (بدون تسجيل دخول ويندوز)
+        self.service_mode = svcmode.is_service()
+        self.automation_off = (not self.service_mode) and self.net_role != "branch" and svcmode.service_running()
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -681,12 +688,16 @@ class MainWindow(QMainWindow):
         self._pwr_seen = set()
         self._pwr_timer = QTimer(self); self._pwr_timer.timeout.connect(self._pwreset_tick); self._pwr_timer.start(60000); QTimer.singleShot(4000, self._pwreset_tick)
         self._alerts = self._disc = None
-        if self.net_role == "main" and self.repo.db.kind == "mssql":
-            from .. import netdisc, netwatch
+        if self.net_role == "main" and self.repo.db.kind == "mssql" and not self.automation_off:
+            from .. import netdisc, netsec, netwatch
             self._alerts = netwatch.Alerts(self.repo)                    # 100.19.0: تنبيهات الشبكة على تيليجرام
             if getattr(self.repo, "master_key", None):                   # 100.19.0: يرد على الأجهزة الفرعية لو تغيّر عنوانه
-                self._disc = netdisc.Responder(self.repo.master_key, netsys.read_conf(CONN_FILE).get("database", ""))
+                self._disc = netdisc.Responder(self.repo.master_key, netsys.read_conf(CONN_FILE).get("database", ""),
+                                               sql_port=lambda: netsec.sql_port(CONN_FILE))
                 self._disc.start()
+        if not self.automation_off and self.net_role != "branch":         # 100.20.0: صيانة تلقائية أثناء العمل كل 30 دقيقة
+            self._heal_timer = QTimer(self); self._heal_timer.timeout.connect(self._heal_tick); self._heal_timer.start(30 * 60000)
+            QTimer.singleShot(5 * 60000, self._heal_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
@@ -857,6 +868,8 @@ class MainWindow(QMainWindow):
         from .. import mobile
         if getattr(self, "net_role", "single") == "branch":
             return "خادم الجوال يعمل على الجهاز الرئيسي فقط"
+        if getattr(self, "automation_off", False):
+            return "خادم الجوال يعمل من خدمة السيرفر بالخلفية"
         try:
             on, port = self.repo.setting("mobile_enabled", "0") == "1", int(self.repo.num_setting("mobile_port", 8787))
             if self.mobile and (not on or self.mobile.port != port):
@@ -874,7 +887,9 @@ class MainWindow(QMainWindow):
     def can_sec(self, key):
         """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
         if key == "netdiag" and getattr(self, "net_role", "single") == "single":
-            return False                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
+            return False
+        if key == "secsrv" and getattr(self, "net_role", "single") != "main":
+            return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
         return perms.can_section(self.granted, key)
 
     def section_title(self, key):
@@ -898,7 +913,7 @@ class MainWindow(QMainWindow):
     def _sched_backup(self):
         """نسخة تلقائية مجدولة (إعدادات القاعدة ← «نسخة تلقائية كل N ساعة»)، في خيط خلفي حتى لا تجمّد الواجهة."""
         import threading, time
-        if getattr(self, "net_role", "single") == "branch":          # النسخ المجدول على الرئيسي فقط
+        if getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):   # النسخ المجدول على الرئيسي فقط
             return
         try:
             h = float(self.repo.num_setting("backup_every_h", 0))
@@ -932,7 +947,7 @@ class MainWindow(QMainWindow):
 
     def _auto_tick(self):
         """كل دقيقة: سحب تلقائي إن حان وقته + تقارير تيليجرام المستحقة (في خيط خلفي)."""
-        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch":
+        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
             return
         import threading
         self._auto_busy = True
@@ -968,7 +983,7 @@ class MainWindow(QMainWindow):
         self._bg_mode, self._in_tray, self._bg_locked, self._hidden_at = True, False, False, 0.0
         QApplication.instance().setQuitOnLastWindowClosed(False)
         self.tray = bgmode.Tray(self, self.windowIcon() if not self.windowIcon().isNull() else QApplication.windowIcon())
-        bgmode.set_autostart(True); bgmode.keep_awake(True)
+        bgmode.set_autostart(self.repo.setting("svc_mode", "0") != "1"); bgmode.keep_awake(True)   # وضع الخدمة يغني عن التشغيل مع الدخول
         if start_hidden:
             import time
             self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time()
@@ -1383,7 +1398,7 @@ class MainWindow(QMainWindow):
         اكتشاف السيرفر لو تغيّر عنوانه (فرعي) + تنبيهات تيليجرام والصيانة الليلية (رئيسي)."""
         import threading
         if self.repo.db.kind != "mssql":
-            if self.net_role != "branch":
+            if self.net_role != "branch" and not self.automation_off:
                 threading.Thread(target=self._maint_tick, daemon=True).start()
             return
         if getattr(self, "_beat_busy", False):
@@ -1416,7 +1431,7 @@ class MainWindow(QMainWindow):
                     self._alerts.beat(ok)
                     if ok:
                         self._alerts.check(self.repo.db)
-                if ok and self.net_role == "main":
+                if ok and self.net_role == "main" and not self.automation_off:
                     self._maint_tick()
             except Exception:
                 pass
@@ -1429,7 +1444,7 @@ class MainWindow(QMainWindow):
                     return
                 if self.net_role == "branch":
                     upd = netsys.branch_needs_update(self.repo.db, VERSION)      # 100.10.1: تحديث الفروع من الرئيسي
-                elif self.net_role == "main" and self.repo.setting("net_autopub", "1") == "1":
+                elif self.net_role == "main" and not self.automation_off and self.repo.setting("net_autopub", "1") == "1":
                     from datetime import date as _d
                     today = _d.today().isoformat()
                     if self.repo.setting("net_pub_try", "") != today:
@@ -1443,6 +1458,33 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(0, lambda: self._net_update_prompt(upd))
         threading.Thread(target=work, daemon=True).start()
 
+    def _auto_backup_fn(self):
+        from .. import backup
+        if not backup.auto_backup(self.repo, int(self.repo.num_setting("backup_keep", 10))):
+            raise RuntimeError("لا توجد كلمة سر للنسخ الاحتياطي")
+
+    def _heal_tick(self):
+        """100.20.0: صيانة SQL تلقائية أثناء العمل (بالخلفية): يصلح فوراً ما لا يزعج المستخدمين، ويؤجّل الباقي لليل."""
+        import threading
+        if getattr(self, "_heal_busy", False) or (self.repo.setting("auto_heal", "1") or "1") != "1":
+            return
+        self._heal_busy = True
+
+        def work():
+            try:
+                from .. import netwatch
+                done, alert = netwatch.auto_heal(self.repo)
+                if done:
+                    self.repo.audit("system", "صيانة تلقائية: " + " · ".join("%s (%s)" % (t, r) for t, r in done))
+                if alert and getattr(self, "_alerts", None):
+                    from datetime import datetime as _dt
+                    self._alerts._send("heal", alert, _dt.now())
+            except Exception:
+                pass
+            finally:
+                self._heal_busy = False
+        threading.Thread(target=work, daemon=True).start()
+
     def _maint_tick(self):
         """100.19.0: الصيانة الليلية التلقائية (السيرفر الرئيسي أو النسخة المنفردة) + تقرير تيليجرام."""
         from .. import netwatch
@@ -1452,7 +1494,7 @@ class MainWindow(QMainWindow):
             if not netwatch.maint_due(self.repo.setting):
                 return
             self._maint_busy = True
-            lines, text = netwatch.nightly(self.repo)
+            lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
             self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
             if (self.repo.setting("maint_tg", "1") or "1") == "1":
                 from .. import tgreport
@@ -1531,11 +1573,27 @@ class MainWindow(QMainWindow):
 
 
 # ------------------------------------------------------------------ التشغيل
-def _open_db(key):
-    """100.19.0: فتح القاعدة؛ لو السيرفر غيّر عنوانه (IP) يكتشفه الجهاز الفرعي تلقائياً على الشبكة ويحفظه ثم يتصل."""
+def _open_db(key, progress=None):
+    """100.19.0: فتح القاعدة؛ لو السيرفر غيّر عنوانه (IP) يكتشفه الجهاز الفرعي تلقائياً على الشبكة ويحفظه ثم يتصل.
+    100.20.0: على السيرفر الرئيسي — لو SQL لم يقم بعد إطفاء مفاجئ: يشغّل الخدمة وينتظرها ويصلح القاعدة ثم يفتح."""
     try:
         return sqlsrv.open_db(CONN_FILE, key)
     except Exception:
+        role = netsys.role(CONN_FILE)
+        if role == "main":
+            from .. import sqlrecover
+            prog = progress or _boot_progress
+            ok, log = sqlrecover.boot_recover(CONN_FILE, prog)
+            _boot_progress(None)
+            if log:
+                try:
+                    from .. import protect
+                    protect.record_incident("صيانة SQL عند التشغيل: " + " · ".join(log))
+                except Exception:
+                    pass
+            if ok:
+                return sqlsrv.open_db(CONN_FILE, key)
+            raise
         from .. import netdisc
         try:
             new = netdisc.rediscover(CONN_FILE, key)
@@ -1544,6 +1602,65 @@ def _open_db(key):
         if not new:
             raise
         return sqlsrv.open_db(CONN_FILE, key)
+
+
+_BOOT = {}
+
+
+def _boot_progress(text):
+    """شاشة صغيرة «صيانة SQL Server…» أثناء إصلاح القاعدة عند التشغيل (لا شيء في وضع الخدمة)."""
+    if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or QApplication.instance() is None:
+        return
+    sp = _BOOT.get("s")
+    if text is None:
+        if sp:
+            sp.hide()
+        return
+    if sp is None:
+        sp = _BOOT["s"] = SplashScreen()
+    sp.show(); sp.show_status(text); QApplication.processEvents()
+
+
+def run_service(app):
+    """100.20.0: وضع الخدمة — يعمل مخفياً بعد إقلاع السيرفر بدون تسجيل دخول ويندوز: يفتح القاعدة بالكلمة المحفوظة
+    (مع صيانة SQL لو لزم)، بلا أي نوافذ، ويقوم بكل الأعمال الآلية. يعيد المحاولة كل 30 ثانية حتى يقوم SQL."""
+    import time as _t
+    from .. import protect, svcmode
+    mark = svcmode.hold_marker()
+    if mark is None:
+        return 0                                                  # نسخة خدمة أخرى شغّالة
+    app._svc_mark = mark
+    ok_guard, why = protect.startup_guard()
+    if not ok_guard:
+        protect.record_incident("منع تشغيل الخدمة: %s" % why); return 1
+    key = dbsettings.silent_unlock(DBKEY_FILE)
+    if key is None:
+        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا — افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
+        return 2
+    db = None
+    while db is None:
+        try:
+            db = _open_db(key, lambda t: None)
+        except Exception:
+            _t.sleep(30)
+    schema.create(db)
+    lc = Licensing(db)
+    if not lc.status()[0]:
+        return 3
+    get = theme.db_getter(db)
+    u = bgmode.background_user(db, get)
+    if not u:
+        return 4
+    repo = Repo(db, key); repo.master_key = key
+    win = MainWindow(repo, lc, dict(u))
+    app.setQuitOnLastWindowClosed(False)
+    bgmode.keep_awake(True)
+    app._svc_win = win
+    try:
+        repo.audit("system", "بدأ البرنامج كخدمة على السيرفر (بدون تسجيل دخول ويندوز)")
+    except Exception:
+        pass
+    return app.exec()
 
 
 def start_db(app):
@@ -1664,12 +1781,18 @@ def main():
     sc = syscenter.read_ui_scale()                                # 100.14.0: حجم الواجهة والخطوط من التفضيلات
     if sc != 100 and "QT_SCALE_FACTOR" not in os.environ:
         os.environ["QT_SCALE_FACTOR"] = "%.2f" % (sc / 100.0)
+    from .. import svcmode
+    if svcmode.is_service():                                     # 100.20.0: بلا شاشة (قبل تسجيل دخول ويندوز)
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
     app = QApplication(sys.argv)
     app.setApplicationName("AUREX HR PRO"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); fonts.apply(app); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
     # من المثبّت: --netsetup main (تثبيت SQL Server قبل إنشاء القاعدة) أو --netsetup branch (ربط بسيرفر مباشرة)
+    if svcmode.is_service():
+        app.setStyle("Fusion"); fonts.apply(app); theme.apply(app)
+        return run_service(app)
     ns = next((a.split("=", 1)[-1] for a in sys.argv if a.startswith("--netsetup")), "")
     if ns.endswith("main") and netsys.is_windows() and not netsys.sql_installed() and not os.path.exists(CONN_FILE):
         from .syscenter import require_owner_code                 # 100.15.0: نسخة السيرفر بكود المالك فقط
