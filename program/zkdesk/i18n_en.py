@@ -1094,6 +1094,16 @@ for _l in _P3.strip().splitlines():
 
 # 100.16.0: استكمال الترجمة الإنجليزية (تدقيق كل الشاشات) + لوحة الدوام المباشرة. «#» = أي رقم (يُعاد وضعه بالترتيب).
 _P4 = """
+صلاحيات الجوال|Phone permissions
+ما الذي يراه ويفعله هذا الجوال بتطبيق المدير|What this phone can see and do in the manager app
+علّم ما يُسمح لهذا الجوال برؤيته وفعله في تطبيق المدير:|Tick what this phone may see and do in the manager app:
+الموظفون وبطاقاتهم|Employees and their cards
+الطلبات والموافقات|Requests and approvals
+التقارير الشهرية|Monthly reports
+مبالغ الرواتب والسلف|Salary and loan amounts
+إرسال التعاميم|Send announcements
+تعديل حد ساعات الموظف|Edit employee hours limit
+اختر جوالاً من القائمة أولاً|Pick a phone from the list first
 من # ساعات|of # hours
 ترتيب العرض|Sort
 تعذّر تحديث اللوحة|Could not refresh the board
