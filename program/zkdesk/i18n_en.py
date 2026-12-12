@@ -1888,3 +1888,34 @@ for _l in _P4.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.17.0: استرجاع كلمة سر قاعدة البيانات عبر المالك
+_P5 = """
+🔑 نسيت كلمة سر قاعدة البيانات؟|🔑 Forgot the database password?
+استرجاع كلمة سر قاعدة البيانات|Database password recovery
+نسيت كلمة سر قاعدة البيانات؟|Forgot the database password?
+يصلك من مالك البرنامج «كود استرجاع» لهذا الجهاز فقط، فتختار كلمة سر جديدة وتعود كل بياناتك كما هي.|The program owner sends you a recovery code for this PC only; choose a new password and all your data comes back as it was.
+أرسل طلب الاسترجاع للمالك|Send the recovery request to the owner
+إرسال عبر تيليجرام|Send via Telegram
+إرسال بالبريد|Send by email
+نسخ الطلب|Copy request
+الصق كود الاسترجاع الذي وصلك|Paste the recovery code you received
+يصلك على نفس المحادثة في تيليجرام أو على بريدك. صالح 48 ساعة ولمرة واحدة.|It arrives in the same Telegram chat or by email. Valid for 48 hours, one time.
+الصق رسالة كود الاسترجاع [ZK-REC] كاملة هنا|Paste the whole [ZK-REC] recovery code message here
+لصق من الحافظة|Paste from clipboard
+اختر كلمة سر جديدة لقاعدة البيانات|Choose a new database password
+كلمة السر الجديدة|New password
+تأكيد كلمة السر الجديدة|Confirm the new password
+فتح تلقائي على هذا الجهاز|Open automatically on this PC
+استرجاع وفتح البرنامج|Recover and open
+كلمتا السر غير متطابقتين|Passwords do not match
+فُتح تيليجرام — اضغط «Start/ابدأ» في محادثة البوت ليصل الطلب للمالك.|Telegram opened — press «Start» in the bot chat to send the request to the owner.
+فُتح برنامج البريد — أرسل الرسالة كما هي.|Your mail app opened — send the message as it is.
+نُسخ الطلب — أرسله للمالك بأي طريقة.|Request copied — send it to the owner any way you like.
+لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد أو «نسخ الطلب».|No Telegram bot is set in this build — use email or «Copy request».
+لم يُضبط بريد المالك في هذه النسخة — استعمل تيليجرام أو «نسخ الطلب».|No owner email is set in this build — use Telegram or «Copy request».
+"""
+for _l in _P5.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

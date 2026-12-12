@@ -35,14 +35,26 @@ def create(path, pw, master=None):
     master = master or os.urandom(32)
     salt = os.urandom(16)
     _write(path, salt, _kek(pw, salt), master)
+    _escrow(path, master)
     return master
+
+
+def _escrow(path, master):
+    """100.17.0: نسخة استرجاع لمفتاح البيانات مشفّرة لمفتاح المالك (انظر dbrec.py). لا تفشل الفتح أبداً."""
+    try:
+        from . import dbrec
+        dbrec.ensure(path, master)
+    except Exception:
+        pass
 
 
 def unlock(path, pw):
     """يرجع مفتاح البيانات أو يرمي crypto.BadKey عند كلمة سر خاطئة."""
     cfg = json.load(open(path, encoding="utf-8"))
     kek = _kek(pw, base64.b64decode(cfg["salt"]))
-    return base64.b64decode(crypto.unseal(kek, cfg["wrapped"], b"dbkey"))
+    master = base64.b64decode(crypto.unseal(kek, cfg["wrapped"], b"dbkey"))
+    _escrow(path, master)
+    return master
 
 
 def change(path, old, new):

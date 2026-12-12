@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.16.2"
+VERSION = "100.17.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -163,6 +163,11 @@ class UnlockDialog(QDialog):
                     self.pw.setText(saved)
         self.err = QLabel(""); self.err.setObjectName("autherr"); self.err.setWordWrap(True); v.addWidget(self.err)
         auth_buttons(v, "فتح" if not first else "إنشاء", self.accept, self.reject)
+        if not first:
+            # 100.17.0: نسيان كلمة سر قاعدة البيانات ← كود استرجاع من المالك (تيليجرام/بريد)
+            fb = QPushButton(T("🔑 نسيت كلمة سر قاعدة البيانات؟")); fb.setFlat(True); fb.setCursor(Qt.PointingHandCursor)
+            fb.setStyleSheet("QPushButton{color:#6D28D9;font-weight:800;border:none;background:transparent;padding:6px}QPushButton:hover{color:#4C1D95;text-decoration:underline}")
+            fb.clicked.connect(lambda: self.done(3)); v.addWidget(fb, 0, Qt.AlignCenter)
         if first:
             # جهاز فرعي جديد: لا ينشئ قاعدة، بل يتصل بقاعدة الجهاز الرئيسي برمز الربط (10.12.0)
             jb = QPushButton(T("🔗 ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
@@ -1462,6 +1467,13 @@ def start_db(app):
             if jd.exec() == QDialog.Accepted and jd.db is not None:
                 (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
                 return jd.db, jd.key
+            continue
+        if rc == 3:
+            from . import dbrec_ui
+            rd = dbrec_ui.DbRecoverDialog(DBKEY_FILE)
+            if rd.exec() == QDialog.Accepted and rd.key:
+                (vault.remember("dbpass", rd.new_pw) if (rd.remember.isChecked() and vault.supported()) else vault.forget("dbpass"))
+                return sqlsrv.open_db(CONN_FILE, rd.key), rd.key
             continue
         if rc != QDialog.Accepted:
             return None
