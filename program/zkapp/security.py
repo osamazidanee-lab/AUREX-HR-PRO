@@ -104,14 +104,3 @@ def audit(user, action, detail=""):
              (ts, user or "-", action, detail, prev, _h(prev, ts, user or "-", action, detail)))
 
 
-def verify_audit():
-    prev = "GENESIS"
-    for r in db.q("SELECT * FROM audit ORDER BY id"):
-        if r["prev"] != prev or r["hash"] != _h(prev, r["ts"], r["user"], r["action"], r["detail"]):
-            return False, r["id"]
-        prev = r["hash"]
-    return True, 0
-
-
-def new_session_secret():
-    return secrets.token_bytes(32)      # يتغير كل تشغيل: كل الجلسات تُغلق عند إعادة تشغيل البرنامج

@@ -13,7 +13,7 @@
 
 تثبيت SQL Server 2025 Express (مجاني، حتى 50 جيجا لكل قاعدة) يتم من روابط مايكروسوفت الرسمية: المُنزّل الصغير
 SQL2025-SSEI-Expr.exe ينزّل حزمة التثبيت، ثم تثبيت صامت بنسخة SQLEXPRESS على المنفذ 1433 مع فتح الجدار الناري."""
-import base64, hashlib, json, os, re, secrets, socket, sys, tempfile, time
+import base64, hashlib, json, os, re, secrets, socket, sys, tempfile
 from datetime import datetime
 
 ROLES = {"single": "جهاز منفرد (قاعدة محلية)", "main": "الجهاز الرئيسي (السيرفر)", "branch": "جهاز فرعي"}

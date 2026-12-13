@@ -500,14 +500,22 @@ class State:
     def pair(self, code, name, dev, app_cert, ip, vcode="", user="", pw=""):
         t = self.now()
         with self.lock:
-            if t < self.locked_until:
+            # 100.30.0: القفل لكل عنوان (5 أخطاء = 15 دقيقة لذلك العنوان فقط)، فلا يستطيع شخص واحد يصل للمنفذ أن يمنع
+            # المدير من ربط جواله. والكود نفسه يُلغى بعد 30 خطأ من كل العناوين (8 أرقام وصلاحية 3 دقائق: لا تخمين عملياً).
+            ipb = getattr(self, "pair_ip_bad", None)
+            if ipb is None:
+                ipb = self.pair_ip_bad = {}
+            ipb = {k: v for k, v in ipb.items() if v[1] > t or v[0] < 5}; self.pair_ip_bad = ipb
+            if t < self.locked_until or (ipb.get(ip, [0, 0])[0] >= 5 and t < ipb[ip][1]):
                 raise ApiError(429, "الاقتران مقفل مؤقتاً بسبب محاولات خاطئة")
             if not self.code or t > self.code_exp:
                 raise ApiError(403, "لا يوجد كود صالح — أنشئ كوداً جديداً من البرنامج")
             if not hmac.compare_digest(str(code), self.code):
                 self.code_bad += 1
-                if self.code_bad >= 5:
-                    self.locked_until = t + 900; self.code = ""
+                n = ipb.get(ip, [0, 0])[0] + 1
+                ipb[ip] = [n, t + 900]
+                if self.code_bad >= 30:
+                    self.code = ""
                 self.fail(ip, "pair"); raise ApiError(403, "الكود غير صحيح")
             if not app_cert_ok(app_cert):
                 self.fail(ip, "app"); raise ApiError(403, "نسخة التطبيق غير معتمدة")

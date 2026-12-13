@@ -242,29 +242,6 @@ def build_request(customer, phone, email, mid):
                         "الرجاء إصدار كود التفعيل لهذا الجهاز."])
 
 
-def parse_request(text):
-    """يستخرج بيانات العميل من نص طلب (حتى لو ألصق العميل البريد كاملاً). يرمي LicError إن لم يجد رقم الجهاز."""
-    def grab(label):
-        m = _re.search(r"^\s*" + label + r"\s*:\s*(.*?)\s*$", text or "", _re.M | _re.I)
-        return m.group(1).strip() if m else ""
-    mid_txt = grab("Machine")
-    m = _re.search(r"\b([0-9A-Fa-f]{4})-([0-9A-Fa-f]{4})-([0-9A-Fa-f]{4})\b", mid_txt or text or "")
-    if not m:
-        raise LicError("لم أجد رقم الجهاز (Machine) في النص الملصق")
-    return {"mid": "-".join(m.groups()).upper(), "customer": grab("Customer")[:60], "phone": grab("Phone")[:30], "email": grab("Email")[:80]}
-
-
-def codes_email_body(customer, mid, exp, act_code, keyid=""):
-    return "\r\n".join(["مرحباً %s," % (customer or ""), "",
-                        "هذا كود تفعيل برنامج AUREX HR PRO لجهازك (%s):" % mid, "",
-                        "[%s]" % TAG_ACT, act_code, "",
-                        "تاريخ الانتهاء: %s" % (exp or "بلا انتهاء"),
-                        ("Key ID: %s" % keyid) if keyid else "", "",
-                        "الخطوات: انسخ هذه الرسالة ← افتح البرنامج ← اضغط «لصق من الحافظة» ← تفعيل.",
-                        "الكود يعمل مرة واحدة فقط على هذا الجهاز؛ عند حذف البرنامج وتنزيله من جديد اطلب كوداً جديداً.", "",
-                        "Osama Zidan - IT & Communication Technology"])
-
-
 def extract_code(text, tag):
     """يلتقط الكود بعد [TAG] (للصق الرسالة كاملة): أسطر الكود فقط حتى أول سطر فارغ/نص آخر. وإلا يرجع النص كما هو."""
     t = str(text or "")

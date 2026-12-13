@@ -16,25 +16,6 @@ AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخمي
 AR_MON = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
 
 
-class Clock(QWidget):
-    """ساعة حيّة + تاريخ بالعربية في الشريط العلوي."""
-    def __init__(self):
-        super().__init__()
-        v = QVBoxLayout(self); v.setContentsMargins(8, 0, 8, 0); v.setSpacing(0)
-        self.t = QLabel(); self.t.setObjectName("clock"); self.t.setAlignment(Qt.AlignCenter)
-        self.d = QLabel(); self.d.setObjectName("date"); self.d.setAlignment(Qt.AlignCenter)
-        v.addWidget(self.t); v.addWidget(self.d); self.h12 = False         # 100.14.0: نظام 12 ساعة اختياري
-        self.tick(); self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(1000)
-
-    def tick(self):
-        n = datetime.now()
-        if self.h12:
-            self.t.setText("%d:%s %s" % ((n.hour % 12) or 12, n.strftime("%M:%S"), "ص" if n.hour < 12 else "م"))
-        else:
-            self.t.setText(n.strftime("%H:%M:%S"))
-        self.d.setText(T("%s %d %s %d" % (AR_DAYS[n.weekday()], n.day, AR_MON[n.month - 1], n.year)))      # T: بالإنجليزي «Saturday 12 December 2026»
-
-
 def ask_password(parent, title, label):
     pw, ok = QInputDialog.getText(parent, title, label, QLineEdit.Password)
     return pw if ok else None

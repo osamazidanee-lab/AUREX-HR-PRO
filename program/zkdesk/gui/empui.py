@@ -171,12 +171,6 @@ class Page(QWidget):
     def add(self, card, col=None):
         c = self.cols[(self.n if col is None else col) % 2]; c.insertWidget(c.count() - 1, card); self.n += 1; return card
 
-    def addAll(self, cards, split=None):
-        """يوزّع البطاقات: أول `split` بالعمود الأيمن والباقي بالأيسر (افتراضياً بالتناوب)."""
-        for i, c in enumerate(cards):
-            self.add(c, (0 if i < split else 1) if split is not None else i)
-
-
 def header(title, sub, ic="emp"):
     f = QFrame(); f.setObjectName("emphdr"); h = QHBoxLayout(f); h.setContentsMargins(20, 12, 20, 12); h.setSpacing(12)
     badge = QLabel(); badge.setPixmap(theme.lux(ic, 38).pixmap(38, 38)); h.addWidget(badge)

@@ -262,3 +262,27 @@ def test_upnp_urls_must_be_lan_http():
     r = mk(); r.set_setting("ext_on", "1"); r.set_setting("ext_upnp", json.dumps({"url": "http://8.8.4.4/ctl", "st": "x", "port": 48787, "lan": "1.2.3.4"}))
     out = extaccess.renew(r, {"public_ip": lambda: ""})
     assert "upnp" not in out                                                 # لا طلب لعنوان على الإنترنت محفوظ بالقاعدة
+
+
+def test_pair_lock_is_per_ip_so_one_attacker_cannot_block_the_owner():
+    repo = mk(); now = [1000.0]; st = mobile.State(repo, now=lambda: now[0])
+    code = st.new_code(); bad = "00000000" if code != "00000000" else "11111111"
+    for _ in range(5):
+        with pytest.raises(mobile.ApiError):
+            st.pair(bad, "x", "d", mobile.CERT_APP_SHA256, "203.0.113.9")
+    with pytest.raises(mobile.ApiError) as e:
+        st.pair(code, "x", "d", mobile.CERT_APP_SHA256, "203.0.113.9")
+    assert e.value.status == 429                                          # المهاجم نفسه مقفول
+    st.vcode = ""                                                         # (طبقة كود التحقق خارج هذا الاختبار)
+    st.pair(code, "owner", "d2", mobile.CERT_APP_SHA256, "192.168.1.5")   # المدير من جهازه يربط عادي
+
+
+def test_pair_code_dies_after_many_wrong_tries_from_many_ips():
+    repo = mk(); now = [1000.0]; st = mobile.State(repo, now=lambda: now[0])
+    code = st.new_code(); bad = "00000000" if code != "00000000" else "11111111"
+    for i in range(30):
+        with pytest.raises(mobile.ApiError):
+            st.pair(bad, "x", "d", mobile.CERT_APP_SHA256, "198.51.100.%d" % (i + 1))
+    with pytest.raises(mobile.ApiError) as e:
+        st.pair(code, "x", "d", mobile.CERT_APP_SHA256, "192.168.1.5")
+    assert e.value.status == 403                                          # الكود أُلغي

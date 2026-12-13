@@ -2593,7 +2593,8 @@ def _qr_file(text):
     import tempfile
     try:
         from .more import qr_image
-        path = os.path.join(tempfile.gettempdir(), "aurex_qr_%s.png" % abs(hash(text)))
+        import hashlib                               # 100.30.0: بصمة ثابتة بين الجلسات (hash() يتغيّر كل تشغيل فلا يُستفاد من الملفات)
+        path = os.path.join(tempfile.gettempdir(), "aurex_qr_%s.png" % hashlib.sha1(str(text).encode("utf-8")).hexdigest()[:20])
         if not os.path.exists(path):
             qr_image(text, 220).save(path)
         return path
