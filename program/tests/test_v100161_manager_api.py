@@ -35,7 +35,8 @@ def _call(st, dev, method, path, body=None):
 
 
 def _paired(r):
-    st = mobile.State(r); p = st.pair(st.new_code(), "جوال المدير", "t", mobile.CERT_APP_SHA256, "127.0.0.1"); st.decide(p["pair_id"], True)
+    r.set_setting("mgr_pair_account", "0")                       # 100.24.0: الطبقة الثالثة مختبرة في test_v10024_shield
+    st = mobile.State(r); code = st.new_code(); p = st.pair(code, "جوال المدير", "t", mobile.CERT_APP_SHA256, "127.0.0.1", st.vcode); st.decide(p["pair_id"], True)
     return st, st.poll(p["pair_id"], p["poll"])
 
 

@@ -639,7 +639,8 @@ class MobilePage(Page):
         except ValueError as ex:
             say(self, str(ex), True, "ربط الجوال"); return
         code = s.state.new_code(); payload = s.qr_payload(code, mode)
-        html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح 5 دقائق ولمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], json.loads(payload)["h"], s.port)
+        vc = s.state.vcode if self.repo.setting("pair_vcode", "1") == "1" else ""
+        html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح لمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], json.loads(payload)["h"], s.port)
         pm = None
         try:
             # نرسم مربعات الكيو آر يدوياً بـ QPainter بدل الاعتماد على Pillow (qrcode[pil]) - يحذف اعتماديّة
@@ -661,6 +662,8 @@ class MobilePage(Page):
             self.codebox.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.codebox.setToolTip(payload); self.paylbl.setText("نص الربط (للّصق في التطبيق إن تعذّر المسح):\n" + payload)
         else:
             self.codebox.setText(html); self.paylbl.setText("نص الربط (للّصق في التطبيق):\n" + payload)
+        if vc:                                                     # 100.24.0: كود التحقق المنفصل عن الرمز
+            self.paylbl.setText("🔑 كود التحقق (8 أحرف) — أعطه للمدير شفهياً:   %s - %s\n%s\n\n%s" % (vc[:4], vc[4:], "ثم يكتب اسم المستخدم وكلمة سر حسابه بالبرنامج." if self.repo.setting("mgr_pair_account", "1") == "1" else "", self.paylbl.text()))
         self.log("إنشاء كود ربط جوال")
 
     def find_ip(self):
@@ -813,7 +816,7 @@ class MobilePage(Page):
             s.qr_payload_emp("x", mode)
         except ValueError as ex:
             say(self, str(ex), True, "ربط الجوال"); return
-        token = s.state.emp_qr_token(eid); payload = s.qr_payload_emp(token, mode)
+        token, vc = s.state.emp_qr_new(eid); payload = s.qr_payload_emp(token, mode)
         pm = None
         try:
             import qrcode
@@ -833,7 +836,8 @@ class MobilePage(Page):
             self.emp_qr_img.setPixmap(pm.scaled(170, 170, Qt.KeepAspectRatio)); self.emp_qr_img.setToolTip(payload)
         else:
             self.emp_qr_img.setText(payload)
-        self.emp_qr_txt.setText(("رمز تفعيل %s لموظف: %s — صالح 10 دقائق ولمرة واحدة." % ("خارجي" if mode == "ext" else "داخلي", name)))
+        self.emp_qr_txt.setText(("رمز تفعيل %s لموظف: %s — صالح 10 دقائق ولمرة واحدة." % ("خارجي" if mode == "ext" else "داخلي", name))
+                                + ("\n🔑 كود التحقق (8 أحرف) — أعطه للموظف شفهياً:   %s - %s" % (vc[:4], vc[4:]) if self.repo.setting("pair_vcode", "1") == "1" else ""))
         self.log("إنشاء QR تفعيل تطبيق حضور لموظف: %s" % name)
 
     def publish_checkin_apk(self):
