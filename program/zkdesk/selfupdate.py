@@ -75,7 +75,7 @@ def check(current_version, timeout=6, raw=False):
         LAST_ERROR = "لم يُضبط مستودع التحديث"
         return None
     try:
-        with urllib.request.urlopen(MANIFEST_URL, timeout=timeout) as r:
+        with urllib.request.urlopen(MANIFEST_URL + "?t=%d" % int(__import__("time").time() // 60), timeout=timeout) as r:   # 100.24.2: بلا نسخة قديمة مخزّنة
             data = json.loads(r.read().decode("utf-8"))
         if is_newer(data.get("version", "0"), current_version):
             from . import protect
@@ -93,8 +93,34 @@ def check(current_version, timeout=6, raw=False):
     return None
 
 
-def download(info, progress=None):
-    """يُنزّل المثبّت لملف مؤقت، يتحقق من SHA-256، ويرجع المسار. يرمي UpdateError عند أي خلل."""
+def download(info, progress=None, _retry=True):
+    """يُنزّل المثبّت لملف مؤقت، يتحقق من SHA-256، ويرجع المسار. يرمي UpdateError عند أي خلل.
+    100.24.2: إن لم يُعثر على الملف (404 — نُشرت نسخة أحدث بعد الفحص) يعيد قراءة ملف التحديث وينزّل الأحدث بنفسه."""
+    try:
+        return _download(info, progress)
+    except UpdateError as e:
+        if not (_retry and "404" in str(e)):
+            raise
+        fresh = _fresh_info()
+        if not fresh or (fresh.get("url") == info.get("url") and fresh.get("sha256") == info.get("sha256")):
+            raise UpdateError("ملف التحديث غير موجود حالياً — أعد فحص التحديثات بعد دقائق")
+        info.clear(); info.update(fresh)                     # الواجهة ترى رقم النسخة الجديدة
+        return download(info, progress, _retry=False)
+
+
+def _fresh_info():
+    try:
+        with urllib.request.urlopen(MANIFEST_URL + "?t=%d" % int(__import__("time").time()), timeout=10) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        from . import protect
+        if REQUIRE_SIG and not protect.verify_update(data):
+            return None
+        return pick_build(data)
+    except Exception:
+        return None
+
+
+def _download(info, progress=None):
     url, sha = info.get("url", ""), (info.get("sha256") or "").lower()
     if not url or not sha:
         raise UpdateError("ملف التحديث غير مكتمل")
