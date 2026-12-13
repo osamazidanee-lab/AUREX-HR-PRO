@@ -55,9 +55,9 @@ def _esc(t):
 def _days_rows(repo, d_from, d_to, today):
     """{emp_id: [day_row...]} للفترة (قد تمتد شهرين)."""
     months = sorted({d_from.strftime("%Y-%m"), d_to.strftime("%Y-%m")})
-    acc = {}
+    acc, ctx = {}, {}
     for m in months:
-        for r in A.month_all(repo, m, None, today):
+        for r in A.month_all(repo, m, None, today, ctx=ctx):
             for row in r["rows"]:
                 d = date.fromisoformat(row["date"])
                 if d_from <= d <= d_to:

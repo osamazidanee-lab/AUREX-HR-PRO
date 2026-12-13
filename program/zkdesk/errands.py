@@ -92,6 +92,22 @@ def board(repo, now=None):
     return {"pending": pick("pending"), "out": pick("out")}
 
 
+def _parse_ts(s):
+    """مطابق لـ strptime(s, "%Y-%m-%d %H:%M:%S") (نفس النتيجة ونفس رفض القيم غير الصالحة) لكن أسرع بنحو 10 مرات —
+    مهم لأن خصم الإذن/الاستراحة يحلّل بصمات كل السنين مع كل كشف حضور."""
+    if len(s) == 19 and s.isascii() and s[4] == "-" and s[7] == "-" and s[10] == " " and s[13] == ":" and s[16] == ":" and s[:4].isdigit():
+        return datetime.fromisoformat(s)
+    return datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
+
+
+def _code_ids(repo):
+    """{رقم الموظف: معرّفه} لكل الموظفين (بمن فيهم المعطَّلين) — استعلام عمودين بدل فك تشفير كل الموظفين بصورهم."""
+    try:
+        return {str(r["code"]): r["id"] for r in repo.db.q("SELECT id, code FROM employees")}
+    except Exception:
+        return {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+
+
 def private_map(repo):
     """{emp_id: {YYYY-MM-DD: [(خرج, رجع)]}} للمشاوير الخاصة. بلا رجوع مسجَّل: حتى نهاية اليوم (يُقصّ عند آخر بصمة)."""
     out = {}
@@ -121,7 +137,7 @@ def _break_intervals(repo, out):
         return
     if not rows:
         return
-    ids = {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+    ids = _code_ids(repo)
     by = {}
     for r in rows:
         by.setdefault((r["code"], str(r["ts"])[:10]), []).append((str(r["ts"])[:19], int(r["punch"])))
@@ -133,8 +149,8 @@ def _break_intervals(repo, out):
         spans = []
         for a, b in PK.pairs(lst, PK.BREAK_OUT, PK.BREAK_IN):
             try:
-                ta = datetime.strptime(a, "%Y-%m-%d %H:%M:%S")
-                tb = datetime.strptime(b, "%Y-%m-%d %H:%M:%S") if b else datetime.strptime(day + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+                ta = _parse_ts(a)
+                tb = _parse_ts(b) if b else _parse_ts(day + " 23:59:59")
             except ValueError:
                 continue
             spans.append((ta, tb))
@@ -158,7 +174,7 @@ def _permit_intervals(repo, out):
         return
     if not rows:
         return
-    ids = {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+    ids = _code_ids(repo)
     by = {}
     for r in rows:
         by.setdefault(r["code"], []).append((r["ts"], int(r["punch"])))
@@ -168,8 +184,8 @@ def _permit_intervals(repo, out):
             continue
         for a, b in PK.pairs(lst, PK.PERMIT_OUT, PK.PERMIT_IN):
             try:
-                ta = datetime.strptime(a[:19], "%Y-%m-%d %H:%M:%S")
-                tb = datetime.strptime(b[:19], "%Y-%m-%d %H:%M:%S") if b else datetime.strptime(a[:10] + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+                ta = _parse_ts(a[:19])
+                tb = _parse_ts(b[:19]) if b else _parse_ts(a[:10] + " 23:59:59")
             except ValueError:
                 continue
             out.setdefault(eid, {}).setdefault(a[:10], []).append((ta, tb))

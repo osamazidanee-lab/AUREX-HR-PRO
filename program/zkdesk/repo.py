@@ -193,18 +193,97 @@ class Repo:
         c = str(r.get("code") or "")
         return (0, int(c), c) if c.isdigit() else (1, 0, c)
 
+    # ---------------- 100.29.2 (فحص الأداء): صور الموظفين على SQL Server
+    # الصورة الشخصية وصورة الهوية (Base64 حتى ~200KB لكل واحدة، وNVARCHAR يضاعفها على الشبكة) كانت تُنقل مع كل
+    # SELECT * FROM employees — أي مع كل صفحة وكل تقرير وكل طلب من تطبيق الجوال: 500 موظف نصفهم بصور ≈ عشرات الميغابايت
+    # في كل مرة عبر الشبكة. الآن على SQL Server 2016+ يُرسل السيرفر بصمة الصورة فقط (HASHBYTES)، والصورة نفسها تُجلب
+    # مرة واحدة وتُحفظ بالذاكرة حسب بصمتها (محتوى ↔ بصمة)، فأي تعديل على الصورة يعطي بصمة جديدة فتُجلب من جديد تلقائياً.
+    # النتيجة مطابقة حرفياً لـ SELECT * (نفس الأعمدة بنفس الترتيب ونفس القيم)، وأي تعذّر يرجع للطريقة القديمة.
+    PHOTO_COLS = ("photo_b64", "id_photo_b64")
+    _COLS_TTL = 300.0
+
+    def _emp_columns(self):
+        """أسماء أعمدة جدول الموظفين بترتيبها الحقيقي (نفس ترتيب SELECT *)."""
+        import time as _t
+        c = self.__dict__.get("_emp_cols")
+        if c is None or _t.monotonic() - c[0] > self._COLS_TTL:
+            if self.db.kind == "mssql":
+                cols = [r["COLUMN_NAME"] for r in self.db.q("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME='employees' "
+                                                            "AND TABLE_SCHEMA=SCHEMA_NAME() ORDER BY ORDINAL_POSITION")]
+            else:
+                cols = [r["name"] for r in self.db.q("PRAGMA table_info(employees)")]
+            c = self.__dict__["_emp_cols"] = (_t.monotonic(), cols)
+        return c[1]
+
+    def _photo_hash_ok(self):
+        """البصمة السريعة فقط على SQL Server 2016+ (قبلها HASHBYTES محدود بـ 8000 بايت)."""
+        ok = self.__dict__.get("_photo_ok")
+        if ok is None:
+            try:
+                r = self.db.one("SELECT @@MICROSOFTVERSION / 16777216 AS v")
+                ok = bool(r) and int(r["v"] or 0) >= 13
+            except Exception:
+                ok = False
+            self.__dict__["_photo_ok"] = ok
+        return ok
+
+    @staticmethod
+    def _photo_hash_sql(c):
+        """بصمة الصورة على السيرفر: الطول بالبايت + MD5 (نص قصير بدل ~200KB)."""
+        return "CAST(DATALENGTH([%s]) AS VARCHAR(20)) + ':' + CONVERT(VARCHAR(40), HASHBYTES('MD5', [%s]), 2)" % (c, c)
+
+    def _emp_rows(self, where="", params=(), order=""):
+        """= db.q("SELECT * FROM employees" + where + order, params) بنفس النتيجة، بلا نقل الصور كل مرة على SQL Server."""
+        plain = "SELECT * FROM employees" + where + order
+        if self.db.kind != "mssql" or not self._photo_hash_ok():
+            return self.db.q(plain, params)
+        try:
+            cols = self._emp_columns()
+            pc = [c for c in self.PHOTO_COLS if c in cols]
+            if not pc:
+                return self.db.q(plain, params)
+            hx = self._photo_hash_sql
+            sel = ",".join(("%s AS [%s]" % (hx(c), c)) if c in pc else "[%s]" % c for c in cols)
+            rows = self.db.q("SELECT %s FROM employees%s%s" % (sel, where, order), params)
+        except Exception:
+            self.__dict__["_photo_ok"] = False
+            return self.db.q(plain, params)
+        cache = self.__dict__.setdefault("_photo_cache", {})
+        need = sorted({r["id"] for r in rows for c in pc if r.get(c) is not None and r[c] not in cache})
+        if need:
+            if len(cache) > 4000:
+                cache.clear()
+            for i in range(0, len(need), 400):
+                part = need[i:i + 400]
+                got = self.db.q("SELECT id, %s, %s FROM employees WHERE id IN (%s)" % (
+                    ",".join("%s AS [h_%s]" % (hx(c), c) for c in pc), ",".join("[%s]" % c for c in pc), ",".join("?" * len(part))), part)
+                for g in got:
+                    for c in pc:
+                        if g["h_" + c] is not None:
+                            cache[g["h_" + c]] = g[c]
+        for r in rows:
+            for c in pc:
+                h = r.get(c)
+                if h is None:
+                    continue
+                v = cache.get(h)
+                if v is None:                       # تغيّرت/حُذفت بين الاستعلامين (نادر جداً): الطريقة القديمة كما هي
+                    return self.db.q(plain, params)
+                r[c] = v
+        return rows
+
     def employees_unscoped(self, active_only=True):
         """كل الموظفين بغض النظر عن نطاق أقسام المستخدم — للعمليات الداخلية (سحب الجهاز، ربط البصمات)."""
-        sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
-        return sorted((self._dec(r) for r in self.db.q(sql)), key=self._code_key)
+        rows = self._emp_rows(" WHERE active=1" if active_only else "", (), " ORDER BY code")
+        return sorted((self._dec(r) for r in rows), key=self._code_key)
 
     def employees(self, active_only=True):
-        sql = "SELECT * FROM employees" + (" WHERE active=1" if active_only else "") + " ORDER BY code"
-        rows = sorted((self._dec(r) for r in self.db.q(sql)), key=self._code_key)
+        rows = sorted((self._dec(r) for r in self._emp_rows(" WHERE active=1" if active_only else "", (), " ORDER BY code")), key=self._code_key)
         return [r for r in rows if r.get("dept_id") in self.scope] if self.scope else rows
 
     def employee(self, eid):
-        r = self.db.one("SELECT * FROM employees WHERE id=?", (eid,))
+        rows = self._emp_rows(" WHERE id=?", (eid,))
+        r = rows[0] if rows else None
         e = self._dec(r) if r else None
         return None if e and self.scope and e.get("dept_id") not in self.scope else e
 
@@ -488,6 +567,10 @@ class Repo:
     def punches(self, start, end_excl):
         return self.db.q("SELECT code,ts,device_id,source FROM punches WHERE ts>=? AND ts<? ORDER BY ts", (start, end_excl))
 
+    def punches_of(self, code, start, end_excl):
+        """بصمات موظف واحد بمدى زمني (نفس أعمدة وترتيب punches) — تستعمل فهرس (code, ts)."""
+        return self.db.q("SELECT code,ts,device_id,source FROM punches WHERE code=? AND ts>=? AND ts<? ORDER BY ts", (str(code), start, end_excl))
+
     def recent_punches(self, n=12):
         # الحدّ داخل الاستعلام نفسه: تحميل جدول البصمات كاملاً كان يبطّئ لوحة التحكم مع تراكم السنين
         top, limit = ("TOP %d " % int(n), "") if self.db.kind == "mssql" else ("", " LIMIT %d" % int(n))
@@ -695,6 +778,11 @@ class Repo:
                 m[d.isoformat()] = (r["kind"], self.LEAVE_KINDS.get(r["kind"], ("", True))[1]); d += timedelta(days=1)
         return out
 
+    def annual_used_map(self, year):
+        """{emp_id: أيام الإجازة السنوية المعتمدة بالسنة} لكل الموظفين باستعلام واحد (= used في annual_balance)."""
+        return {r["emp_id"]: r["n"] for r in self.db.q("SELECT emp_id, SUM(days) AS n FROM leaves WHERE kind='annual' AND status='approved' AND start_d>=? AND start_d<=? "
+                                                        "GROUP BY emp_id", ("%d-01-01" % year, "%d-12-31" % year))}
+
     def annual_balance(self, emp_id, year):
         ent = self.num_setting("annual_days", 21)
         used = sum(r["days"] for r in self.db.q("SELECT days FROM leaves WHERE emp_id=? AND kind='annual' AND status='approved' AND start_d>=? AND start_d<=?",
@@ -719,10 +807,11 @@ class Repo:
             self._set_json_setting("mobile_emp_devices", devs)
         return len(gone)
 
-    def loan_remaining(self, eid, month):
-        """المتبقي من سلف الموظف حتى شهر معيّن «YYYY-MM» (القسط × الأشهر المنقضية منذ البداية، محدود بأصل السلفة)."""
+    def loan_remaining(self, eid, month, loans=None):
+        """المتبقي من سلف الموظف حتى شهر معيّن «YYYY-MM» (القسط × الأشهر المنقضية منذ البداية، محدود بأصل السلفة).
+        loans: نتيجة self.loans() مقروءة مسبقاً (طباعة جماعية) بدل قراءتها وفك تشفيرها لكل موظف."""
         y, m = map(int, month.split("-")); left = 0.0
-        for ln in self.loans():
+        for ln in (self.loans() if loans is None else loans):
             if ln["emp_id"] != eid:
                 continue
             try:
@@ -836,4 +925,9 @@ class Repo:
         self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": user or "", "what": str(what)[:480]})
 
     def audit_list(self, n=300):
-        return self.db.q("SELECT ts,usr,what FROM audit ORDER BY id DESC")[:n]
+        # 100.29.2: الحدّ داخل الاستعلام — كان يجلب سجل التدقيق كاملاً (مئات الآلاف من الصفوف عبر الشبكة) ليعرض أحدث 300
+        n = int(n)
+        if n < 0:
+            return self.db.q("SELECT ts,usr,what FROM audit ORDER BY id DESC")[:n]
+        top, limit = ("TOP %d " % n, "") if self.db.kind == "mssql" else ("", " LIMIT %d" % n)
+        return self.db.q("SELECT %sts,usr,what FROM audit ORDER BY id DESC%s" % (top, limit))

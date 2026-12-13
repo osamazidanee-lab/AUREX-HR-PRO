@@ -162,7 +162,11 @@ def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto", repo
                     kw[col] = nm
                 if card and (overwrite or not e.get("card_no")):
                     kw["card_no"] = card
-                repo.update_employee(e["id"], **kw); upd += 1
+                # 100.29.2: لا كتابة إن لم يتغيّر شيء — كل سحب (كل 30 دقيقة لكل جهاز) كان يكتب كل الموظفين من جديد
+                # (500 موظف = 500 أمر UPDATE + 500 حفظ على القرص/السيرفر) حتى بلا أي تغيير. العدّاد كما كان.
+                if any(e.get(k) != v for k, v in kw.items()):
+                    repo.update_employee(e["id"], **kw); e.update(kw)       # تكرار نفس الرقم بقائمة الجهاز يقارن بالقيمة الجديدة
+                upd += 1
         except Exception as ex:                       # موظف واحد فاشل لا يوقف الباقين
             rep["failed"].append((code, str(ex)[:80]))
     return new, upd, skipped

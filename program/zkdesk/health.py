@@ -17,7 +17,10 @@ EXPRESS_LIMIT_MB = 10240.0          # حد حجم قاعدة البيانات ف
 INDEXES = (("ix_punch_ts", "punches", "ts"), ("ix_punch_code_ts", "punches", "code, ts"),
            ("ix_audit_ts", "audit", "ts"), ("ix_leaves_emp", "leaves", "emp_id"), ("ix_loans_emp", "loans", "emp_id"),
            ("ix_adj_month_emp", "adjustments", "month, emp_id"), ("ix_errands_emp_day", "errands", "emp_id, day"),
-           ("ix_warn_emp", "hr_warnings", "emp_id"), ("ix_files_emp", "hr_files", "emp_id"))
+           ("ix_warn_emp", "hr_warnings", "emp_id"), ("ix_files_emp", "hr_files", "emp_id"),
+           # 100.29.2 (فحص الأداء): خصم «الخروج بإذن» و«استراحات الجوال» (errands.private_map) كان يمسح جدول البصمات كله
+           # (كل السنين) مع كل كشف حضور/راتب/تقرير — حتى لموظف واحد. فهرس يغطي الاستعلامين فيصيران بحثاً مباشراً.
+           ("ix_punch_kind", "punches", "punch, source"))
 
 DEFAULTS = {"alert_latency_ms": 250, "alert_db_pct": 80, "alert_backup_days": 3, "alert_audit_rows": 500000,
             "alert_devices": 1, "alert_on_start": 1}

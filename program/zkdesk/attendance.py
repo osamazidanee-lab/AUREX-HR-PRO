@@ -246,18 +246,26 @@ def _resolver(emp, shifts, patterns, dflt):
     return lambda d: fixed
 
 
-def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None):
-    """يحسب ملخص كل الموظفين النشطين (أو واحد) لشهر: [{emp, shift, rows, s, pay, x}]"""
-    shifts = {s["id"]: s for s in repo.shifts()}
+def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=None):
+    """يحسب ملخص كل الموظفين النشطين (أو واحد) لشهر: [{emp, shift, rows, s, pay, x}]
+    ctx (100.29.2): قاموس فارغ يُمرَّر لكل استدعاءات نفس الدفعة (تحليلات سنة كاملة، توقّعات، ملخص عدة أشهر) فتُقرأ
+    البيانات غير المرتبطة بالشهر (الورديات، العطل، الإجازات، خصم الإذن/الاستراحة، السلف، الموظفون) مرة واحدة فقط."""
+    c = ctx if ctx is not None else {}
+    if "shifts" not in c:
+        c["shifts"] = {s["id"]: s for s in repo.shifts()}
+        c["pats"] = {p["id"]: p for p in repo.patterns()}
+        c["hol"] = {h["day"]: h["name"] for h in repo.holidays()}
+        c["lm"] = repo.leave_map()
+        c["em"] = errands.private_map(repo)
+    shifts, pats, hol, lm, em = c["shifts"], c["pats"], c["hol"], c["lm"], c["em"]
     dflt = next((s for s in shifts.values() if s["active"]), None)
-    pats = {p["id"]: p for p in repo.patterns()}
-    hol = {h["day"]: h["name"] for h in repo.holidays()}
-    lm = repo.leave_map()
-    em = errands.private_map(repo)
     ra_, rb_ = month_range(month)
     rmap = repo.roster_map(ra_.isoformat(), (rb_ + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
-    loans = repo.loans(); adj = repo.adjustments(month)
-    ins, tax = repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0)
+    if "loans" not in c:
+        c["loans"] = repo.loans()
+        c["ins_tax"] = (repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0))
+    loans = c["loans"]; adj = repo.adjustments(month)
+    ins, tax = c["ins_tax"]
     a, _ = month_range(month)
     ma, mb = month_range(month)
     custom = bool(d_from and d_to)
@@ -266,13 +274,30 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None):
         if rb < ra:
             ra, rb = ma, mb; custom = False
         frac = ((rb - ra).days + 1) / float((mb - ma).days + 1)
+    # 100.29.2 (فحص الأداء): نافذة البصمات بقدر المطلوب فقط — موظف واحد: بصماته هو فقط (بفهرس code, ts) بدل بصمات
+    # كل الشركة للشهر؛ مدى مخصص (لوحة اليوم/أسبوع): أيام المدى فقط (+12 ساعة للوردية الليلية كالشهر الكامل). النتيجة مطابقة.
+    p_from, p_to = a.isoformat() + " 00:00:00", extend_end(next_month_start(month))
+    if custom:
+        p_from, p_to = ra.isoformat() + " 00:00:00", extend_end((rb + timedelta(days=1)).isoformat() + " 00:00:00")
+    if ctx is None:
+        emps = repo.employees()
+    else:
+        if "emps" not in c:
+            c["emps"] = repo.employees()
+        emps = [dict(e) for e in c["emps"]]              # نسخة لكل شهر: لا يتشارك شهران نفس قاموس الموظف
+    if emp_id:
+        emps = [e for e in emps if e["id"] == emp_id]
     allp = {}
-    for p in repo.punches(a.isoformat() + " 00:00:00", extend_end(next_month_start(month))):
+    if emp_id and hasattr(repo, "punches_of"):
+        plist = [p for e in emps for p in repo.punches_of(e["code"], p_from, p_to)]
+    elif emp_id and not emps:
+        plist = []
+    else:
+        plist = repo.punches(p_from, p_to)
+    for p in plist:
         allp.setdefault(p["code"], []).append(p["ts"])
     out = []
-    for e in repo.employees():
-        if emp_id and e["id"] != emp_id:
-            continue
+    for e in emps:
         fn = resolver(e, shifts, pats, dflt, rmap.get(e["id"]))
         if custom:
             rows, s = range_rows(fn, allp.get(e["code"], []), ra, rb, hol, today, lm.get(e["id"]), em.get(e["id"]))

@@ -82,8 +82,9 @@ def snapshot(repo, now=None, period="month", emp_id=None):
     if live:
         for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00"):
             todayp.setdefault(p["code"], []).append(A._parse_ts(p["ts"]))
-    full = A.month_all(repo, month, emp_id, today=today)                         # الشهر كاملاً: المطلوب الشهري + حد الشهر
-    part = full if (d_from.day == 1 and period != "week") else A.month_all(repo, month, emp_id, today=today, d_from=d_from, d_to=d_to)
+    ctx = {}                                                                      # 100.29.2: الحسابان يتشاركان القراءات الثابتة
+    full = A.month_all(repo, month, emp_id, today=today, ctx=ctx)                # الشهر كاملاً: المطلوب الشهري + حد الشهر
+    part = full if (d_from.day == 1 and period != "week") else A.month_all(repo, month, emp_id, today=today, d_from=d_from, d_to=d_to, ctx=ctx)
     by_id = {x["emp"]["id"]: x for x in part}
     out = []
     for x in full:

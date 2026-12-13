@@ -387,11 +387,11 @@ class ChartsPage(Page):
 
         def work():
             y, mo = int(month[:4]), int(month[5:7])
-            per, allres = [], []
+            per, allres, ctx = [], [], {}             # 100.29.2: ctx = الورديات/الإجازات/الموظفون تُقرأ مرة لكل السنة
             for k in range(1, mo + 1):
-                res = A.month_all(repo, "%04d-%02d" % (y, k), None); allres.append(res); per.append(stats(res))
+                res = A.month_all(repo, "%04d-%02d" % (y, k), None, ctx=ctx); allres.append(res); per.append(stats(res))
             cur = allres[-1]
-            prev_res = allres[-2] if mo > 1 else A.month_all(repo, "%04d-12" % (y - 1), None)
+            prev_res = allres[-2] if mo > 1 else A.month_all(repo, "%04d-12" % (y - 1), None, ctx=ctx)
             names = {d["id"]: d["name_ar"] for d in repo.departments()}
 
             def by_dept(res):
