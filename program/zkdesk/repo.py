@@ -540,7 +540,21 @@ class Repo:
             seen.add((c, t)); new.append((device_id, c, t, s, p, source))
         if stats is not None:
             stats.extend(r[4] for r in new)
-        return self.db.many("INSERT INTO punches(device_id,code,ts,status,punch,source) VALUES(?,?,?,?,?,?)", new)
+        try:
+            return self.db.many("INSERT INTO punches(device_id,code,ts,status,punch,source) VALUES(?,?,?,?,?,?)", new)
+        except Exception as ex:
+            if type(ex).__name__ != "IntegrityError":    # sqlite3/pyodbc: سحب متزامن أدخل بعضها قبلنا
+                raise
+        # الدفعة تراجعت بالكامل: ندخلها صفاً صفاً متجاهلين المكرر (يعمل على SQLite وSQL Server)
+        n = 0
+        for row in new:
+            try:
+                n += max(0, self.db.x("INSERT INTO punches(device_id,code,ts,status,punch,source) SELECT ?,?,?,?,?,? WHERE NOT EXISTS "
+                                      "(SELECT 1 FROM punches WHERE device_id=? AND code=? AND ts=?)", row + row[:3]))
+            except Exception as ex:
+                if type(ex).__name__ != "IntegrityError":
+                    raise
+        return n
 
     # ---------------- عقود العمل
     def contracts(self, emp_id=None):

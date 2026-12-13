@@ -71,12 +71,58 @@ def keep_awake(on):
         return False
 
 
-def wanted(repo, role):
-    """هل يعمل هذا الجهاز بالخلفية؟ الجهاز الرئيسي: نعم افتراضياً (يمكن إيقافه). غيره: فقط إن فعّله المستخدم."""
-    v = repo.setting("run_bg", "") or ""
+def machine_key(base):
+    """100.15.2: إعدادات الخلفية خاصة بكل جهاز — جدول meta مشترك بين كل أجهزة الشبكة، فالمفتاح يحمل رقم الجهاز.
+    (قبلها: تفعيلها على الرئيسي كان يحوّل كل جهاز فرعي لسيرفر خلفية، وإلغاؤها من فرعي يوقفها على الرئيسي.)"""
+    try:
+        from zkapp import license as lic
+        mid = lic.machine_id()
+    except Exception:
+        mid = ""
+    if not mid:
+        import socket
+        mid = socket.gethostname() or "local"
+    return "%s@%s" % (base, mid)
+
+
+def local_role():
+    """دور هذا الجهاز من ملف الاتصال المحلي (نفس مسار CONN_FILE في app.py)."""
+    try:
+        from .. import netsys
+        base = os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4")
+        return netsys.role(os.path.join(base, "conn.json"))
+    except Exception:
+        return "single"
+
+
+def wanted_value(get, role):
+    """get(key, default) يقرأ إعدادات البرنامج. مفتاح هذا الجهاز أولاً؛ المفتاح المشترك القديم يُحترم (ترحيل) فقط
+    على الرئيسي/المنفرد — الجهاز الفرعي لا يتفعّل أبداً من المفتاح المشترك."""
+    v = get(machine_key("run_bg"), "") or ""
     if v in ("0", "1"):
         return v == "1"
+    if role in ("main", "single"):
+        old = get("run_bg", "") or ""
+        if old in ("0", "1"):
+            return old == "1"
     return role == "main"
+
+
+def wanted(repo, role):
+    """هل يعمل هذا الجهاز بالخلفية؟ الجهاز الرئيسي: نعم افتراضياً (يمكن إيقافه). غيره: فقط إن فعّله المستخدم على هذا الجهاز."""
+    return wanted_value(repo.setting, role)
+
+
+def is_set(repo):
+    """هل حُفظ اختيار الخلفية لهذا الجهاز بالذات؟"""
+    return (repo.setting(machine_key("run_bg"), "") or "") in ("0", "1")
+
+
+def set_wanted(repo, on, username=None):
+    """يحفظ اختيار الخلفية (والمستخدم الذي يعمل باسمه) لهذا الجهاز فقط."""
+    repo.set_setting(machine_key("run_bg"), "1" if on else "0")
+    if on and username:
+        repo.set_setting(machine_key("bg_user"), username)
 
 
 def started_in_background(argv=None):
@@ -84,13 +130,14 @@ def started_in_background(argv=None):
 
 
 def background_user(db, repo_setting):
-    """المستخدم الذي يعمل باسمه السيرفر بالخلفية (آخر مدير فعّل الوضع، وإلا أول مدير)."""
-    name = repo_setting("bg_user", "") or ""
+    """المستخدم الذي يعمل باسمه السيرفر بالخلفية (آخر مدير فعّل الوضع على هذا الجهاز، وإلا أول مدير فعّال).
+    100.15.2: المستخدمون المعطَّلون لا يُستعملون أبداً؛ وإن لم يوجد مدير فعّال يرجع None (تظهر شاشة الدخول)."""
+    name = repo_setting(machine_key("bg_user"), "") or repo_setting("bg_user", "") or ""
     row = None
     if name:
-        row = db.one("SELECT * FROM users WHERE username=?", (name,))
+        row = db.one("SELECT * FROM users WHERE username=? AND active=1", (name,))
     if not row:
-        row = db.one("SELECT * FROM users WHERE role='admin' ORDER BY id") or db.one("SELECT * FROM users ORDER BY id")
+        row = db.one("SELECT * FROM users WHERE role='admin' AND active=1 ORDER BY id")
     return row
 
 

@@ -176,9 +176,9 @@ def _permit_intervals(repo, out):
         return
     ids = _code_ids(repo)
     by = {}
-    for r in rows:
-        by.setdefault(r["code"], []).append((r["ts"], int(r["punch"])))
-    for code, lst in by.items():
+    for r in rows:      # الإقران لكل يوم على حدة: خروج بلا رجوع لا يبتلع إذن يوم لاحق
+        by.setdefault((r["code"], str(r["ts"])[:10]), []).append((str(r["ts"]), int(r["punch"])))
+    for (code, _day), lst in by.items():
         eid = ids.get(code)
         if eid is None:
             continue

@@ -99,8 +99,9 @@ def test_private_map_same_result_without_decrypting_employees(monkeypatch):
     ids = {e["code"]: e["id"] for e in r.db.q("SELECT id, code FROM employees")}
     assert not called                                         # لا فك تشفير لكل الموظفين بصورهم
     assert m[ids["1"]]["2026-11-03"] == [(datetime(2026, 11, 3, 11), datetime(2026, 11, 3, 12))]
-    # الخروج المفتوح من الشهر السابق يقترن بأول رجوع بعده (سلوك pairs كما هو) — خروج 4 نوفمبر يُتجاهل
-    assert ids["3"] in m and "2026-11-04" not in m[ids["3"]]
+    # الإقران لكل يوم على حدة: خروج بلا رجوع يُقفل نهاية يومه، ولا يبتلع إذن يوم لاحق
+    assert m[ids["3"]]["2026-10-28"] == [(datetime(2026, 10, 28, 10), datetime(2026, 10, 28, 23, 59, 59))]
+    assert m[ids["3"]]["2026-11-04"] == [(datetime(2026, 11, 4, 10), datetime(2026, 11, 4, 10, 30))]
     assert m[ids["2"]]["2026-11-05"] == [(datetime(2026, 11, 5, 12), datetime(2026, 11, 5, 12, 45))]
 
 

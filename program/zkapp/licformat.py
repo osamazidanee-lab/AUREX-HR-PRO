@@ -184,7 +184,8 @@ def verify_sqlcode(text, pub, mid, today=None):
         raise LicError("كود المالك مخصص لجهاز آخر (جهازك %s)" % mid)
     issued = EPOCH + timedelta(days=int.from_bytes(payload[6:9], "big"))
     today = today or date.today()
-    if not (issued <= today <= issued + timedelta(days=1)):
+    # issued <= today + 1: كود صدر «غداً» بتوقيت المالك (فرق المناطق الزمنية) مقبول
+    if not (issued - timedelta(days=1) <= today <= issued + timedelta(days=1)):
         raise LicError("انتهت صلاحية كود المالك (صدر %s وصالح 48 ساعة) — اطلب كوداً جديداً" % issued.isoformat())
     return issued + timedelta(days=1)
 
@@ -273,7 +274,7 @@ def extract_code(text, tag):
     out = []
     for ln in t[m.end():].splitlines():
         raw = "".join(ch for ch in ln if not unicodedata_cat(ch))
-        core = raw.strip().strip("`*_ ")
+        core = _re.sub(r"^[\s>]+", "", raw).strip().strip("`*_ ")   # أسطر مقتبسة من رد بريد («> ...»)
         if not core:
             if out:
                 break

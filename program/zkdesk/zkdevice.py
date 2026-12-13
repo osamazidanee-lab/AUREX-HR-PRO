@@ -157,7 +157,7 @@ def upsert_users(repo, users, overwrite=False, max_emp=0, name_lang="auto", repo
                 eid = repo.add_employee(code=code, **kw, card_no=card, device_uid=int(u.uid or 0))
                 have[code] = {"id": eid, "code": code}; new += 1
             else:
-                kw = {"device_uid": int(u.uid or 0)}
+                kw = {"device_uid": int(u.uid or 0)} if int(u.uid or 0) > 0 else {}   # Hikvision لا يُرجع uid (0): لا نمسح الموجود
                 if nm and (overwrite or not (e.get("name_ar") or e.get("name_en"))):
                     kw[col] = nm
                 if card and (overwrite or not e.get("card_no")):
