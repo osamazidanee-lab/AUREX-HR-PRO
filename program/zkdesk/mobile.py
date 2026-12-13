@@ -857,6 +857,48 @@ def checkin_apk_path():
     return os.path.join(data_dir(), "AUREX_HR_Checkin.apk")
 
 
+# ---------------------------------------------------------------- 100.24.1: التطبيقات داخل البرنامج تُنشر للجوالات تلقائياً
+def _ver(v):
+    try:
+        return tuple(int(x) for x in str(v or "0").strip().split("."))
+    except ValueError:
+        return (0,)
+
+
+def bundled_apk_dirs():
+    out = []
+    if getattr(sys, "frozen", False):
+        out.append(os.path.join(os.path.dirname(sys.executable), "apk"))
+    out.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "assets", "apk"))
+    return out
+
+
+def auto_publish_apks(repo, dirs=None):
+    """ينشر تطبيقي الموظف والمدير المرفقين مع البرنامج إن كانا أحدث من المنشور (أو لم يُنشر شيء).
+    الجوالات ترى التحديث عند اتصالها وتثبّته فوق النسخة القديمة. يرجع [(التطبيق، النسخة)] لما نُشر."""
+    import re, shutil
+    done = []
+    for d in (dirs or bundled_apk_dirs()):
+        if not os.path.isdir(d):
+            continue
+        for f in sorted(os.listdir(d)):
+            m = re.match(r"AUREX_HR_PRO_(Checkin|Mobile)_(\d+(?:\.\d+)+)\.apk$", f)
+            if not m:
+                continue
+            kind, ver = m.groups()
+            key, dst = ("mobile_checkin_apk_version", checkin_apk_path()) if kind == "Checkin" else ("mobile_apk_version", apk_path())
+            cur = repo.setting(key, "")
+            if _ver(ver) > _ver(cur) or (_ver(ver) == _ver(cur) and not os.path.exists(dst)):
+                shutil.copyfile(os.path.join(d, f), dst + ".tmp"); os.replace(dst + ".tmp", dst)
+                repo.set_setting(key, ver); done.append((kind, ver))
+                try:
+                    repo.audit("mobile", "نشر تلقائي لتحديث %s %s من حزمة البرنامج" % ("تطبيق الموظف" if kind == "Checkin" else "تطبيق المدير", ver))
+                except Exception:
+                    pass
+        break                                              # أول مجلد موجود فقط (المثبّت قبل مجلد التطوير)
+    return done
+
+
 def checkin_status(repo, code):
     """آخر دخول/خروج اليوم لهذا الموظف — تُعرض بصفحة /checkin بعد كل تسجيل."""
     rows = _day_punches(repo, code, date.today())
@@ -1844,6 +1886,10 @@ class Server:
     def start(self):
         if self.httpd:
             return
+        try:
+            auto_publish_apks(self.repo)                    # 100.24.1
+        except Exception:
+            pass
         cp, kp, self.fingerprint = ensure_cert()
         h = ThreadingHTTPServer(("0.0.0.0", self.port), _H); h.state = self.state; h.daemon_threads = True
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); ctx.minimum_version = ssl.TLSVersion.TLSv1_2; ctx.load_cert_chain(cp, kp)
