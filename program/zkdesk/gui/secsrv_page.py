@@ -2,7 +2,6 @@
 """100.20.0 — صفحة «حماية السيرفر والتشغيل التلقائي» (السيرفر الرئيسي فقط):
 ① تشغيل البرنامج بعد إقلاع السيرفر بدون تسجيل دخول ويندوز  ② صيانة SQL تلقائية  ③ حماية الشبكة والمنافذ."""
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QHBoxLayout, QLabel, QProgressBar, QSpinBox, QTableWidgetItem
 
 from .. import health, netsec, netsys, svcmode, vault

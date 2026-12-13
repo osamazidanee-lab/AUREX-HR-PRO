@@ -277,7 +277,7 @@ def stamp():
     from . import netsys, health
     parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9,
              USER_NEW, DEPT_NEW, DEV_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
-    return hashlib.sha1(repr(parts).encode("utf-8")).hexdigest()[:16]
+    return hashlib.sha1(repr(parts).encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
 def up_to_date(db):

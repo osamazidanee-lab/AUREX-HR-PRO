@@ -1,11 +1,11 @@
 @echo off
 setlocal
 cd /d "%~dp0program"
-title Build AUREX HR PRO 10.2.1
+title Build AUREX HR PRO
 set "PY="
-for %%V in (3.12 3.11) do if not defined PY py -%%V -c "import sys" >nul 2>&1 && set "PY=py -%%V"
+for %%V in (3.12) do if not defined PY py -%%V -c "import sys" >nul 2>&1 && set "PY=py -%%V"
 if not defined PY (
-  echo Python 3.11 or 3.12 is required.
+  echo Python 3.12 is required.
   echo Install it from https://www.python.org/downloads/ then run this file again.
   goto fail
 )
@@ -23,7 +23,7 @@ if not defined ISCC (
   exit /b 0
 )
 "%ISCC%" installer_desktop.iss || goto fail
-echo DONE: program\installer_output\AUREX_HR_PRO_Setup_10.2.1.exe
+echo DONE: the installer is in program\installer_output
 explorer installer_output
 pause
 exit /b 0

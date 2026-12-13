@@ -200,7 +200,13 @@ def store_punches(repo, dev, rows):
         for code, ts, status, punch in rows:
             repo.audit(who, "فتح باب — الموظف رقم %s الساعة %s" % (code, ts))
         return {"door": True, "count": len(rows)}
-    return {"door": False, "new": repo.add_punches(dev["id"], rows)}
+    from . import punchkinds as PK
+    if not _is_hikvision(dev):                          # Hikvision يرسل الحالة بالاسم (تُحوَّل في hikdevice)، فلا ربط أرقام
+        tr = PK.translator(repo)
+        rows = [(c, t, s, tr(p)) for c, t, s, p in rows]
+    got = []
+    new = repo.add_punches(dev["id"], rows, stats=got)
+    return {"door": False, "new": new, "kinds": PK.count_kinds(got)}
 
 
 def collect(repo, dev, max_emp=0, factory=None):
@@ -230,7 +236,7 @@ def collect(repo, dev, max_emp=0, factory=None):
     secs = round(time.time() - t0, 1)
     if pr["door"]:
         return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
-    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs,
+    return {"door": False, "new": pr["new"], "kinds": pr.get("kinds", {}), "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs,
             "failed": rep["failed"], "bad_names": rep["bad_names"], "from_punches": made}
 
 

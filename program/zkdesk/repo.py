@@ -446,8 +446,9 @@ class Repo:
                   (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), serial, serial, did))
 
     # ---------------- بصمات
-    def add_punches(self, device_id, rows, source="sync"):
-        """rows: [(code, 'YYYY-MM-DD HH:MM:SS', status, punch)] → عدد الجديد (يتجاهل المكرر)."""
+    def add_punches(self, device_id, rows, source="sync", stats=None):
+        """rows: [(code, 'YYYY-MM-DD HH:MM:SS', status, punch)] → عدد الجديد (يتجاهل المكرر).
+        stats: قائمة اختيارية تُملأ بقيم punch للبصمات الجديدة فقط (لملخّص السحب حسب نوع الحركة)."""
         rows = [(str(c), t[:19], int(s or 0), int(p or 0)) for c, t, s, p in rows if c and t]
         if not rows:
             return 0
@@ -458,6 +459,8 @@ class Repo:
             if (c, t) in have or (c, t) in seen:
                 continue
             seen.add((c, t)); new.append((device_id, c, t, s, p, source))
+        if stats is not None:
+            stats.extend(r[4] for r in new)
         return self.db.many("INSERT INTO punches(device_id,code,ts,status,punch,source) VALUES(?,?,?,?,?,?)", new)
 
     # ---------------- عقود العمل

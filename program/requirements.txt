@@ -1,12 +1,15 @@
-flask>=3.0
-waitress>=3.0
+# AUREX HR PRO — مكتبات البرنامج (Python 3.12)
+# نسخة ويندوز 10/11 تُبنى على أحدث PySide6، ونسخة Windows Server 2016 تُبنى على PySide6 6.7.3 (آخر نسخة تدعمه).
+PySide6>=6.12
+pyodbc>=5.2
 pyzk>=0.9
-requests>=2.31
-cryptography>=42
-qrcode>=7
-openpyxl>=3.1
-pillow>=10
-reportlab>=4.0
-arabic-reshaper>=3.0
-python-bidi>=0.4.2
-pyinstaller>=6.0
+requests>=2.32
+cryptography>=44
+qrcode>=8.0
+openpyxl>=3.1.5
+pillow>=11
+# مدير التراخيص (zkmanager)
+flask>=3.1
+waitress>=3.0.2
+# البناء
+pyinstaller>=6.12

@@ -4,7 +4,7 @@ from datetime import datetime
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QTableWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
@@ -249,7 +249,7 @@ class AutoPage(Page):
                                  "QPushButton#herobtn2{background:#fff;color:#1E3A8A;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
         self.h_next, self.h_devs, self.h_every = hero_stat(self, "للسحب التالي", "—"), hero_stat(self, "جهاز مربوط", "0"), hero_stat(self, "السحب كل", "—")
         sv = QPushButton(T("حفظ كل الإعدادات")); sv.setObjectName("herobtn2"); sv.setMinimumHeight(38); sv.setProperty("perm", "automation"); sv.clicked.connect(self.save); self._head.layout().addWidget(sv)
-        tabs = uikit.panel(margins=(8, 8, 8, 8)); th, self._tabs = uikit.seg_row([(i, t) for i, t in enumerate(("السحب من الأجهزة", "التقارير المجدولة", "التنبيهات الفورية", "البوت والأوامر", "سجل الإرسال"))], 0, self._tab, self)
+        tabs = uikit.panel(margins=(8, 8, 8, 8)); th, self._tabs = uikit.seg_row([(i, t) for i, t in enumerate(("السحب من الأجهزة", "حالات البصمة", "التقارير المجدولة", "التنبيهات الفورية", "البوت والأوامر", "سجل الإرسال"))], 0, self._tab, self)
         tabs.body.addLayout(th); self.v.addWidget(tabs)
         for b_ in self._tabs.values():
             b_.setMinimumHeight(44)
@@ -261,8 +261,14 @@ class AutoPage(Page):
         dv.body.addWidget(self.dev_t, 1); h1.addWidget(dv, 3)
         rules = uikit.panel("قواعد السحب"); rules.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
         g2 = rtl_form(QFormLayout())
-        self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة"); self.sync.setMinimumHeight(38)
-        g2.addRow("سحب البصمات تلقائياً كل", self.sync); rules.body.addLayout(g2)
+        # 100.26.0: مفتاح تفعيل/إيقاف صريح + الفترة (افتراضياً 30 دقيقة)
+        self.auto_on = QCheckBox("تفعيل السحب التلقائي من أجهزة البصمة")
+        self.auto_on.setStyleSheet("QCheckBox{background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:10px;font-weight:900;color:#065F46}")
+        self.sync = QSpinBox(); self.sync.setRange(1, 1440); self.sync.setSuffix(" دقيقة"); self.sync.setMinimumHeight(38); self.sync.setValue(30)
+        self.auto_on.toggled.connect(self.sync.setEnabled)
+        g2.addRow(self.auto_on); g2.addRow("سحب البصمات تلقائياً كل", self.sync); rules.body.addLayout(g2)
+        what = QLabel("يُسحب مع كل بصمة نوعها: حضور، انصراف، خروج استراحة، رجوع من الاستراحة، خروج بإذن، رجوع من الإذن. "
+                      "اضبط أرقام أزرار الجهاز من تبويب «حالات البصمة»."); what.setWordWrap(True); what.setObjectName("hint"); rules.body.addWidget(what)
         r3 = QHBoxLayout()
         r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#2563EB", perm="automation"))
         r3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); rules.body.addLayout(r3)
@@ -278,6 +284,7 @@ class AutoPage(Page):
         self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه")
         self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة")
         rules.body.addStretch(); h1.addWidget(rules, 2); self.stack.addWidget(p1)
+        self.stack.addWidget(self._build_states())
         # ---- 2) التقارير المجدولة
         p2 = uikit.panel("التقارير المجدولة على تيليجرام"); g = rtl_form(QFormLayout())
         self.token, self.chat = QLineEdit(), QLineEdit(); self.token.setEchoMode(QLineEdit.Password); self.token.setLayoutDirection(Qt.LeftToRight); self.chat.setLayoutDirection(Qt.LeftToRight)
@@ -335,7 +342,10 @@ class AutoPage(Page):
         self.dt.setTime(QTime.fromString(c["daily_time"], "HH:mm")); self.wt.setTime(QTime.fromString(c["weekly_time"], "HH:mm"))
         self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"]); self.emp_req.setChecked(self.repo.setting("tg_emp_requests", "0") == "1")
         self.late.setChecked(self.repo.setting("tg_late_alert", "0") == "1"); self.noshow.setValue(int(self.repo.num_setting("tg_noshow_h", 0))); self.forgot.setChecked(self.repo.setting("tg_forgot_alert", "0") == "1")
-        self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
+        from .. import automation as _au
+        self.auto_on.setChecked(_au.auto_on(self.repo)); self.sync.setEnabled(self.auto_on.isChecked())
+        self.sync.setValue(int(self.repo.num_setting("sync_min", 0)) or _au.DEFAULT_MIN)
+        self._fill_states()
         self.ts_on.setChecked(self.repo.setting("time_sync_on", "0") == "1"); self.ts_at.setTime(QTime.fromString(self.repo.setting("time_sync_at", "06:00") or "06:00", "HH:mm"))
         self.ts_status.setText(self.repo.setting("time_sync_status", "") or "يمنع انحراف ساعة جهاز البصمة الذي يسبب تأخيراً وهمياً أو حضوراً مبكراً خاطئاً.")
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
@@ -345,9 +355,64 @@ class AutoPage(Page):
     def _tab(self, k):
         self.stack.setCurrentIndex(k)
 
+    # ---------------------------------------------------------------- 100.26.0: حالات البصمة (ربط أزرار الجهاز)
+    def _build_states(self):
+        from .. import punchkinds as PK
+        uk = self.uk
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(14)
+        pm = uk.panel("ربط أزرار الجهاز بنوع الحركة"); pm.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
+        self.st_t = make_table(["الحركة", "رقمها على الجهاز", "اليوم"]); self.st_t.verticalHeader().setDefaultSectionSize(46); self.st_t.setShowGrid(False)
+        self.st_t.setRowCount(len(PK.STATES)); self.st_spin = {}
+        for i, (val, name, code) in enumerate(PK.STATES):
+            it = QTableWidgetItem("●  " + name); it.setForeground(QColor(PK.KIND_COL.get(code, "#334155"))); self.st_t.setItem(i, 0, it)
+            sp = QSpinBox(); sp.setRange(0, 255); sp.setProperty("perm", "automation"); sp.setToolTip("الرقم الذي يرسله الجهاز لهذه الحركة")
+            self.st_t.setCellWidget(i, 1, sp); self.st_spin[val] = sp
+            n_ = QTableWidgetItem("0"); n_.setTextAlignment(Qt.AlignCenter); f_ = n_.font(); f_.setBold(True); n_.setFont(f_)
+            self.st_t.setItem(i, 2, n_)
+        pm.body.addWidget(self.st_t, 1)
+        rb = QHBoxLayout()
+        rb.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
+        rb.addWidget(icon_btn("استعادة الافتراضي (ZKTeco)", self._reset_states, "refresh", "#64748b", "#334155", perm="automation"))
+        rb.addStretch(); pm.body.addLayout(rb); h.addWidget(pm, 3)
+        hp = uk.panel("كيف أضبط الجهاز؟"); hp.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
+        t = QLabel("1) من قائمة الجهاز: <b>إعدادات الحضور ← خيارات حالة الحضور</b> (أو «مفاتيح الاختصار»).<br>"
+                   "2) اربط كل زر (F1..F6 أو زر على الشاشة) بحالة واكتب اسمه بالعربي: حضور، انصراف، استراحة، رجوع، إذن، رجوع إذن.<br>"
+                   "3) الموظف يضغط الزر ثم يبصم، فتصل الحركة بنوعها مع السحب التلقائي.<br><br>"
+                   "الأرقام الافتراضية تطابق أجهزة ZKTeco (0 حضور، 1 انصراف، 2 خروج استراحة، 3 رجوع، 4 خروج بإذن، 5 رجوع من الإذن). "
+                   "إن كان جهازك يرقّم أزراره بشكل آخر غيّر الرقم هنا. أجهزة Hikvision تُقرأ حالتها تلقائياً.<br><br>"
+                   "إن نسي الموظف الضغط على الزر: أول بصمة باليوم حضور وآخر بصمة انصراف، وما بينهما يُصنَّف بالترتيب.")
+        t.setWordWrap(True); t.setObjectName("hint"); t.setTextFormat(Qt.RichText); hp.body.addWidget(t); hp.body.addStretch(); h.addWidget(hp, 2)
+        return w
+
+    def _fill_states(self):
+        from .. import punchkinds as PK
+        m = PK.load_map(self.repo)
+        for val, sp in self.st_spin.items():
+            sp.setValue(m[val])
+        try:
+            today = __import__("datetime").date.today().isoformat()
+            rows = self.repo.db.q("SELECT punch FROM punches WHERE ts>=? AND ts<?", (today, today + " 99"))
+            kinds = PK.count_kinds(r["punch"] for r in rows)
+        except Exception:
+            kinds = {}
+        for i, (_, _, code) in enumerate(PK.STATES):
+            self.st_t.item(i, 2).setText(str(kinds.get(code, 0)))
+
+    def _reset_states(self):
+        from .. import punchkinds as PK
+        for val, sp in self.st_spin.items():
+            sp.setValue(PK.DEFAULT_MAP[val])
+
+    def _save_states(self):
+        from .. import punchkinds as PK
+        try:
+            PK.save_map(self.repo, {v: sp.value() for v, sp in self.st_spin.items()}); return True
+        except ValueError as e:
+            say(self, str(e), True, "حالات البصمة"); return False
+
     def _fill_devices(self):
         from .. import automation
-        devs = self.repo.devices(); mins = int(self.repo.num_setting("sync_min", 0))
+        devs = self.repo.devices(); mins = automation.interval(self.repo)
         st = self.repo.setting("sync_status", "")
         rows, nxts = [], []
         for d in devs:
@@ -399,7 +464,10 @@ class AutoPage(Page):
         r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
         r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0"); r.set_setting("tg_emp_requests", "1" if self.emp_req.isChecked() else "0")
         r.set_setting("tg_late_alert", "1" if self.late.isChecked() else "0"); r.set_setting("tg_noshow_h", self.noshow.value()); r.set_setting("tg_forgot_alert", "1" if self.forgot.isChecked() else "0")
-        r.set_setting("sync_min", self.sync.value())
+        from .. import automation as _au
+        _au.set_auto(r, self.auto_on.isChecked(), self.sync.value())
+        if not self._save_states():
+            return False
         r.set_setting("time_sync_on", "1" if self.ts_on.isChecked() else "0"); r.set_setting("time_sync_at", self.ts_at.time().toString("HH:mm")); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
 
     def test(self, kind):
@@ -828,11 +896,8 @@ class ConnectionStatusPage(Page):
         kind = "SQL Server" if r.db.kind == "mssql" else "SQLite"
         n_emp = len(r.employees())
         mob = next((x for x in rows if x[0] == "ربط الجوال"), None); tg = next((x for x in rows if x[0] == "تقارير تيليجرام"), None)
-        try:
-            sync_min = int(float(r.setting("sync_min", "0") or 0))
-        except ValueError:
-            sync_min = 0
-        auto_on = sync_min > 0
+        from .. import automation as _au
+        sync_min = _au.interval(r); auto_on = sync_min > 0
         last_bk = (r.setting("last_sched_backup", "") or "")[:16] or "—"
         cards = [("قاعدة البيانات", "db", db_ok, "متصلة" if db_ok else "خلل", "%s · %d موظف" % (kind, n_emp), 1.0 if db_ok else 0.1),
                  ("الترخيص", "key", bool(i), "فعّال" if i else "غير مفعّل", ("صالح حتى %s" % (i.get("exp") or "دائم")) if i else "فعّل البرنامج من «الترخيص»", 1.0 if i else 0.1),

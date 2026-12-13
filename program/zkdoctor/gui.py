@@ -1,5 +1,5 @@
 """واجهة ZK Doctor الزجاجية: فحص بنقرة، بطاقات نتائج ملوّنة، إصلاح آمن، تقرير تشخيص."""
-import math, os, subprocess, sys, threading
+import os, subprocess, sys, threading
 from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPen
 from PySide6.QtWidgets import (QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox, QPushButton, QScrollArea, QVBoxLayout, QWidget)
