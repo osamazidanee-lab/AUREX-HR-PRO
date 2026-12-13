@@ -172,25 +172,43 @@ class UnlockDialog(QDialog):
         self.pw.setFocus()
 
 
+ACT_QSS = """
+QDialog#loginwin QFrame#midbox { background: rgba(255,255,255,0.05); border: 1px solid rgba(212,175,55,0.45); border-radius: 15px; }
+QDialog#loginwin QLabel#midcap { color: #8F9BBF; font-size: 11px; }
+QDialog#loginwin QLabel#midval { color: #F3D98B; font-size: 16px; font-weight: 900; }
+QDialog#loginwin QPushButton#midcopy { background: rgba(212,175,55,0.18); color: #F3D98B; border: none; border-radius: 10px; padding: 5px 12px; font-weight: 800; }
+QDialog#loginwin QPushButton#midcopy:hover { background: rgba(212,175,55,0.32); }
+QDialog#loginwin QPushButton#actbtn { background: rgba(255,255,255,0.06); color: #E6EAF7; border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; min-height: 34px; font-size: 12px; font-weight: 800; }
+QDialog#loginwin QPushButton#actbtn:hover { border-color: #F3D98B; color: #F3D98B; }
+QDialog#loginwin QPlainTextEdit#actcode { background: rgba(0,0,0,0.30); color: #FFFFFF; border: 1px solid #D4AF37; border-radius: 15px; padding: 6px 10px; font-size: 12px; }
+"""
+
+
 class ActivateDialog(QDialog):
     """كود تفعيل واحد: يُلصق من الحافظة (أو الرسالة كاملة) ويعمل مرة واحدة."""
     def __init__(self, lc, reason=""):
         super().__init__()
         self.lc = lc
         self.setWindowTitle(T("تفعيل البرنامج"))
-        fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
-        v = QVBoxLayout(self); v.addWidget(brand_label(200))
-        row = QHBoxLayout(); self.mid = QLabel("رقم الجهاز:  <b>%s</b>" % lic.machine_id()); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); row.addWidget(self.mid, 1)
-        cp = QPushButton("نسخ رقم الجهاز"); cp.clicked.connect(lambda: QApplication.clipboard().setText(lic.machine_id())); row.addWidget(cp); v.addLayout(row)
-        if reason:
-            v.addWidget(QLabel("<span style='color:#dc2626'>%s</span>" % reason))
-        v.addWidget(QLabel("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
-        r2 = QHBoxLayout()
-        for text, fn in (("طلب الكود عبر تيليجرام", self.tg), ("طلب الكود بالبريد", self.mail), ("📷 بدون إنترنت (QR)", self.qr), ("📋 لصق من الحافظة", self.paste)):
-            b = QPushButton(text); b.clicked.connect(fn); r2.addWidget(b)
-        v.addLayout(r2)
-        self.code = QPlainTextEdit(); self.code.setPlaceholderText("الصق كود التفعيل أو الرسالة كاملة هنا"); v.addWidget(self.code)
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.button(QDialogButtonBox.Ok).setText("تفعيل"); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); v.addWidget(bb)
+        # 100.29.0 — التصميم المعتمد رقم 2: نفس دائرة C لشاشة الدخول (أول شاشة يراها الزبون بعد التنزيل)
+        from . import loginfx
+        self.setStyleSheet(loginfx.QSS + ACT_QSS)
+        v = loginfx.login_shell(self, T("تفعيل البرنامج"), reason, _oz_pixmap(), "", VERSION_TAG)
+        box = QFrame(); box.setObjectName("midbox"); h = QHBoxLayout(box); h.setContentsMargins(14, 6, 8, 6); h.setSpacing(10)
+        cap = QLabel(T("رقم الجهاز")); cap.setObjectName("midcap")
+        self.mid = QLabel("\u202a%s\u202c" % lic.machine_id()); self.mid.setObjectName("midval"); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); self.mid.setLayoutDirection(Qt.LeftToRight)
+        cp = QPushButton(T("نسخ")); cp.setObjectName("midcopy"); cp.setCursor(Qt.PointingHandCursor); cp.clicked.connect(lambda: QApplication.clipboard().setText(lic.machine_id()))
+        h.addWidget(cap); h.addWidget(self.mid, 1); h.addWidget(cp); v.addWidget(box); v.addSpacing(4)
+        r2 = QHBoxLayout(); r2.setSpacing(6)
+        for text, fn in (("تيليجرام", self.tg), ("البريد", self.mail), ("بدون إنترنت (QR)", self.qr)):
+            b = QPushButton(T(text)); b.setObjectName("actbtn"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T("طلب كود التفعيل من المالك")); b.clicked.connect(fn); r2.addWidget(b)
+        v.addLayout(r2); v.addSpacing(4)
+        self.code = QPlainTextEdit(); self.code.setObjectName("actcode"); self.code.setFixedHeight(70); self.code.setPlaceholderText(T("الصق كود التفعيل أو الرسالة كاملة هنا")); v.addWidget(self.code)
+        v.addSpacing(6)
+        ok = QPushButton(T("تفعيل")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True); ok.clicked.connect(self.go); v.addWidget(ok)
+        pb = QPushButton("📋 " + T("لصق من الحافظة")); pb.setObjectName("logincancel"); pb.setCursor(Qt.PointingHandCursor); pb.clicked.connect(self.paste); v.addWidget(pb, 0, Qt.AlignHCenter)
+        v.addStretch(1)
+        self.brand.setToolTip(T("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
 
     def paste(self):
         self.code.setPlainText(QApplication.clipboard().text())
@@ -914,6 +932,8 @@ class MainWindow(QMainWindow):
         n = len(self._health_alerts)
         self.health_btn.setText("✚" if not n else "⚠ %d" % n)                      # الرقم يظهر شارة حمراء على الأيقونة
         self.health_btn.set_look("alert" if n else "pulse", "#DC2626" if n else "#16A34A")
+        if getattr(self, "homebody", None) is not None:
+            self.homebody.security.set_health(self._health_alerts)
         self.health_btn.setToolTip(T("فحص النظام: الشبكة والأجهزة والسرعة وقاعدة البيانات") + ("\n" + "\n".join("• " + T(a) for a in self._health_alerts) if n else ""))
 
     def _health_tick(self):
@@ -1392,8 +1412,13 @@ class MainWindow(QMainWindow):
             v.addWidget(self.dock)
         # 100.28.0 — التصميم المعتمد رقم 1 (شكل D): شريط «تنبيهات ذكية» ثم أربع بطاقات (توقّع الغد، مناسبات اليوم،
         # مباشر من البوابات، مهامي اليوم). شبكة الأقسام القديمة أُزيلت من الرئيسية لأن كل الأقسام صارت بالشريط العائم بالأعلى.
-        self.alert_strip = homecards.AlertStrip(); self.alert_strip.open_section.connect(self._home_open); v.addWidget(self.alert_strip)
-        self.features = homecards.FeatureRow(); self.features.open_section.connect(self._home_open); v.addWidget(self.features, 1)
+        # 100.29.0 — مطابق للتصميم المعتمد (الصورة رقم 1): المناوبون الآن بعدّاد حي، نسبة الحضور، حضور الأسبوع، ثم بانتظار
+        # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
+        self.homebody = hb = homecards.HomeBody(); v.addWidget(hb, 1)
+        hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
+        for c in (hb.pending, hb.security, hb.devices):
+            c.open_section.connect(self._home_open)
+        hb.devices.pull_now.connect(self._pull_now); hb.quick.action.connect(self._quick_action)
         self._feed_busy = False
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
@@ -1490,27 +1515,59 @@ class MainWindow(QMainWindow):
         d.exec()
 
     def _refresh_alerts(self, force=False):
-        """100.28.0: يحدّث شريط التنبيهات الذكية وبطاقات الرئيسية من zkdesk.homefeed في خيط خلفي."""
+        """100.29.0: يحدّث جسم الرئيسية في خيط خلفي — homefeed.collect (الأسبوع، بانتظار قرارك، الأمان، الأجهزة) ثم
+        liveboard.snapshot (المناوبون الآن ونسبة الحضور). الرجوع للرئيسية خلال دقيقة لا يعيد الاستعلامات (أسرع على الشبكة)."""
         import time
-        if not hasattr(self, "features") or self._feed_busy:
+        if not hasattr(self, "homebody") or self._feed_busy:
             return
-        if not force and time.time() - getattr(self, "_feed_at", 0) < 60:      # الرجوع للرئيسية لا يعيد كل الاستعلامات (أسرع على الشبكة)
+        if not force and time.time() - getattr(self, "_feed_at", 0) < 60:
             return
-        from .. import homefeed
-        self._feed_busy = True; self._feed_at = time.time()
+        from .. import homefeed, liveboard
+        self._feed_busy = True; self._feed_at = time.time(); hb = self.homebody
 
         def done(res, err):
             self._feed_busy = False
             if err or not res:
                 return
-            can = lambda k: k == "occasions" or (k in SECTIONS and self.can_sec(k))
-            self.alert_strip.set_alerts(res["alerts"], can); self.features.fill(res, can)
-        pages.run_bg(self, lambda: homefeed.collect(self.repo), done)
+            feed, items = res
+            can = lambda k: k in SECTIONS and self.can_sec(k)
+            over = sum(1 for i in items if i.get("month_over"))
+            pend = list(feed["pending"])
+            if over:
+                pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
+            hb.duty.fill(items); hb.ratio.fill(items); hb.week.fill(feed["week"]); hb.pending.fill(pend, can)
+            hb.security.fill(feed["security"]); hb.security.set_health(getattr(self, "_health_alerts", [])); hb.devices.fill(feed["devices"])
+        pages.run_bg(self, lambda: (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else []), done)
+
+    def _pull_now(self):
+        """زر «سحب الآن» بالرئيسية: نفس السحب اليدوي من كل الأجهزة (بالخلفية)، ثم تحديث كل البرنامج."""
+        from .. import automation
+        if not self.can_sec("devices"):
+            return pages.say(self, "ليس لديك صلاحية أجهزة البصمة.", True, "صلاحيات")
+        hb = self.homebody; hb.devices.busy(True)
+
+        def done(res, err):
+            hb.devices.busy(False)
+            if err:
+                return pages.say(self, "❌ %s" % err, True, "السحب")
+            bad = [n for n, ok, _m in (res or []) if not ok]
+            self.foot_msg.setText(("⚠ " + T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
+            self.data_changed()
+        pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
+
+    def _quick_action(self, key):
+        if key == "new_emp":
+            if self.can_sec("employees"):
+                self.open("employees"); QTimer.singleShot(0, self.pages["employees"].on_add)
+        elif key == "payroll":
+            self._home_open("payroll")
+        elif key == "pdf":
+            self._daily_pdf()
+        elif key == "phone":
+            self._home_open("emplink")
 
     def _home_open(self, key):
         """فتح ما تشير إليه بطاقات الرئيسية (مع احترام الصلاحيات)."""
-        if key == "occasions":
-            return more.occasions_dialog(self, self.repo).exec()
         if key == "loans" and self.can_sec("loans"):
             return self._loan_requests()
         if key in SECTIONS and self.can_sec(key):

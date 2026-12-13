@@ -20,6 +20,12 @@ from . import fonts
 NAVY, NAVY2, GOLD, GOLD_L, GOLD_D = "#0B1430", "#1B2A5E", "#D4AF37", "#F3D98B", "#B8901F"
 
 ICONS = {
+ 'chart': '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/>',
+ 'sync': '<path d="M21 12a9 9 0 01-15.5 6.3L3 16"/><path d="M3 12a9 9 0 0115.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>',
+ 'phone': '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
+ 'money': '<rect x="2" y="6" width="20" height="12" rx="2.5"/><circle cx="12" cy="12" r="3"/><path d="M6 9.5v.01M18 14.5v.01"/>',
+ 'grid': '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+ 'bars': '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
  'home': '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
  'users': '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><circle cx="17" cy="7" r="3"/><path d="M18 14c2.5.4 4 2 4 5"/>',
  'finger': '<path d="M12 11v3a8 8 0 01-2 5"/><path d="M8 7a5 5 0 018 4v2a12 12 0 01-1 5"/><path d="M5 10a7 7 0 0114-1"/><path d="M7 14a14 14 0 01-1 5"/><path d="M19 13a16 16 0 01-1 5"/>',

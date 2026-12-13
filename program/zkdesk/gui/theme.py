@@ -608,6 +608,31 @@ QPushButton#navlistbtn { border-radius: 14px; }
 QLabel#navlisttext { font-size: 15px; font-weight: 800; color: #14213D; }
 QFrame#navpopcard { border-radius: 22px; }
 QLabel#navpoptitle { font-size: 17px; font-weight: 900; }
+/* جسم الرئيسية (مطابق للتصميم المعتمد) */
+QFrame#homecard { border-radius: 22px; }
+QFrame#homecard QLabel#cardtitle { font-size: 17px; }
+QFrame#homecard QLabel#cardnum { color: #0B1430; font-size: 13px; font-weight: 900; }
+QFrame#homecard QLabel#cardrow { font-size: 13px; }
+QPushButton#dutytab { background: #F1F3F9; color: #3B4766; border: none; border-radius: 12px; padding: 6px 14px; font-size: 12px; font-weight: 800; }
+QPushButton#dutytab:checked { background: #0B1430; color: #F3D98B; }
+QPushButton#pendrow, QPushButton#secrow, QPushButton#devrow { background: transparent; border: none; border-bottom: 1px solid #EEF0F6; border-radius: 0; text-align: right; }
+QPushButton#pendrow:hover, QPushButton#secrow:hover, QPushButton#devrow:hover { background: #FBF6E8; border-radius: 12px; }
+QLabel#pendtitle { color: #0B1430; font-size: 14px; font-weight: 800; }
+QLabel#pendnum { background: #0B1430; color: #FFFFFF; border-radius: 10px; min-width: 30px; min-height: 30px; font-size: 13px; font-weight: 900; }
+QLabel#pendchip { background: #0B1430; color: #F3D98B; border-radius: 10px; padding: 4px 10px; font-size: 13px; font-weight: 900; }
+QPushButton#quicktile { background: #F7F8FC; border: 1px solid #E3E6EF; border-radius: 18px; }
+QPushButton#quicktile:hover { border-color: #D4AF37; background: #FFFDF5; }
+QLabel#quicktext { color: #0B1430; font-size: 13px; font-weight: 800; background: transparent; }
+QFrame#secok { background: #EEF9F2; border: 1px solid #BBE5CB; border-radius: 16px; }
+QFrame#secwarn { background: #FFF7E6; border: 1px solid #F3D28B; border-radius: 16px; }
+QLabel#sectitle { font-size: 15px; font-weight: 900; }
+QLabel#secnum, QLabel#devnum { color: #0B1430; font-size: 14px; font-weight: 900; }
+QLabel#devname { color: #0B1430; font-size: 13px; font-weight: 800; }
+QFrame#pullbar { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:1 #1B2A5E); border-radius: 16px; }
+QFrame#pullbar QLabel#pulltext { color: #C9D1E8; font-size: 12px; background: transparent; }
+QFrame#pullbar QLabel#pullcount { color: #F3D98B; font-size: 18px; font-weight: 900; background: transparent; }
+QPushButton#pullbtn { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); color: #0B1430; border: none; border-radius: 11px; padding: 6px 14px; font-size: 12px; font-weight: 900; }
+QPushButton#pullbtn:disabled { background: #8A93AD; color: #FFFFFF; }
 """
 
 
@@ -728,6 +753,13 @@ QFrame#navrow QToolButton#navtab:checked, QPushButton#homepill:disabled { color:
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
 QFrame#homecard QLabel#cardtag { color: #0B1430; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3D98B, stop:1 #D4AF37); }
 QFrame#navheader QToolButton#avatar { color: #F3D98B; }
+/* 100.29.0: عناصر الرئيسية الكحلية/الذهبية تبقى بألوانها بالليلي */
+QLabel#pendnum { background: #F3D98B; color: #0B1430; }
+QLabel#pendchip { background: #F3D98B; color: #0B1430; }
+QPushButton#dutytab:checked { background: #F3D98B; color: #0B1430; }
+QFrame#pullbar { background: #0A1230; border: 1px solid rgba(212,175,55,0.4); }
+QPushButton#pullbtn { color: #0B1430; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QFrame#homecard QLabel#cardnum, QLabel#secnum, QLabel#devnum, QLabel#devname, QLabel#pendtitle, QLabel#quicktext { color: #E6EAF7; }
 """
 
 

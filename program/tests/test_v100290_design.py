@@ -85,3 +85,34 @@ def test_translations_v100290():
     from zkdesk import i18n
     for s in ("الآن من البوابات", "أفضل الموظفين", "تجهيز الواجهة", "أهلاً، %s", "النتائج (%d)", "شاشة بالبرنامج"):
         assert i18n.T(s, lang="en") != s, s
+
+
+def test_home_body_fills_from_snapshot():
+    _app()
+    from zkdesk.gui import homecards
+    hb = homecards.HomeBody()
+    items = [{"name": "أحمد سالم", "dept": "المبيعات", "state": "in", "open_from": None, "closed_sec": 0, "today_sec": 3600, "late": 5,
+              "day_pct": 40, "day_done": False, "month_over": False, "month_hours": 20.5},
+             {"name": "سارة", "dept": "المحاسبة", "state": "left", "open_from": None, "closed_sec": 0, "today_sec": 28800, "late": 0,
+              "day_pct": 100, "day_done": True, "month_over": True, "month_hours": 200}]
+    hb.duty.fill(items); hb.ratio.fill(items)
+    assert hb.duty.grid.items and len(hb.duty.grid.items) == 1                 # «على رأس العمل» افتراضياً
+    hb.duty.set_mode("all"); assert len(hb.duty.grid.items) == 2
+    assert hb.ratio.ring.pct == 100 and hb.ratio.vals["late"].text() == "1"
+    assert homecards.DutyGrid.tag(items[1])[1] == "#DC2626"                     # تجاوز الشهر أحمر
+    hb.devices.fill({"devices": [{"name": "بوابة", "ip": "1.2.3.4", "online": True, "today": 7}], "interval": 30, "next": "2000-01-01 00:00:00"})
+    assert hb.devices.count.text()                                               # «الآن» لأن الموعد فات
+    hb.pending.fill([{"icon": "leave", "title": "طلبات إجازة", "sub": "بانتظار الموافقة", "value": 0, "target": "leaves"},
+                     {"icon": "wallet", "title": "رواتب ديسمبر", "sub": "موعد الصرف 28 ديسمبر", "value": 15, "target": "payroll", "chip": True}])
+    assert hb.pending.body.count() == 2                                          # الصفر يُخفى، والراتب يظهر (+ مسافة)
+    hb.security.set_health(["x"]); assert hb.security.banner.objectName() == "secwarn"
+
+
+def test_activation_round_circle():
+    _app()
+    from zkdesk.gui import app as gui
+
+    class Lic:
+        def activate(self, code): return False, "x"
+    d = gui.ActivateDialog(Lic(), "")
+    assert d.width() == d.height() and d.windowFlags() & Qt.FramelessWindowHint and d.code.placeholderText()
