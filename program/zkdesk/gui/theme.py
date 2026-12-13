@@ -600,6 +600,14 @@ QFrame#homecard QPushButton#cardbtn:hover { background: #1B2A5E; }
 QFrame#homecard QPushButton#cardlink { background: #FFFFFF; color: #8A6D1F; border: 1px solid #ECD9A2; border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 800; }
 QFrame#footbar2 { background: transparent; border: none; }
 QFrame#footbar2 QLabel { color: #8A93AD; font-size: 11px; background: transparent; }
+/* ===== 100.29.0 — التصميم المعتمد الثاني: مجموعة أزرار الرأس، تبويبات بأيقونات ذهبية، قوائم منسدلة أكبر ===== */
+QFrame#navheader QFrame#hdrgroup { background: #FFFFFF; border: 1px solid #E6E9F2; border-radius: 18px; }
+QFrame#navrow QToolButton#navtab { padding: 5px 14px 5px 8px; font-size: 14px; }
+QPushButton#homepill { padding: 5px 16px 5px 8px; font-size: 14px; }
+QPushButton#navlistbtn { border-radius: 14px; }
+QLabel#navlisttext { font-size: 15px; font-weight: 800; color: #14213D; }
+QFrame#navpopcard { border-radius: 22px; }
+QLabel#navpoptitle { font-size: 17px; font-weight: 900; }
 """
 
 

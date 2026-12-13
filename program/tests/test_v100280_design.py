@@ -77,8 +77,8 @@ def test_login_circle_and_exit_dialog():
     from zkdesk.gui import app as gui, loginfx
     r = _repo()
     ld = gui.LoginDialog(r.db, False)
-    assert isinstance(ld.brand, loginfx.CircleBackdrop) and ld.minimumWidth() >= 780
-    c = ld.brand.circle(); assert abs(c.width() - c.height()) < 0.5
+    assert isinstance(ld.brand, loginfx.CircleBackdrop)
+    assert ld.width() == ld.height() and ld.width() >= 520                      # 100.29.0: النافذة نفسها دائرة (مربعة الحجم بلا إطار)
 
     class W:                                        # يكفي للنص الصادق عمّا يبقى شغّالاً
         automation_off, net_role = True, "main"

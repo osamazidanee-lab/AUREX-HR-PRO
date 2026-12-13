@@ -90,8 +90,8 @@ class BackupMenu(QPushButton):
         self.setToolTip("نسخ احتياطي واسترجاع (مشفّر بكلمة سر)")
         self.clicked.connect(self.popup)
 
-    def popup(self):
-        w = self.win
+    def popup(self, anchor=None):
+        w = self.win; anchor = anchor or self
         if not w.can("backup"):
             return say(w, "ليس لديك صلاحية النسخ الاحتياطي.", True, "صلاحيات")
         m = QMenu(self); key = w.cur
@@ -103,7 +103,7 @@ class BackupMenu(QPushButton):
             m.addSeparator()
         m.addAction("💾 نسخة احتياطية كاملة لكل البرنامج", lambda: do_backup(w, w.repo, None, "all", w.user["username"]))
         m.addAction("♻️ استرجاع نسخة كاملة", lambda: self.restore(None, "الكل"))
-        m.exec(self.mapToGlobal(self.rect().bottomLeft()))
+        m.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def restore(self, tables, label):
         w = self.win

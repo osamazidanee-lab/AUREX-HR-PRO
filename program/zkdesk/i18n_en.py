@@ -2063,3 +2063,33 @@ for _l in _P28.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.29.0 — التصميم المعتمد الثاني (دائرة C، شاشة التحميل، الرأس الجديد، البحث المنسدل، شريط الحالات)
+_P29 = """
+الآن من البوابات|Live from the gates
+أفضل الموظفين|Top employees
+PDF • طباعة|PDF • Print
+موارد بشرية|HR
+محاسب|Accountant
+مشاهد|Viewer
+جارِ تحميل بياناتك...|Loading your data...
+تجهيز الواجهة|Preparing the interface
+بصمات اليوم|Today's punches
+الحضور اليوم|Present today
+الأجهزة|Devices
+التنبيهات|Alerts
+جارٍ…|Loading…
+SQL Server • متصل|SQL Server • connected
+أهلاً، %s|Welcome, %s
+تغيير اللغة / Switch language|Switch language / تغيير اللغة
+ابحث عن موظف بالاسم أو الرقم، أو عن شاشة…|Search an employee by name or number, or a screen…
+↵ فتح  •  ↑↓ تنقّل  •  Esc إغلاق|↵ Open  •  ↑↓ Move  •  Esc Close
+لا نتائج — اضغط Enter للبحث في كل الموظفين|No results — press Enter to search all employees
+النتائج (%d)|Results (%d)
+اكتب اسم موظف أو رقمه أو اسم شاشة|Type an employee name or number, or a screen name
+شاشة بالبرنامج|Program screen
+"""
+for _l in _P29.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
