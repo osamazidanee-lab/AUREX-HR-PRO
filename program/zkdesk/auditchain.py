@@ -1,0 +1,171 @@
+"""100.30.1 (R4): سلسلة مفتاحية لسجل التدقيق.
+
+كان سجل التدقيق جدولاً عادياً: من يملك الكتابة بالقاعدة (حساب SQL المشترك) يعدّل أو يحذف أو يضيف أسطراً بلا أثر.
+الآن كل سطر جديد يحمل:
+  prev = بصمة آخر سطر موقّع قبله ("GENESIS" لأول سطر)
+  mac  = HMAC-SHA256(مفتاح مشتق من مفتاح القاعدة الرئيسي عبر HKDF، "AUD1|prev|ts|usr|what")
+فتعديل سطر، أو إضافة سطر بلا المفتاح، أو حذف سطر من وسط السلسلة يظهر في الفحص (health / verify).
+
+التوافق: الأسطر القديمة (قبل التحديث، mac فارغ) تبقى كما هي وتُعدّ «قديمة غير موقّعة» ولا تُعتبر كسراً. الأسطر غير
+الموقّعة بعد بدء السلسلة (أجهزة فرعية لم تُحدَّث بعد، أو إدخال مباشر بالقاعدة) تُعدّ وتُعرض كتحذير منفصل.
+عدة أجهزة تكتب بنفس اللحظة قد تربط سطرين بنفس prev (تفرّع) — هذا مقبول: الشرط أن يشير prev لسطر موقّع موجود.
+حدود معروفة: من يملك مفتاح القاعدة (كل جهاز فرعي يحمله) يستطيع حساب السلسلة؛ وحذف آخر الأسطر (الذيل) لا يُكشف بلا
+مرساة خارجية.
+"""
+import hashlib, hmac, json, threading
+from datetime import datetime
+
+GENESIS = "GENESIS"
+TRIM_KEY = "audit_trim_anchor"
+_lock = threading.Lock()
+
+
+def derive(master_key):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"aurex-audit", info=b"audit-chain-v1").derive(bytes(master_key))
+
+
+def attach(db, master_key):
+    """يربط مفتاح السلسلة بكائن القاعدة (كل من يكتب سجل تدقيق عبر هذا الكائن يوقّع تلقائياً)."""
+    if master_key:
+        try:
+            db.audit_key = derive(master_key)
+        except Exception:
+            pass
+    return db
+
+
+def key_of(db):
+    return getattr(db, "audit_key", None)
+
+
+def mac(key, prev, ts, usr, what):
+    msg = "AUD1|%s|%s|%s|%s" % (prev, ts, usr, what)
+    return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _has_cols(db):
+    c = db.__dict__.get("_audit_cols")
+    if c is None:
+        try:
+            if db.kind == "mssql":
+                c = bool((db.one("SELECT COL_LENGTH('audit','mac') AS n") or {}).get("n"))
+            else:
+                c = "mac" in {r["name"] for r in db.q("PRAGMA table_info(audit)")}
+        except Exception:
+            c = False
+        if c:
+            db.__dict__["_audit_cols"] = True
+    return bool(c)
+
+
+def _last_mac(db):
+    if db.kind == "mssql":
+        r = db.one("SELECT TOP 1 mac FROM audit WHERE mac<>'' ORDER BY id DESC")
+    else:
+        r = db.one("SELECT mac FROM audit WHERE mac<>'' ORDER BY id DESC LIMIT 1")
+    return r["mac"] if r else GENESIS
+
+
+def write(db, usr, what, ts=None):
+    """يكتب سطر تدقيق (موقّعاً إن وُجد المفتاح والأعمدة). لا يرمي أبداً بسبب السلسلة: الفشل يرجع لسطر عادي."""
+    ts = ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    usr, what = str(usr or "")[:60], str(what or "")[:480]
+    row = {"ts": ts, "usr": usr, "what": what}
+    key = key_of(db)
+    if key and _has_cols(db):
+        try:
+            with _lock:
+                prev = _last_mac(db)
+                row.update(prev=prev, mac=mac(key, prev, ts, usr, what))
+                return db.insert("audit", row)
+        except Exception:
+            row = {"ts": ts, "usr": usr, "what": what}
+    return db.insert("audit", row)
+
+
+def _trim_allowed(db, key):
+    try:
+        r = db.one("SELECT v FROM meta WHERE k=?", (TRIM_KEY,))
+        d = json.loads(r["v"]) if r and r["v"] else None
+        if d and key and hmac.compare_digest(str(d.get("sig", "")), hmac.new(key, ("TRIM|" + json.dumps(d.get("macs", []))).encode(), hashlib.sha256).hexdigest()):
+            return set(d.get("macs") or [])
+    except Exception:
+        pass
+    return set()
+
+
+def record_trim(db, cut_ts):
+    """قبل أرشفة (حذف) الأسطر الأقدم من cut_ts: نحفظ بصمات آخر الأسطر الموقّعة المحذوفة (موقّعة بالمفتاح) حتى لا يُعدّ
+    أول سطر باقٍ كسراً. يُستدعى من health.trim_audit."""
+    key = key_of(db)
+    if not key or not _has_cols(db):
+        return
+    try:
+        if db.kind == "mssql":
+            rows = db.q("SELECT TOP 50 mac FROM audit WHERE mac<>'' AND ts<? ORDER BY id DESC", (cut_ts,))
+        else:
+            rows = db.q("SELECT mac FROM audit WHERE mac<>'' AND ts<? ORDER BY id DESC LIMIT 50", (cut_ts,))
+        macs = sorted(set([r["mac"] for r in rows]) | _trim_allowed(db, key))[-200:]
+        if not macs:
+            return
+        sig = hmac.new(key, ("TRIM|" + json.dumps(macs)).encode(), hashlib.sha256).hexdigest()
+        v = json.dumps({"macs": macs, "sig": sig})
+        if db.one("SELECT v FROM meta WHERE k=?", (TRIM_KEY,)):
+            db.x("UPDATE meta SET v=? WHERE k=?", (v, TRIM_KEY))
+        else:
+            db.insert("meta", {"k": TRIM_KEY, "v": v})
+    except Exception:
+        pass
+
+
+def verify(db, key=None, limit=5000):
+    """يفحص آخر `limit` سطراً (None = الكل). يرجع dict:
+    ok (لا كسر)، checked (أسطر موقّعة فُحصت)، legacy (أسطر قديمة قبل السلسلة)، unsigned (غير موقّعة بعد بدء السلسلة)،
+    broken: [(id, السبب)] — mac لا يطابق (تعديل/تزوير) أو prev يشير لسطر غير موجود (حذف)."""
+    key = key or key_of(db)
+    out = {"ok": True, "checked": 0, "legacy": 0, "unsigned": 0, "broken": [], "keyed": bool(key)}
+    if not key or not _has_cols(db):
+        return out
+    if limit:
+        lim = int(limit)
+        sql = ("SELECT TOP %d id, ts, usr, what, prev, mac FROM audit ORDER BY id DESC" % lim) if db.kind == "mssql" else \
+              ("SELECT id, ts, usr, what, prev, mac FROM audit ORDER BY id DESC LIMIT %d" % lim)
+        rows = list(reversed(db.q(sql)))
+    else:
+        rows = db.q("SELECT id, ts, usr, what, prev, mac FROM audit ORDER BY id")
+    seen, started, allowed = set(), False, None
+    first_id = rows[0]["id"] if rows else 0
+    for r in rows:
+        m, prev = str(r.get("mac") or ""), str(r.get("prev") or "")
+        if not m:
+            if started or prev:
+                out["unsigned"] += 1
+            else:
+                out["legacy"] += 1
+            continue
+        if not started:
+            started = True
+        out["checked"] += 1
+        good = hmac.compare_digest(m, mac(key, prev, str(r["ts"]), str(r["usr"]), str(r["what"])))
+        if not good:
+            out["broken"].append((r["id"], "تعديل أو تزوير"))
+        elif prev != GENESIS and prev not in seen:
+            # السابق خارج نافذة الفحص؟ نتأكد من وجوده بالقاعدة قبل الحكم بالحذف
+            ok_prev = False
+            if limit:
+                try:
+                    x = db.one("SELECT id FROM audit WHERE mac=?", (prev,))
+                    ok_prev = bool(x) and x["id"] < first_id
+                except Exception:
+                    ok_prev = False
+            if not ok_prev:
+                if allowed is None:
+                    allowed = _trim_allowed(db, key)
+                ok_prev = prev in allowed
+            if not ok_prev:
+                out["broken"].append((r["id"], "سطر محذوف قبله"))
+        seen.add(m)
+    out["ok"] = not out["broken"]
+    return out

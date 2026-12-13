@@ -1157,7 +1157,10 @@ class MgrLinkPage(_Base):
         v2.addLayout(g2)
         b2 = QHBoxLayout()
         b2.addWidget(icon_btn("🔍 اكتشاف المايكروتك", self.mt_discover, "refresh", "", "")); b2.addWidget(icon_btn("🔌 اختبار الدخول", self.mt_test, "check", "", ""))
-        b2.addWidget(icon_btn("📋 نسخ الأوامر", self.mt_copy, "list", "", "")); b2.addStretch(); v2.addLayout(b2)
+        b2.addWidget(icon_btn("📋 نسخ الأوامر", self.mt_copy, "list", "", ""))
+        b2.addWidget(icon_btn("🔐 إعادة ضبط تثبيت الشهادة", self.mt_reset_pin, "refresh", "", "", perm="automation")); b2.addStretch(); v2.addLayout(b2)
+        # 100.30.1: كلمة السر محلية على هذا الجهاز فقط، وبصمة شهادة الراوتر مثبّتة بعد أول دخول ناجح
+        self.mt_pin_lbl = QLabel(""); self.mt_pin_lbl.setWordWrap(True); self.mt_pin_lbl.setStyleSheet("color:#5F6577;font-size:11px"); v2.addWidget(self.mt_pin_lbl)
         go = icon_btn("⚡ تطبيق طريقة الاتصال المختارة", self.apply_mode, "power", "", "", perm="automation", primary=True)
         go.setMinimumHeight(44); v2.addWidget(go)
         v2.addWidget(QLabel("<b>%s</b>" % T("🔁 التحديث التلقائي")))
@@ -1198,6 +1201,7 @@ class MgrLinkPage(_Base):
         for t, d in ((self.t_ipw, "1"), (self.t_heal, "1"), (self.t_nnote, "1")):
             t.blockSignals(True); t.setChecked(r.setting(t._key, d) == "1"); t.blockSignals(False)
         set_chip(self.mt_chip, ("📶 " + r.setting("mt_host", "")) if netlink.mt_on(r) else "المايكروتك غير مربوط", "ok" if netlink.mt_on(r) else "gray")
+        self._pin_refresh()
         self._conn_status()
         if not getattr(self, "_checked", False) and self.srv():
             self._checked = True; QTimer.singleShot(300, self.run_check)          # فحص تلقائي أول مرة تُفتح الشاشة
@@ -1215,7 +1219,25 @@ class MgrLinkPage(_Base):
         r = self.repo
         r.set_setting("mt_host", self.mt_host.text().strip()); r.set_setting("mt_user", self.mt_user.text().strip()); r.set_setting("mt_port", self.mt_api.value())
         if self.mt_pass.text():
-            r.set_secret("mt_pass", self.mt_pass.text()); self.mt_pass.clear()
+            SH.set_mt_password(r, self.mt_pass.text()); self.mt_pass.clear()     # 100.30.1: محلياً (DPAPI)، لا في القاعدة المشتركة
+
+    def _pin_refresh(self):
+        pin = SH.mt_pin_info()
+        self.mt_pin_lbl.setText(T("🔐 شهادة الراوتر المثبّتة: %s:%s — %s") % (pin.get("host", ""), pin.get("port", ""), SH.fp_text(pin.get("fp", ""))[:47] + "…")
+                                if pin else T("🔐 لم تُثبَّت شهادة الراوتر بعد — تُثبَّت تلقائياً عند أول دخول ناجح. كلمة السر محفوظة على هذا الجهاز فقط."))
+
+    def mt_reset_pin(self):
+        pin = SH.mt_pin_info()
+        if not pin:
+            return say(self, "لا توجد شهادة مثبّتة — ستُثبَّت عند أول دخول ناجح.", False, "المايكروتك")
+        if not ask(self, "إعادة ضبط تثبيت شهادة الراوتر؟\nافعل هذا فقط إن غيّرت الراوتر أو عنوانه أو شهادته بنفسك.\n"
+                         "الاتصال التالي سيثق بالشهادة التي يقدّمها الراوتر وقتها."):
+            return
+        SH.mt_pin_reset(); self._pin_refresh()
+        try:
+            self.repo.audit(self._by(), "إعادة ضبط تثبيت شهادة المايكروتك")
+        except Exception:
+            pass
 
     def _by(self):
         return getattr(self.win, "user_name", "") or "المدير"
@@ -1276,6 +1298,7 @@ class MgrLinkPage(_Base):
             if err:
                 set_chip(self.mt_chip, "فشل الدخول", "bad"); self.conn_msg.setText("❌ " + T(str(err))); return
             set_chip(self.mt_chip, "🔌 متصل · RouterOS %s" % res["version"], "ok"); self.conn_msg.setText("✅ %s · %s · %s" % (T("الدخول ناجح"), res.get("board", ""), res.get("uptime", "")))
+            self._pin_refresh()
         run_bg(self, lambda: SH.MikroTik.from_repo(r).test(), done)
 
     def mt_copy(self):

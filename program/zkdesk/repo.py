@@ -31,6 +31,9 @@ def mobile_label(source):
 class Repo:
     def __init__(self, db, master_key):
         self.db, self.f = db, crypto.Fields(master_key)
+        from . import auditchain
+        if master_key and not getattr(db, "audit_key", None):      # 100.30.1: سجل التدقيق يُوقَّع بمفتاح مشتق من مفتاح القاعدة
+            auditchain.attach(db, master_key)
         self._dec_cache = {}
 
     # ---------------- أقسام
@@ -960,13 +963,27 @@ class Repo:
             raise ValueError("يجب أن يبقى مدير نظام نشط واحد على الأقل")
 
     def audit(self, user, what):
-        from datetime import datetime
-        self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": user or "", "what": str(what)[:480]})
+        from . import auditchain
+        auditchain.write(self.db, user or "", what)
+
+    def audit_verify(self, limit=5000):
+        """100.30.1: فحص سلسلة سجل التدقيق المفتاحية (انظر auditchain.verify)."""
+        from . import auditchain
+        return auditchain.verify(self.db, limit=limit)
+
+    def audit_page(self, offset=0, n=300):
+        """100.30.1: صفحة من سجل التدقيق (الأحدث أولاً) — لا يُحمَّل السجل كاملاً أبداً."""
+        n, offset = max(1, min(int(n), 5000)), max(0, int(offset))
+        if self.db.kind == "mssql":
+            return self.db.q("SELECT ts,usr,what FROM audit ORDER BY id DESC OFFSET %d ROWS FETCH NEXT %d ROWS ONLY" % (offset, n))
+        return self.db.q("SELECT ts,usr,what FROM audit ORDER BY id DESC LIMIT %d OFFSET %d" % (n, offset))
 
     def audit_list(self, n=300):
         # 100.29.2: الحدّ داخل الاستعلام — كان يجلب سجل التدقيق كاملاً (مئات الآلاف من الصفوف عبر الشبكة) ليعرض أحدث 300
         n = int(n)
-        if n < 0:
-            return self.db.q("SELECT ts,usr,what FROM audit ORDER BY id DESC")[:n]
+        if n == 0:
+            return []
+        if n < 0:                                    # 100.30.1: لا تحميل كامل للسجل (كان n<0 يجلب كل الصفوف)
+            n = 300
         top, limit = ("TOP %d " % n, "") if self.db.kind == "mssql" else ("", " LIMIT %d" % n)
         return self.db.q("SELECT %sts,usr,what FROM audit ORDER BY id DESC%s" % (top, limit))
