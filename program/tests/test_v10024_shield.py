@@ -241,3 +241,26 @@ def test_auto_publish_bundled_apks(tmp_path, monkeypatch):
     assert done == [("Checkin", "2.1.1")]                                     # تطبيق المدير المنشور أحدث — لا يُستبدل
     assert open(mobile.checkin_apk_path(), "rb").read() == b"emp-211" and r.setting("mobile_checkin_apk_version") == "2.1.1"
     assert mobile.auto_publish_apks(r, [str(d)]) == []                        # لا إعادة نشر لنفس النسخة
+
+
+def test_update_download_retries_newer_on_404(monkeypatch, tmp_path):
+    from zkdesk import selfupdate as U
+    import hashlib
+    new = b"installer-100.24.1"; calls = []
+    def fake_dl(info, progress=None):
+        calls.append(info["version"])
+        if info["version"] == "100.24.0":
+            raise U.UpdateError("تعذّر التنزيل: HTTP Error 404: Not Found")
+        p = tmp_path / "x.exe"; p.write_bytes(new); return str(p)
+    monkeypatch.setattr(U, "_download", fake_dl)
+    monkeypatch.setattr(U, "_fresh_info", lambda: {"version": "100.24.1", "url": "u2", "sha256": hashlib.sha256(new).hexdigest()})
+    info = {"version": "100.24.0", "url": "u1", "sha256": "aa"}
+    assert open(U.download(info), "rb").read() == new and info["version"] == "100.24.1" and calls == ["100.24.0", "100.24.1"]
+    monkeypatch.setattr(U, "_fresh_info", lambda: None)
+    with pytest.raises(U.UpdateError):
+        U.download({"version": "100.24.0", "url": "u1", "sha256": "aa"})
+
+
+def test_release_notes_only_latest_version():
+    notes = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "RELEASE_NOTES.txt"), encoding="utf-8").read()
+    assert sum(1 for l in notes.splitlines() if l.startswith("إصدار ")) == 1
