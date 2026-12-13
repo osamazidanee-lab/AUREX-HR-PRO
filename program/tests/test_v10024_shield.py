@@ -230,3 +230,14 @@ def test_one_phone_per_employee_and_idle_unlink():
     st.decide(out["pair_id"], True)
     assert mobile.unlink_idle(st, 30, now=datetime.now() + timedelta(days=31)) == 1
     assert not any(d["active"] for d in st.devices().values())
+
+
+def test_auto_publish_bundled_apks(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path / "data"))
+    d = tmp_path / "apk"; d.mkdir()
+    (d / "AUREX_HR_PRO_Checkin_2.1.1.apk").write_bytes(b"emp-211"); (d / "AUREX_HR_PRO_Mobile_2.1.0.apk").write_bytes(b"mgr-210"); (d / "notes.txt").write_text("x")
+    r = mk(); r.set_setting("mobile_checkin_apk_version", "2.0.1"); r.set_setting("mobile_apk_version", "2.2.0")
+    done = mobile.auto_publish_apks(r, [str(d)])
+    assert done == [("Checkin", "2.1.1")]                                     # تطبيق المدير المنشور أحدث — لا يُستبدل
+    assert open(mobile.checkin_apk_path(), "rb").read() == b"emp-211" and r.setting("mobile_checkin_apk_version") == "2.1.1"
+    assert mobile.auto_publish_apks(r, [str(d)]) == []                        # لا إعادة نشر لنفس النسخة

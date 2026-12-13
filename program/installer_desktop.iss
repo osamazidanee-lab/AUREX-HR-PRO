@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.24.0"
+#define AppVer "100.24.1"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -78,6 +78,8 @@ Source: "dist_legacy\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 Source: "assets\oz_uninstall.ico"; DestDir: "{app}"; Flags: ignoreversion
+; 100.24.1: تطبيقا الموظف والمدير داخل البرنامج — يُنشران للجوالات تلقائياً عند تشغيل خادم الجوال
+Source: "assets\apk\*.apk"; DestDir: "{app}\apk"; Flags: ignoreversion
 Source: "assets\oz_network.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -90,6 +92,7 @@ Name: "{autodesktop}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.e
 Name: "{autodesktop}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\uninstall.ico"; Tasks: uninstallicon
 
 [InstallDelete]
+Type: files; Name: "{app}\apk\*.apk"
 Type: files; Name: "{userdesktop}\ZKAttendancePro4.exe"
 Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 
