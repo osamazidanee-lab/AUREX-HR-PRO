@@ -1097,10 +1097,10 @@ _P4 = """
 استرجاع كلمة السر|Password recovery
 نسيت كلمة السر؟|Forgot password?
 ① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير» — يصله الطلب على أي جهاز (الرئيسي أو الفرعي).|① Type the username and click «Send request to admin» — it reaches him on any PC (main or branch).
-② المدير يعطيك كوداً من 6 أرقام (من صفحة «المستخدمون»).|② The admin gives you a 6-digit code (from the «Users» page).
+② المدير يعطيك كوداً من 8 أرقام (من صفحة «المستخدمون»).|② The admin gives you an 8-digit code (from the «Users» page).
 ③ اكتب الكود وكلمة السر الجديدة هنا.|③ Type the code and the new password here.
 إرسال الطلب للمدير|Send request to admin
-كود الاسترجاع (6 أرقام)|Recovery code (6 digits)
+كود الاسترجاع (8 أرقام)|Recovery code (8 digits)
 كلمة السر الجديدة|New password
 تأكيد كلمة السر الجديدة|Confirm new password
 أنا مدير النظام ولا يوجد مدير آخر|I am the system admin and there is no other admin

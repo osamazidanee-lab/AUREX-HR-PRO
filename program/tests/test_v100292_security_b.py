@@ -17,7 +17,7 @@ def mk():
 def _pair_mgr(st, ip="192.168.1.5"):
     code = st.new_code()
     out = json.loads(mobile.handle(st, "POST", "/api/v1/pair", json.dumps({"code": code, "name": "x", "dev": "d", "cert": mobile.CERT_APP_SHA256}).encode(), {}, ip)[2])
-    st.decide(out["pair_id"], True)
+    st.decide(out["pair_id"], True, [k for k, _ in mobile.MGR_PERMS])
     r = json.loads(mobile.handle(st, "POST", "/api/v1/pair/status", json.dumps(out).encode(), {}, ip)[2])
     return r["device_id"], r["secret"]
 

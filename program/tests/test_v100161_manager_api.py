@@ -36,7 +36,7 @@ def _call(st, dev, method, path, body=None):
 
 def _paired(r):
     r.set_setting("mgr_pair_account", "0")                       # 100.24.0: الطبقة الثالثة مختبرة في test_v10024_shield
-    st = mobile.State(r); code = st.new_code(); p = st.pair(code, "جوال المدير", "t", mobile.CERT_APP_SHA256, "127.0.0.1", st.vcode); st.decide(p["pair_id"], True)
+    st = mobile.State(r); code = st.new_code(); p = st.pair(code, "جوال المدير", "t", mobile.CERT_APP_SHA256, "127.0.0.1", st.vcode); st.decide(p["pair_id"], True, [k for k, _ in mobile.MGR_PERMS])   # المالك علّم الكل (100.30.1: بلا حساب = المجموعة الآمنة افتراضياً)
     return st, st.poll(p["pair_id"], p["poll"])
 
 
@@ -123,7 +123,7 @@ def test_pin_reset_flow():
         _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": "000000"})                 # لا كود بعد
     assert _call(st, dev, "POST", "/api/v1/pin-reset/request", {}) == {"ok": True}
     assert st.reset_list() == [{"did": did, "name": "جوال المدير"}]
-    code = st.reset_code(did); assert len(code) == 6 and code.isdigit() and st.reset_list() == []
+    code = st.reset_code(did); assert len(code) == 8 and code.isdigit() and st.reset_list() == []
     with pytest.raises(mobile.ApiError) as ex:
         _call(st, dev, "POST", "/api/v1/pin-reset/confirm", {"code": "x" + code[1:]})
     assert ex.value.status == 403

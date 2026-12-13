@@ -1,7 +1,7 @@
 """100.16.2: استرجاع كلمة سر مستخدم البرنامج (الجهاز الرئيسي، سيرفر SQL، والأجهزة الفرعية).
 
 المسار: المستخدم يضغط «نسيت كلمة السر؟» بشاشة الدخول ← يُحفظ طلب في قاعدة البيانات المشتركة ← مدير النظام (على أي جهاز:
-رئيسي أو فرعي) يرى الطلب بصفحة «المستخدمون» ويصدر كوداً من 6 أرقام ← المستخدم يكتب الكود ويختار كلمة سر جديدة.
+رئيسي أو فرعي) يرى الطلب بصفحة «المستخدمون» ويصدر كوداً من 8 أرقام (100.30.1؛ كان 6) ← المستخدم يكتب الكود ويختار كلمة سر جديدة.
 الكود: صالح 15 دقيقة، لمرة واحدة، يُلغى بعد 5 محاولات خاطئة، ولا يُحفظ إلا مُجزّأً (hash). كل شيء يُسجَّل بسجل التدقيق.
 يعمل على اتصال القاعدة الخام (قبل تسجيل الدخول لا يوجد Repo)."""
 import hashlib, hmac, json, secrets
@@ -10,6 +10,9 @@ from datetime import datetime, timedelta
 KEY = "cfg_pw_resets"
 FMT = "%Y-%m-%d %H:%M:%S"
 CODE_MIN, ASK_HOURS, MAX_BAD = 15, 24, 5
+# 100.30.1 (R7): الأكواد الجديدة 8 أرقام (أرقام فقط ليسهل نطقها) وتُحفظ بـ PBKDF2 (لا SHA-256 مرة واحدة): من يقرأ القاعدة
+# لا يجرّب 100 مليون كود خلال صلاحية الكود (15 دقيقة). كود 6 أرقام صدر قبل التحديث يبقى مقبولاً حتى تنتهي صلاحيته.
+CODE_DIGITS, KDF_ITER = 8, 120_000
 
 
 def _load(db):
@@ -36,8 +39,10 @@ def _audit(db, usr, what, now):
         pass
 
 
-def _hash(username, code, salt):
-    return hashlib.sha256(("%s|%s|%s" % (salt, username, code)).encode()).hexdigest()
+def _hash(username, code, salt, kdf=""):
+    if kdf == "pbkdf2":
+        return hashlib.pbkdf2_hmac("sha256", ("%s|%s" % (username, code)).encode(), salt.encode(), KDF_ITER).hex()
+    return hashlib.sha256(("%s|%s|%s" % (salt, username, code)).encode()).hexdigest()     # أكواد ما قبل 100.30.1
 
 
 def _t(s):
@@ -93,9 +98,9 @@ def issue(db, username, by, now=None):
     now = now or datetime.now(); u = _user(db, username)
     if not u or not u["active"]:
         raise ValueError("المستخدم غير موجود أو معطّل")
-    code = "%06d" % secrets.randbelow(10 ** 6); salt = secrets.token_hex(8)
+    code = "%0*d" % (CODE_DIGITS, secrets.randbelow(10 ** CODE_DIGITS)); salt = secrets.token_hex(16)
     d = _clean(_load(db), now)
-    d[u["username"]] = {"asked": d.get(u["username"], {}).get("asked", ""), "hash": _hash(u["username"], code, salt), "salt": salt,
+    d[u["username"]] = {"asked": d.get(u["username"], {}).get("asked", ""), "hash": _hash(u["username"], code, salt, "pbkdf2"), "salt": salt, "kdf": "pbkdf2",
                         "exp": (now + timedelta(minutes=CODE_MIN)).strftime(FMT), "bad": 0, "by": str(by)[:40]}
     _save(db, d); _audit(db, str(by), "إصدار كود استرجاع كلمة السر للمستخدم «%s»" % u["username"], now)
     return code
@@ -122,7 +127,8 @@ def redeem(db, username, code, new_password, now=None):
     d = _clean(_load(db), now); r = d.get(u["username"]) if u else None
     if not u or not u["active"] or not r or not r.get("hash"):
         _save(db, d); raise ValueError("لا يوجد كود استرجاع صالح لهذا المستخدم — اطلب كوداً جديداً من مدير النظام")
-    if not hmac.compare_digest(_hash(u["username"], str(code or "").strip().replace(" ", ""), r.get("salt", "")), r["hash"]):
+    given = "".join(str(code or "").split()).replace("-", "")
+    if not hmac.compare_digest(_hash(u["username"], given, r.get("salt", ""), r.get("kdf", "")), r["hash"]):
         r["bad"] = int(r.get("bad") or 0) + 1
         if r["bad"] >= MAX_BAD:
             d.pop(u["username"]); _save(db, d); _audit(db, u["username"], "إلغاء كود الاسترجاع بعد %d محاولات خاطئة" % MAX_BAD, now)

@@ -63,9 +63,29 @@ def _reads(repo):
         return {}
 
 
-def ack(repo, emp_id, bid):
+def _sent_to(b, emp):
+    """هل أُرسل هذا التعميم لهذا الموظف؟ (للكل، أو لقسمه، أو له هو). emp=None ← التعاميم العامة فقط."""
+    sc = b.get("scope", "all")
+    if sc == "all":
+        return True
+    if not emp:
+        return False
+    if sc == "dept":
+        return str(emp.get("dept_id") or "") == str(b.get("target", ""))
+    return sc == "emp" and str(emp.get("id")) == str(b.get("target", ""))
+
+
+def ack(repo, emp_id, bid, emp=None):
+    """الموظف قرأ التعميم. 100.30.1 (F20): فقط تعميم أُرسل له فعلاً (للكل أو لقسمه أو له) — قبل هذا كان جوال أي موظف
+    يستطيع تعليم أي تعميم (حتى المرسل لقسم آخر أو لموظف آخر) كمقروء فتفسد إحصاءات القراءة. نفس الرسالة للحالتين."""
     k = str(int(bid))
-    if k not in {str(x.get("id")) for x in _load(repo, "bc_list") if isinstance(x, dict)}:
+    b = next((x for x in _load(repo, "bc_list") if isinstance(x, dict) and str(x.get("id")) == k), None)
+    if emp is None:
+        try:
+            emp = repo.employee(emp_id)
+        except Exception:
+            emp = None
+    if not b or not _sent_to(b, emp):
         raise ValueError("التعميم غير موجود")
     r = _reads(repo)
     if emp_id not in r.setdefault(k, []):

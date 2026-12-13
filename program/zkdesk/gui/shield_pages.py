@@ -1044,7 +1044,14 @@ class MgrLinkPage(_Base):
         else:
             set_chip(self.timer_chip, "—", "gray")
         pend = st.pending_list() if s else []
+        psel = sel_data(self.pend)
         put_rows(self.pend, [("📱 " + p["name"], p.get("user_name") or p.get("user") or "—", p["ip"], p.get("dev", "")) for p in pend], [p["pair_id"] for p in pend])
+        ids_p = [p["pair_id"] for p in pend]
+        if psel in ids_p:
+            self.pend.selectRow(ids_p.index(psel))
+        elif len(ids_p) == 1:
+            self.pend.selectRow(0)
+        self._pair_defaults(st, sel_data(self.pend) if pend else None)
         if pend:
             self.steps.set(4); [set_chip(self.layer[i], "✓", "ok") for i in range(3)]; set_chip(self.layer[3], "بانتظارك", "warn")
         devs = st.devices(); rows, ids = [], []
@@ -1055,17 +1062,30 @@ class MgrLinkPage(_Base):
         if cur in ids:
             self.devs.selectRow(ids.index(cur))
 
+    def _pair_defaults(self, st, pid):
+        """100.30.1 (F16): عند اختيار طلب ربط تُعلَّم صلاحيات حسابه المرتبط فقط (لا الكل كما كان)؛ بلا حساب: المجموعة الآمنة.
+        المالك يستطيع إلغاء ما يشاء قبل الموافقة؛ وما يزيد على صلاحيات الحساب يُضاف لاحقاً من زر «الصلاحيات»."""
+        if pid == getattr(self, "_pd_for", None):
+            return
+        self._pd_for = pid
+        if not pid:
+            return
+        d = st.pair_defaults(pid)
+        for k, c in self.perm.items():
+            c.setChecked(k in d["perms"]); c.setEnabled(not d["cap"] or k in d["perms"])
+
     def decide(self, ok, ban=False):
         s = self.srv(); pid = sel_data(self.pend)
         if not (s and pid):
             return say(self, "اختر طلباً من القائمة.", False)
         p = s.state.pending.get(pid, {})
-        s.state.decide(pid, ok)
+        self._pair_defaults(s.state, pid)
+        s.state.decide(pid, ok, [k for k, c in self.perm.items() if c.isChecked()] if ok else None)     # 100.30.1: تُحفظ مع الربط نفسه
         by = getattr(self.win, "user_name", "") or "المالك"
         if ok:
-            did = next((k for k, d in s.state.devices().items() if d.get("active") and d.get("ip") == p.get("ip") and d.get("name") == p.get("name")), None)
-            if did:
-                s.state.set_perms(did, [k for k, c in self.perm.items() if c.isChecked()])
+            self._pd_for = None
+            for c in self.perm.values():
+                c.setEnabled(True)
             self.steps.set(5); set_chip(self.layer[3], "✓", "ok"); self.code.set(""); self.qr.clear()
         else:
             s.state.shield.log("link", p.get("ip", ""), "رفض ربط جوال مدير %s" % p.get("name", ""), "رُفض" + (" وحُظر" if ban else ""), "بقرار المالك", by=by)
@@ -1092,7 +1112,7 @@ class MgrLinkPage(_Base):
             return say(self, "اختر جوالاً (والخادم يعمل).", False)
         code = s.state.reset_code(did)
         if code:
-            say(self, "كود استرجاع كلمة سر التطبيق (صالح 10 دقائق، لمرة واحدة):\n\n        %s  %s\n\nأعطه لصاحب الجوال فقط بعد التأكد من هويته." % (code[:3], code[3:]), False, "كود الاسترجاع")
+            say(self, "كود استرجاع كلمة سر التطبيق (صالح 10 دقائق، لمرة واحدة):\n\n        %s  %s\n\nأعطه لصاحب الجوال فقط بعد التأكد من هويته." % (code[:len(code) // 2], code[len(code) // 2:]), False, "كود الاسترجاع")
 
     def unlink(self):
         did = sel_data(self.devs); st = self.state(); d = st.devices().get(did)
