@@ -20,7 +20,10 @@ INDEXES = (("ix_punch_ts", "punches", "ts"), ("ix_punch_code_ts", "punches", "co
            ("ix_warn_emp", "hr_warnings", "emp_id"), ("ix_files_emp", "hr_files", "emp_id"),
            # 100.29.2 (فحص الأداء): خصم «الخروج بإذن» و«استراحات الجوال» (errands.private_map) كان يمسح جدول البصمات كله
            # (كل السنين) مع كل كشف حضور/راتب/تقرير — حتى لموظف واحد. فهرس يغطي الاستعلامين فيصيران بحثاً مباشراً.
-           ("ix_punch_kind", "punches", "punch, source"))
+           ("ix_punch_kind", "punches", "punch, source"),
+           # 100.30.1 (5000 موظف): الخصم صار يُقرأ لأيام المدى المطلوب فقط (punch + نافذة ts)؛ فهرس يغطي الاستعلامين كلياً
+           # (code وsource من الفهرس نفسه بلا قراءة الجدول) فيصير كشف الشهر بحثاً في نطاق صغير بدل ملايين البصمات.
+           ("ix_punch_kind_ts", "punches", "punch, ts, source, code"))
 
 DEFAULTS = {"alert_latency_ms": 250, "alert_db_pct": 80, "alert_backup_days": 3, "alert_audit_rows": 500000,
             "alert_devices": 1, "alert_on_start": 1}

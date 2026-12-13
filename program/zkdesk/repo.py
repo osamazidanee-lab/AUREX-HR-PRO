@@ -75,15 +75,25 @@ class Repo:
     def _dec(self, r):
         # ذاكرة مؤقتة لفك التشفير: نفس الصف الخام بالضبط يعطي نفس الناتج، فلا نفك تشفيره مرة ثانية.
         # أي تعديل على الموظف يغيّر الصف الخام فيُفك من جديد تلقائياً — لا خطر عرض بيانات قديمة.
+        # 100.30.1 (5000 موظف): الصور (عشرات الكيلوبايتات لكل موظف) لا تُفك ولا تتغيّر بفك التشفير، فلا تدخل مفتاح الذاكرة
+        # (كان حساب بصمة المفتاح يمرّ على كل صورة مع كل قراءة) — تُنسخ كما هي من الصف الخام بنفس موضعها.
+        d = dict(r)
+        ph = [c for c in self.PHOTO_COLS if c in d]
         try:
-            key = tuple(dict(r).items()); hit = self._dec_cache.get(key)
+            key = tuple((k, v) for k, v in d.items() if k not in ph); hit = self._dec_cache.get(key)
         except TypeError:                                   # قيمة غير قابلة للتجزئة: بلا ذاكرة
             return self._dec_raw(r)
         if hit is None:
             if len(self._dec_cache) > 20000:
                 self._dec_cache.clear()
-            hit = self._dec_cache[key] = self._dec_raw(r)
-        return dict(hit)
+            hit = self._dec_raw(d)
+            for c in ph:
+                hit[c] = None                               # لا نحتفظ بالصورة بالذاكرة؛ الموضع فقط
+            self._dec_cache[key] = hit
+        out = dict(hit)
+        for c in ph:
+            out[c] = d[c]
+        return out
 
     def _dec_raw(self, r):
         r = dict(r)
@@ -251,8 +261,15 @@ class Repo:
         cache = self.__dict__.setdefault("_photo_cache", {})
         need = sorted({r["id"] for r in rows for c in pc if r.get(c) is not None and r[c] not in cache})
         if need:
-            if len(cache) > 4000:
-                cache.clear()
+            # 100.30.1: الحد كان 4000 صورة ثابتاً ← مع أكثر من 4000 صورة تُمسح الذاكرة وتُعاد كل مرة (نقل كل الصور كل قراءة).
+            # الآن الحد يتّسع لكل صور الموظفين الحاليين (صورتان لكل صف) + هامش، ونُبقي فقط بصمات الصور المستعملة الآن.
+            # الحد يتّسع لصور أكبر قائمة قُرئت (صورتان لكل صف) + هامش، والإخراج بالأقدم استعمالاً (LRU) لا مسح الكل.
+            cap = self.__dict__["_photo_cap"] = max(self.__dict__.get("_photo_cap", 4000), 2 * len(rows) + 1000)
+            over = len(cache) + len(need) * len(pc) - cap
+            if over > 0:
+                live = {r[c] for r in rows for c in pc if r.get(c) is not None}
+                for h in [h for h in cache if h not in live][:over]:      # ترتيب الإدخال = الأقدم استعمالاً أولاً
+                    del cache[h]
             for i in range(0, len(need), 400):
                 part = need[i:i + 400]
                 got = self.db.q("SELECT id, %s, %s FROM employees WHERE id IN (%s)" % (
@@ -266,9 +283,10 @@ class Repo:
                 h = r.get(c)
                 if h is None:
                     continue
-                v = cache.get(h)
+                v = cache.pop(h, None)
                 if v is None:                       # تغيّرت/حُذفت بين الاستعلامين (نادر جداً): الطريقة القديمة كما هي
                     return self.db.q(plain, params)
+                cache[h] = v                        # إلى آخر الترتيب: الأحدث استعمالاً (LRU)
                 r[c] = v
         return rows
 
