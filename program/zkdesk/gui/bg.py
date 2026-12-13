@@ -230,7 +230,7 @@ class GlassTile(QAbstractButton):
         # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
         # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
         # تماماً متل باقي البرنامج، وهذا أهم مكان كانت تظهر فيه (كل بلاطات الشاشة الرئيسية).
-        sz = getattr(self, "icon_size", None) or max(30, min(58, 40 * self.scale)); badge = QRectF(r.center().x() - sz / 2, r.top() + (10 * self.scale if self.height() >= 80 else 5), sz, sz)
+        sz = getattr(self, "icon_size", None) or max(30, min(58, 40 * self.scale)); top = getattr(self, "icon_top", None); badge = QRectF(r.center().x() - sz / 2, r.top() + (top if top is not None else (10 * self.scale if self.height() >= 80 else 5)), sz, sz)
         ck = (int(sz), theme.DARK)
         if getattr(self, "_icon_key", None) != ck:     # 100.11.0: الأيقونة تُرسم مرة واحدة (كانت تُعاد مع كل إطار حركة بالخلفية)
             self._icon_pm, self._icon_key = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2), ck

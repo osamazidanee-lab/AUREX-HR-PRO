@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 58 and w.can("payroll")  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
+    assert len(w.pages) == 56 and w.can("payroll")  # − ربط الجوال القديم والجوال من خارج الشركة (100.25.0)  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
     assert not w.can_sec("netdiag") and not w.can_sec("secsrv") and w.can_sec("units")       # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
