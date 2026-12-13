@@ -18,9 +18,6 @@ GREEN, GOLD, AMBER, ORANGE, RED, BLUE, GREY, NAVY = "#10B981", "#C9973A", "#F59E
 AVATARS = ("#2563EB", "#7C3AED", "#0D9488", "#DB2777", "#EA580C", "#0891B2")
 CARD_H, GAP, MIN_W, HEAD_H = 232, 12, 226, 40
 SMALL = 0.88          # 100.17.1: بطاقات أصغر — خمس بطاقات بالصف على شاشة لابتوب عادية
-# 100.27.0: ثلاثة أحجام للبطاقات. «صغيرة» بطاقة مختصرة: الاسم كبيراً ووقت الدخول والعدّاد واضحين — عدد أكبر بالشاشة.
-SIZES = {"compact": (100, 208, 1.0), "normal": (CARD_H * SMALL, MIN_W, SMALL), "large": (CARD_H * 1.12, MIN_W * 1.3, 1.12)}
-ORDER = ("compact", "normal", "large")
 
 
 def _dark():
@@ -68,10 +65,8 @@ class LiveGrid(QWidget):
     """شبكة البطاقات المرسومة. items: مخرجات liveboard.arrange؛ group=True يضيف رأس لكل قسم."""
     clicked = Signal(dict)
 
-    def __init__(self, big=False, size=None):
+    def __init__(self, big=False):
         super().__init__(); self.items, self.rects, self.heads, self.group, self.big = [], [], [], False, big
-        self.size = size if size in SIZES else ("large" if big else "normal")
-        self.fk = 1.0                                            # تكبير خط البطاقة المختصرة (من إعداد حجم الخط)
         self.blink = False; self.cur = "₪"; self.setMouseTracking(True)
         self._t = QTimer(self); self._t.timeout.connect(self._tick); self._t.start(1000)     # 100.20.0: مرة بالثانية (العدّاد بالثواني) بدل مرتين
 
@@ -80,10 +75,6 @@ class LiveGrid(QWidget):
         if self.isVisible():
             self.update()
 
-    def set_size(self, size):
-        if size in SIZES and size != self.size:
-            self.size = size; self.relayout(); self.update()
-
     def set_items(self, items, group=False):
         self.items, self.group = list(items), group; self.relayout(); self.update()
 
@@ -91,18 +82,10 @@ class LiveGrid(QWidget):
         super().resizeEvent(e); self.relayout()
 
     def relayout(self):
-        ch, mw, _k = SIZES[self.size]
-        if self.size == "compact":
-            ch *= max(1.0, min(1.3, self.fk)); mw *= max(1.0, min(1.3, self.fk))
-        W = max(mw + 2 * GAP, self.width())
+        W = max(MIN_W + 2 * GAP, self.width()); mw = MIN_W * (1.3 if self.big else 1.0)
         cols = max(1, int((W - GAP) // (mw + GAP))); cw = (W - GAP * (cols + 1)) / cols
+        ch = CARD_H * (1.12 if self.big else SMALL)
         self.rects, self.heads = [], []
-        self._hstat = {}                                         # إحصاء كل قسم يُحسب مرة هنا لا مع كل رسم (أسرع مع آلاف الموظفين)
-        if self.group:
-            for i in self.items:
-                a = self._hstat.setdefault(i["dept"], [0, 0, 0.0]); a[1] += 1
-                if i["state"] == "in":
-                    a[0] += 1
         y = GAP; col = 0; last = object()
         for it in self.items:
             if self.group and it["dept"] != last:
@@ -148,71 +131,16 @@ class LiveGrid(QWidget):
         f = QFont(fam); f.setPixelSize(int(px)); f.setBold(bold); p.setFont(f); return f
 
     def _head(self, p, r, name, fam, dark):
-        n_in, n_all, _ = getattr(self, "_hstat", {}).get(name, (0, 0, 0))
+        grp = [i for i in self.items if i["dept"] == name]; n_in = sum(1 for i in grp if i["state"] == "in")
         path = QPainterPath(); path.addRoundedRect(r, 12, 12); p.fillPath(path, QColor("#1E293B" if dark else "#0F172A"))
         self._font(p, fam, 15); p.setPen(QColor("#F3DFA6")); p.drawText(r.adjusted(16, 0, -16, 0), Qt.AlignVCenter | Qt.AlignRight, name)
         self._font(p, fam, 12.5, False); p.setPen(QColor("#DBE4F5"))
-        p.drawText(r.adjusted(16, 0, -16, 0), Qt.AlignVCenter | Qt.AlignLeft, "%s %d / %d" % (T("مداوم الآن"), n_in, n_all))
-
-    def _mini(self, p, r, i, now, fam, dark):
-        """البطاقة المختصرة (100.27.0): صورة صغيرة + الاسم بخط كبير + «دخل 07:42» بلون واضح + العدّاد + شارة الحالة."""
-        k = max(1.0, min(1.3, self.fk)); acc = QColor(accent(i)); on = i["state"] == "in"
-        bg = QColor("#111827" if dark else "#FFFFFF") if (on or i["month_over"]) else QColor("#0B1220" if dark else "#F8FAFC")
-        ink, sub = QColor("#F1F5F9" if dark else NAVY), QColor("#94A3B8" if dark else "#64748B")
-        path = QPainterPath(); path.addRoundedRect(r, 14, 14)
-        if i["month_over"] or i["forgot"]:
-            glow = QColor(acc); glow.setAlpha(90 if (not i["month_over"] or self.blink) else 40); pen = QPen(glow); pen.setWidthF(4); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(path)
-        p.fillPath(path, bg)
-        pen = QPen(QColor("#334155" if dark else "#E2E8F0")); pen.setWidthF(1); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(path)
-        p.save(); p.setClipPath(path); p.fillRect(QRectF(r.right() - 5, r.y(), 5, r.height()), acc); p.restore()
-        pad = 12; R = r.right() - pad - 4; Lx = r.left() + pad
-        ar = 17 * k; c = QPointF(R - ar, r.top() + 12 + ar)
-        av = QColor(AVATARS[i["id"] % len(AVATARS)])
-        if not on:
-            av.setAlpha(170)
-        p.setPen(Qt.NoPen); p.setBrush(av); p.drawEllipse(c, ar, ar)
-        parts = [w for w in i["name"].split() if w]
-        ini = (parts[0][:1] + ("‌" + parts[1][:1] if len(parts) > 1 else "")) if parts else "؟"
-        self._font(p, fam, 12 * k); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(c.x() - ar, c.y() - ar, 2 * ar, 2 * ar), Qt.AlignCenter, ini)
-        p.setPen(QPen(bg, 2)); p.setBrush(acc); p.drawEllipse(QPointF(c.x() - ar + 4, c.y() + ar - 4), 5, 5)
-        nx2 = c.x() - ar - 8; w = nx2 - Lx
-        for px in (15.5 * k, 14.5 * k, 13.5 * k, 12.5):          # الاسم كاملاً: نصغّر الخط قليلاً قبل أي قصّ
-            f = self._font(p, fam, px)
-            if QFontMetricsF(f).horizontalAdvance(i["name"]) <= w:
-                break
-        p.setPen(ink)
-        p.drawText(QRectF(Lx, r.top() + 8, w, 24 * k), Qt.AlignRight | Qt.AlignVCenter, QFontMetricsF(f).elidedText(i["name"], Qt.ElideRight, max(30, w)))
-        f = self._font(p, fam, 11 * k, False); p.setPen(sub)
-        p.drawText(QRectF(Lx, r.top() + 8 + 24 * k, w, 17 * k), Qt.AlignRight | Qt.AlignVCenter, QFontMetricsF(f).elidedText(i["dept"], Qt.ElideLeft, max(30, w)))
-        # سطر الدخول: «دخل 07:42» بخط عريض ملوّن — أهم معلومة بعد الاسم
-        y2 = r.top() + 12 + 2 * ar + 6
-        if i["first"]:
-            t_in = i["first"].strftime("%H:%M")
-            self._font(p, fam, 12 * k, False); p.setPen(sub); lab = T("دخل")
-            lw = QFontMetricsF(p.font()).horizontalAdvance(lab + " ")
-            p.drawText(QRectF(R - lw, y2, lw, 26 * k), Qt.AlignRight | Qt.AlignVCenter, lab)
-            self._font(p, fam, 19 * k); p.setPen(QColor(GREEN if (on and not i["late"]) else (AMBER if i["late"] else sub)))
-            p.setLayoutDirection(Qt.LeftToRight); p.drawText(QRectF(R - lw - 90 * k, y2, 90 * k, 26 * k), Qt.AlignRight | Qt.AlignVCenter, t_in); p.setLayoutDirection(Qt.LayoutDirectionAuto)
-        else:
-            bl = badges(i, self.cur)
-            if bl:
-                text, bgc, fg = bl[0]; f = self._font(p, fam, 11 * k); bw = QFontMetricsF(f).horizontalAdvance(text) + 16
-                br = QRectF(R - bw, y2 + 3, bw, 20 * k); bp = QPainterPath(); bp.addRoundedRect(br, 10, 10); p.fillPath(bp, QColor(bgc)); p.setPen(QColor(fg)); p.drawText(br, Qt.AlignCenter, text)
-        # العدّاد يساراً
-        sec = L.live_seconds(i, now) if on else i["today_sec"]
-        clock = L.fmt_hms(sec, on) if i["state"] in ("in", "left") else "--:--"
-        self._font(p, fam, 17 * k); p.setPen(ink if on else sub)
-        p.setLayoutDirection(Qt.LeftToRight); p.drawText(QRectF(Lx, y2, (R - Lx) * 0.5, 26 * k), Qt.AlignLeft | Qt.AlignVCenter, clock); p.setLayoutDirection(Qt.LayoutDirectionAuto)
-        # شريط تقدّم اليوم بأسفل البطاقة
-        pct = min(1.0, sec / (i["day_req"] * 3600.0)) if i["day_req"] else 0.0
-        bar = QRectF(Lx, r.bottom() - 11, R - Lx, 5); bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, QColor("#1F2937" if dark else "#E2E8F0"))
-        if pct > 0:
-            fr = QRectF(bar.right() - bar.width() * pct, bar.y(), bar.width() * pct, 5); fp = QPainterPath(); fp.addRoundedRect(fr, 2.5, 2.5); p.fillPath(fp, acc if on else QColor(GREY))
+        hrs = sum(L.live_seconds(i) for i in grp)
+        p.drawText(r.adjusted(16, 0, -16, 0), Qt.AlignVCenter | Qt.AlignLeft,
+                   "%s %d / %d  ·  %s %s" % (T("مداوم الآن"), n_in, len(grp), T("ساعات اليوم"), L.fmt_hms(hrs, False)))
 
     def _card(self, p, r, i, now, fam, dark):
-        if self.size == "compact":
-            return self._mini(p, r, i, now, fam, dark)
-        k = SIZES[self.size][2]
+        k = 1.12 if self.big else SMALL
         acc = QColor(accent(i)); on = i["state"] == "in"
         bg = QColor("#111827" if dark else "#FFFFFF")
         if not on and not i["month_over"]:
@@ -331,8 +259,7 @@ class _HeadKpi(QFrame):
         super().__init__(); self.setObjectName("headkpi"); self._hot, self._col = hot, color
         v = QVBoxLayout(self); v.setContentsMargins(10, 3, 10, 4); v.setSpacing(0)
         self.v = QLabel("—"); self.v.setAlignment(Qt.AlignCenter); v.addWidget(self.v)
-        t = QLabel(T(title)); t.setAlignment(Qt.AlignCenter); t.setStyleSheet("font-size:10.5px;font-weight:700;color:rgba(255,255,255,.82);background:transparent")
-        t.setWordWrap(True); t.setMinimumWidth(60); self.setMaximumWidth(130); v.addWidget(t)      # 100.27.0: العنوان الطويل يلتف سطرين بدل توسيع الصفحة
+        t = QLabel(T(title)); t.setAlignment(Qt.AlignCenter); t.setStyleSheet("font-size:10.5px;font-weight:700;color:rgba(255,255,255,.82);background:transparent"); v.addWidget(t)
         self.mark(False)
 
     def mark(self, on):
@@ -385,18 +312,10 @@ class WallWindow(QDialog):
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 14)
         top = QHBoxLayout(); self.title = QLabel(); self.title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F3DFA6" if _dark() else NAVY)); top.addWidget(self.title)
         top.addStretch(); self.clock = QLabel(); self.clock.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#FFFFFF" if _dark() else "#1E3A8A")); top.addWidget(self.clock)
-        from . import uiscale as U
-        self.repo = page.repo
-        for txt, d_ in (("➖ " + T("أصغر"), -1), ("➕ " + T("أكبر"), 1)):            # 100.27.0: حجم البطاقات من شاشة العرض نفسها
-            b_ = QPushButton(txt); b_.setMinimumHeight(34); b_.clicked.connect(lambda _=False, dd=d_: self.resize_cards(dd)); top.addWidget(b_)
         x = QPushButton(T("خروج (Esc)")); x.clicked.connect(self.reject); top.addWidget(x); v.addLayout(top)
-        self.grid = LiveGrid(big=True, size=page.repo.setting(U.WALL_KEY, "compact") or "compact"); self.grid.fk = U.font_pct(page.repo) / 100.0; sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.grid)
+        self.grid = LiveGrid(big=True); sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.grid)
         sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent"); v.addWidget(sc, 1)
         self._t = QTimer(self); self._t.timeout.connect(self.sync); self._t.start(1000); self.sync(True)
-
-    def resize_cards(self, d):
-        from . import uiscale as U
-        i = max(0, min(len(ORDER) - 1, ORDER.index(self.grid.size) + d)); self.grid.set_size(ORDER[i]); self.repo.set_setting(U.WALL_KEY, ORDER[i])
 
     def sync(self, force=False):
         self.clock.setText(datetime.now().strftime("%H:%M:%S"))
@@ -443,27 +362,15 @@ class LivePage(Page):
         self.period.currentIndexChanged.connect(lambda *_: self.reload())
         self.bydept.toggled.connect(lambda *_: self.apply()); self.q.textChanged.connect(lambda *_: self.apply())
         for w in (self.dept, self.sort, self.period):
-            w.setMinimumHeight(32); w.setMinimumWidth(0); w.setMaximumWidth(150); w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); w.setMinimumContentsLength(5); tr.addWidget(w)
-        tr.addWidget(self.bydept)
-        self.csize = QComboBox(); self.csize.setToolTip(T("حجم البطاقات")); self.csize.setMinimumHeight(32)        # 100.27.0
-        from . import uiscale as _U
-        for kk, t in (("compact", "صغيرة"), ("normal", "متوسطة"), ("large", "كبيرة")):
-            self.csize.addItem(T(t), kk)
-        self.csize.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); self.csize.setMinimumContentsLength(5); self.csize.setMaximumWidth(110)
-        self.csize.setCurrentIndex(max(0, self.csize.findData(repo.setting(_U.LIVE_KEY, "normal") or "normal")))
-        self.csize.currentIndexChanged.connect(lambda *_: (self.grid.set_size(self.csize.currentData()), self.repo.set_setting(_U.LIVE_KEY, self.csize.currentData())))
-        tr.addWidget(self.csize)
-        # 100.27.0: البحث وأزرار العرض والتصدير بسطر ثانٍ حتى لا تصير الصفحة أعرض من شاشة اللابتوب (كانت تحتاج 1400px)
-        tr2 = QHBoxLayout(); tr2.setSpacing(6); tr.addStretch()
-        self.q.setMaximumWidth(260); tr2.addWidget(self.q, 1); tr2.addStretch(2)
-        wb = QPushButton(T("🖥 عرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr2.addWidget(wb)
+            w.setMinimumHeight(32); w.setMinimumWidth(0); w.setMaximumWidth(150); w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); w.setMinimumContentsLength(7); tr.addWidget(w)
+        tr.addWidget(self.bydept); tr.addStretch(); tr.addWidget(self.q)
+        wb = QPushButton(T("🖥 عرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr.addWidget(wb)
         for text, kind in (("PDF", "pdf"), ("Excel", "xlsx")):
-            b = QPushButton(text); b.clicked.connect(lambda _=False, kk=kind: self.export(kk)); tr2.addWidget(b)
-        self.v.addLayout(tr); self.v.addLayout(tr2)
+            b = QPushButton(text); b.clicked.connect(lambda _=False, kk=kind: self.export(kk)); tr.addWidget(b)
+        self.v.addLayout(tr)
         self._legend = "<span style='color:#F59E0B'>●</span> %s &nbsp; <span style='color:#EA580C'>●</span> %s &nbsp; <span style='color:#E11D48'>●</span> %s &nbsp; <span style='color:#10B981'>●</span> %s" % (
             T("أكمل ساعات اليوم"), T("اقترب من حد الشهر أو نسي بصمة الخروج"), T("يومض: تجاوز ساعات الشهر"), T("ضمن الحد"))
-        from . import uiscale as U
-        self.grid = LiveGrid(size=repo.setting(U.LIVE_KEY, "normal") or "normal"); self.grid.fk = U.font_pct(repo) / 100.0; self.grid.clicked.connect(self.detail)
+        self.grid = LiveGrid(); self.grid.clicked.connect(self.detail)
         self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.sc.setFrameShape(QFrame.NoFrame); self.sc.setWidget(self.grid); self.sc.setMinimumHeight(300); self.sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent")
         self.v.addWidget(self.sc, 1)

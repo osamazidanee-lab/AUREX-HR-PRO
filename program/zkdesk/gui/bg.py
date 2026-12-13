@@ -241,9 +241,8 @@ class GlassTile(QAbstractButton):
         p.setPen(QColor(theme.ink("#1E293B"))); f = QFont(self.font()); f.setBold(True)
         tr = QRectF(r.x() + 2, badge.bottom() + 3, r.width() - 4, r.bottom() - badge.bottom() - 3)
         from PySide6.QtGui import QFontMetricsF
-        lp = getattr(self, "label_px", None)                        # 100.27.0: خط الاسم من إعداد الحجم (لا يصغر تحت 11)
-        base = lp if lp else max(10, min(12, int(tr.height() / 2.45)))
-        for px in range(base, (max(11, base - 3) if lp else 8) - 1, -1):
+        base = max(10, min(12, int(tr.height() / 2.45)))            # حجم موحّد لكل البلاطات بنفس الارتفاع (يتسع سطرين)
+        for px in range(base, 8, -1):
             f.setPixelSize(px); fm = QFontMetricsF(f)
             if fm.boundingRect(tr, int(Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap), self.title).height() <= tr.height():
                 break
@@ -311,7 +310,7 @@ class DockItem(QAbstractButton):
     def __init__(self, key, title, hint, icon, color, parent=None, action=False):
         super().__init__(parent)
         self.key, self.title, self.hint, self.icon_name, self.color, self.action = key, title, hint, icon, QColor(color), action
-        self.value = "—"; self.hover = 0.0; self.target = 0.0; self._cache = {}; self.fs = 1.0   # fs: تكبير الخط (100.27.0)
+        self.value = "—"; self.hover = 0.0; self.target = 0.0; self._cache = {}
         self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(82); self.setMinimumWidth(90 if action else 150)
         self.setSizePolicy(QSizePolicy.Expanding if not action else QSizePolicy.Fixed, QSizePolicy.Fixed); self.setToolTip("%s — %s" % (title, hint) if hint else title)
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
@@ -343,7 +342,7 @@ class DockItem(QAbstractButton):
         R = QRectF(self.rect())
         if hv > 0.01:                                         # خلفية خفيفة عند المرور
             bgp = QPainterPath(); bgp.addRoundedRect(R.adjusted(2, 4, -2, -4), 18, 18); f0 = QColor(self.color); f0.setAlpha(int(22 * hv)); p.fillPath(bgp, f0)
-        s = min(46 * self.fs, self.height() - 22) + 10 * hv             # تكبير «الماك» عند المرور (أصغر قليلاً بالشاشات القصيرة)
+        s = min(46, self.height() - 22) + 10 * hv             # تكبير «الماك» عند المرور (أصغر قليلاً بالشاشات القصيرة)
         cy = R.center().y() - 3 - 4 * hv
         ix = (R.right() - 12 - s) if rtl else (R.left() + 12)
         if self.action:
@@ -364,8 +363,8 @@ class DockItem(QAbstractButton):
         gpx = self._glyph(int(s * 0.52)); p.drawPixmap(int(box.center().x() - gpx.width() / 2), int(box.center().y() - gpx.height() / 2), gpx)
         f = QFont(self.font())
         if self.action:
-            f.setPixelSize(int(12 * self.fs)); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
-            p.drawText(QRectF(R.x(), box.bottom() + 3, R.width(), 18 * self.fs), Qt.AlignHCenter | Qt.AlignTop, self.title); p.end(); return
+            f.setPixelSize(11); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
+            p.drawText(QRectF(R.x(), box.bottom() + 3, R.width(), 16), Qt.AlignHCenter | Qt.AlignTop, self.title); p.end(); return
         # نقطة «تعمل» تحت الأيقونة إن كان في موظفين بهذه الحالة
         try:
             n = int(self.value)
@@ -378,20 +377,20 @@ class DockItem(QAbstractButton):
         al = (Qt.AlignRight if rtl else Qt.AlignLeft)
         compact = R.height() < 74                                  # شاشة قصيرة: رقم أصغر شوي وبلا السطر الثالث
         tx.adjust(0, -4 if compact else 0, 0, 0)
-        nh = int((30 if compact else 36) * self.fs)
-        f.setPixelSize(int((26 if compact else 30) * self.fs)); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink(self.color.darker(115).name())))
+        nh = 30 if compact else 36
+        f.setPixelSize(26 if compact else 30); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink(self.color.darker(115).name())))
         p.drawText(QRectF(tx.x(), tx.y(), tx.width(), nh), al | Qt.AlignVCenter, self.value)
         from PySide6.QtGui import QFontMetricsF
-        for px in (int(14 * self.fs), int(13 * self.fs), 12, 11):
+        for px in (13, 12, 11, 10):
             f.setPixelSize(px)
             if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width():
                 break
         p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
-        p.drawText(QRectF(tx.x(), tx.y() + nh, tx.width(), 20 * self.fs), al | Qt.AlignVCenter, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tx.width()))
+        p.drawText(QRectF(tx.x(), tx.y() + nh, tx.width(), 18), al | Qt.AlignVCenter, self.title)
         if compact:
             p.end(); return
-        f.setPixelSize(int(11 * self.fs)); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
-        p.drawText(QRectF(tx.x(), tx.y() + nh + 20 * self.fs, tx.width(), 15 * self.fs), al | Qt.AlignVCenter, QFontMetricsF(f).elidedText(self.hint, Qt.ElideRight, tx.width()))
+        f.setPixelSize(10); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
+        p.drawText(QRectF(tx.x(), tx.y() + 53, tx.width(), 14), al | Qt.AlignVCenter, self.hint)
         p.end()
 
 
