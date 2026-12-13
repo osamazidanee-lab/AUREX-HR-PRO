@@ -89,7 +89,7 @@ def snapshot(repo, now=None, period="month", emp_id=None):
     for x in full:
         e = x["emp"]; px = by_id.get(e["id"], x)
         fn = A.resolver(e, shifts, pats, dflt)
-        hrs = lambda d: shift_hours(fn(d)) if fn(d) is not None else 0.0
+        hrs = lambda d, fn=fn: shift_hours(fn(d)) if fn(d) is not None else 0.0
         # ---- المطلوب: أيام العمل المجدولة له (بلا عطل/راحة/إجازات)
         req_month = req_sofar = 0.0; work_days = present_days = 0; dots = []
         for r in x["rows"]:

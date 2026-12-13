@@ -15,10 +15,10 @@ from .. import perms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
 from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
-from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
+from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.25.1"
+VERSION = "100.26.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -990,7 +990,8 @@ class MainWindow(QMainWindow):
 
     def _auto_tick(self):
         """كل دقيقة: سحب تلقائي إن حان وقته + تقارير تيليجرام المستحقة (في خيط خلفي)."""
-        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
+        # 100.26.0: قفل الشاشة لا يوقف السحب — كان يتوقف طوال فترة القفل فتتأخر البصمات حتى يفتح أحد البرنامج
+        if self._auto_busy or getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
             return
         import threading
         self._auto_busy = True

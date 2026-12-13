@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTe
 
 from .. import cloudclient
 from ..i18n import T
-from .pages import Page, icon_btn, run_bg, say
+from .pages import Page, icon_btn, run_bg
 from .syscenter import _card
 
 
