@@ -475,9 +475,25 @@ class NetworkPage(Page):
                 return say(self, "اسم الملف يجب أن يحتوي رقم النسخة مثل AUREX_HR_PRO_Setup_100.10.1.exe", True)
 
             def work():
+                # 100.29.2: المثبّت من ملف يُنشر فقط إن كانت بصمته في latest.json موقّع (بجانب الملف أو من الإنترنت)،
+                # لأن الأجهزة الفرعية ترفض أي مثبّت غير موقّع بمفتاح التحديثات.
+                import json as _json, os as _os
                 sha = hashlib.sha256(open(p, "rb").read()).hexdigest()
-                netsys.publish_update(self.repo.db, p, m.group(1), sha, "", self.repo.setting("net_forced", "0") == "1")
-                return m.group(1)
+                docs = []
+                side = _os.path.join(_os.path.dirname(p), "latest.json")
+                try:
+                    docs.append(_json.load(open(side, encoding="utf-8")))
+                except (OSError, ValueError):
+                    pass
+                sig = netsys.find_signed(sha, docs)
+                if sig is None:
+                    sig = netsys.find_signed(sha, [selfupdate.check_raw("0") or {}])
+                if sig is None:
+                    raise ValueError("هذا المثبّت غير موقّع بمفتاح البرنامج (لم أجد بصمته في ملف التحديث latest.json الموقّع). "
+                                     "انشره من الإنترنت، أو ضع ملف latest.json الرسمي بجانبه في نفس المجلد.")
+                netsys.publish_update(self.repo.db, p, sig["version"], sha, "", self.repo.setting("net_forced", "0") == "1",
+                                      sig["slot"], sig.get("url", ""), sig.get("sig", ""))
+                return sig["version"]
 
         def done(v, err):
             if err:
@@ -511,9 +527,8 @@ class NetworkPage(Page):
             self.log("تحويل الجهاز إلى سيرفر رئيسي (SQL Server)")
             from . import bgmode                                      # 100.15.0: السيرفر يعمل بالخلفية دائماً ومع تشغيل ويندوز
             try:
-                self.repo.set_setting("run_bg", "1")
-                if self.win is not None and getattr(self.win, "user", None):
-                    self.repo.set_setting("bg_user", self.win.user["username"])
+                u = self.win.user["username"] if self.win is not None and getattr(self.win, "user", None) else None
+                bgmode.set_wanted(self.repo, True, u)                  # 100.15.2: إعداد خاص بهذا الجهاز
             except Exception:
                 pass
             bgmode.set_autostart(True)

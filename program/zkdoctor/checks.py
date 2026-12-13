@@ -12,10 +12,6 @@ class Check:
     def __init__(self, cid, title, status, detail, fix=None, fix_label="", manual=""):
         self.id, self.title, self.status, self.detail, self.fix, self.fix_label, self.manual = cid, title, status, detail, fix, fix_label, manual
 
-    def as_dict(self):
-        return dict(id=self.id, title=self.title, status=self.status, detail=self.detail, fix=self.fix, manual=self.manual)
-
-
 class Ctx:
     """بيئة الفحص؛ تُستبدل دوالها في الاختبار."""
     def __init__(self, app_dir=None, backups=None):

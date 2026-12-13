@@ -148,17 +148,27 @@ def rediscover(conn_file, master_key, probe=None, finder=None, resolver=None):
         return None                                           # العنوان المحفوظ يعمل
     cands = []
     main = (cfg.get("main") or "").strip()
+    # 100.29.2 (أمان): الردود الموقّعة أولاً، وبالعناوين الموقّعة داخل الرد فقط. قبل هذا كان عنوان المُرسِل (from) — وهو
+    # غير موقّع — يُجرَّب قبلها: جهاز غريب على الشبكة يرى النداء (بث عام)، يطلب رداً موقّعاً من السيرفر الحقيقي بنفس
+    # الرقم العشوائي ثم يعيد إرساله من عنوانه هو، فيتحوّل الجهاز الفرعي إليه ويرسل له حساب SQL وكلمة سره.
+    # واسم الجهاز (DNS/LLMNR — يمكن انتحاله على الشبكة) يُجرَّب بعد الردود الموقّعة لا قبلها.
+    replies = (finder or broadcast_find)(master_key, cfg.get("database", ""))
+    replies.sort(key=lambda r: 0 if main and r.get("host", "").lower() == main.lower() else 1)   # الموقّع من نفس السيرفر أولاً
+    for r in replies:
+        signed = [str(x) for x in (r.get("ips") or []) if x]
+        try:
+            rp = int(r.get("port") or port)
+        except (TypeError, ValueError):
+            rp = port
+        if r.get("from") and str(r.get("from")) in signed:
+            cands.append((str(r.get("from")), rp))
+        for ip in signed:
+            cands.append((ip, rp))
     if main:
         try:
             cands.append(((resolver or socket.gethostbyname)(main), port))
         except OSError:
             pass
-    replies = (finder or broadcast_find)(master_key, cfg.get("database", ""))
-    replies.sort(key=lambda r: 0 if main and r.get("host", "").lower() == main.lower() else 1)   # الموقّع من نفس السيرفر أولاً
-    for r in replies:
-        for ip in [r.get("from")] + list(r.get("ips") or []):
-            if ip:
-                cands.append((ip, int(r.get("port") or port)))
     for ip, p in dict.fromkeys(cands):
         if ip != oh and probe(ip, p):
             new = "%s,%d" % (ip, p)

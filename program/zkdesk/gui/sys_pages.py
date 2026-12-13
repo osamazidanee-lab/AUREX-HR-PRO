@@ -16,25 +16,6 @@ AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخمي
 AR_MON = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"]
 
 
-class Clock(QWidget):
-    """ساعة حيّة + تاريخ بالعربية في الشريط العلوي."""
-    def __init__(self):
-        super().__init__()
-        v = QVBoxLayout(self); v.setContentsMargins(8, 0, 8, 0); v.setSpacing(0)
-        self.t = QLabel(); self.t.setObjectName("clock"); self.t.setAlignment(Qt.AlignCenter)
-        self.d = QLabel(); self.d.setObjectName("date"); self.d.setAlignment(Qt.AlignCenter)
-        v.addWidget(self.t); v.addWidget(self.d); self.h12 = False         # 100.14.0: نظام 12 ساعة اختياري
-        self.tick(); self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(1000)
-
-    def tick(self):
-        n = datetime.now()
-        if self.h12:
-            self.t.setText("%d:%s %s" % ((n.hour % 12) or 12, n.strftime("%M:%S"), "ص" if n.hour < 12 else "م"))
-        else:
-            self.t.setText(n.strftime("%H:%M:%S"))
-        self.d.setText(T("%s %d %s %d" % (AR_DAYS[n.weekday()], n.day, AR_MON[n.month - 1], n.year)))      # T: بالإنجليزي «Saturday 12 December 2026»
-
-
 def ask_password(parent, title, label):
     pw, ok = QInputDialog.getText(parent, title, label, QLineEdit.Password)
     return pw if ok else None
@@ -52,14 +33,23 @@ def do_backup(parent, repo, tables=None, label="all", user=""):
         path, _ = QFileDialog.getSaveFileName(parent, "حفظ النسخة الاحتياطية", path, "نسخة احتياطية (*.zkbak)")
         if not path:
             return None
-    with open(path, "wb") as f:
-        f.write(backup.make(repo, pw, tables))
+    backup.write_file(path, backup.make(repo, pw, tables))     # تُبنى أولاً ثم كتابة ذرّية: الفشل لا يترك ملفاً فارغاً
     try:
         repo.audit(user, "نسخة احتياطية: %s" % label)
     except Exception:
         pass
     say(parent, "تم حفظ النسخة الاحتياطية المشفّرة:\n%s" % path, False, "نسخ احتياطي")
     return path
+
+
+def _is_admin(repo, username):
+    """100.29.2: هل المستخدم الحالي مدير نظام؟ (من القاعدة نفسها، لا من الواجهة)"""
+    from .. import perms
+    try:
+        r = repo.db.one("SELECT role, perms FROM users WHERE username=? AND active=1", (str(username or "").strip().lower(),))
+        return bool(r) and "*" in perms.parse(dict(r))
+    except Exception:
+        return False
 
 
 def do_restore(parent, repo, tables=None, label="الكل", user="", path=None, pw=None):
@@ -72,7 +62,7 @@ def do_restore(parent, repo, tables=None, label="الكل", user="", path=None, 
     if not pw:
         return None
     try:
-        n = backup.restore(repo, open(path, "rb").read(), pw, tables)
+        n = backup.restore(repo, open(path, "rb").read(), pw, tables, admin=_is_admin(repo, user))
     except backup.BackupError as e:
         say(parent, str(e), True, "استرجاع"); return None
     try:
@@ -971,7 +961,10 @@ class UpdatePage(Page):
             if err:
                 say(self, str(err), True, "التحديث"); self.go.setEnabled(True); return
             self.status.setText("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث...")
-            selfupdate.install_and_restart(path)
+            try:
+                selfupdate.install_and_restart(path)
+            except selfupdate.UpdateError as e:              # 100.29.2: الملف تغيّر بعد التحقق
+                say(self, str(e), True, "التحديث"); self.go.setEnabled(True)
         pages.run_bg(self, lambda: selfupdate.download(self.info), done)
 
 

@@ -80,8 +80,21 @@ def discover(timeout=2.5, sock_factory=None):
     return ""
 
 
+def lan_http_url(u):
+    """100.29.2 (أمان): رابط الراوتر (UPnP) يجب أن يكون http(s) على عنوان داخلي — لا file:// ولا عنواناً على الإنترنت.
+    الرابط يصل من أي جهاز على الشبكة يرد على نداء SSDP، ويُحفظ بالقاعدة المشتركة ويُستعمل كل ساعة."""
+    try:
+        p = urllib.parse.urlsplit(str(u or ""))
+        host = p.hostname or ""
+        return p.scheme in ("http", "https") and bool(host) and classify_ip(host) == "private"
+    except ValueError:
+        return False
+
+
 def control_url(desc_url, fetch=None):
     """← (controlURL, serviceType) لخدمة WANIPConnection/WANPPPConnection."""
+    if fetch is None and not lan_http_url(desc_url):
+        return "", ""
     xml = (fetch or (lambda u: urllib.request.urlopen(u, timeout=5).read()))(desc_url)
     root = ET.fromstring(xml)
     ns = {"d": "urn:schemas-upnp-org:device-1-0"}
@@ -89,7 +102,10 @@ def control_url(desc_url, fetch=None):
     for svc in root.iter("{urn:schemas-upnp-org:device-1-0}service"):
         st = svc.findtext("d:serviceType", default="", namespaces=ns)
         if "WANIPConnection" in st or "WANPPPConnection" in st:
-            return urllib.parse.urljoin(base, svc.findtext("d:controlURL", default="", namespaces=ns)), st
+            cu = urllib.parse.urljoin(base, svc.findtext("d:controlURL", default="", namespaces=ns))
+            if fetch is None and not lan_http_url(cu):
+                return "", ""
+            return cu, st
     return "", ""
 
 
@@ -220,7 +236,7 @@ def renew(repo, ops=None):
     out = {}
     try:
         u = json.loads(repo.setting("ext_upnp", "") or "{}")
-        if u.get("url"):
+        if u.get("url") and ("add" in ops or lan_http_url(u["url"])):       # 100.29.2: رابط من القاعدة المشتركة — داخلي فقط
             (ops.get("add") or (lambda: add_mapping(u["url"], u["st"], u["port"], u["lan"], int(repo.num_setting("mobile_port", 8787)))))()
             out["upnp"] = True
     except Exception:

@@ -23,12 +23,12 @@ def prev_month(m, k=1):
     return "%04d-%02d" % (y, mo)
 
 
-def _month(repo, m, today=None):
+def _month(repo, m, today=None, ctx=None):
     key = (id(repo), m, (today or date.today()).isoformat())
     c = _cache.get(key)
     if c and time.time() - c[0] < 600:
         return c[1]
-    data = A.month_all(repo, m, today=today)
+    data = A.month_all(repo, m, today=today, ctx=ctx)
     _cache[key] = (time.time(), data)
     return data
 
@@ -149,9 +149,10 @@ def warnings_count(repo):
 def build(repo, month=None, months_back=5, today=None):
     """التقرير الكامل للصفحة والجوال والمساعد."""
     today = today or date.today(); month = month or today.strftime("%Y-%m")
-    cur_rows = _month(repo, month, today)
+    ctx = {}                                          # 100.29.2: البيانات الثابتة تُقرأ مرة واحدة لكل الأشهر
+    cur_rows = _month(repo, month, today, ctx)
     cur = month_summary(cur_rows)
-    prevs = [month_summary(_month(repo, prev_month(month, k), today)) for k in range(months_back, 0, -1)]
+    prevs = [month_summary(_month(repo, prev_month(month, k), today, ctx)) for k in range(months_back, 0, -1)]
     last = prevs[-1] if prevs else None
     el, tot = _workdays_progress(month, today)
     fc = forecast_ot([(p["ot_hours"], p["ot_cost"]) for p in prevs if p["ot_hours"] or p["ot_cost"]], cur["ot_hours"], cur["ot_cost"], el, tot)

@@ -124,7 +124,11 @@ def _download(info, progress=None):
     url, sha = info.get("url", ""), (info.get("sha256") or "").lower()
     if not url or not sha:
         raise UpdateError("ملف التحديث غير مكتمل")
-    tmp = os.path.join(tempfile.gettempdir(), "OZ_HR_Update_%s.exe" % info.get("version", "x"))
+    # 100.29.2: مجلد جديد خاص بكل تنزيل (mkdtemp) بدل اسم ثابت متوقَّع في TEMP — لا يستطيع برنامج آخر تحضير الملف
+    # مسبقاً أو استبداله بين فحص البصمة والتشغيل؛ والاسم من رقم النسخة بعد تنظيفه.
+    import re
+    folder = tempfile.mkdtemp(prefix="AUREX_upd_", dir=tempfile.gettempdir())
+    tmp = os.path.join(folder, "OZ_HR_Update_%s.exe" % re.sub(r"[^0-9A-Za-z._-]", "", str(info.get("version", "x"))))
     h = hashlib.sha256()
     try:
         with urllib.request.urlopen(url, timeout=20) as r, open(tmp, "wb") as f:
@@ -151,11 +155,30 @@ def _download(info, progress=None):
         except OSError:
             pass
         raise UpdateError("ملف التحديث لا يطابق البصمة المتوقعة — أُلغي لحمايتك")
+    expect(tmp, sha)
     return tmp
+
+
+_EXPECTED = {}          # 100.29.2: مسار المثبّت ← البصمة الموقّعة (يُعاد فحصها لحظة التشغيل)
+
+
+def expect(path, sha256):
+    _EXPECTED[os.path.abspath(path)] = (sha256 or "").lower()
+
+
+def verify_file(path, sha256):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest().lower() == (sha256 or "").lower()
 
 
 def install_and_restart(installer_path):
     """يشغّل المثبّت بصمت (يبقي بياناتك وترخيصك) ثم يُنهي البرنامج الحالي ليكمل المثبّت ويعيد تشغيله."""
+    want = _EXPECTED.get(os.path.abspath(installer_path))
+    if want is not None and not verify_file(installer_path, want):         # 100.29.2: تغيّر الملف بعد التنزيل = لا تشغيل
+        raise UpdateError("ملف التحديث تغيّر بعد التحقق منه — أُلغي لحمايتك")
     flags = ["/VERYSILENT", "/NORESTART", "/SUPPRESSMSGBOXES", "/RESTARTAPPLICATIONS"]
     if sys.platform == "win32":
         # بدون هذا يرث البرنامج المعاد فتحه متغيرات PyInstaller للنسخة المغلقة فيفشل تشغيله

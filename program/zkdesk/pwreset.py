@@ -172,3 +172,50 @@ def owner_account(db, username, new_password, now=None):
                         "created": now.strftime("%Y-%m-%d %H:%M")})
     _audit(db, name, "إنشاء حساب مدير نظام جديد بكود المالك (نسيان اسم المستخدم وكلمة السر)", now)
     return "new", name
+
+
+# ---- 100.29.2: كود المالك [ZK-SQL] لاسترجاع حساب المدير يُستعمل مرة واحدة فقط
+# نفس الكود صالح 48 ساعة ويُحفظ نصّه بالإعدادات حين يُستعمل لفتح إدارة SQL Server؛ بدون هذا القيد يستطيع أي شخص يصل
+# لذلك الكود (رسالة تيليجرام/البريد، الإعدادات، نسخة احتياطية) أن ينشئ لنفسه حساب «مدير نظام» خلال الـ48 ساعة.
+USED_KEY = "owner_codes_used"
+
+
+def _code_fp(text):
+    from zkapp import licformat as lf
+    core = lf.clean_code(lf.extract_code(str(text or ""), lf.TAG_SQL))
+    return hashlib.sha256(("aurex-owner|" + core).encode()).hexdigest() if core else ""
+
+
+def _used(db):
+    try:
+        r = db.one("SELECT v FROM meta WHERE k=?", (USED_KEY,))
+        d = json.loads(r["v"]) if r and r["v"] else []
+        return [x for x in d if isinstance(x, str)] if isinstance(d, list) else []
+    except Exception:
+        return []
+
+
+def owner_code_used(db, text):
+    """True إن استُعمل هذا الكود من قبل (لاسترجاع حساب، أو هو كود فتح إدارة SQL Server المحفوظ)."""
+    fp = _code_fp(text)
+    if not fp:
+        return False
+    if fp in _used(db):
+        return True
+    try:
+        r = db.one("SELECT v FROM meta WHERE k=?", ("cfg_sql_owner_code",))
+        return bool(r and r["v"]) and _code_fp(r["v"]) == fp
+    except Exception:
+        return False
+
+
+def mark_owner_code(db, text):
+    fp = _code_fp(text)
+    if not fp:
+        return
+    d = (_used(db) + [fp])[-200:]
+    v = json.dumps(d)
+    if db.one("SELECT v FROM meta WHERE k=?", (USED_KEY,)):
+        db.x("UPDATE meta SET v=? WHERE k=?", (v, USED_KEY))
+    else:
+        db.insert("meta", {"k": USED_KEY, "v": v})

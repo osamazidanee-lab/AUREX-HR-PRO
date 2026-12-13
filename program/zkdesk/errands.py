@@ -92,22 +92,65 @@ def board(repo, now=None):
     return {"pending": pick("pending"), "out": pick("out")}
 
 
-def private_map(repo):
-    """{emp_id: {YYYY-MM-DD: [(خرج, رجع)]}} للمشاوير الخاصة. بلا رجوع مسجَّل: حتى نهاية اليوم (يُقصّ عند آخر بصمة)."""
+def _parse_ts(s):
+    """مطابق لـ strptime(s, "%Y-%m-%d %H:%M:%S") (نفس النتيجة ونفس رفض القيم غير الصالحة) لكن أسرع بنحو 10 مرات —
+    مهم لأن خصم الإذن/الاستراحة يحلّل بصمات كل السنين مع كل كشف حضور."""
+    if len(s) == 19 and s.isascii() and s[4] == "-" and s[7] == "-" and s[10] == " " and s[13] == ":" and s[16] == ":" and s[:4].isdigit():
+        return datetime.fromisoformat(s)
+    return datetime.strptime(s, "%Y-%m-%d %H:%M:%S")
+
+
+def _code_ids(repo, emp=None):
+    """{رقم الموظف: معرّفه} لكل الموظفين (بمن فيهم المعطَّلين) — استعلام عمودين بدل فك تشفير كل الموظفين بصورهم.
+    emp (100.30.1): موظف واحد فقط ← رقمه هو فقط."""
+    if emp is not None:
+        return {str(emp["code"]): emp["id"]}
+    try:
+        return {str(r["code"]): r["id"] for r in repo.db.q("SELECT id, code FROM employees")}
+    except Exception:
+        return {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+
+
+def _window(d_from, d_to, emp, col="ts"):
+    """(شرط SQL، معاملات) لنافذة الأيام [d_from..d_to] ضمناً ولموظف واحد إن طُلب (100.30.1).
+    الإقران في _permit_intervals و_break_intervals لكل (موظف، يوم) على حدة، فبصمات الأيام خارج النافذة لا تغيّر
+    فترات أيام النافذة — والنتيجة لأيام النافذة مطابقة حرفياً لقراءة كل السنين."""
+    from datetime import timedelta as _td
+    sql, params = "", []
+    if d_from is not None:
+        sql += " AND %s>=?" % col; params.append(d_from.isoformat() + " 00:00:00")
+    if d_to is not None:
+        sql += " AND %s<?" % col; params.append((d_to + _td(days=1)).isoformat() + " 00:00:00")
+    if emp is not None:
+        sql += " AND code=?"; params.append(str(emp["code"]))
+    return sql, params
+
+
+def private_map(repo, d_from=None, d_to=None, emp=None):
+    """{emp_id: {YYYY-MM-DD: [(خرج, رجع)]}} للمشاوير الخاصة. بلا رجوع مسجَّل: حتى نهاية اليوم (يُقصّ عند آخر بصمة).
+    100.30.1 (5000 موظف): d_from/d_to (تواريخ، ضمناً) تحصر القراءة بأيام المدى المطلوب، وemp بموظف واحد — مفاتيح الأيام
+    داخل المدى تبقى مطابقة لقراءة كل التاريخ (الإقران لكل يوم على حدة). بلا معاملات: كل التاريخ كما كان."""
     out = {}
-    for r in repo.db.q("SELECT * FROM errands WHERE kind='private' AND status IN ('out','done')"):
+    sql, params = "SELECT * FROM errands WHERE kind='private' AND status IN ('out','done')", []
+    if d_from is not None:
+        sql += " AND day>=?"; params.append(d_from.isoformat())
+    if d_to is not None:
+        sql += " AND day<=?"; params.append(d_to.isoformat())
+    if emp is not None:
+        sql += " AND emp_id=?"; params.append(emp["id"])
+    for r in repo.db.q(sql, tuple(params)):
         try:
             a = datetime.strptime(r["out_ts"], "%Y-%m-%d %H:%M:%S")
             b = datetime.strptime(r["back_ts"] or r["day"] + " 23:59:59", "%Y-%m-%d %H:%M:%S")
         except ValueError:
             continue
         out.setdefault(r["emp_id"], {}).setdefault(r["day"], []).append((a, b))
-    _permit_intervals(repo, out)
-    _break_intervals(repo, out)
+    _permit_intervals(repo, out, d_from, d_to, emp)
+    _break_intervals(repo, out, d_from, d_to, emp)
     return out
 
 
-def _break_intervals(repo, out):
+def _break_intervals(repo, out, d_from=None, d_to=None, emp=None):
     """استراحات تطبيق الموظفين (بصمتا 2 و3 من الجوال، 10.9.0) تُخصم من ساعات اليوم:
     كلها إن كانت الاستراحة غير مدفوعة، أو ما زاد على المسموح فقط (العدد × المدة) إن فُعّل «التجاوز يُخصم».
     بصمات الاستراحة من أجهزة البصمة لا تتأثر (سلوكها كما كان)."""
@@ -116,12 +159,13 @@ def _break_intervals(repo, out):
     if c["break_paid"] and not c["break_over_late"]:
         return
     try:
-        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (2,3) AND source IN ('mobile','mobile-offline') ORDER BY ts")
+        w, wp = _window(d_from, d_to, emp)
+        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (2,3)" + w + " AND source IN ('mobile','mobile-offline') ORDER BY ts", tuple(wp))
     except Exception:
         return
     if not rows:
         return
-    ids = {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+    ids = _code_ids(repo, emp)
     by = {}
     for r in rows:
         by.setdefault((r["code"], str(r["ts"])[:10]), []).append((str(r["ts"])[:19], int(r["punch"])))
@@ -133,8 +177,8 @@ def _break_intervals(repo, out):
         spans = []
         for a, b in PK.pairs(lst, PK.BREAK_OUT, PK.BREAK_IN):
             try:
-                ta = datetime.strptime(a, "%Y-%m-%d %H:%M:%S")
-                tb = datetime.strptime(b, "%Y-%m-%d %H:%M:%S") if b else datetime.strptime(day + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+                ta = _parse_ts(a)
+                tb = _parse_ts(b) if b else _parse_ts(day + " 23:59:59")
             except ValueError:
                 continue
             spans.append((ta, tb))
@@ -149,27 +193,28 @@ def _break_intervals(repo, out):
             out.setdefault(eid, {}).setdefault(day, []).append((ta + timedelta(seconds=left), tb)); left = 0
 
 
-def _permit_intervals(repo, out):
+def _permit_intervals(repo, out, d_from=None, d_to=None, emp=None):
     """«خروج بإذن» ثم «رجوع من إذن» بالبصمة (حالتا 4 و5) تُخصمان من ساعات اليوم كالمشوار الخاص."""
     from . import punchkinds as PK
     try:
-        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (4,5) ORDER BY ts")
+        w, wp = _window(d_from, d_to, emp)
+        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (4,5)" + w + " ORDER BY ts", tuple(wp))
     except Exception:
         return
     if not rows:
         return
-    ids = {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
+    ids = _code_ids(repo, emp)
     by = {}
-    for r in rows:
-        by.setdefault(r["code"], []).append((r["ts"], int(r["punch"])))
-    for code, lst in by.items():
+    for r in rows:      # الإقران لكل يوم على حدة: خروج بلا رجوع لا يبتلع إذن يوم لاحق
+        by.setdefault((r["code"], str(r["ts"])[:10]), []).append((str(r["ts"]), int(r["punch"])))
+    for (code, _day), lst in by.items():
         eid = ids.get(code)
         if eid is None:
             continue
         for a, b in PK.pairs(lst, PK.PERMIT_OUT, PK.PERMIT_IN):
             try:
-                ta = datetime.strptime(a[:19], "%Y-%m-%d %H:%M:%S")
-                tb = datetime.strptime(b[:19], "%Y-%m-%d %H:%M:%S") if b else datetime.strptime(a[:10] + " 23:59:59", "%Y-%m-%d %H:%M:%S")
+                ta = _parse_ts(a[:19])
+                tb = _parse_ts(b[:19]) if b else _parse_ts(a[:10] + " 23:59:59")
             except ValueError:
                 continue
             out.setdefault(eid, {}).setdefault(a[:10], []).append((ta, tb))

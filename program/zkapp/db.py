@@ -203,27 +203,6 @@ def close():
         _c = _key = None
 
 
-def replace_all(data):
-    """يستبدل محتوى القاعدة بالكامل ببايتات SQLite (بعد التحقق)."""
-    global _c
-    with _lock:
-        _need()
-        t = sqlite3.connect(":memory:")
-        t.deserialize(data)
-        if t.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise ValueError("قاعدة البيانات داخل النسخة تالفة")
-        t.execute("SELECT count(*) FROM users"); t.execute("SELECT count(*) FROM punches")
-        keep = {k: meta_get(k) for k in ("license", "last_seen")}
-        _prepare(t)
-        old, _c = _c, t
-        old.close()
-        init()
-        for k, v in keep.items():
-            if v:
-                meta_put(k, v)
-        flush(force=True)
-
-
 # ------------------------------------------------------------------ الاستعلامات
 def _need():
     if _c is None:

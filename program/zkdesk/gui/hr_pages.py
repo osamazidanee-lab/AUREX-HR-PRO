@@ -95,12 +95,12 @@ class LeavesPage(Page):
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="leaves")); r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
 
     def export(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(False)}
+        names = self.repo.employee_names(False)
         rows = [(names.get(l["emp_id"], "؟"), KIND_AR.get(l["kind"], l["kind"]), l["start_d"], l["end_d"], l["days"], STATUS_AR.get(l["status"], l["status"]), l["note"]) for l in self.rows]
         export_table(self, "الإجازات", self.HEAD, rows, "leaves")
 
     def refresh(self):
-        eid = self.e.currentData(); names = {e["id"]: e["name"] for e in self.repo.employees(False)}
+        eid = self.e.currentData(); names = self.repo.employee_names(False)
         self.rows = self.repo.leaves(eid)
         fill(self.t, [(names.get(l["emp_id"], "؟"), KIND_AR.get(l["kind"], l["kind"]), l["start_d"], l["end_d"], l["days"], STATUS_AR.get(l["status"], l["status"]), l["note"]) for l in self.rows],
              [STATUS_COL.get(l["status"]) for l in self.rows])
@@ -201,7 +201,7 @@ class LoansPage(Page):
         export_table(self, "السلف والقروض", self.HEAD, self._disp, "loans")
 
     def refresh(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
+        names = self.repo.employee_names(False); self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
         for l in self.rows:
             paid, m = 0.0, l["start_month"]
             while m <= now:
@@ -302,7 +302,7 @@ class AdjustPage(Page):
         export_table(self, "المكافآت والخصومات والإضافي %s" % self.m.currentText(), self.HEAD, self._disp, "adjust_%s" % self.m.currentText())
 
     def refresh(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.adjustments(self.m.currentText())
+        names = self.repo.employee_names(False); self.rows = self.repo.adjustments(self.m.currentText())
         self._disp = [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows]
         fill(self.t, self._disp, ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
 
@@ -319,8 +319,8 @@ class AdjustPage(Page):
 # ------------------------------------------------------------------ المستخدمون والصلاحيات
 class UserDialog(QDialog):
     """مستخدم + صلاحيات موسّعة: أدوار وقوالب، صلاحيات تفصيلية، نطاق الأقسام، حد المبالغ، ساعات الدخول."""
-    def __init__(self, repo, user=None):
-        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 720, 780, margin=24, min_w=0, min_h=0)
+    def __init__(self, repo, user=None, actor=None):
+        super().__init__(); self.repo, self.user, self.actor = repo, user, actor; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 720, 780, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
         v.addWidget(dialog_header(T("مستخدم") if user else T("مستخدم جديد"), "shield", "#2563EB", "#2563EB", T("الصلاحيات")))
         body = QWidget(); v0 = QVBoxLayout(body); v0.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1); v = v0
@@ -442,6 +442,10 @@ class UserDialog(QDialog):
             return say(self, "اختر قسماً واحداً على الأقل أو فعّل «كل الأقسام».", True)
         hours = "%02d:00-%02d:59" % (self.t1.value(), self.t2.value()) if self.hrs_on.isChecked() else ""
         extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours}
+        # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
+        bad = perms.manage_error(self.actor, self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}))
+        if bad:
+            return say(self, bad, True)
         try:
             if self.user:
                 self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, self.active.isChecked(), extra)
@@ -514,18 +518,24 @@ class UsersPage(Page):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
 
     def add(self):
-        if self.need("users") and UserDialog(self.repo).exec() == QDialog.Accepted:
+        if self.need("users") and UserDialog(self.repo, actor=self._actor()).exec() == QDialog.Accepted:
             self.log("إنشاء مستخدم"); self.refresh()
 
     def edit(self, *_):
         u = self.cur()
-        if u and self.need("users") and UserDialog(self.repo, u).exec() == QDialog.Accepted:
+        if u and self.need("users") and UserDialog(self.repo, u, actor=self._actor()).exec() == QDialog.Accepted:
             self.log("تعديل المستخدم %s" % u["username"]); self.refresh()
+
+    def _actor(self):
+        w = self.window(); return getattr(w, "user", None)
 
     def rm(self):
         u = self.cur()
         if not u or not self.need("users"):
             return
+        bad = perms.manage_error(self._actor(), u)                       # 100.29.2
+        if bad:
+            return say(self, bad, True)
         if u["username"] == self.username:
             return say(self, "لا يمكنك حذف حسابك الحالي.", True)
         if ask(self, "حذف المستخدم «%s»؟" % u["username"]):

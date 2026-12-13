@@ -13,7 +13,7 @@
 
 تثبيت SQL Server 2025 Express (مجاني، حتى 50 جيجا لكل قاعدة) يتم من روابط مايكروسوفت الرسمية: المُنزّل الصغير
 SQL2025-SSEI-Expr.exe ينزّل حزمة التثبيت، ثم تثبيت صامت بنسخة SQLEXPRESS على المنفذ 1433 مع فتح الجدار الناري."""
-import base64, hashlib, json, os, re, secrets, socket, sys, tempfile, time
+import base64, hashlib, json, os, re, secrets, socket, sys, tempfile
 from datetime import datetime
 
 ROLES = {"single": "جهاز منفرد (قاعدة محلية)", "main": "الجهاز الرئيسي (السيرفر)", "branch": "جهاز فرعي"}
@@ -52,9 +52,10 @@ NET_MSSQL = ("IF OBJECT_ID('net_clients') IS NULL CREATE TABLE net_clients(host 
              "first_seen NVARCHAR(19) NOT NULL DEFAULT '')")
 UPD_MSSQL = ("IF OBJECT_ID('net_update') IS NULL CREATE TABLE net_update(id INT NOT NULL PRIMARY KEY, version NVARCHAR(20) NOT NULL, sha256 NVARCHAR(64) NOT NULL, "
              "notes NVARCHAR(MAX) NOT NULL DEFAULT '', size INT NOT NULL DEFAULT 0, published NVARCHAR(19) NOT NULL DEFAULT '', forced INT NOT NULL DEFAULT 0, "
-             "data VARBINARY(MAX) NULL)")
+             "data VARBINARY(MAX) NULL, url NVARCHAR(1000) NOT NULL DEFAULT '', sig NVARCHAR(200) NOT NULL DEFAULT '')")
 UPD_SQLITE = ("CREATE TABLE IF NOT EXISTS net_update(id INTEGER PRIMARY KEY, version TEXT NOT NULL, sha256 TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', "
-              "size INTEGER NOT NULL DEFAULT 0, published TEXT NOT NULL DEFAULT '', forced INTEGER NOT NULL DEFAULT 0, data BLOB)")
+              "size INTEGER NOT NULL DEFAULT 0, published TEXT NOT NULL DEFAULT '', forced INTEGER NOT NULL DEFAULT 0, data BLOB, "
+              "url TEXT NOT NULL DEFAULT '', sig TEXT NOT NULL DEFAULT '')")
 NET_SQLITE = ("CREATE TABLE IF NOT EXISTS net_clients(host TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT '', usr TEXT NOT NULL DEFAULT '', version TEXT NOT NULL DEFAULT '', "
               "ip TEXT NOT NULL DEFAULT '', last_seen TEXT NOT NULL DEFAULT '', first_seen TEXT NOT NULL DEFAULT '')")
 
@@ -145,6 +146,17 @@ def ensure_table(db):
             db.x("ALTER TABLE net_clients ADD COLUMN site TEXT NOT NULL DEFAULT ''")
     except Exception:
         pass
+    try:                                                   # 100.29.2: توقيع التحديث المنشور للفروع (رابط + توقيع latest.json)
+        if ms:
+            db.x("IF COL_LENGTH('net_update','url') IS NULL ALTER TABLE net_update ADD url NVARCHAR(1000) NOT NULL DEFAULT ''")
+            db.x("IF COL_LENGTH('net_update','sig') IS NULL ALTER TABLE net_update ADD sig NVARCHAR(200) NOT NULL DEFAULT ''")
+        else:
+            have = [r["name"] for r in db.q("PRAGMA table_info(net_update)")]
+            for col in ("url", "sig"):
+                if col not in have:
+                    db.x("ALTER TABLE net_update ADD COLUMN %s TEXT NOT NULL DEFAULT ''" % col)
+    except Exception:
+        pass
 
 
 def site_name(conn_file):
@@ -202,20 +214,48 @@ def is_private(addr):
     return False
 
 
-def publish_update(db, path, version, sha256, notes="", forced=False, slot=1):
+LEGACY_SLOT = 2                          # 100.15.1: نسخة Server 2016 تُنشر بجانب الحديثة (id=1) في net_update
+
+
+def signed_manifest(version, sha256, url="", sig=""):
+    """100.29.2: نفس حقول latest.json الموقّعة (protect.manifest_payload)."""
+    return {"version": str(version or ""), "url": str(url or ""), "sha256": str(sha256 or "").lower(), "sig": str(sig or "")}
+
+
+def is_signed(version, sha256, url="", sig=""):
+    """هل التحديث المنشور موقّع بمفتاح التحديثات نفسه الذي يتحقق منه التحديث عبر الإنترنت؟"""
+    from . import protect
+    return bool(sig) and protect.verify_update(signed_manifest(version, sha256, url, sig))
+
+
+def find_signed(sha256, docs):
+    """يبحث في ملفات latest.json (الحديثة و«legacy») عن مدخل موقّع بنفس البصمة.
+    يرجع نسخة من المدخل مع slot (1 = الحديثة، LEGACY_SLOT = نسخة Server 2016) أو None."""
+    from . import protect
+    sha = str(sha256 or "").lower()
+    for d in docs:
+        if not isinstance(d, dict):
+            continue
+        for m, slot in ((d, 1), (d.get("legacy"), LEGACY_SLOT)):
+            if isinstance(m, dict) and str(m.get("sha256") or "").lower() == sha and protect.verify_update(m):
+                return dict(m, slot=slot)
+    return None
+
+
+def publish_update(db, path, version, sha256, notes="", forced=False, slot=1, url="", sig=""):
     """الرئيسي يحفظ مثبّت النسخة الجديدة داخل القاعدة المشتركة، فتأخذه الأجهزة الفرعية منه مباشرة عبر الشبكة
-    (لا تحتاج إنترنت). يتحقق من بصمة SHA-256 قبل الحفظ."""
+    (لا تحتاج إنترنت). يتحقق من بصمة SHA-256 قبل الحفظ.
+    100.29.2: يحفظ معه رابط وتوقيع latest.json؛ الأجهزة الفرعية ترفض أي مثبّت غير موقّع بمفتاح التحديثات."""
     data = open(path, "rb").read()
     if hashlib.sha256(data).hexdigest().lower() != (sha256 or "").lower():
         raise ValueError("بصمة ملف التحديث غير مطابقة — لن يُنشر")
+    if not is_signed(version, sha256, url, sig):
+        raise ValueError("ملف التحديث غير موقّع بمفتاح البرنامج — لن يُنشر للأجهزة الفرعية")
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.x("DELETE FROM net_update WHERE id=?", (slot,))
-    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data) VALUES(?,?,?,?,?,?,?,?)",
-         (slot, version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data))
+    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data, url, sig) VALUES(?,?,?,?,?,?,?,?,?,?)",
+         (slot, version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data, url or "", sig or ""))
     return len(data)
-
-
-LEGACY_SLOT = 2                          # 100.15.1: نسخة Server 2016 تُنشر بجانب الحديثة (id=1) في net_update
 
 
 def _slot(build=None):
@@ -225,11 +265,20 @@ def _slot(build=None):
 
 
 def update_info(db, build=None):
-    """معلومات التحديث المنشور من الرئيسي والمناسب لنظام هذا الجهاز (بدون الملف نفسه)، أو None."""
+    """معلومات التحديث المنشور من الرئيسي والمناسب لنظام هذا الجهاز (بدون الملف نفسه)، أو None.
+    100.29.2: يتضمّن signed=True/False (توقيع مفتاح التحديثات)."""
     try:
-        return db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=?", (_slot(build),))
+        r = db.one("SELECT version, sha256, notes, size, published, forced, url, sig FROM net_update WHERE id=?", (_slot(build),))
     except Exception:
+        try:                                              # قاعدة لم تُرقَّ بعد (بلا عمودي url/sig) = غير موقّع
+            r = db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=?", (_slot(build),))
+        except Exception:
+            return None
+    if not r:
         return None
+    r = dict(r)
+    r["signed"] = is_signed(r.get("version"), r.get("sha256"), r.pop("url", ""), r.pop("sig", ""))
+    return r
 
 
 def set_forced(db, forced):
@@ -237,24 +286,39 @@ def set_forced(db, forced):
 
 
 def fetch_update(db, dest_dir=None, build=None):
-    """الجهاز الفرعي يأخذ المثبّت المناسب لنظامه من القاعدة، يتحقق من بصمته، ويحفظه بملف مؤقت. يرجع المسار."""
-    r = db.one("SELECT version, sha256, data FROM net_update WHERE id=?", (_slot(build),))
+    """الجهاز الفرعي يأخذ المثبّت المناسب لنظامه من القاعدة، يتحقق من توقيعه وبصمته، ويحفظه بملف مؤقت. يرجع المسار.
+    100.29.2: وجود السجل بالقاعدة لا يكفي — يجب أن يحمل توقيع Ed25519 صحيحاً بمفتاح التحديثات (نفس فحص التحديث
+    عبر الإنترنت)، وإلا يُرفض: من يملك الكتابة بالقاعدة لا يستطيع تشغيل برنامج على كل الأجهزة الفرعية."""
+    try:
+        r = db.one("SELECT version, sha256, data, url, sig FROM net_update WHERE id=?", (_slot(build),))
+    except Exception:
+        raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج — رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
     if not r or not r["data"]:
         raise ValueError("لا يوجد تحديث منشور من الجهاز الرئيسي")
+    if not is_signed(r["version"], r["sha256"], r["url"], r["sig"]):
+        raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج — رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
     data = bytes(r["data"])
-    if hashlib.sha256(data).hexdigest().lower() != str(r["sha256"]).lower():
+    sha = hashlib.sha256(data).hexdigest().lower()
+    if sha != str(r["sha256"]).lower():
         raise ValueError("ملف التحديث تالف (البصمة غير مطابقة)")
-    dest_dir = dest_dir or tempfile.gettempdir(); os.makedirs(dest_dir, exist_ok=True)
-    path = os.path.join(dest_dir, "OZ_HR_Update_%s.exe" % re.sub(r"[^0-9A-Za-z._-]", "", str(r["version"])))
-    open(path, "wb").write(data)
+    base = dest_dir or tempfile.gettempdir(); os.makedirs(base, exist_ok=True)
+    folder = tempfile.mkdtemp(prefix="AUREX_upd_", dir=base)     # مجلد جديد خاص بهذا التنزيل (لا اسم متوقَّع)
+    path = os.path.join(folder, "OZ_HR_Update_%s.exe" % re.sub(r"[^0-9A-Za-z._-]", "", str(r["version"])))
+    with open(path, "wb") as f:
+        f.write(data)
+    try:
+        from . import selfupdate
+        selfupdate.expect(path, sha)
+    except Exception:
+        pass
     return path
 
 
 def branch_needs_update(db, my_version):
-    """يرجع معلومات التحديث إن كان الرئيسي نشر نسخة أحدث من نسخة هذا الجهاز."""
+    """يرجع معلومات التحديث إن كان الرئيسي نشر نسخة أحدث (وموقّعة) من نسخة هذا الجهاز."""
     from .selfupdate import is_newer
     info = update_info(db)
-    return info if info and is_newer(info["version"], my_version) else None
+    return info if info and info.get("signed") and is_newer(info["version"], my_version) else None
 
 
 # ------------------------------------------------------------------ رمز ربط الجهاز الفرعي
@@ -532,6 +596,9 @@ def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, por
         "  Add-Content -LiteralPath $st -Value 'DONE|0' -Encoding UTF8",
         "} catch {",
         "  Add-Content -LiteralPath $st -Value ('FAIL|' + $_.Exception.Message) -Encoding UTF8",
+        "} finally {",
+        # 100.29.2 (أمان): السكربت فيه كلمة سر sa (مدير SQL الكامل) نصاً صريحاً — يحذف نفسه بعد التنفيذ بدل أن يبقى بمجلد Temp
+        "  if ($PSCommandPath) { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue }",
         "}",
     ]
     return "\r\n".join(lines)
@@ -590,7 +657,7 @@ def odbc_ok():
 
 def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
     """ينزّل ملفات مايكروسوفت الرسمية ويجهّز سكربت التثبيت. يرجع (مسار السكربت، ملف الحالة، كلمة سر sa)."""
-    work = work or os.path.join(tempfile.gettempdir(), "aurex_sql_%d" % int(time.time()))
+    work = work or tempfile.mkdtemp(prefix="aurex_sql_")      # 100.29.2: مجلد جديد باسم عشوائي (لا اسماً متوقعاً قد يكون مُعدّاً مسبقاً)
     os.makedirs(work, exist_ok=True)
     ver, url, need_net = sql_plan()
     ssei = os.path.join(work, "SQL%s-SSEI-Expr.exe" % ver) if with_sql else ""
@@ -658,5 +725,5 @@ def auto_publish(db, my_version, check=None, download=None, forced=False):
         pick = selfupdate.pick_build(raw, b)
         if pick and str(pick.get("version")) == str(my_version):
             path = (download or selfupdate.download)(pick)
-            publish_update(db, path, pick["version"], pick["sha256"], raw.get("notes", ""), forced, slot)
+            publish_update(db, path, pick["version"], pick["sha256"], raw.get("notes", ""), forced, slot, pick.get("url", ""), pick.get("sig", ""))
     return raw["version"]

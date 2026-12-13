@@ -188,6 +188,8 @@ def action_script(actions, status="__STATUS__"):
     n = max(1, len(actions))
     for i, a in enumerate(actions):
         proto, port = str(a["proto"]).upper(), int(a["port"])
+        if proto not in ("TCP", "UDP"):                                  # 100.29.2: لا نص حر داخل سكربت المدير
+            raise ValueError("بروتوكول غير صالح")
         name = "AUREX Block %s %d" % (proto, port)
         lines.append("S '%d|%s %d'" % (int(10 + 80 * i / n), _q(a["op"]), port))
         match = ("Get-NetFirewallPortFilter -All | Where-Object { $_.Protocol -eq '%s' -and (@($_.LocalPort) -contains '%d') } | Get-NetFirewallRule | "
@@ -213,6 +215,13 @@ def validate(actions, sql_port=None, mobile_port=None):
     for a in actions:
         if a["op"] not in ("close", "restrict", "allow_ip", "undo"):
             continue
+        if str(a.get("proto", "")).upper() not in ("TCP", "UDP"):     # 100.29.2: يُكتب داخل سكربت PowerShell بصلاحية مدير
+            raise ValueError("بروتوكول غير صالح للبورت %s" % a.get("port"))
+        try:
+            if not 0 < int(a["port"]) < 65536:
+                raise ValueError
+        except (TypeError, ValueError, KeyError):
+            raise ValueError("رقم بورت غير صالح")
         if int(a["port"]) in prot and a["op"] in ("close", "allow_ip"):
             raise ValueError("البورت %s يستخدمه البرنامج — لا يمكن إغلاقه (قيّده للشبكة المحلية بدلاً من ذلك)" % a["port"])
         if a["op"] == "allow_ip":

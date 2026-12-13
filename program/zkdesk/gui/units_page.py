@@ -95,6 +95,11 @@ class UnitUserDialog(QDialog):
     def save(self):
         if self.p1.text() != self.p2.text():
             return self.err.setText(T("كلمتا السر غير متطابقتين"))
+        from .. import perms                                       # 100.29.2: لا يمنح غير المدير صلاحيات لا يملكها
+        keys = workunits.UNIT_ROLES.get(self.role.currentData(), ("", []))[1]
+        bad = perms.manage_error(getattr(self.parent().window() if self.parent() else None, "user", None), None, set(keys))
+        if bad:
+            return self.err.setText(T(bad))
         try:
             workunits.add_unit_user(self.repo, self.unit, self.u.text(), self.fn.text(), self.p1.text(), self.role.currentData())
         except (ValueError, KeyError) as e:

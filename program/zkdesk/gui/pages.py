@@ -2285,7 +2285,7 @@ class PayrollPage(Page):
         path, _ = QFileDialog.getSaveFileName(self, "كل القسائم", "payslips_%s.pdf" % month, "PDF (*.pdf)")
         if not path:
             return
-        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        company = self._company()
         from . import pdf
         html = slips_bulk_html(month, items, company, self.repo)
         pdf.write(path, html)
@@ -2331,6 +2331,18 @@ class PayrollPage(Page):
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(d.reject); bb.accepted.connect(d.accept); v.addWidget(bb)
         d.exec()
 
+    def _company(self):
+        """اسم الشركة للقسائم: اسم العميل في الترخيص (المفتاح «customer» — كان يُقرأ «name» الغائب فيظهر فارغاً)،
+        وإلا اسم الشركة من الإعدادات."""
+        info = getattr(self.lc, "info", None) or {}
+        name = str(info.get("customer") or "").strip()
+        if not name:
+            try:
+                name = self.repo.setting("company_name", "") or ""
+            except Exception:
+                name = ""
+        return name
+
     def slip(self):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
@@ -2339,7 +2351,7 @@ class PayrollPage(Page):
             return
         x = self.res[i]; path, _ = QFileDialog.getSaveFileName(self, "قسيمة الراتب", "payslip_%s_%s.pdf" % (x["emp"]["code"], self.m.currentText()), "PDF (*.pdf)")
         if path:
-            save_slip(path, self.m.currentText(), x, self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
+            save_slip(path, self.m.currentText(), x, self._company()); self.log("قسيمة راتب %s" % x["emp"]["code"]); say(self, "تم الحفظ:\n" + path)
 
     def weekly(self):
         i = self.t.currentRow()
@@ -2348,7 +2360,7 @@ class PayrollPage(Page):
         if not self.need("export"):
             return
         from . import more
-        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        company = self._company()
         more.week_dialog(self, self.repo, self.res[i]["emp"], company, self.log).exec()
 
     def annual(self):
@@ -2362,7 +2374,7 @@ class PayrollPage(Page):
         path, _ = QFileDialog.getSaveFileName(self, "قسيمة سنوية", "payslip_%s_%s.pdf" % (e["code"], year), "PDF (*.pdf)")
         if not path:
             return
-        company = self.lc.info.get("name", "") if getattr(self.lc, "info", None) else ""
+        company = self._company()
 
         def work():
             from . import pdf
@@ -2400,7 +2412,8 @@ class PayrollPage(Page):
         self.loading.start("جارٍ حساب آخر 6 أشهر ...")
 
         def work():
-            out = [A.month_all(self.repo, mo, emp_id=emp["id"]) for mo in months]
+            ctx = {}
+            out = [A.month_all(self.repo, mo, emp_id=emp["id"], ctx=ctx) for mo in months]
             return [x[0]["pay"]["net"] if x else 0.0 for x in out]
 
         def done(vals, err):
@@ -2432,9 +2445,22 @@ def _slip_rows(x):
             ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])]
 
 
+_DEPT_MEMO = [None, 0.0, None]                     # (repo, وقت القراءة، الأقسام)
+
+
+def _departments_memo(repo):
+    """100.29.2: قائمة الأقسام لثوانٍ — كشف الرواتب/القسائم/التقارير تسأل عن قسم كل موظف بسطر مستقل، فكانت تقرأ جدول
+    الأقسام من القاعدة لكل موظف (500 موظف = 500 رحلة للسيرفر في كل تصدير)."""
+    import time
+    m = _DEPT_MEMO
+    if m[0] is not repo or time.monotonic() - m[1] > 5.0:
+        m[2] = repo.departments(); m[0] = repo; m[1] = time.monotonic()
+    return m[2]
+
+
 def _dept_name(e):
     try:
-        return next((d["name_ar"] for d in _ACTIVE_REPO.departments() if d["id"] == e.get("dept_id")), "") if _ACTIVE_REPO else ""
+        return next((d["name_ar"] for d in _departments_memo(_ACTIVE_REPO) if d["id"] == e.get("dept_id")), "") if _ACTIVE_REPO else ""
     except Exception:
         return ""
 
@@ -2467,16 +2493,54 @@ def slip_code(repo, emp_code, month, net):
     msg = "%s|%s|%.2f" % (emp_code, month, float(net))
     h = hmac.new(key.encode(), msg.encode("utf-8"), hashlib.sha256).hexdigest().upper()
     code = "AX-%s-%s" % (h[:4], h[4:8])
-    try:
-        reg = json.loads(repo.setting("slip_codes", "{}") or "{}")
-    except ValueError:
-        reg = {}
+    batch = getattr(_SLIP_BATCH, "b", None)
+    if batch is not None and batch["repo"] is repo:          # طباعة جماعية: السجل بالذاكرة ويُحفظ مرة واحدة بالنهاية
+        reg = batch["reg"]
+    else:
+        try:
+            reg = json.loads(repo.setting("slip_codes", "{}") or "{}")
+        except ValueError:
+            reg = {}
     if code not in reg:
         reg[code] = [str(emp_code), month, round(float(net), 2), date.today().isoformat()]
         if len(reg) > 6000:
             reg = dict(list(reg.items())[-5000:])
-        repo.set_setting("slip_codes", json.dumps(reg, ensure_ascii=False))
+        if batch is not None and batch["repo"] is repo:
+            batch["reg"] = reg; batch["dirty"] = True
+        else:
+            repo.set_setting("slip_codes", json.dumps(reg, ensure_ascii=False))
     return code
+
+
+import threading as _threading
+_SLIP_BATCH = _threading.local()
+
+
+class _slip_batch:
+    """100.29.2: طباعة قسائم كل الموظفين كانت تقرأ وتعيد كتابة سجل رموز التحقق كاملاً (حتى 6000 رمز ≈ 400KB) مع كل قسيمة —
+    500 قسيمة = 500 كتابة كبيرة للقاعدة/السيرفر. داخل هذه الكتلة يُقرأ السجل مرة ويُحفظ مرة (نفس المحتوى النهائي)."""
+    def __init__(self, repo):
+        self.repo = repo
+
+    def __enter__(self):
+        import json
+        if self.repo is None or getattr(_SLIP_BATCH, "b", None) is not None:
+            self.mine = False; return self
+        try:
+            reg = json.loads(self.repo.setting("slip_codes", "{}") or "{}")
+        except ValueError:
+            reg = {}
+        _SLIP_BATCH.b = {"repo": self.repo, "reg": reg, "dirty": False}; self.mine = True
+        return self
+
+    def __exit__(self, *exc):
+        import json
+        if not self.mine:
+            return False
+        b = _SLIP_BATCH.b; _SLIP_BATCH.b = None
+        if b["dirty"]:
+            self.repo.set_setting("slip_codes", json.dumps(b["reg"], ensure_ascii=False))
+        return False
 
 
 def verify_slip(repo, code):
@@ -2492,18 +2556,25 @@ def verify_slip(repo, code):
 _UNSET = object()
 
 
-def slip_extra(repo, month, x, prev_net=_UNSET):
-    """بيانات إضافية للقسيمة: رصيد الإجازات، المتبقي من السلف بعد هذا الشهر، صافي الشهر الماضي، ورمز التحقق."""
+def slip_extra(repo, month, x, prev_net=_UNSET, pre=None):
+    """بيانات إضافية للقسيمة: رصيد الإجازات، المتبقي من السلف بعد هذا الشهر، صافي الشهر الماضي، ورمز التحقق.
+    pre (100.29.2، للطباعة الجماعية): {"loans": repo.loans(), "used": repo.annual_used_map(السنة)} مقروءة مرة واحدة
+    لكل القسائم بدل استعلامين لكل موظف — نفس النتيجة."""
     out = {}
     if repo is None:
         return out
     e = x["emp"]
     try:
-        ent, used, left = repo.annual_balance(e["id"], int(month[:4])); out["leave"] = (ent, used, left)
+        if pre is not None and "used" in pre:
+            ent = repo.num_setting("annual_days", 21); used = pre["used"].get(e["id"], 0)
+            ent, used, left = ent, used, ent - used
+        else:
+            ent, used, left = repo.annual_balance(e["id"], int(month[:4]))
+        out["leave"] = (ent, used, left)
     except Exception:
         pass
     try:
-        out["loan_left"] = repo.loan_remaining(e["id"], _next_month(month))
+        out["loan_left"] = repo.loan_remaining(e["id"], _next_month(month), loans=(pre or {}).get("loans"))
     except Exception:
         pass
     if prev_net is _UNSET:
@@ -2522,7 +2593,8 @@ def _qr_file(text):
     import tempfile
     try:
         from .more import qr_image
-        path = os.path.join(tempfile.gettempdir(), "aurex_qr_%s.png" % abs(hash(text)))
+        import hashlib                               # 100.30.0: بصمة ثابتة بين الجلسات (hash() يتغيّر كل تشغيل فلا يُستفاد من الملفات)
+        path = os.path.join(tempfile.gettempdir(), "aurex_qr_%s.png" % hashlib.sha1(str(text).encode("utf-8")).hexdigest()[:20])
         if not os.path.exists(path):
             qr_image(text, 220).save(path)
         return path
@@ -2588,12 +2660,23 @@ def slips_bulk_html(month, xs, company="", repo=None):
     except Exception:
         pass
     parts, head = [], ""
-    for i, x in enumerate(xs):
-        h = slip_html(month, x, company, slip_extra(repo, month, x, prev.get(x["emp"]["id"])) if repo else {})
-        m = re.search(r"<body[^>]*>(.*)</body>", h, re.S)
-        if not head:
-            head = h[:h.index(">", h.index("<body")) + 1]
-        parts.append(("<div style='page-break-before:always'></div>" if i else "") + (m.group(1) if m else h))
+    pre = {}
+    if repo is not None:                              # 100.29.2: السلف ورصيد الإجازات تُقرأ مرة لكل القسائم
+        try:
+            pre["loans"] = repo.loans()
+        except Exception:
+            pass
+        try:
+            pre["used"] = repo.annual_used_map(int(month[:4]))
+        except Exception:
+            pass
+    with _slip_batch(repo):
+        for i, x in enumerate(xs):
+            h = slip_html(month, x, company, slip_extra(repo, month, x, prev.get(x["emp"]["id"]), pre) if repo else {})
+            m = re.search(r"<body[^>]*>(.*)</body>", h, re.S)
+            if not head:
+                head = h[:h.index(">", h.index("<body")) + 1]
+            parts.append(("<div style='page-break-before:always'></div>" if i else "") + (m.group(1) if m else h))
     return head + "".join(parts) + "</body></html>"
 
 

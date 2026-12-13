@@ -9,12 +9,23 @@ import os
 _PATH = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "lang.txt")
 
 
+_LANG = [None, None, 0.0]          # (المسار، اللغة، وقت القراءة) — 100.30.1
+
+
 def get_lang():
+    """100.30.1: T() تستدعيها لكل خلية جدول (35 ألف مرة لجدول 5000 صف) وكانت تفتح ملف اللغة كل مرة —
+    تُحفظ ثانيتين (وتُحدَّث فوراً مع set_lang)."""
+    import time as _t
+    now = _t.monotonic()
+    if _LANG[0] == _PATH and now - _LANG[2] < 2.0:
+        return _LANG[1]
     try:
         v = open(_PATH, encoding="utf-8").read().strip()
-        return v if v in ("ar", "en") else "ar"
+        v = v if v in ("ar", "en") else "ar"
     except OSError:
-        return "ar"
+        v = "ar"
+    _LANG[:] = [_PATH, v, now]
+    return v
 
 
 def set_lang(v):
@@ -23,6 +34,7 @@ def set_lang(v):
     tmp = _PATH + ".tmp"
     open(tmp, "w", encoding="utf-8").write(v)
     os.replace(tmp, _PATH)
+    _LANG[:] = [_PATH, v, __import__("time").monotonic()]
     return v
 
 

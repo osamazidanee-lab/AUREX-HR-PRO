@@ -84,7 +84,10 @@ class UpdatePrompt(QDialog):
         if err:
             self._set_busy(False); self.status.show(); self.status.setText(T("تعذّر التحديث: ") + str(err)[:200]); return
         self.status.setText(T("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث..."))
-        selfupdate.install_and_restart(path)
+        try:
+            selfupdate.install_and_restart(path)
+        except selfupdate.UpdateError as e:                  # 100.29.2: الملف تغيّر بعد التحقق
+            self._set_busy(False); self.status.setText(T("تعذّر التحديث: ") + str(e)[:200])
 
 
 def check_on_start(win, repo, version):
@@ -112,8 +115,12 @@ class NetUpdatePrompt(UpdatePrompt):
     def __init__(self, parent, repo, info, version):
         super().__init__(parent, repo, dict(info), version)
         self.setWindowTitle(T("تحديث من الجهاز الرئيسي"))
-        self.forced = bool(info.get("forced"))
+        # 100.29.2 (أمان): «إلزامي» يبدأ تلقائياً فقط إن كان التحديث موقّعاً بمفتاح التحديثات (أي جهاز يملك حساب SQL
+        # يستطيع كتابة جدول التحديث؛ غير الموقّع يحتاج ضغطة المستخدم نفسه).
+        self.forced = bool(info.get("forced")) and bool(info.get("signed"))
         self.status.show(); self.status.setText(T("النسخة الجديدة منشورة على الجهاز الرئيسي — التنزيل من الشبكة الداخلية بدون إنترنت."))
+        if not info.get("signed"):
+            self.status.setText(T("تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً) — ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره."))
         if self.forced:
             self.later.hide(); self.left = self.COUNT
             self.cd = QTimer(self); self.cd.timeout.connect(self._tick); self.cd.start(1000); self._tick()

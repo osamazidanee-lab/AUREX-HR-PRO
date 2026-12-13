@@ -66,10 +66,6 @@ def verify_sqlcode(text, mid=None, today=None):
     return True, "ok", until
 
 
-def key_from_sig(sig):
-    return lf.derive_db_key(sig)
-
-
 # ------------------------------------------------------------------ كود التفعيل
 def parse(text, mid=None):
     """يرجع (ok, رسالة, info|None) - info يتضمن الميزات والحدود."""
