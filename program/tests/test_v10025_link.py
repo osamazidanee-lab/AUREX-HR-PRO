@@ -173,3 +173,17 @@ def test_link_pages_have_new_tabs(tmp_path):
     assert len(e.tabbtn) == 2 and e.net_lan.isChecked() and e.gps["off"].isChecked() and e._mode() == "lan"
     s = shield_pages.ShieldPage(r, None, None); s.refresh()
     assert not hasattr(s, "one_click") and not hasattr(s, "mt_host")
+
+
+# ------------------------------------------------------------------ 100.25.1: تحويل يدوي
+def test_manual_forward_and_external_port_in_qr():
+    r = mk(); r.set_setting("mobile_external", "213.6.209.122"); r.set_setting("ext_port", 55449); r.set_setting("mobile_port", 34358)
+    srv = mobile.Server(r, 34358); srv.fingerprint = "f" * 64
+    d = json.loads(srv.qr_payload("12345678", "auto")); assert d["x"] == "213.6.209.122:55449" and d["p"] == 34358   # عنوان قديم بلا بورت
+    cmds, run = runner_log()
+    out = netlink.manual_forward(r, runner=run, public=lambda: "213.6.209.122")
+    assert out[0][1] and r.setting("mobile_external") == "213.6.209.122:55449" and r.setting("ext_on") == "1" and r.setting("ext_mode") == "manual"
+    netlink.set_ports(r, 34358, 55450, runner=run)
+    assert r.setting("mobile_external") == "213.6.209.122:55450"
+    r2 = mk(); r2.set_setting("mobile_external", "213.6.209.122:48787")                 # الوصول الخارجي غير مفعّل: العنوان يتبع البورت أيضاً
+    netlink.set_ports(r2, 34358, 55449, runner=run); assert r2.setting("mobile_external") == "213.6.209.122:55449"

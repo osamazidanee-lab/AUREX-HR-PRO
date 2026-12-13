@@ -1124,7 +1124,7 @@ class MgrLinkPage(_Base):
         # ---- طريقة الاتصال + المايكروتك
         f2, v2 = glassui.section("📶 طريقة الاتصال والمايكروتك", None, "RouterOS 7 · خدمة www-ssl")
         mh = QHBoxLayout(); self.cmode = {}
-        for k, t in (("mt", "📡 عبر المايكروتك"), ("upnp", "🔄 راوتر عادي (UPnP)"), ("lan", "📶 داخل الشركة فقط")):
+        for k, t in (("mt", "📡 عبر المايكروتك"), ("manual", "✋ فتحت البورت بنفسي"), ("upnp", "🔄 راوتر عادي (UPnP)"), ("lan", "📶 داخل الشركة فقط")):
             rb = QRadioButton(T(t)); rb.setStyleSheet("font-weight:800"); mh.addWidget(rb); self.cmode[k] = rb
         mh.addStretch(); self.mt_chip = chip("—", "#4B5563", "#EEF0F3"); mh.addWidget(self.mt_chip); v2.addLayout(mh)
         g2 = QGridLayout(); g2.setHorizontalSpacing(8)
@@ -1138,7 +1138,7 @@ class MgrLinkPage(_Base):
         b2 = QHBoxLayout()
         b2.addWidget(icon_btn("🔍 اكتشاف المايكروتك", self.mt_discover, "refresh", "", "")); b2.addWidget(icon_btn("🔌 اختبار الدخول", self.mt_test, "check", "", ""))
         b2.addWidget(icon_btn("📋 نسخ الأوامر", self.mt_copy, "list", "", "")); b2.addStretch(); v2.addLayout(b2)
-        go = icon_btn("⚡ تطبيق: دخول المايكروتك وفتح البورت وتطبيق الحماية", self.apply_mode, "power", "", "", perm="automation", primary=True)
+        go = icon_btn("⚡ تطبيق طريقة الاتصال المختارة", self.apply_mode, "power", "", "", perm="automation", primary=True)
         go.setMinimumHeight(44); v2.addWidget(go)
         v2.addWidget(QLabel("<b>%s</b>" % T("🔁 التحديث التلقائي")))
         self.t_ipw = toggle("🌐 متابعة الـ IP الخارجي كل 5 دقائق، وعند تغيّره يتحدث كل شيء", "nl_ipwatch", r)
@@ -1172,7 +1172,8 @@ class MgrLinkPage(_Base):
         r = self.repo
         self.p_int.setValue(netlink.int_port(r)); self.p_ext.setValue(netlink.ext_port(r))
         self.mt_host.setText(r.setting("mt_host", "")); self.mt_user.setText(r.setting("mt_user", "aurex-api") or "aurex-api"); self.mt_api.setValue(int(r.num_setting("mt_port", 443) or 443))
-        mode = "lan" if r.setting("ext_on", "0") != "1" else ("mt" if netlink.mt_on(r) or r.setting("mt_host", "") else ("upnp" if r.setting("ext_mode", "") == "upnp" else "mt"))
+        em = r.setting("ext_mode", "")
+        mode = "lan" if r.setting("ext_on", "0") != "1" else ("mt" if netlink.mt_on(r) else ("upnp" if em == "upnp" else "manual"))
         self.cmode[mode].setChecked(True)
         for t, d in ((self.t_ipw, "1"), (self.t_heal, "1"), (self.t_nnote, "1")):
             t.blockSignals(True); t.setChecked(r.setting(t._key, d) == "1"); t.blockSignals(False)
@@ -1280,6 +1281,8 @@ class MgrLinkPage(_Base):
         def work():
             if mode == "mt":
                 return netlink.connect_mikrotik(r, shield=sh, by=by)
+            if mode == "manual":
+                return netlink.manual_forward(r, shield=sh, by=by)
             if mode == "upnp":
                 r.set_setting("shield_mt", "0") if not r.setting("mt_host", "") else None
                 rep = extaccess.enable(r, "upnp", netlink.ext_port(r), r.setting("ext_ddns", ""), r.secret("ddns_token") or "")
@@ -1312,7 +1315,7 @@ class MgrLinkPage(_Base):
             err2 = self._restart()
             if err2:
                 res.append(("خادم الجوال", False, err2))
-            self._show(res, {"mt": "المايكروتك", "upnp": "الراوتر (UPnP)", "lan": "داخل الشركة فقط"}[mode]); self.log("تجهيز اتصال الجوال: %s" % mode)
+            self._show(res, {"mt": "المايكروتك", "manual": "تحويل يدوي", "upnp": "الراوتر (UPnP)", "lan": "داخل الشركة فقط"}[mode]); self.log("تجهيز اتصال الجوال: %s" % mode)
             self._conn_refresh(); self.run_check()
         run_bg(self, work, done)
 
