@@ -319,8 +319,8 @@ class AdjustPage(Page):
 # ------------------------------------------------------------------ المستخدمون والصلاحيات
 class UserDialog(QDialog):
     """مستخدم + صلاحيات موسّعة: أدوار وقوالب، صلاحيات تفصيلية، نطاق الأقسام، حد المبالغ، ساعات الدخول."""
-    def __init__(self, repo, user=None):
-        super().__init__(); self.repo, self.user = repo, user; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 720, 780, margin=24, min_w=0, min_h=0)
+    def __init__(self, repo, user=None, actor=None):
+        super().__init__(); self.repo, self.user, self.actor = repo, user, actor; self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 720, 780, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
         v.addWidget(dialog_header(T("مستخدم") if user else T("مستخدم جديد"), "shield", "#2563EB", "#2563EB", T("الصلاحيات")))
         body = QWidget(); v0 = QVBoxLayout(body); v0.setContentsMargins(16, 14, 16, 14); v.addWidget(body, 1); v = v0
@@ -442,6 +442,10 @@ class UserDialog(QDialog):
             return say(self, "اختر قسماً واحداً على الأقل أو فعّل «كل الأقسام».", True)
         hours = "%02d:00-%02d:59" % (self.t1.value(), self.t2.value()) if self.hrs_on.isChecked() else ""
         extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours}
+        # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
+        bad = perms.manage_error(self.actor, self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}))
+        if bad:
+            return say(self, bad, True)
         try:
             if self.user:
                 self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, self.active.isChecked(), extra)
@@ -514,18 +518,24 @@ class UsersPage(Page):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
 
     def add(self):
-        if self.need("users") and UserDialog(self.repo).exec() == QDialog.Accepted:
+        if self.need("users") and UserDialog(self.repo, actor=self._actor()).exec() == QDialog.Accepted:
             self.log("إنشاء مستخدم"); self.refresh()
 
     def edit(self, *_):
         u = self.cur()
-        if u and self.need("users") and UserDialog(self.repo, u).exec() == QDialog.Accepted:
+        if u and self.need("users") and UserDialog(self.repo, u, actor=self._actor()).exec() == QDialog.Accepted:
             self.log("تعديل المستخدم %s" % u["username"]); self.refresh()
+
+    def _actor(self):
+        w = self.window(); return getattr(w, "user", None)
 
     def rm(self):
         u = self.cur()
         if not u or not self.need("users"):
             return
+        bad = perms.manage_error(self._actor(), u)                       # 100.29.2
+        if bad:
+            return say(self, bad, True)
         if u["username"] == self.username:
             return say(self, "لا يمكنك حذف حسابك الحالي.", True)
         if ask(self, "حذف المستخدم «%s»؟" % u["username"]):

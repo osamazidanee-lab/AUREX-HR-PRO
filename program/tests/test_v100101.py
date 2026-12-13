@@ -154,13 +154,22 @@ def test_today_summary_counts():
 
 
 # ---------- 3) توزيع التحديث من الجهاز الرئيسي  /  4) الفروع البعيدة
-def test_update_distribution(tmp_path):
+def test_update_distribution(tmp_path, monkeypatch):
+    # 100.29.2: النشر للفروع يحتاج توقيع latest.json بمفتاح التحديثات (مفتاح اختبار هنا)
+    import base64
+    from cryptography.hazmat.primitives import serialization as _s
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from zkdesk import protect
+    k = Ed25519PrivateKey.generate()
+    monkeypatch.setattr(protect, "UPDATE_PUB", base64.b64encode(k.public_key().public_bytes(_s.Encoding.Raw, _s.PublicFormat.Raw)).decode())
     r = mk(); netsys.ensure_table(r.db)
     exe = tmp_path / "AUREX_HR_PRO_Setup_100.10.1.exe"; exe.write_bytes(b"MZ" + os.urandom(5000))
     sha = hashlib.sha256(exe.read_bytes()).hexdigest()
+    url = "https://example.invalid/AUREX_HR_PRO_Setup_100.10.1.exe"
+    sig = base64.b64encode(k.sign(protect.manifest_payload({"version": "100.10.1", "url": url, "sha256": sha}))).decode()
     with pytest.raises(ValueError):
-        netsys.publish_update(r.db, str(exe), "100.10.1", "0" * 64)
-    netsys.publish_update(r.db, str(exe), "100.10.1", sha, "ملاحظات")
+        netsys.publish_update(r.db, str(exe), "100.10.1", "0" * 64, url=url, sig=sig)
+    netsys.publish_update(r.db, str(exe), "100.10.1", sha, "ملاحظات", url=url, sig=sig)
     info = netsys.update_info(r.db)
     assert info["version"] == "100.10.1" and info["size"] == exe.stat().st_size
     assert netsys.branch_needs_update(r.db, "10.12.0")["version"] == "100.10.1"

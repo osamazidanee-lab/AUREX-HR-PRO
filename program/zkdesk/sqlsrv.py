@@ -331,7 +331,7 @@ def provision(server, database, master_key, conn_file, admin_connstr=None):
     c = pyodbc.connect(admin, autocommit=True, timeout=15)
     cur = c.cursor()
     db = database.replace("]", "")
-    cur.execute("IF DB_ID(N'%s') IS NULL CREATE DATABASE [%s]" % (db, db))
+    cur.execute("IF DB_ID(N'%s') IS NULL CREATE DATABASE [%s]" % (db.replace("'", "''"), db))       # 100.29.2: تهريب 
     cur.execute("CREATE LOGIN [%s] WITH PASSWORD=N'%s', CHECK_POLICY=OFF, DEFAULT_DATABASE=[%s]" % (login, pwd, db))
     cur.execute("USE [%s]; CREATE USER [%s] FOR LOGIN [%s]; ALTER ROLE db_owner ADD MEMBER [%s]" % (db, login, login, login))
     c.close()

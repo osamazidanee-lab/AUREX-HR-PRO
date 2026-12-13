@@ -176,3 +176,28 @@ def delete_template(repo, name):
     d = templates(repo)
     d.pop(name, None)
     repo.set_setting("role_templates", json.dumps(d, ensure_ascii=False))
+
+
+# ---- 100.29.2: حدود من يدير المستخدمين وهو ليس مدير نظام (صلاحية «users» وحدها)
+def is_admin_user(user):
+    return "*" in parse(user)
+
+
+def manage_error(actor, target=None, new_granted=None):
+    """يرجع نص خطأ إن كان «actor» لا يحق له هذا التعديل، وإلا "". مدير النظام يحق له كل شيء.
+    غير المدير: لا ينشئ/يرقّي مدير نظام، لا يعدّل/يحذف/يغيّر كلمة سر حساب مدير نظام، ولا يمنح صلاحية لا يملكها هو."""
+    if actor is None or is_admin_user(actor):
+        return ""
+    mine = parse(actor)
+    if not can(mine, "users"):
+        return "ليس لديك صلاحية إدارة المستخدمين"
+    if target and is_admin_user(target):
+        return "حساب مدير النظام لا يعدّله إلا مدير نظام"
+    if new_granted is not None:
+        g = set(new_granted)
+        if "*" in g:
+            return "منح صلاحية «مدير النظام» لمدير نظام فقط"
+        extra = sorted(k for k in effective(g) if not can(mine, k))
+        if extra:
+            return "لا يمكنك منح صلاحيات لا تملكها: %s" % "، ".join(LABEL.get(k, k) for k in extra[:6])
+    return ""

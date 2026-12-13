@@ -347,7 +347,7 @@ class LoginDialog(QDialog):
         mins = perms.lock_minutes(r.get("locked_until")) if r else 0
         if mins:
             return msg(self, "الحساب مقفل", "الحساب مقفل مؤقتاً بسبب محاولات دخول خاطئة. حاول بعد %d دقيقة." % mins, True)
-        if not r or not security.check_pw(p, r["pass_hash"]):
+        if not security.check_user_pw(r, p):                  # 100.29.2: نفس الزمن لاسم موجود أو غير موجود
             self.fails += 1
             if r:                                              # قفل الحساب يبقى بعد إغلاق النافذة: 5 محاولات خاطئة = 15 دقيقة
                 from datetime import timedelta

@@ -1,7 +1,7 @@
 """نسخ احتياطي مشفّر بكلمة سر (يضعها المستخدم أول تسجيل دخول) واسترجاع كامل أو لقسم واحد.
 الحقول الحساسة تُفكّ داخل النسخة (المحمية بكلمة السر) وتُعاد تشفيرها بمفتاح القاعدة الحالي عند الاسترجاع،
 فتعمل النسخة حتى على جهاز/قاعدة بمفتاح مختلف."""
-import gzip, hashlib, json, os
+import gzip, hashlib, json, os, re
 from datetime import datetime
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -70,14 +70,29 @@ def default_name(label="all"):
     return "ZK-backup-%s-%s.zkbak" % (label, datetime.now().strftime("%Y%m%d-%H%M"))
 
 
-def restore(repo, blob, pw, tables=None):
-    """يستبدل محتوى الجداول المطلوبة بما في النسخة (عملية ذرّية). يرجع عدد الصفوف المستعادة."""
+# 100.29.2: جداول/إعدادات لا يسترجعها إلا مدير النظام: ملف النسخة يصنعه أي شخص بكلمة سر يختارها، فاسترجاع المستخدمين
+# أو الإعدادات (منها طلبات استرجاع كلمة السر) من مستخدم عنده صلاحية «النسخ» فقط = يصنع لنفسه حساب مدير أو يمسح سجل التدقيق.
+ADMIN_ONLY = ("users", "audit")
+_IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+
+
+def restore(repo, blob, pw, tables=None, admin=True):
+    """يستبدل محتوى الجداول المطلوبة بما في النسخة (عملية ذرّية). يرجع عدد الصفوف المستعادة.
+    admin=False: لا تُسترجع جداول المستخدمين وسجل التدقيق ولا الإعدادات (cfg_)."""
     data = open_blob(blob, pw)
     have = data["tables"]
+    if not isinstance(have, dict):
+        raise BackupError("هذا ليس ملف نسخة احتياطية صالح")
     full = tables is None or set(TABLES) <= set(tables)       # يشمل نسخاً أقدم ينقصها بعض الجداول
-    tables = [t for t in (tables or TABLES) if t in have]
+    tables = [t for t in (tables or TABLES) if t in have and t in TABLES and (admin or t not in ADMIN_ONLY)]
+    if not admin:
+        full = False
     if not tables:
-        raise BackupError("النسخة لا تحتوي هذا القسم")
+        raise BackupError("النسخة لا تحتوي هذا القسم" if admin else "استرجاع هذا القسم لمدير النظام فقط")
+    for t in tables:                                          # أسماء الأعمدة من الملف: معرّفات فقط (لا حقن SQL)
+        for r in have[t] or []:
+            if not isinstance(r, dict) or not all(isinstance(c, str) and _IDENT.match(c) for c in r):
+                raise BackupError("ملف النسخة الاحتياطية تالف أو معدّل")
     db, n = repo.db, 0
     with db.lock:
         cur = db.raw.cursor()
@@ -107,7 +122,8 @@ def restore(repo, blob, pw, tables=None):
             if full:
                 cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
                 for r in data.get("cfg", []):
-                    cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"]))
+                    if str(r.get("k", "")).startswith("cfg_"):     # 100.29.2: إعدادات cfg_ فقط (لا مفاتيح/أسرار أخرى)
+                        cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"]))
             db.raw.commit()
         except Exception:
             db.raw.rollback(); raise

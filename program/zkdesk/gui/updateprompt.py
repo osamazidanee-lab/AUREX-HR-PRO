@@ -84,7 +84,10 @@ class UpdatePrompt(QDialog):
         if err:
             self._set_busy(False); self.status.show(); self.status.setText(T("تعذّر التحديث: ") + str(err)[:200]); return
         self.status.setText(T("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث..."))
-        selfupdate.install_and_restart(path)
+        try:
+            selfupdate.install_and_restart(path)
+        except selfupdate.UpdateError as e:                  # 100.29.2: الملف تغيّر بعد التحقق
+            self._set_busy(False); self.status.setText(T("تعذّر التحديث: ") + str(e)[:200])
 
 
 def check_on_start(win, repo, version):

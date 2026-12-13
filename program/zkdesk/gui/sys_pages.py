@@ -62,6 +62,16 @@ def do_backup(parent, repo, tables=None, label="all", user=""):
     return path
 
 
+def _is_admin(repo, username):
+    """100.29.2: هل المستخدم الحالي مدير نظام؟ (من القاعدة نفسها، لا من الواجهة)"""
+    from .. import perms
+    try:
+        r = repo.db.one("SELECT role, perms FROM users WHERE username=? AND active=1", (str(username or "").strip().lower(),))
+        return bool(r) and "*" in perms.parse(dict(r))
+    except Exception:
+        return False
+
+
 def do_restore(parent, repo, tables=None, label="الكل", user="", path=None, pw=None):
     """يرجع عدد الصفوف المستعادة أو None. الاسترجاع يستبدل بيانات الجداول المختارة."""
     if path is None:
@@ -72,7 +82,7 @@ def do_restore(parent, repo, tables=None, label="الكل", user="", path=None, 
     if not pw:
         return None
     try:
-        n = backup.restore(repo, open(path, "rb").read(), pw, tables)
+        n = backup.restore(repo, open(path, "rb").read(), pw, tables, admin=_is_admin(repo, user))
     except backup.BackupError as e:
         say(parent, str(e), True, "استرجاع"); return None
     try:
@@ -971,7 +981,10 @@ class UpdatePage(Page):
             if err:
                 say(self, str(err), True, "التحديث"); self.go.setEnabled(True); return
             self.status.setText("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث...")
-            selfupdate.install_and_restart(path)
+            try:
+                selfupdate.install_and_restart(path)
+            except selfupdate.UpdateError as e:              # 100.29.2: الملف تغيّر بعد التحقق
+                say(self, str(e), True, "التحديث"); self.go.setEnabled(True)
         pages.run_bg(self, lambda: selfupdate.download(self.info), done)
 
 

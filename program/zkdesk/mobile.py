@@ -462,8 +462,9 @@ class State:
             self.fail(ip, "login", "حساب غير الحساب المحدد"); raise ApiError(403, "هذا الكود مخصص لحساب مستخدم آخر")
         r = self.repo.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
         r = dict(r) if r else None
-        if not r or not security.check_pw(str(pw), r["pass_hash"]):
+        if not security.check_user_pw(r, pw):
             self.fail(ip, "login", u); raise ApiError(403, "اسم المستخدم أو كلمة السر غير صحيحة")
+        _account_gate(r)
         return r
 
     def pending_list(self):
@@ -1579,6 +1580,16 @@ def emp_team(repo, eid):
 DASH_TTL = 12 * 3600
 
 
+def _account_gate(r):
+    """100.29.2: نفس قيود شاشة الدخول بالبرنامج: الحساب المقفل بعد محاولات خاطئة، وساعات الدخول المسموحة."""
+    from . import perms
+    mins = perms.lock_minutes((r or {}).get("locked_until"))
+    if mins:
+        raise ApiError(403, "الحساب مقفل مؤقتاً بسبب محاولات دخول خاطئة. حاول بعد %d دقيقة." % mins)
+    if not perms.hours_ok((r or {}).get("login_hours")):
+        raise ApiError(403, "حسابك مسموح له بالدخول فقط بين %s." % str(r.get("login_hours")).replace("-", " و "))
+
+
 def dash_allowed(u):
     """لوحة المدير: مدير النظام، أو من يملك صلاحية تقارير الدوام."""
     from zkapp import security
@@ -1601,9 +1612,10 @@ def dash_route(st, method, path, body, headers, ip, J):
             raise ApiError(429, "محاولات كثيرة — حاول بعد دقائق")
         r = st.repo.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
         r = dict(r) if r else None
-        if not r or not security.check_pw(pw, r["pass_hash"]):
+        if not security.check_user_pw(r, pw):
             security.fail("dash:" + u, "daship:" + ip); st.fail(ip, "login", u)
             raise ApiError(401, "بيانات الدخول غير صحيحة")
+        _account_gate(r)
         if not dash_allowed(r):
             raise ApiError(403, "هذا الحساب لا يملك صلاحية تقارير الدوام")
         security.ok_login("dash:" + u, "daship:" + ip)

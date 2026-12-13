@@ -30,6 +30,19 @@ def check_pw(pw, stored):
         return False
 
 
+_DUMMY = []
+
+
+def check_user_pw(row, pw):
+    """100.29.2: مثل check_pw لكن لمستخدم قد لا يكون موجوداً: يحسب scrypt دائماً (نفس الزمن تقريباً)
+    فلا يكشف زمن الرد إن كان اسم المستخدم موجوداً."""
+    if not _DUMMY:
+        _DUMMY.append(hash_pw(secrets.token_hex(8)))
+    stored = (row or {}).get("pass_hash") if row else None
+    ok = check_pw(str(pw or ""), stored or _DUMMY[0])
+    return bool(row) and bool(stored) and ok
+
+
 def strong_enough(pw, username=""):
     if len(pw) < 8:
         return "كلمة السر يجب ألا تقل عن 8 أحرف"

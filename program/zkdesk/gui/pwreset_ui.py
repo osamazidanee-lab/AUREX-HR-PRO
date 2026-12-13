@@ -168,7 +168,11 @@ class ForgotDialog(QDialog):
             except Exception:
                 pass
             return self._osay(m)
+        if pwreset.owner_code_used(self.db, text):                 # 100.29.2: كود المالك للاسترجاع مرة واحدة فقط
+            return self._osay("هذا الكود استُعمل من قبل على هذا الجهاز — اطلب كوداً جديداً من المالك لاسترجاع الحساب")
         self._owner_apply(f[1], f[0])
+        if self.done_user:
+            pwreset.mark_owner_code(self.db, text)
 
     def owner(self):
         """مسار نافذة كود المالك (OwnerCodeDialog) بحقول الأعلى — يبقى للتوافق."""
@@ -176,9 +180,15 @@ class ForgotDialog(QDialog):
         if pw is None:
             return
         from . import syscenter
-        if syscenter.OwnerCodeDialog(self, None, "إنشاء حساب مدير جديد أو استرجاع حساب المدير").exec() != QDialog.Accepted:
+        d = syscenter.OwnerCodeDialog(self, None, "إنشاء حساب مدير جديد أو استرجاع حساب المدير")
+        if d.exec() != QDialog.Accepted:
             return
+        text = getattr(d, "verified", "") or d.code.toPlainText().strip()
+        if text and pwreset.owner_code_used(self.db, text):        # 100.29.2: كود المالك للاسترجاع مرة واحدة فقط
+            return self._osay("هذا الكود استُعمل من قبل على هذا الجهاز — اطلب كوداً جديداً من المالك لاسترجاع الحساب")
         self._owner_apply(pw)
+        if self.done_user and text:
+            pwreset.mark_owner_code(self.db, text)
 
     def _owner_apply(self, pw, name=None):
         """100.17.1: اسم جديد = حساب مدير جديد، اسم مدير موجود = كلمة سر جديدة، بلا اسم = حساب المدير الموجود."""

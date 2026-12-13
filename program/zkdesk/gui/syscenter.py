@@ -780,6 +780,7 @@ class OwnerCodeDialog(QDialog):
                 pass
             return
         self.until = until
+        self.verified = text                                      # 100.29.2: النص الذي تحقّق فعلاً (قد يأتي من الحافظة)
         if self.repo is not None:
             try:
                 self.repo.set_setting(OWNER_KEY, text)
