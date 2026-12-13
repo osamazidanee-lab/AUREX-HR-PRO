@@ -11,6 +11,15 @@ import pytest
 faulthandler.enable()
 
 
+@pytest.fixture(autouse=True)
+def _no_background_autopull(monkeypatch):
+    """100.26.0 جعل السحب التلقائي مفعّلاً افتراضياً؛ بالاختبارات نطفئه افتراضياً حتى لا تفتح نوافذ الاختبار المتبقية
+    اتصالات حقيقية بأجهزة وهمية من خيوط خلفية (تتزاحم مع الاختبار على اتصال SQL Server نفسه). اختبارات السحب تفعّله صراحةً."""
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from zkdesk import automation
+    monkeypatch.setattr(automation, "DEFAULT_ON", False)
+
+
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_sessionfinish(session, exitstatus):
     res = yield                                   # بعد هذا السطر يكون الملخص النهائي قد طُبع
