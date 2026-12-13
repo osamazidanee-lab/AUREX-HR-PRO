@@ -37,15 +37,6 @@ def employee_card(repo, emp_id, month, today=None):
             "bonus": p["bonus"], "deduct_other": p["other_deduct"], "net": p["net"]}
 
 
-def team_table(repo, month, today=None):
-    """سطر لكل موظف نشط: (الرقم، الاسم، أيام الدوام، غياب، ساعات إضافي، سلف جديدة، قسط، الصافي)."""
-    out = []
-    for r in A.month_all(repo, month, None, today):
-        c = employee_card(repo, r["emp"]["id"], month, today)
-        out.append((c["code"], c["name"], c["days_worked"], c["absent"], c["ot_hours"], c["loans_new_amount"], c["loan_installment"], c["net"]))
-    return out
-
-
 # ------------------------------------------------------------------ تقارير تيليجرام (جداول نصية بخط ثابت)
 def _cut(s, n):
     s = str(s)

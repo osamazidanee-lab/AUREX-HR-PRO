@@ -27,12 +27,6 @@ def _key(pw, salt):
     return hashlib.scrypt(pw.encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, dklen=32, maxmem=2 ** 27)
 
 
-def _cols(db, table):
-    if db.kind == "mssql":
-        return [r["COLUMN_NAME"] for r in db.q("SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_NAME=? ORDER BY ORDINAL_POSITION", (table,))]
-    return [r["name"] for r in db.q("PRAGMA table_info(%s)" % table)]
-
-
 def dump(repo, tables=None):
     tables = tables or TABLES
     db, out = repo.db, {}

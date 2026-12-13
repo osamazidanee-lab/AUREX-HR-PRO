@@ -511,11 +511,6 @@ class MikroTik:
                 res.append((why, False, str(e)))
         return res
 
-    def nat_stats(self):
-        return [{"comment": x.get("comment", ""), "packets": x.get("packets", "0"), "bytes": x.get("bytes", "0")}
-                for x in (self._req("GET", "ip/firewall/nat") or []) if str(x.get("comment", "")).startswith("AUREX")]
-
-
 def mt_sync(shield, mt):
     """يستورد ما حظره المايكروتك بنفسه (الفخ/فحص البورتات/الإغراق) إلى سجل البرنامج."""
     known = shield.bans(); n = 0

@@ -1315,27 +1315,6 @@ class HolidaysDialog(QDialog):
             self.repo.delete_holiday(self.rows[i]["id"]); self.load()
 
 
-def shifts_page(repo, lc):
-    def edit(s=None):
-        dlg = ShiftDialog(s)
-        if dlg.exec() != QDialog.Accepted:
-            return False
-        v = dlg.vals()
-        try:
-            if s:
-                repo.update_shift(s["id"], **v)
-            else:
-                repo.add_shift(**v)
-        except Exception as e:
-            say(None, "تعذّر الحفظ: %s" % e, True); return False
-        return True
-    wk = lambda w: "، ".join(A.DAYS_AR[int(i)] for i in str(w).split(",") if i != "")
-    return GenericPage(repo, lc, "الورديات والعطل", "ساعات الدوام وسماح التأخير والإضافي والعطلة الأسبوعية", ["الوردية", "من", "إلى", "سماح (د)", "استراحة (د)", "الإضافي ×", "العطلة"],
-                       lambda: [(s["id"], (s["name"], s["start_t"], s["end_t"], s["grace_min"], s["break_min"], s["ot_mult"], wk(s["weekend"])), s) for s in repo.shifts()],
-                       lambda: edit(None), edit, repo.delete_shift,
-                       extra=(("أنظمة التناوب", lambda: PatternsDialog(repo).exec(), "cycle"), ("العطل الرسمية", lambda: HolidaysDialog(repo).exec(), "cal")), perm="shifts", card_icon="shift")
-
-
 # ------------------------------------------------------------------ الأجهزة
 BRANDS = (("ZKTeco (بروتوكول مباشر — بصمة/وجه/بطاقة)", "zkteco"),
           ("Hikvision (عبر ISAPI — بصمة/وجه/بطاقة)", "hikvision"))
