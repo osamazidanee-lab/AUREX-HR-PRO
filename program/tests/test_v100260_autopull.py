@@ -12,6 +12,11 @@ from zkdesk.sqlsrv import Db
 KEY = bytes(range(32))
 
 
+@pytest.fixture(autouse=True)
+def _default_on(monkeypatch):
+    monkeypatch.setattr(automation, "DEFAULT_ON", True)      # الافتراضي الحقيقي بالبرنامج
+
+
 def mk():
     db = Db.sqlite(); schema.create(db); r = Repo(db, KEY); r.add_shift("ص"); return r
 

@@ -694,12 +694,95 @@ class PrefsPanel(QWidget):
         say(self, "تم حفظ التفضيلات." + (" أعد تشغيل البرنامج ليتغيّر حجم الواجهة." if new != old else ""), False, "التفضيلات")
 
 
+class HomeSizePanel(QWidget):
+    """100.27.0: حجم أيقونات الرئيسية وخطّها + حجم بطاقات لوحة الدوام المباشر. تلقائي حسب الشاشة أو يدوي، ويتطبّق فوراً.
+    لكل منزلقة حد أدنى وأعلى، ورسالة تقول متى يصير الحجم أكبر من مساحة الشاشة."""
+    def __init__(self, win, repo):
+        super().__init__(); self.win, self.repo = win, repo
+        from PySide6.QtWidgets import QSlider
+        from . import uiscale as U
+        self.U = U
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0)
+        c, cv = _card("حجم الأيقونات والخط", "كبّر أو صغّر أيقونات الشاشة الرئيسية وأسماءها. «تلقائي» يختار الحجم حسب شاشتك (لابتوب أو شاشة كبيرة).")
+        self.auto = QCheckBox(T("تلقائي حسب حجم الشاشة")); self.auto.setChecked(U.is_auto(repo)); cv.addWidget(self.auto)
+        f = QFormLayout(); f.setLabelAlignment(Qt.AlignRight); cv.addLayout(f)
+        self.icon, self.font = QSlider(Qt.Horizontal), QSlider(Qt.Horizontal)
+        self.icon.setRange(U.ICON_MIN, U.ICON_MAX); self.font.setRange(U.FONT_MIN, U.FONT_MAX)
+        for sl in (self.icon, self.font):
+            sl.setSingleStep(5); sl.setPageStep(10); sl.setTickInterval(10); sl.setTickPosition(QSlider.TicksBelow); sl.setMinimumWidth(260)
+            sl.setInvertedAppearance(False)
+        self.icon.setValue(U.icon_pct(repo)); self.font.setValue(U.font_pct(repo))
+        self.icon_v, self.font_v = QLabel(), QLabel()
+        for lbl, sl, val in (("حجم الأيقونة", self.icon, self.icon_v), ("حجم خط الأسماء", self.font, self.font_v)):
+            r = QHBoxLayout(); r.addWidget(sl, 1); val.setMinimumWidth(48); val.setStyleSheet("font-weight:900"); r.addWidget(val); f.addRow(T(lbl), r)
+        self.msg = QLabel(""); self.msg.setWordWrap(True); cv.addWidget(self.msg)
+        self.live, self.wall = QComboBox(), QComboBox()
+        for k, t in U.LIVE_SIZES:
+            self.live.addItem(T(t), k); self.wall.addItem(T(t), k)
+        self.live.setCurrentIndex(max(0, self.live.findData(repo.setting(U.LIVE_KEY, "normal") or "normal")))
+        self.wall.setCurrentIndex(max(0, self.wall.findData(repo.setting(U.WALL_KEY, "compact") or "compact")))
+        f2 = QFormLayout(); f2.setLabelAlignment(Qt.AlignRight); cv.addLayout(f2)
+        f2.addRow(T("بطاقات لوحة الدوام المباشر"), self.live); f2.addRow(T("بطاقات «🖥 عرض» على كامل الشاشة"), self.wall)
+        br = QHBoxLayout()
+        rs = QPushButton(T("استعادة الحجم التلقائي")); rs.clicked.connect(self.reset); br.addWidget(rs); br.addStretch(); cv.addLayout(br)
+        v.addWidget(c)
+        self.auto.toggled.connect(self._changed); self.icon.valueChanged.connect(self._changed); self.font.valueChanged.connect(self._changed)
+        self.live.currentIndexChanged.connect(self._live); self.wall.currentIndexChanged.connect(self._live)
+        self._show()
+
+    def _avail(self):
+        sc = getattr(self.win, "home_scroll", None) if self.win is not None else None
+        w = sc.viewport().width() if sc is not None and sc.viewport().width() > 300 else 0
+        if not w:
+            try:
+                w = QApplication.primaryScreen().availableGeometry().width() - 60
+            except Exception:
+                w = 1300
+        return w
+
+    def _show(self):
+        a = self.auto.isChecked()
+        for sl in (self.icon, self.font):
+            sl.setEnabled(not a)
+        if a:
+            self.icon.blockSignals(True); self.font.blockSignals(True)
+            self.icon.setValue(round(100 * self.U.screen_factor())); self.font.setValue(round(100 * self.U.screen_factor()))
+            self.icon.blockSignals(False); self.font.blockSignals(False)
+        self.icon_v.setText("%d%%" % self.icon.value()); self.font_v.setText("%d%%" % self.font.value())
+        ok, m = self.U.fits(self._avail(), self.icon.value(), self.font.value())
+        at_max = self.icon.value() >= self.U.ICON_MAX or self.font.value() >= self.U.FONT_MAX
+        if ok and at_max:
+            m = "وصلت أقصى حجم مسموح — أكبر من هذا ما بزبط العرض."
+        self.msg.setText(T(m))
+        self.msg.setStyleSheet("color:%s;font-weight:800" % ("#B91C1C" if not ok else ("#B45309" if at_max else "#047857")))
+        return ok
+
+    def _changed(self, *_):
+        ok = self._show()
+        if not ok:                                   # لا نحفظ حجماً لا يناسب: نرجع لأكبر حجم مناسب
+            best = self.U.max_icon_fit(self._avail(), self.font.value())
+            self.icon.blockSignals(True); self.icon.setValue(best); self.icon.blockSignals(False); self._show()
+            self.msg.setText(T("هذا أكبر حجم يناسب شاشتك — بعد هذا الحد ما بزبط العرض.")); self.msg.setStyleSheet("color:#B91C1C;font-weight:800")
+        self.U.save(self.repo, self.icon.value(), self.font.value(), auto=self.auto.isChecked())
+        if self.win is not None and hasattr(self.win, "apply_home_scale"):
+            self.win.apply_home_scale()
+
+    def _live(self, *_):
+        self.repo.set_setting(self.U.LIVE_KEY, self.live.currentData()); self.repo.set_setting(self.U.WALL_KEY, self.wall.currentData())
+        lp = (getattr(self.win, "pages", {}) or {}).get("liveboard") if self.win is not None else None
+        if lp is not None and hasattr(lp, "grid"):
+            lp.grid.set_size(self.live.currentData())
+
+    def reset(self):
+        self.auto.setChecked(True); self._changed()
+
+
 class AppearancePage(Page):
     """المظهر والألوان + التنبيهات كصفحة ظاهرة بقائمة «الإعدادات العامة» (كانت فقط داخل زر ⚙)."""
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "المظهر والألوان", "يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة — يتطبّق فوراً")
         self.win = win
-        self.v.addWidget(PrefsPanel(win, repo)); self.v.addWidget(AppearancePanel(win, repo)); self.v.addWidget(AlertsPanel(repo)); self.v.addStretch()
+        self.v.addWidget(PrefsPanel(win, repo)); self.v.addWidget(HomeSizePanel(win, repo)); self.v.addWidget(AppearancePanel(win, repo)); self.v.addWidget(AlertsPanel(repo)); self.v.addStretch()
 
 
 class SettingsHubPage(Page):

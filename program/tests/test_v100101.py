@@ -22,6 +22,7 @@ def did(repo, name):
 
 # ---------- 5) سحب لكل جهاز بفترته
 def test_per_device_interval(monkeypatch):
+    monkeypatch.setattr(automation, "DEFAULT_ON", True)
     r = mk(); r.save_device(None, "أ", "10.0.0.1"); r.save_device(None, "ب", "10.0.0.2")
     a, b = did(r, "أ"), did(r, "ب")
     r.set_setting("sync_min", "30"); r.set_device_interval(b, 5)

@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.26.0"
+VERSION = "100.27.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -1297,23 +1297,19 @@ class MainWindow(QMainWindow):
             lab = QLabel(T(gname)); lab.setObjectName("grouptitle"); hh.addWidget(lab); hh.addStretch()
             cnt = QLabel(T("%d أقسام") % len(allowed)); cnt.setObjectName("groupcount"); cnt.setStyleSheet("color:%s" % col); hh.addWidget(cnt)
             gl.addWidget(hd)
-            row = QGridLayout(); row.setContentsMargins(8, 0, 8, 0); row.setHorizontalSpacing(0); row.setVerticalSpacing(0)
-            cols = 5                                    # 100.14.0: خمس أيقونات بالسطر وارتفاع أقل — كل الأقسام ظاهرة بلا نزول
-            for i_, k in enumerate(allowed):
-                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.bare = True; tile.icon_size = 46; tile.icon_top = 4   # 100.25.0: أيقونة أكبر بنفس مقاس البلاطة
-                tile.setFixedHeight(86); tile.setMinimumWidth(70); self.home_tiles.append(tile)
-                tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile, i_ // cols, i_ % cols)
-            for c_ in range(cols):
-                row.setColumnStretch(c_, 1)
-            gl.addLayout(row); gl.addStretch(); return g
-        grid = QGridLayout(); grid.setSpacing(10)
+            # 100.27.0: الأيقونات بالسطر وأعمدة المجموعات تُحسب حسب عرض الشاشة وحجم الأيقونة/الخط (_layout_home)،
+            # والصفحة تنزل لتحت عند الحاجة بدل ضغط الأيقونات وقصّ أسمائها.
+            row = QGridLayout(); row.setContentsMargins(8, 0, 8, 0); row.setHorizontalSpacing(0); row.setVerticalSpacing(2)
+            tiles = []
+            for k in allowed:
+                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.bare = True; tile.icon_top = 6
+                tile.setMinimumWidth(60); self.home_tiles.append(tile); tiles.append(tile)
+                tile.clicked.connect(lambda _=False, kk=k: self.open(kk))
+            gl.addLayout(row); gl.addStretch(); self._home_groups.append((g, row, tiles)); return g
+        self._home_groups, self._home_lay = [], None
+        grid = QGridLayout(); grid.setSpacing(10); self._home_grid = grid
         panels = [p for p in (group(n, k) for n, k in GROUPS) if p]
-        for i, gp in enumerate(panels):
-            grid.addWidget(gp, i // 3, i % 3)
         self.home_rows = max(1, (len(panels) + 2) // 3)
-        self.home_tile_rows = max([(len([k for k in ks if self.can_sec(k)]) + 4) // 5 for _, ks in GROUPS] or [2])
-        for c_ in range(3):
-            grid.setColumnStretch(c_, 1)
         v.addLayout(grid)
         # 100.14.0: بلا تذييل — رقم النسخة ظاهر بالشريط العلوي، وكل الرئيسية تظهر بلا نزول لتحت
         v.addStretch()
@@ -1335,24 +1331,41 @@ class MainWindow(QMainWindow):
             gs.setFixedWidth(220 if self.width() >= 1400 else (170 if self.width() >= 1250 else 130))
 
     def _fit_home(self):
-        """100.14.0: كثافة تلقائية — الأيقونات والشريط يصغروا شوي حسب ارتفاع النافذة فتظهر الرئيسية كاملة بلا نزول."""
+        """100.27.0: ترتيب الرئيسية حسب عرض النافذة وحجم الأيقونة والخط (تلقائي حسب الشاشة أو من «المظهر والألوان»):
+        عدد أعمدة المجموعات والأيقونات بالسطر يُحسب بحيث يظهر اسم كل قسم كاملاً بخط مقروء — بلا قصّ ولا تصغير للخط."""
+        from . import uiscale as U
         sc = getattr(self, "home_scroll", None)
-        if sc is None or not self.home_tiles:
+        if sc is None or not getattr(self, "_home_groups", None):
             return
-        H = sc.viewport().height()
-        rows = self.home_rows * getattr(self, "home_tile_rows", 2)
-        dock_h = 94 if H >= 520 else 80
-        fixed = dock_h + 8 + self.home_rows * 50 + 12 + (self.alert_row.sizeHint().height() if hasattr(self, "alert_row") else 0)
-        th = int(max(60, min(86, (H - fixed) / max(1, rows))))
-        if getattr(self, "_home_th", None) == (th, dock_h):
+        W = max(320, sc.viewport().width() - 8)
+        ip, fp = U.icon_pct(self.repo), U.font_pct(self.repo)
+        gc, per = U.layout(W, ip, fp)
+        key = (gc, per, ip, fp)
+        if getattr(self, "_home_lay", None) == key:
             return
-        self._home_th = (th, dock_h)
+        self._home_lay = key
+        icon, label, _tw, th = U.metrics(ip, fp)
+        grid = self._home_grid
+        for i, (g, row, tiles) in enumerate(self._home_groups):
+            grid.removeWidget(g); grid.addWidget(g, i // gc, i % gc)
+            for t in tiles:
+                row.removeWidget(t)
+            for j, t in enumerate(tiles):
+                t.icon_size, t.label_px = icon, label; t._icon_key = None; t.setFixedHeight(th); row.addWidget(t, j // per, j % per)
+            for c_ in range(8):
+                row.setColumnStretch(c_, 1 if c_ < per else 0)
+        for c_ in range(3):
+            grid.setColumnStretch(c_, 1 if c_ < gc else 0)
         if hasattr(self, "dock"):
-            self.dock.setFixedHeight(dock_h)
+            # شريط الحالات يكبر مع الخط لكن بحدود عرض الشاشة (على اللابتوب يبقى بحجمه حتى لا تتداخل الأسماء)
+            fs = min(1.35, max(1.0, fp / 100.0), max(1.0, W / 1400.0)); dh = int(round(94 * fs))
+            self.dock.setFixedHeight(dh)
             for it in self.dock.findChildren(DockItem):
-                it.setFixedHeight(dock_h - 12)
-        for t in self.home_tiles:
-            t.icon_size = max(30, min(46, th - 34)); t.setFixedHeight(th); t.update()        # 100.25.0: كانت 24–34
+                it.fs = fs; it.setFixedHeight(dh - 12); it.update()
+
+    def apply_home_scale(self):
+        """يُستدعى من الإعدادات بعد تغيير حجم الأيقونة/الخط — يتطبّق فوراً بلا إعادة تشغيل."""
+        self._home_lay = None; self._fit_home()
 
     def _status_data(self):
         """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
@@ -1379,20 +1392,33 @@ class MainWindow(QMainWindow):
             data["errand"] = []
         return data
 
-    def _refresh_status(self):
+    def _refresh_status(self, wait=False):
+        """100.27.0: حساب حالات اليوم في خيط خلفي — مع آلاف الموظفين كان يجمّد الواجهة لحظة فتح الرئيسية.
+        wait=True (عند فتح قائمة حالة) يحسب مباشرة لأن القائمة تحتاج النتيجة فوراً."""
         if not getattr(self, "status_tiles", None):
             return
-        try:
-            self._status_cache = self._status_data()
-        except Exception:
+
+        def show(res, err):
+            self._status_busy = False
+            if err or res is None:
+                return
+            self._status_cache = res
+            for k, tile in self.status_tiles.items():
+                tile.set_value(len(res.get(k, [])))
+        if wait:
+            try:
+                return show(self._status_data(), None)
+            except Exception as e:
+                return show(None, e)
+        if getattr(self, "_status_busy", False):
             return
-        for k, tile in self.status_tiles.items():
-            tile.set_value(len(self._status_cache.get(k, [])))
+        self._status_busy = True
+        pages.run_bg(self, self._status_data, show)
 
     def _status_dialog(self, key):
         """قائمة الموظفين بالحالة المضغوطة — بنفس تصميم اللافتة الملكية."""
         from PySide6.QtWidgets import QAbstractItemView, QTableWidget, QTableWidgetItem, QHeaderView
-        self._refresh_status()
+        self._refresh_status(wait=True)
         meta = next(x for x in self.STATUS if x[0] == key); rows = getattr(self, "_status_cache", {}).get(key, [])
         d = QDialog(self); d.setObjectName("statusdlg"); d.setWindowTitle(T(meta[1])); d.resize(720, 520)
         v = QVBoxLayout(d); v.setContentsMargins(14, 14, 14, 14); v.setSpacing(10)

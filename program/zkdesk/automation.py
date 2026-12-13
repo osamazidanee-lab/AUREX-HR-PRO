@@ -6,11 +6,12 @@ from . import tgreport, zkdevice
 _alerted = {}          # اسم الجهاز -> وقت آخر تنبيه
 ALERT_EVERY = 6 * 3600
 DEFAULT_MIN = 30       # 100.26.0: السحب التلقائي كل نصف ساعة افتراضياً
+DEFAULT_ON = True      # الاختبارات تطفئه (conftest) حتى لا تحاول نوافذ الاختبار الاتصال بأجهزة وهمية بالخلفية
 
 
 def auto_on(repo):
     """مفتاح السحب التلقائي (100.26.0): مفعّل افتراضياً؛ إيقافه يوقف السحب الآلي لكل الأجهزة (يبقى «سحب الآن» يدوياً)."""
-    return repo.setting("auto_pull_on", "1") != "0"
+    return repo.setting("auto_pull_on", "1" if DEFAULT_ON else "0") != "0"
 
 
 def set_auto(repo, on, minutes=None):
