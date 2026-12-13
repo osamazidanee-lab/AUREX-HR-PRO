@@ -8,7 +8,7 @@
   5) إلغاء أي جهاز فوراً، وكل عملية كتابة تُسجَّل في سجل التدقيق.
 لا علاقة لهذه الوحدة بالتفعيل/الترخيص إطلاقاً (لا تقرأ ولا تكتب أي شيء منه).
 """
-import copy, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, threading, time
+import copy, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, sys, threading, time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -37,6 +37,9 @@ def unscoped(repo, scope=None):
         return repo
     r = copy.copy(repo); r.scope = scope
     return r
+
+
+UNLINKED_MSG = "تم إلغاء ربط هذا الجوال من برنامج AUREX HR PRO — اطلب من المدير ربطه من جديد"
 
 
 class ApiError(Exception):
@@ -141,6 +144,7 @@ class State:
         self.pending = {}                # pair_id -> {name, dev, ip, exp, secret_poll, status, device_id, secret}
         self.nonces = {}                 # nonce -> expiry
         self.hits, self.fails, self.blocked = {}, {}, {}
+        self.resets = {}                 # did -> {asked, code, exp, bad} استرجاع كلمة سر تطبيق المدير
         self.emp_qr = {}                 # token -> {eid, exp} لتفعيل تطبيق حضور الموظف بمسح QR من البرنامج
 
     @property
@@ -162,13 +166,89 @@ class State:
     def _save(self, devs):
         self.repo.set_setting("mobile_devices", json.dumps(devs, ensure_ascii=False))
 
+    # ---------- 100.16.1: استرجاع كلمة سر تطبيق المدير عبر البرنامج (طلب من الجوال ← كود من البرنامج ← إدخاله بالجوال)
+    def reset_request(self, did):
+        """الجوال (ما زال مرتبطاً وموقّعاً) يطلب الاسترجاع: يظهر الطلب بصفحة «ربط الجوال» ليصدر المدير الكود."""
+        t = self.now()
+        with self.lock:
+            r = self.resets.get(did) or {}
+            if r.get("asked") and t - r["asked"] < 20:
+                return                                           # لا تكرار خلال ثوانٍ
+            self.resets[did] = {"asked": t, "code": "", "exp": 0, "bad": 0}
+        self.repo.audit("mobile", "طلب استرجاع كلمة سر التطبيق من جوال: %s" % self.devices().get(did, {}).get("name", did))
+
+    def reset_list(self):
+        """طلبات استرجاع لم يُصدر لها كود بعد (تنتهي بعد 30 دقيقة)."""
+        t = self.now(); devs = self.devices()
+        with self.lock:
+            for k in [k for k, v in self.resets.items() if (t > v["exp"] if v.get("code") else t - v.get("asked", t) > 1800)]:
+                self.resets.pop(k)
+            return [{"did": k, "name": devs.get(k, {}).get("name", k)} for k, v in self.resets.items() if v.get("asked") and not v.get("code")]
+
+    def reset_code(self, did):
+        """المدير يصدر كوداً من 6 أرقام لهذا الجوال: صالح 10 دقائق ولمرة واحدة. يُعطى لصاحب الجوال هاتفياً/وجهاً لوجه."""
+        devs = self.devices()
+        if did not in devs or not devs[did].get("active"):
+            return ""
+        code = "%06d" % secrets.randbelow(10 ** 6)
+        with self.lock:
+            self.resets[did] = {"asked": 0, "code": code, "exp": self.now() + 600, "bad": 0}
+        self.repo.audit("mobile", "إصدار كود استرجاع كلمة سر لجوال: %s" % devs[did]["name"])
+        return code
+
+    def reset_confirm(self, did, code):
+        t = self.now()
+        with self.lock:
+            r = self.resets.get(did)
+            if not r or not r.get("code") or t > r["exp"]:
+                raise ApiError(403, "لا يوجد كود استرجاع صالح — اطلب كوداً جديداً من مدير النظام")
+            if not hmac.compare_digest(str(code or "").strip(), r["code"]):
+                r["bad"] += 1
+                if r["bad"] >= 5:
+                    self.resets.pop(did, None); raise ApiError(403, "محاولات كثيرة خاطئة — اطلب كوداً جديداً")
+                raise ApiError(403, "الكود غير صحيح")
+            self.resets.pop(did, None)                           # لمرة واحدة
+        self.repo.audit("mobile", "استُرجعت كلمة سر التطبيق لجوال: %s" % self.devices().get(did, {}).get("name", did))
+        return {"ok": True}
+
+    def set_perms(self, did, perms):
+        """صلاحيات جوال مدير محدد (None = كل شيء)."""
+        with self.lock:
+            devs = self.devices()
+            if did not in devs:
+                return
+            devs[did]["perms"] = None if perms is None else [k for k in _MGR_KEYS if k in perms]
+            self._save(devs)
+        self.repo.audit("mobile", "تعديل صلاحيات جوال: %s" % devs[did]["name"])
+
+    def _touch(self, load, save, did, ip):
+        """100.17.1: تحديث «آخر ظهور» لجهاز واحد فقط على نسخة حديثة من القائمة وتحت القفل. قبل هذا كان كل طلب من
+        الجوال يحمّل القائمة كاملة ثم يكتبها كاملة — فإن ضغط المدير «إلغاء الربط» بين التحميل والكتابة، رجعت النسخة
+        القديمة وظهر الجوال مربوطاً من جديد. يرجع None إن أُلغي ربط الجهاز."""
+        with self.lock:
+            devs = load(); d = devs.get(did)
+            if not d or not d.get("active"):
+                return None
+            d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+            seen = list(d.get("ips") or [])
+            if ip not in seen:                                   # 100.21.0: دخول من عنوان خارجي جديد = إشعار حماية
+                d["ips"] = (seen + [ip])[-10:]
+                if not is_private(ip, False) and seen:
+                    _notify(self.repo, "security", "دخول من عنوان خارجي جديد", "%s — %s" % (d.get("name", ""), ip))
+            try:
+                save(devs)
+            except Exception:
+                pass
+            return d
+
     def revoke(self, did):
         with self.lock:
             devs = self.devices()
-            if did in devs:
-                devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
-        if did in devs:
-            self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
+            if did not in devs:
+                return False
+            devs[did]["active"] = False; self._save(devs); self.repo.set_secret("mdev_" + did, "")
+        self.repo.audit("mobile", "إلغاء ربط جهاز: %s" % devs[did]["name"])
+        return True
 
     # ---------- جوالات الموظفين لتسجيل الدخول/الخروج (صفحة /checkin — منفصلة عن تطبيق المدير أعلاه)
     def emp_devices(self):
@@ -232,10 +312,11 @@ class State:
     def revoke_emp(self, did):
         with self.lock:
             devs = self.emp_devices()
-            if did in devs:
-                devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
-        if did in devs:
-            self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
+            if did not in devs:
+                return False
+            devs[did]["active"] = False; self._save_emp(devs); self.repo.set_secret("medev_" + did, "")
+        self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
+        return True
 
     def verify_emp(self, method, path, headers, body, ip):
         """نفس آلية verify() (توقيع HMAC + طابع زمني + nonce لمرة واحدة) لكن لجوالات الموظفين
@@ -246,6 +327,8 @@ class State:
         except ValueError:
             self.fail(ip); raise ApiError(401, "طلب غير موقّع")
         devs = self.emp_devices(); d = devs.get(did)
+        if d and not d.get("active"):
+            raise ApiError(410, UNLINKED_MSG)
         secret = self.repo.secret("medev_" + did) if d and d.get("active") else ""
         if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
             self.fail(ip); raise ApiError(401, "غير مصرّح")
@@ -258,7 +341,10 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-            return did, self._touch(self.emp_devices, self._save_emp, did, ip)
+        d = self._touch(self.emp_devices, self._save_emp, did, ip)
+        if d is None:
+            raise ApiError(410, UNLINKED_MSG)
+        return did, d
 
     # ---------- الكود
     def new_code(self):
@@ -284,6 +370,7 @@ class State:
             pid, poll = secrets.token_hex(8), secrets.token_urlsafe(24)
             self.pending[pid] = {"name": (name or "جوال")[:40], "dev": (dev or "")[:64], "ip": ip, "exp": t + PAIR_TTL, "poll": poll, "status": "pending"}
         self.repo.audit("mobile", "طلب ربط جوال: %s من %s" % (self.pending[pid]["name"], ip))
+        _notify(self.repo, "security", "طلب ربط جوال جديد", "%s من %s — وافق أو ارفض من البرنامج" % (self.pending[pid]["name"], ip))
         return {"pair_id": pid, "poll": poll}
 
     def pending_list(self):
@@ -323,6 +410,10 @@ class State:
         t = self.now()
         if not is_private(ip, self.repo.setting("mobile_public", "0") == "1"):
             raise ApiError(403, "العنوان غير مسموح")
+        if not is_private(ip, False) and self.repo.setting("ext_hours_only", "0") == "1":          # 100.21.0: الخارجي وقت الدوام فقط
+            from . import perms as _p
+            if not _p.hours_ok(self.repo.setting("ext_hours", "06:00-20:00") or "06:00-20:00"):
+                raise ApiError(403, "الوصول من خارج الشركة متاح وقت الدوام فقط")
         with self.lock:
             if self.blocked.get(ip, 0) > t:
                 raise ApiError(429, "محظور مؤقتاً")
@@ -336,6 +427,7 @@ class State:
             f = [x for x in self.fails.get(ip, []) if x > t - 600] + [t]; self.fails[ip] = f
             if len(f) >= 8:
                 self.blocked[ip] = t + 900; self.fails[ip] = []
+                _notify(self.repo, "security", "حظر عنوان بعد محاولات خاطئة", "%s محظور 15 دقيقة" % ip)
 
     # ---------- التحقق من توقيع الطلب
     def verify(self, method, path, headers, body, ip):
@@ -345,6 +437,8 @@ class State:
         except ValueError:
             self.fail(ip); raise ApiError(401, "طلب غير موقّع")
         devs = self.devices(); d = devs.get(did)
+        if d and not d.get("active"):                                # 100.17.1: جوال أُلغي ربطه — رسالة واضحة بلا احتساب محاولة فاشلة
+            raise ApiError(410, UNLINKED_MSG)
         secret = self.repo.secret("mdev_" + did) if d and d.get("active") else ""
         if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
             self.fail(ip); raise ApiError(401, "غير مصرّح")
@@ -357,24 +451,255 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-            return did, self._touch(self.devices, self._save, did, ip)
-
-    def _touch(self, load, save, did, ip):
-        """يحدّث آخر ظهور للجهاز بقراءة حديثة تحت القفل (لا يكتب فوق اقتران أو إلغاء متزامن).
-        إن أُلغي الجهاز بين التحقق والتحديث يُرفض الطلب."""
-        with self.lock:
-            devs = load(); d = devs.get(did)
-            if not d or not d.get("active"):
-                raise ApiError(401, "غير مصرّح")
-            d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip
-            try:
-                save(devs)
-            except Exception:
-                pass
-            return d
+        d = self._touch(self.devices, self._save, did, ip)
+        if d is None:                                                # أُلغي الربط أثناء هذا الطلب
+            raise ApiError(410, UNLINKED_MSG)
+        return did, d
 
 
 # ---------------------------------------------------------------- بيانات الواجهة
+# ---------------------------------------------------------------- تطبيق المدير 1.4.0 (100.16.1)
+MGR_PERMS = (("live", "لوحة الدوام المباشرة"), ("employees", "الموظفون وبطاقاتهم"), ("requests", "الطلبات والموافقات"), ("reports", "التقارير الشهرية"),
+             ("payroll", "مبالغ الرواتب والسلف"), ("announce", "إرسال التعاميم"), ("limits", "تعديل حد ساعات الموظف"),
+             # 100.21.0: كل ما عند المدير على الجوال
+             ("server", "حالة السيرفر والشبكة وإشعاراتها"), ("security", "تنبيهات الحماية والاختراق"), ("devices", "أجهزة البصمة وسحب البصمات الآن"),
+             ("punch", "إضافة بصمة يدوية لموظف"), ("backup", "نسخة احتياطية الآن"))
+_MGR_KEYS = tuple(k for k, _ in MGR_PERMS)
+
+
+def dev_perms(dev):
+    """صلاحيات جوال المدير. بلا تحديد = كل شيء (الأجهزة المرتبطة قبل 100.16.1 تبقى كما هي)."""
+    p = (dev or {}).get("perms")
+    return list(_MGR_KEYS) if p is None else [k for k in _MGR_KEYS if k in p]
+
+
+def dev_need(dev, key):
+    if key not in dev_perms(dev):
+        raise ApiError(403, "هذه الخدمة غير مسموحة لهذا الجوال — عدّل صلاحياته من «ربط الجوال» بالبرنامج")
+
+
+def _notify(repo, kind, title, text=""):
+    try:
+        from . import events
+        events.push(repo, kind, title, text)
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------- 100.21.0: خدمات المدير الإضافية
+_jobs = {"pull": False, "backup": False}
+
+
+def system_data(repo):
+    """حالة السيرفر للمدير: القاعدة، الشبكة، الأجهزة المتصلة، آخر نسخة، الصيانة، الحماية."""
+    from . import health, netsys, netwatch
+    from datetime import timedelta
+    out = {"version": getattr(sys.modules.get("zkdesk.gui.app"), "VERSION", ""), "sql": True}
+    try:
+        info = health.server_info(repo.db)
+        out.update(engine=info.get("engine", ""), size_mb=round(float(info.get("size_mb") or 0), 1), limit_mb=float(info.get("limit_mb") or 0))
+    except Exception:
+        out["sql"] = False
+    try:
+        t0 = time.perf_counter(); repo.db.one("SELECT 1 AS x"); out["sql_ms"] = round((time.perf_counter() - t0) * 1000, 1)
+    except Exception:
+        out["sql"] = False
+    cl = netsys.clients(repo.db)
+    out["clients"] = [{"host": c["host"], "role": c.get("role", ""), "site": c.get("site", ""), "user": c.get("usr", ""), "online": bool(c.get("online")),
+                       "last_seen": str(c.get("last_seen", ""))[:16]} for c in cl]
+    out["online"] = sum(1 for c in cl if c.get("online"))
+    try:
+        since = (datetime.now() - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
+        rows = repo.db.q("SELECT AVG(sql_ms) AS a, SUM(CASE WHEN ok=0 THEN 1 ELSE 0 END) AS d FROM net_quality WHERE ts>=?", (since,))
+        a = rows[0]["a"] if rows else None
+        out["net_ms"] = round(float(a), 1) if a is not None else None
+        out["net_down"] = int((rows[0]["d"] or 0) if rows else 0)
+        out["net_level"] = netwatch.level(out["net_ms"]) if a is not None else ""
+    except Exception:
+        out["net_ms"] = None
+    b = health.last_backup_age_days()
+    out["backup_days"] = None if b is None else round(float(b), 1)
+    out["maint"] = repo.setting("maint_report", "") or ""
+    out["sync"] = repo.setting("sync_status", "") or ""
+    out["svc"] = repo.setting("svc_mode", "0") == "1"
+    out["ports_risk"] = int(float(repo.setting("ports_risk", "0") or 0))
+    out["external"] = repo.setting("ext_on", "0") == "1"
+    out["busy"] = dict(_jobs)
+    return out
+
+
+def devices_data(repo):
+    from . import health
+    out = []
+    for d in health.check_devices(repo):
+        out.append({"name": d["name"], "ip": d["ip"], "online": d["ms"] is not None, "ms": d["ms"]})
+    return {"devices": out, "sync": repo.setting("sync_status", "") or "", "busy": _jobs["pull"]}
+
+
+def start_pull(repo, by):
+    """سحب البصمات من كل الأجهزة الآن (بالخلفية) — النتيجة تصل إشعاراً."""
+    from . import automation, events
+    if _jobs["pull"]:
+        return {"ok": True, "busy": True}
+    _jobs["pull"] = True
+
+    def work():
+        try:
+            res = automation.sync_all(repo)
+            bad = [n for n, o, _ in res if not o]
+            events.push(repo, "devices", "سحب البصمات: %d/%d جهاز بنجاح" % (len(res) - len(bad), len(res)),
+                        ("لا يرد: " + "، ".join(bad)) if bad else "؛ ".join("%s: %s" % (n, m) for n, _, m in res)[:300])
+            repo.audit("mobile", "سحب البصمات الآن من %s" % by)
+        except Exception as e:
+            events.push(repo, "devices", "تعذّر سحب البصمات", str(e)[:200])
+        finally:
+            _jobs["pull"] = False
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "started": True}
+
+
+def start_backup(repo, by):
+    from . import backup, events
+    if _jobs["backup"]:
+        return {"ok": True, "busy": True}
+    _jobs["backup"] = True
+
+    def work():
+        try:
+            ok = backup.auto_backup(repo, int(repo.num_setting("backup_keep", 10)))
+            events.push(repo, "backup", "تمت النسخة الاحتياطية ✔" if ok else "تعذّرت النسخة الاحتياطية",
+                        "" if ok else "لا توجد كلمة سر للنسخ الاحتياطي على السيرفر")
+            repo.audit("mobile", "نسخة احتياطية من الجوال %s" % by)
+        except Exception as e:
+            events.push(repo, "backup", "تعذّرت النسخة الاحتياطية", str(e)[:200])
+        finally:
+            _jobs["backup"] = False
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "started": True}
+
+
+def manual_punch(repo, data, by):
+    """بصمة يدوية من جوال المدير (مصدرها manager-mobile وتظهر بسجل التدقيق)."""
+    try:
+        eid = int(data.get("emp_id")); t = str(data.get("time") or "").strip()
+        d = str(data.get("day") or date.today().isoformat()).strip()
+        ts = datetime.strptime("%s %s" % (d, t[:5]), "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        raise ApiError(400, "بيانات البصمة غير صالحة")
+    if ts > datetime.now() + timedelta(minutes=5) or ts < datetime.now() - timedelta(days=62):
+        raise ApiError(400, "الوقت خارج المسموح (آخر شهرين حتى الآن)")
+    e = repo.employee(eid)
+    if not e:
+        raise ApiError(404, "الموظف غير موجود")
+    kind = 1 if data.get("kind") == "out" else 0
+    n = repo.add_punches(0, [(e["code"], ts.strftime("%Y-%m-%d %H:%M:%S"), kind, kind)], "manager-mobile")
+    _live_cache.clear()
+    repo.audit("mobile", "بصمة يدوية %s للموظف %s %s من %s" % ("خروج" if kind else "دخول", e["name"], ts.strftime("%Y-%m-%d %H:%M"), by))
+    return {"ok": True, "new": n}
+
+
+def me_data(repo, dev):
+    _v = getattr(sys.modules.get("zkdesk.gui.app"), "VERSION", "")          # بلا استيراد الواجهة من الخادم
+    return {"name": dev.get("name", ""), "perms": dev_perms(dev), "version": _v, "company": repo.setting("company_name", ""),
+            "currency": repo.setting("currency_symbol", "") or "₪", "depts": [{"id": d["id"], "name": d["name_ar"]} for d in repo.departments()]}
+
+
+def _live_item(i, money=True):
+    hm = lambda t: t.strftime("%H:%M") if t else ""
+    o = {k: i[k] for k in ("id", "code", "name", "dept", "dept_id", "state", "late", "day_req", "day_done", "hours", "req_sofar", "month_hours", "limit", "month_over",
+                           "over_hours", "month_warn", "days", "work_days", "forgot", "under", "custom_limit")}
+    o.update(first=hm(i["first"]), last=hm(i["last"]), open_from=i["open_from"].strftime(A.FMT) if i["open_from"] else "", closed_sec=int(i["closed_sec"]),
+             today_sec=int(i["today_sec"]), month_pct=round(i["month_pct"], 1), over_cost=i["over_cost"] if money else 0)
+    return o
+
+
+_live_cache = {}
+
+
+def live_data(repo, period="month", money=True, now=None, ttl=20):
+    """لوحة الدوام المباشرة للجوال (نفس حساب البرنامج). تُخزَّن ثوانيَ قليلة حتى لا يُعاد الحساب مع كل جوال."""
+    from . import liveboard
+    if period not in ("month", "week", "prev"):
+        period = "month"
+    key = (id(repo), period); t = time.time(); c = _live_cache.get(key)
+    if now is None and c and t - c[0] < ttl:
+        items = c[1]
+    else:
+        items = liveboard.snapshot(repo, now, period); _live_cache[key] = (t, items)
+    n = now or datetime.now(); tot = liveboard.totals(items, n)
+    if not money:
+        tot["over_cost"] = 0
+    tot["today_sec"] = int(tot["today_sec"])
+    return {"now": n.strftime(A.FMT), "time": n.strftime("%H:%M"), "date": n.date().isoformat(), "period": period, "totals": tot,
+            "currency": repo.setting("currency_symbol", "") or "₪", "items": [_live_item(i, money) for i in liveboard.arrange(items, sort="state", now=n)]}
+
+
+def alerts_data(repo, now=None):
+    """تنبيهات اللوحة بمفاتيح ثابتة — الجوال يُشعِر مرة واحدة لكل مفتاح."""
+    from . import liveboard
+    n = now or datetime.now(); day, month = n.date().isoformat(), n.strftime("%Y-%m"); out = []
+    key = (id(repo), "month"); c = _live_cache.get(key)
+    items = c[1] if (now is None and c and time.time() - c[0] < 60) else liveboard.snapshot(repo, now)
+    if now is None:
+        _live_cache[key] = (time.time(), items) if not (c and time.time() - c[0] < 60) else c
+    for i in items:
+        if i["month_over"]:
+            out.append({"key": "over:%d:%s" % (i["id"], month), "kind": "month_over", "name": i["name"], "text": "تجاوز ساعات الشهر (%g من %g س)" % (i["month_hours"], i["limit"])})
+        if i["forgot"]:
+            out.append({"key": "forgot:%d:%s" % (i["id"], day), "kind": "forgot", "name": i["name"], "text": "عدّاده يعمل منذ %s — ربما نسي بصمة الخروج" % liveboard.fmt_hms(i["today_sec"], False)})
+        if i["day_done"] and i["state"] == "in":
+            out.append({"key": "done:%d:%s" % (i["id"], day), "kind": "day_done", "name": i["name"], "text": "أكمل ساعات اليوم وما زال في الدوام"})
+        if i["month_warn"]:
+            out.append({"key": "warn:%d:%s" % (i["id"], month), "kind": "month_warn", "name": i["name"], "text": "اقترب من حد ساعات الشهر (%d%%)" % int(i["month_pct"])})
+    return out
+
+
+def inbox_data(repo, money=True):
+    """كل ما ينتظر قرار المدير بمكان واحد: إجازات، مشاوير، سلف، تصحيح بصمة، تبديل وردية، طلبات للإدارة."""
+    from . import hrx
+    names = {e["id"]: e["name"] for e in repo.employees(False)}
+    er = errands.board(repo)
+    loans = []
+    for r in hrx.loan_requests(repo):
+        loans.append({"id": r["id"], "emp": names.get(r["emp_id"], "؟"), "amount": r.get("amount", 0) if money else None, "months": r.get("months", 0), "note": r.get("note", "")})
+    pick = lambda rows, *ks: [{"id": x["id"], "emp": x.get("name", ""), "created": x.get("created", ""), **{k: x.get(k, "") for k in ks}} for x in rows]
+    out = {"leaves": requests_data(repo), "errands": er["pending"], "out": er["out"], "loans": loans,
+           "fixes": pick(phonebox.fixes(repo, "pending"), "day", "t", "kind", "reason"), "swaps": pick(phonebox.swaps(repo, "pending"), "with", "day", "note"),
+           "asks": [{**x, "kind_label": phonebox.ASK_KINDS.get(x.get("kind"), x.get("kind", ""))} for x in pick(phonebox.asks(repo, "pending"), "kind", "subject", "body")]}
+    out["count"] = sum(len(out[k]) for k in ("leaves", "errands", "loans", "fixes", "swaps", "asks"))
+    return out
+
+
+def inbox_decide(repo, kind, rid, approve, by, reply=""):
+    """قرار موحّد. يرجع False إن كان الطلب مُعالجاً من قبل (idempotent)."""
+    from . import hrx
+    label = {"leaves": "طلب إجازة", "errands": "مشوار", "loans": "طلب سلفة", "fixes": "تصحيح بصمة", "swaps": "تبديل وردية", "asks": "طلب للإدارة"}.get(kind)
+    if not label:
+        raise ApiError(404, "نوع طلب غير معروف")
+    try:
+        if kind == "leaves":
+            l = next((x for x in repo.leaves() if x["id"] == rid), None)
+            if not l or l["status"] != "pending":
+                return False
+            repo.set_leave_status(rid, "approved" if approve else "rejected", by)
+        elif kind == "errands":
+            if not errands.decide(repo, rid, approve, by):
+                return False
+        elif kind == "loans":
+            if not any(x["id"] == rid for x in hrx.loan_requests(repo)):
+                return False
+            hrx.decide_loan_request(repo, rid, approve, by)
+        else:
+            lst, fn = {"fixes": (phonebox.fixes, phonebox.decide_fix), "swaps": (phonebox.swaps, phonebox.decide_swap), "asks": (phonebox.asks, phonebox.decide_ask)}[kind]
+            if not any(x["id"] == rid for x in lst(repo, "pending")):
+                return False
+            fn(repo, rid, approve, by, str(reply or "")[:300]) if kind == "asks" else fn(repo, rid, approve, by)
+    except ValueError as ex:
+        raise ApiError(400, str(ex))
+    repo.audit("mobile", "%s %s #%d من %s" % ("موافقة على" if approve else "رفض", label, rid, by))
+    return True
+
+
 def now_data(repo, day=None):
     day = day or date.today()
     acc = _days_rows(repo, day)
@@ -552,7 +877,10 @@ def do_checkin(repo, eid, data=None):
     e = repo.employee(eid)
     if not e or not e["active"]:
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
-    ok, why = phonebox.geo_check(repo, (data or {}).get("g"))
+    from . import workunits                               # 100.18.0: طرق البصمة ونطاق الموقع حسب فرع الموظف
+    if not workunits.mobile_allowed(repo, e):
+        raise ApiError(403, "بصمة الجوال غير مفعّلة لفرعك — سجّل على جهاز البصمة")
+    ok, why = phonebox.geo_check(repo, (data or {}).get("g"), workunits.geo_for(repo, e))
     if not ok:
         raise ApiError(403, "لا يمكن التسجيل: " + why)
     if why:
@@ -630,7 +958,16 @@ def emp_shift(repo, e):
 def emp_day(repo, e):
     """كل ما تحتاجه شاشة تطبيق الموظف."""
     return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e),
-            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "now": datetime.now().strftime(A.FMT)}
+            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "hours": emp_hours(repo, e), "now": datetime.now().strftime(A.FMT)}
+
+
+def emp_hours(repo, e):
+    """100.16.0: ساعات دوام الموظف (اليوم + من بداية الشهر + المطلوب) لشاشة الدوام بالتطبيق. لا يُفشل الشاشة أبداً."""
+    try:
+        from . import liveboard
+        return liveboard.employee_hours(repo, e["id"])
+    except Exception:
+        return {}
 
 
 def errand_request(repo, e, data, need_in=True):
@@ -1145,6 +1482,24 @@ def handle(st, method, raw_path, body, headers, ip):
         need(st.repo, info["emp_id"], {"month": "month", "leaves": "leave", "payslip": "payslip"}[path.rsplit("/", 1)[1]])
         fn = {"month": emp_month, "leaves": emp_leaves, "payslip": emp_payslip}[path.rsplit("/", 1)[1]]
         return J(fn(st.repo, info["emp_id"], *([data.get("month")] if path.rsplit("/", 1)[1] in ("month", "payslip") else [])))
+    if method == "POST" and path in (API + "/checkin/sign/list", API + "/checkin/sign/doc", API + "/checkin/sign", API + "/checkin/sign/reject"):
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)     # 100.22.0: التوقيع الإلكتروني
+        from . import esign
+        what = path.rsplit("/", 1)[1]
+        try:
+            if what == "list":
+                return J({"docs": esign.for_emp(st.repo, info["emp_id"])})
+            if what == "doc":
+                d = esign.get(st.repo, data.get("id") or 0)
+                if not d or d["emp_id"] != info["emp_id"]:
+                    raise ApiError(404, "المستند غير موجود")
+                return J({k: d.get(k) for k in ("id", "title", "body", "kind", "created", "status", "signed_at")})
+            if what == "reject":
+                return J(esign.reject(st.repo, info["emp_id"], data.get("id"), data.get("reason")))
+            with st.lock:
+                return J(esign.sign(st.repo, info["emp_id"], data.get("id"), data.get("sig"), data.get("name"), ip, did))
+        except (ValueError, PermissionError) as e:
+            raise ApiError(400, str(e))
     if method == "POST" and path == API + "/checkin/loan":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         need(st.repo, info["emp_id"], "loan")
@@ -1173,21 +1528,108 @@ def handle(st, method, raw_path, body, headers, ip):
         return 200, "application/vnd.android.package-archive", open(p, "rb").read()
     did, dev = st.verify(method, raw_path, headers, body, ip)
     repo = st.repo
+    money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
+    if method == "POST" and path == API + "/pin-reset/request":
+        st.reset_request(did); return J({"ok": True})
+    if method == "POST" and path == API + "/pin-reset/confirm":
+        return J(st.reset_confirm(did, data.get("code")))
+    if method == "GET" and path == API + "/me":
+        return J(me_data(repo, dev))
+    if method == "GET" and path == API + "/live":
+        dev_need(dev, "live"); return J(live_data(repo, q.get("period") or "month", money))
+    if method == "GET" and path == API + "/alerts":
+        return J(alerts_data(repo) if "live" in dev_perms(dev) else [])
+    if method == "GET" and path == API + "/events":                       # 100.21.0: إشعارات النظام والحماية
+        from . import events
+        return J({"events": events.since(repo, q.get("since") or 0, dev_perms(dev)), "last": events.last_id(repo)})
+    if method == "GET" and path == API + "/analytics":                      # 100.22.0: التحليلات التنبؤية
+        dev_need(dev, "reports")
+        from . import analytics
+        a = analytics.build(repo, q.get("month") or None)
+        if not money:
+            a["ot_cost"] = None; a["forecast"] = {k: (v if k in ("end_hours", "trend_pct") else None) for k, v in a["forecast"].items()}
+            for r in a["top_late"]:
+                r.pop("late_cost", None)
+            for r in a["top_ot"]:
+                r.pop("ot_cost", None)
+            a["history"] = [{k: v for k, v in h.items() if k != "ot_cost"} for h in a["history"]]
+        return J(a)
+    if method == "POST" and path == API + "/ask":                           # 100.22.0: اسأل AUREX
+        dev_need(dev, "reports")
+        from . import assistant
+        return J(assistant.ask(repo, str(data.get("q", ""))[:500], money, repo.secret("ai_key") or None))
+    if method == "GET" and path == API + "/system":
+        dev_need(dev, "server"); return J(system_data(repo))
+    if method == "GET" and path == API + "/devices":
+        dev_need(dev, "devices"); return J(devices_data(repo))
+    if method == "POST" and path == API + "/devices/pull":
+        dev_need(dev, "devices"); return J(start_pull(repo, by))
+    if method == "POST" and path == API + "/punch":
+        dev_need(dev, "punch"); return J(manual_punch(repo, data, by))
+    if method == "POST" and path == API + "/backup":
+        dev_need(dev, "backup"); return J(start_backup(repo, by))
+    if method == "GET" and path == API + "/inbox":
+        dev_need(dev, "requests"); return J(inbox_data(repo, money))
+    if method == "POST" and path.startswith(API + "/inbox/"):
+        dev_need(dev, "requests")
+        parts = path[len(API) + 7:].split("/")
+        act = data.get("action")
+        if len(parts) != 2 or not parts[1].isdigit() or act not in ("approve", "reject"):
+            raise ApiError(400, "طلب غير صالح")
+        ok = inbox_decide(repo, parts[0], int(parts[1]), act == "approve", by, data.get("reply", ""))
+        return J({"ok": True} if ok else {"ok": True, "already": True})
+    if method == "POST" and path == API + "/announce":
+        dev_need(dev, "announce")
+        scope = data.get("scope") or "all"
+        try:
+            b = phonebox.send_broadcast(repo, data.get("text"), "both", scope if scope in ("all", "dept") else "all", data.get("target", ""), bool(data.get("sound", True)), by)
+        except ValueError as ex:
+            raise ApiError(400, str(ex))
+        return J({"ok": True, "id": b["id"]})
+    if method == "POST" and path.startswith(API + "/employees/") and path.endswith("/limit"):
+        dev_need(dev, "limits")
+        from . import liveboard
+        try:
+            eid = int(path.split("/")[-2]); hours = float(data.get("hours") or 0)
+        except (ValueError, TypeError):
+            raise ApiError(400, "قيمة غير صالحة")
+        e = repo.employee(eid)
+        if not e or hours < 0 or hours > 744:
+            raise ApiError(400, "قيمة غير صالحة")
+        liveboard.set_limit(repo, eid, hours); _live_cache.clear()
+        repo.audit("mobile", "حد ساعات الشهر للموظف %s = %s من %s" % (e["name"], ("%g س" % hours) if hours else "تلقائي", by))
+        return J({"ok": True})
     if method == "GET" and path == API + "/now":
         return J(now_data(repo))
     if method == "GET" and path == API + "/employees":
-        return J(employees_data(repo))
+        dev_need(dev, "employees"); return J(employees_data(repo))
     if method == "GET" and path.startswith(API + "/employees/"):
         try:
             eid = int(path.rsplit("/", 1)[1])
         except ValueError:
             raise ApiError(400, "رقم غير صالح")
+        dev_need(dev, "employees")
         c = summary.employee_card(repo, eid, q.get("month") or date.today().strftime("%Y-%m"))
         if not c:
             raise ApiError(404, "غير موجود")
+        c = dict(c); c["money"] = money
+        if not money:
+            for k in ("net", "loans_new_amount", "loan_installment", "loan_remaining"):
+                c[k] = 0
+        try:
+            from . import liveboard
+            c["live"] = emp_hours(repo, {"id": eid}); c["custom_limit"] = liveboard.limits(repo).get(eid, 0)
+        except Exception:
+            pass
         return J(c)
     if method == "GET" and path == API + "/reports/monthly":
-        return J(report_data(repo, q.get("month") or date.today().strftime("%Y-%m")))
+        dev_need(dev, "reports")
+        r = report_data(repo, q.get("month") or date.today().strftime("%Y-%m")); r["money"] = money
+        if not money:
+            r["payroll"] = []; r["total_net"] = 0
+        return J(r)
+    if path.startswith(API + "/errands") or path.startswith(API + "/requests"):
+        dev_need(dev, "requests")
     if method == "GET" and path == API + "/errands":
         return J(errands.board(repo))
     if method == "POST" and path.startswith(API + "/errands/"):

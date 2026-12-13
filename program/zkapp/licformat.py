@@ -293,3 +293,127 @@ def unicodedata_cat(ch):
 
 def mailto(to, subject, body):
     return "mailto:%s?subject=%s&body=%s" % (_quote(to or "", safe="@"), _quote(subject, safe=""), _quote(body, safe=""))
+
+
+# ------------------------------------------------------------------ 100.17.0: استرجاع كلمة سر قاعدة البيانات عبر المالك
+# الفكرة: عند فتح القاعدة يحفظ البرنامج نسخة من «مفتاح البيانات» مشفّرة لمفتاح المالك (X25519 مشتق من مفتاح Ed25519
+# نفسه الموجود أصلاً بالبرنامج، فلا مفتاح جديد ولا إعادة بناء). عند نسيان كلمة السر يرسل البرنامج «طلب استرجاع» صغيراً
+# (رقم الجهاز + المفتاح المؤقت للنسخة) عبر تيليجرام أو البريد؛ مدير التراخيص يرد بكود [ZK-REC] موقّع، صالح 48 ساعة
+# ولهذا الجهاز فقط. الكود وحده لا يفتح شيئاً: يفك فقط النسخة المحفوظة على نفس الجهاز، وبعد الاستعمال تُستبدل النسخة
+# بنسخة جديدة فيصبح الكود القديم بلا قيمة.
+MAGIC_REC = b"ZKREC1"
+TAG_REC = "ZK-REC"
+REC_PREFIX = "rec"
+_P25519 = 2 ** 255 - 19
+
+
+def x25519_pub_from_ed(pub):
+    """المفتاح العام Ed25519 → X25519 (التحويل القياسي u = (1+y)/(1-y) mod p)."""
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+    raw = pub.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    y = int.from_bytes(raw, "little") & ((1 << 255) - 1)
+    u = (1 + y) * pow((1 - y) % _P25519, _P25519 - 2, _P25519) % _P25519
+    return X25519PublicKey.from_public_bytes(u.to_bytes(32, "little"))
+
+
+def x25519_priv_from_ed(priv):
+    """المفتاح الخاص Ed25519 → X25519 (أول 32 بايت من SHA-512 للبذرة؛ القصّ clamping يتم داخلياً)."""
+    import hashlib
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    seed = priv.private_bytes(serialization.Encoding.Raw, serialization.PrivateFormat.Raw, serialization.NoEncryption())
+    return X25519PrivateKey.from_private_bytes(hashlib.sha512(seed).digest()[:32])
+
+
+def _rec_wrap_key(shared, mid):
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=b"aurex-dbrec", info=MAGIC_REC + mid_bytes(mid)).derive(shared)
+
+
+def _b64u(b):
+    return base64.urlsafe_b64encode(b).decode().rstrip("=")
+
+
+def _b64u_d(s):
+    s = str(s or "").strip()
+    return base64.urlsafe_b64decode(s + "=" * ((-len(s)) % 4))
+
+
+def rec_escrow(pub, master, mid):
+    """نسخة مفتاح البيانات المشفّرة لمفتاح المالك: dict يُحفظ بجانب ملف كلمة السر."""
+    import os
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    e = X25519PrivateKey.generate()
+    epk = e.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+    w = _rec_wrap_key(e.exchange(x25519_pub_from_ed(pub)), mid)
+    nonce = os.urandom(12)
+    ct = AESGCM(w).encrypt(nonce, bytes(master), MAGIC_REC + mid_bytes(mid))
+    return {"v": 1, "mid": fmt_mid(mid_bytes(mid)), "epk": _b64u(epk), "nonce": _b64u(nonce), "ct": _b64u(ct), "kid": pub_key_id(pub)}
+
+
+def rec_open(escrow, wrap_key, mid):
+    """يفك النسخة بمفتاح الفك الذي حمله كود المالك. يرمي LicError إن لم يطابق."""
+    from cryptography.exceptions import InvalidTag
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    try:
+        return AESGCM(wrap_key).decrypt(_b64u_d(escrow["nonce"]), _b64u_d(escrow["ct"]), MAGIC_REC + mid_bytes(mid))
+    except (InvalidTag, KeyError, ValueError):
+        raise LicError("كود الاسترجاع لا يطابق النسخة المحفوظة على هذا الجهاز — اطلب كوداً جديداً من نفس الجهاز")
+
+
+def rec_request_token(mid, escrow):
+    """رمز الطلب القصير (58 خانة) يمر في رابط تيليجرام ‎/start‎ مباشرة: rec + رقم الجهاز + المفتاح المؤقت."""
+    return REC_PREFIX + mid_bytes(mid).hex().upper() + escrow["epk"]
+
+
+def parse_rec_token(text):
+    """يستخرج (رقم الجهاز، المفتاح المؤقت) من رمز الطلب أو من رسالة كاملة تحتويه."""
+    m = _re.search(r"rec([0-9A-Fa-f]{12})([A-Za-z0-9_\-]{43})", str(text or ""))
+    if not m:
+        raise LicError("لم أجد رمز طلب الاسترجاع (rec…) في النص")
+    epk = _b64u_d(m.group(2))
+    if len(epk) != 32:
+        raise LicError("رمز طلب الاسترجاع ناقص — انسخه كاملاً")
+    return fmt_mid(bytes.fromhex(m.group(1))), epk
+
+
+def make_reccode(priv, token, day=None):
+    """(مدير التراخيص) كود [ZK-REC]: رقم الجهاز + اليوم + مفتاح فك النسخة، موقّع بمفتاح المالك. يرجع (mid, code)."""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+    mid, epk = parse_rec_token(token)
+    w = _rec_wrap_key(x25519_priv_from_ed(priv).exchange(X25519PublicKey.from_public_bytes(epk)), mid)
+    n = ((day or date.today()) - EPOCH).days
+    payload = mid_bytes(mid) + n.to_bytes(3, "big") + w
+    return mid, group(payload + priv.sign(MAGIC_REC + payload))
+
+
+def verify_reccode(text, pub, mid, today=None):
+    """(البرنامج) يتحقق من كود [ZK-REC] ويرجع مفتاح فك النسخة (32 بايت)."""
+    from cryptography.exceptions import InvalidSignature
+    check_keyid(text, pub)
+    raw = b32d(extract_code(text, TAG_REC))
+    if len(raw) != 41 + SIG:
+        raise LicError("طول كود الاسترجاع غير صحيح - انسخه كاملاً")
+    payload, sig = raw[:41], raw[41:]
+    try:
+        pub.verify(sig, MAGIC_REC + payload)
+    except (InvalidSignature, ValueError):
+        raise LicError("كود الاسترجاع غير صالح: لم يصدر من مدير التراخيص الخاص بهذا البرنامج")
+    if payload[:6] != mid_bytes(mid):
+        raise LicError("كود الاسترجاع مخصص لجهاز آخر (جهازك %s)" % mid)
+    issued = EPOCH + timedelta(days=int.from_bytes(payload[6:9], "big"))
+    today = today or date.today()
+    if not (issued <= today <= issued + timedelta(days=1)):
+        raise LicError("انتهت صلاحية كود الاسترجاع (صدر %s وصالح 48 ساعة) — اطلب كوداً جديداً" % issued.isoformat())
+    return payload[9:41]
+
+
+def owner_code_message(tag, code, keyid, what):
+    """رسالة الكود التي تصل العميل (تيليجرام/بريد) — تُلصق كاملة في البرنامج."""
+    return "\r\n".join(["هذا %s لجهازك من مالك برنامج AUREX HR PRO:" % what, "", "[%s]" % tag, code, "",
+                        "Key ID: %s" % keyid, "", "صالح 48 ساعة ولهذا الجهاز فقط.",
+                        "انسخ هذه الرسالة كاملة والصقها في البرنامج.", "", "Osama Zidan - IT & Communication Technology"])

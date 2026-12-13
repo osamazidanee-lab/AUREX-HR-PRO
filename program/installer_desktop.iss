@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.15.2"
+#define AppVer "100.22.2"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -22,7 +22,13 @@ WizardStyle=modern
 WizardImageFile=assets\oz_wizard_large.bmp
 WizardSmallImageFile=assets\oz_wizard_small.bmp
 OutputDir=installer_output
+#ifdef LEGACY
+; 100.15.1: نسخة Windows Server 2016 / Windows 10 قبل 1809 (مكتبة واجهة متوافقة) — تعمل أيضاً على الأحدث
+OutputBaseFilename=AUREX_HR_PRO_Setup_{#AppVer}_Server2016
+#else
 OutputBaseFilename=AUREX_HR_PRO_Setup_{#AppVer}
+#endif
+MinVersion=10.0.14393
 Compression=lzma2/max
 SolidCompression=yes
 PrivilegesRequired=admin
@@ -67,7 +73,11 @@ Name: "netmain"; Description: "{cm:NetMain}"; GroupDescription: "{cm:NetGroup}";
 Name: "netbranch"; Description: "{cm:NetBranch}"; GroupDescription: "{cm:NetGroup}"; Flags: exclusive unchecked
 
 [Files]
+#ifdef LEGACY
+Source: "dist_legacy\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
+#else
 Source: "dist\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
+#endif
 Source: "assets\oz_uninstall.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "assets\oz_network.ico"; DestDir: "{app}"; Flags: ignoreversion
 
@@ -87,6 +97,8 @@ Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 [Run]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Mobile"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=TCP profile=private enable=yes"; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Discovery"""; Flags: runhidden
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Discovery"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=UDP localport=47431 profile=private,domain enable=yes"; Flags: runhidden
 Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netsingle
 Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=main"; Description: "{cm:NetMain}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netmain
 Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=branch"; Description: "{cm:NetBranch}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netbranch
@@ -95,6 +107,7 @@ Filename: "{app}\AUREX_HR_PRO.exe"; Flags: nowait runasoriginaluser; Check: Wiza
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden; RunOnceId: "DelFwMobile"
+Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Discovery"""; Flags: runhidden; RunOnceId: "DelFwDisc"
 ; SQL Server نفسه لا يُزال مع البرنامج (فيه بيانات الشركة) — يُزال يدوياً من «إضافة/إزالة البرامج» إن لزم
 
 [Code]
@@ -141,8 +154,22 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
+#ifndef LEGACY
+var V: TWindowsVersion;
+#endif
 begin
   Result := True;
+#ifndef LEGACY
+  { 100.15.1: النسخة الحديثة تحتاج Windows 10 1809 / Server 2019 فما فوق؛ الأقدم (مثل Server 2016) لها مثبّت خاص }
+  GetWindowsVersionEx(V);
+  if V.Build < 17763 then
+  begin
+    MsgBox('هذا الجهاز يعمل على Windows Server 2016 أو Windows 10 قديم (بناء ' + IntToStr(V.Build) + ').' + #13#10 +
+           'استعمل المثبّت الخاص به: AUREX_HR_PRO_Setup_{#AppVer}_Server2016.exe' + #13#10 +
+           'وبعدها التحديثات تختار النسخة المناسبة لهذا الجهاز تلقائياً.', mbInformation, MB_OK);
+    Result := False;
+  end;
+#endif
 end;
 
 procedure CurStepChanged(CurStep: TSetupStep);

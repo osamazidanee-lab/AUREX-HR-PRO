@@ -42,6 +42,8 @@ class Repo:
         for i, d in enumerate(rows):
             if not d.get("color"):
                 d["color"] = self.DEPT_PALETTE[i % len(self.DEPT_PALETTE)]
+        if self.scope:                                   # 100.18.0: مستخدم مقيّد بأقسام يرى أقسامه فقط
+            rows = [d for d in rows if d["id"] in self.scope]
         return rows
 
     def add_department(self, name_ar, name_en="", manager="", color=""):
@@ -402,7 +404,11 @@ class Repo:
 
     # ---------------- أجهزة
     def devices(self):
-        return self.db.q("SELECT * FROM devices ORDER BY name")
+        rows = self.db.q("SELECT * FROM devices ORDER BY name")
+        if self.scope:                                   # 100.18.0: مستخدم فرع مستقل يرى أجهزة فرعه فقط
+            from . import workunits
+            rows = workunits.scope_devices(workunits.load(self), self.scope, rows)
+        return rows
 
     def device(self, did):
         return self.db.one("SELECT * FROM devices WHERE id=?", (did,))
@@ -548,7 +554,24 @@ class Repo:
 
 
     # ---------------- إعدادات عامة
+    SETTINGS_TTL = 15.0
+
     def setting(self, k, default=""):
+        """100.20.0: على SQL Server كل الإعدادات تُقرأ باستعلام واحد كل 15 ثانية (كانت رحلة شبكة لكل إعداد —
+        عشرات الرحلات لكل صفحة). تغيير إعداد من هذا الجهاز يظهر فوراً، ومن جهاز آخر خلال 15 ثانية."""
+        if self.db.kind == "mssql":
+            import time as _t
+            c = self.__dict__.get("_cfg")
+            if c is None or _t.monotonic() - c[0] > self.SETTINGS_TTL:
+                try:
+                    rows = self.db.q("SELECT k, v FROM meta WHERE k LIKE 'cfg[_]%'")
+                    c = (_t.monotonic(), {str(r["k"])[4:]: r["v"] for r in rows})
+                    self.__dict__["_cfg"] = c
+                except Exception:
+                    if c is None:
+                        raise
+            v = c[1].get(k)
+            return default if v is None else v
         r = self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_" + k,))
         return r["v"] if r else default
 
@@ -557,6 +580,9 @@ class Repo:
             self.db.x("UPDATE meta SET v=? WHERE k=?", (str(v), "cfg_" + k))
         else:
             self.db.insert("meta", {"k": "cfg_" + k, "v": str(v)})
+        c = self.__dict__.get("_cfg")
+        if c is not None:
+            c[1][k] = str(v)
 
     def backup_pw(self):
         """كلمة سر النسخ الاحتياطي (تُحفظ مشفّرة بمفتاح القاعدة ولا تدخل داخل النسخ نفسها)."""
@@ -592,6 +618,42 @@ class Repo:
             return float(default)
 
     # ---------------- أنظمة التناوب
+    # ---------------- 100.22.0: الجدول الذكي (وردية يوم محدد)
+    def roster_map(self, a=None, b=None):
+        """{emp_id: {iso: shift_id}} — 0 = راحة."""
+        try:
+            if a and b:
+                rows = self.db.q("SELECT emp_id, day, shift_id FROM roster WHERE day>=? AND day<=?", (str(a), str(b)))
+            else:
+                rows = self.db.q("SELECT emp_id, day, shift_id FROM roster")
+        except Exception:
+            return {}
+        out = {}
+        for r in rows:
+            out.setdefault(r["emp_id"], {})[str(r["day"])] = int(r["shift_id"] or 0)
+        return out
+
+    def save_roster(self, cells, clear_from=None, clear_to=None, emp_ids=None):
+        """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين."""
+        with self.db.tx():
+            if clear_from and clear_to:
+                ids = list(emp_ids or {c[0] for c in cells})
+                for i in ids:
+                    self.raw_x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(clear_from), str(clear_to)))
+            for eid, iso, sid in cells:
+                self.raw_x("DELETE FROM roster WHERE emp_id=? AND day=?", (eid, iso))
+                self.raw_x("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", (eid, iso, int(sid or 0)))
+
+    def raw_x(self, sql, params=()):
+        cur = self.db.raw.cursor(); cur.execute(sql, tuple(params)); return cur.rowcount
+
+    def clear_roster(self, a, b, emp_ids=None):
+        if emp_ids:
+            for i in emp_ids:
+                self.db.x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(a), str(b)))
+        else:
+            self.db.x("DELETE FROM roster WHERE day>=? AND day<=?", (str(a), str(b)))
+
     def patterns(self):
         out = []
         for r in self.db.q("SELECT id,name,cycle FROM patterns ORDER BY name"):

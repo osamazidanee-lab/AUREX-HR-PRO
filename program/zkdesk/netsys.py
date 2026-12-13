@@ -117,6 +117,16 @@ def lan_ips():
     return out
 
 
+def conf_port(conn_file):
+    """100.20.0: منفذ SQL الحالي لهذا السيرفر (لو غيّرته من «حماية السيرفر»)."""
+    cfg = read_conf(conn_file)
+    _, p = _hostport(normalize_server(cfg.get("server", "")))
+    try:
+        return int(p or cfg.get("sql_port") or SQL_PORT)
+    except (TypeError, ValueError):
+        return SQL_PORT
+
+
 def server_addresses(port=SQL_PORT):
     """عناوين يجرّبها الجهاز الفرعي بالترتيب: IP ثابت بالمنفذ، ثم اسم الجهاز بالمنفذ، ثم اسم النسخة (SQL Browser)."""
     host = hostname()
@@ -192,34 +202,43 @@ def is_private(addr):
     return False
 
 
-def publish_update(db, path, version, sha256, notes="", forced=False):
+def publish_update(db, path, version, sha256, notes="", forced=False, slot=1):
     """الرئيسي يحفظ مثبّت النسخة الجديدة داخل القاعدة المشتركة، فتأخذه الأجهزة الفرعية منه مباشرة عبر الشبكة
     (لا تحتاج إنترنت). يتحقق من بصمة SHA-256 قبل الحفظ."""
     data = open(path, "rb").read()
     if hashlib.sha256(data).hexdigest().lower() != (sha256 or "").lower():
         raise ValueError("بصمة ملف التحديث غير مطابقة — لن يُنشر")
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    db.x("DELETE FROM net_update WHERE id=1")
-    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data) VALUES(1,?,?,?,?,?,?,?)",
-         (version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data))
+    db.x("DELETE FROM net_update WHERE id=?", (slot,))
+    db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data) VALUES(?,?,?,?,?,?,?,?)",
+         (slot, version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data))
     return len(data)
 
 
-def update_info(db):
-    """معلومات التحديث المنشور من الرئيسي (بدون الملف نفسه)، أو None."""
+LEGACY_SLOT = 2                          # 100.15.1: نسخة Server 2016 تُنشر بجانب الحديثة (id=1) في net_update
+
+
+def _slot(build=None):
+    """أي نسخة تناسب هذا الجهاز: 1 = الحديثة، 2 = نسخة Server 2016 / Windows 10 قبل 1809."""
+    b = win_build() if build is None else build
+    return LEGACY_SLOT if (b and b < BUILD_1809) else 1
+
+
+def update_info(db, build=None):
+    """معلومات التحديث المنشور من الرئيسي والمناسب لنظام هذا الجهاز (بدون الملف نفسه)، أو None."""
     try:
-        return db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=1")
+        return db.one("SELECT version, sha256, notes, size, published, forced FROM net_update WHERE id=?", (_slot(build),))
     except Exception:
         return None
 
 
 def set_forced(db, forced):
-    db.x("UPDATE net_update SET forced=? WHERE id=1", (1 if forced else 0,))
+    db.x("UPDATE net_update SET forced=?", (1 if forced else 0,))
 
 
-def fetch_update(db, dest_dir=None):
-    """الجهاز الفرعي يأخذ المثبّت من القاعدة، يتحقق من بصمته، ويحفظه بملف مؤقت. يرجع المسار."""
-    r = db.one("SELECT version, sha256, data FROM net_update WHERE id=1")
+def fetch_update(db, dest_dir=None, build=None):
+    """الجهاز الفرعي يأخذ المثبّت المناسب لنظامه من القاعدة، يتحقق من بصمته، ويحفظه بملف مؤقت. يرجع المسار."""
+    r = db.one("SELECT version, sha256, data FROM net_update WHERE id=?", (_slot(build),))
     if not r or not r["data"]:
         raise ValueError("لا يوجد تحديث منشور من الجهاز الرئيسي")
     data = bytes(r["data"])
@@ -253,7 +272,7 @@ def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
     if cfg.get("kind") == "sqlite" or "cred" not in cfg:
         raise ValueError("هذا الجهاز ليس سيرفراً بعد — حوّله إلى «جهاز رئيسي» أولاً")
     cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
-    servers = list(addresses or server_addresses())
+    servers = list(addresses or server_addresses(conf_port(conn_file)))
     for p in public or []:                                  # عنوان خارجي/VPN للفروع البعيدة — يُجرَّب بعد العناوين المحلية
         p = (p or "").strip()
         if p and p not in servers:
@@ -284,7 +303,7 @@ def read_join_code(code, pin):
     return data
 
 
-def join_network(conn_file, key_file, data, local_pw, server=None, connect=None):
+def join_network(conn_file, key_file, data, local_pw, server=None, connect=None, progress=None, probe=None):
     """يربط هذا الجهاز كجهاز فرعي: يجرّب عناوين السيرفر حتى ينجح أحدها، ثم يحفظ الاتصال (مشفّراً) ومفتاح البيانات
     محمياً بكلمة سر محلية لهذا الجهاز. connect(server, database, login, pwd) يرجع Db (قابل للاستبدال بالاختبارات).
     يرجع (db, master_key, العنوان الذي نجح)."""
@@ -293,15 +312,26 @@ def join_network(conn_file, key_file, data, local_pw, server=None, connect=None)
     if bad:
         raise ValueError(bad)
     connect = connect or (lambda sv, d, l, p: sqlsrv.Db.mssql(sqlsrv.conn_string(sv, d, l, p)))
-    tried, last = ([server] if server else []) + [s for s in data["servers"] if s != server], None
+    server = normalize_server(server) if server else server
+    tried, last = ([server] if server else []) + [normalize_server(s) for s in data["servers"] if normalize_server(s) != server], None
+    report = []
     for sv in tried:
+        if progress:
+            progress(sv)
+        host, port = _hostport(sv)
+        if port and probe and not probe(host, port):              # 100.17.5: فحص سريع (3 ث) بدل انتظار 15 ث لكل عنوان مغلق
+            report.append("%s — %s" % (sv, "لا يرد (الجهاز مطفأ، أو شبكة مختلفة، أو الجدار الناري يمنع المنفذ %s)" % port)); continue
         try:
             db = connect(sv, data["database"], data["login"], data["pwd"])
             db.one("SELECT 1 AS ok")
             break
         except Exception as e:
-            last = e
+            last = e; report.append("%s — %s" % (sv, str(e)[:120]))
     else:
+        if report:
+            raise ConnectionError("تعذّر الوصول للسيرفر:\n" + "\n".join("• " + r for r in report) +
+                                  "\n\nتأكد: الجهاز الرئيسي شغّال والبرنامج يعمل عليه، الجهازان على نفس الشبكة، شبكة ويندوز على الرئيسي «خاصة/Private»، "
+                                  "واضغط على الرئيسي «فحص منفذ الشبكة 1433». العنوان اليدوي يُكتب بفاصلة: 192.168.1.10,1433")
         raise ConnectionError("تعذّر الوصول للسيرفر على أي عنوان (%s). تأكد أن الجهاز الرئيسي يعمل وعلى نفس الشبكة.\n%s" % ("، ".join(tried), str(last)[:200]))
     master = data["master"]
     blob = crypto.seal(crypto.subkey(master, "sqlpw"), json.dumps({"login": data["login"], "pwd": data["pwd"]}), b"conn")
@@ -579,11 +609,37 @@ def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
     return ps1, status, sa
 
 
+def normalize_server(s):
+    """100.17.5: «172.18.18.252:1433» (نقطتان كالمتصفح) ← «172.18.18.252,1433» كما يفهمه SQL Server؛ وتنظيف الفاصلة العربية والمسافات."""
+    import re
+    s = str(s or "").strip().replace("،", ",").replace(" ", "")
+    m = re.fullmatch(r"([A-Za-z0-9.\-_]+):(\d{2,5})", s)
+    return "%s,%s" % m.groups() if m else s
+
+
+def _hostport(sv):
+    host, _, port = str(sv).partition(",")
+    return host.split("\\")[0], (int(port) if port.isdigit() else None)
+
+
 def test_tcp(host, port=SQL_PORT, timeout=3):
     try:
         socket.create_connection((host, int(port)), timeout=timeout).close(); return True
     except OSError:
         return False
+
+
+def check_servers(servers, probe=None, timeout=3):
+    """100.17.7: فحص الاتصال قبل الربط — يرجع [(العنوان، يعمل؟)] لكل عنوان سيرفر."""
+    probe = probe or (lambda h, p: test_tcp(h, p, timeout))
+    out, seen = [], set()
+    for sv in servers:
+        sv = normalize_server(sv)
+        if not sv or sv in seen:
+            continue
+        seen.add(sv); h, p = _hostport(sv)
+        out.append((sv, bool(probe(h, p or SQL_PORT))))
+    return out
 
 
 def run_quiet(cmd):
@@ -604,9 +660,13 @@ def auto_publish(db, my_version, check=None, download=None, forced=False):
     info = update_info(db)
     if info and not is_newer(my_version, info["version"]):
         return None                                           # المنشور = نسختي أو أحدث
-    latest = (check or selfupdate.check)("0")
-    if not latest or str(latest.get("version")) != str(my_version):
+    raw = (check or selfupdate.check_raw)("0")
+    if not raw or str(raw.get("version")) != str(my_version):
         return None                                           # لا نوزّع إلا نسخة الرئيسي نفسها
-    path = (download or selfupdate.download)(latest)
-    publish_update(db, path, latest["version"], latest["sha256"], latest.get("notes", ""), forced)
-    return latest["version"]
+    # 100.15.1: ننشر النسختين (الحديثة + Server 2016) فيأخذ كل جهاز فرعي الأحدث المناسب لنظامه
+    for slot, b in ((1, 30000), (LEGACY_SLOT, 14393)):
+        pick = selfupdate.pick_build(raw, b)
+        if pick and str(pick.get("version")) == str(my_version):
+            path = (download or selfupdate.download)(pick)
+            publish_update(db, path, pick["version"], pick["sha256"], raw.get("notes", ""), forced, slot)
+    return raw["version"]

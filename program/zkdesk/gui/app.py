@@ -6,18 +6,19 @@ from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QC
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
-from .. import backup, crypto, dbpass, dbsettings, netsys, schema, sqlsrv, vault
+from .. import backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
 from .. import hrx, i18n
 from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import appctl_page, bgmode, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
+from . import guard_pages, netdiag_page, secsrv_page, smart_pages, units_page
+from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.15.2"
+VERSION = "100.22.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -163,6 +164,11 @@ class UnlockDialog(QDialog):
                     self.pw.setText(saved)
         self.err = QLabel(""); self.err.setObjectName("autherr"); self.err.setWordWrap(True); v.addWidget(self.err)
         auth_buttons(v, "فتح" if not first else "إنشاء", self.accept, self.reject)
+        if not first:
+            # 100.17.0: نسيان كلمة سر قاعدة البيانات ← كود استرجاع من المالك (تيليجرام/بريد)
+            fb = QPushButton(T("🔑 نسيت كلمة سر قاعدة البيانات؟")); fb.setFlat(True); fb.setCursor(Qt.PointingHandCursor)
+            fb.setStyleSheet("QPushButton{color:#6D28D9;font-weight:800;border:none;background:transparent;padding:6px}QPushButton:hover{color:#4C1D95;text-decoration:underline}")
+            fb.clicked.connect(lambda: self.done(3)); v.addWidget(fb, 0, Qt.AlignCenter)
         if first:
             # جهاز فرعي جديد: لا ينشئ قاعدة، بل يتصل بقاعدة الجهاز الرئيسي برمز الربط (10.12.0)
             jb = QPushButton(T("🔗 ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
@@ -288,10 +294,25 @@ class LoginDialog(QDialog):
         ok.clicked.connect(self.go); v.addWidget(ok)
         cancel = QPushButton(T("خروج")); cancel.setObjectName("logincancel"); cancel.setCursor(Qt.PointingHandCursor); cancel.clicked.connect(self.reject)
         v.addWidget(cancel, 0, Qt.AlignHCenter)
+        if not first:                                    # 100.16.2: استرجاع كلمة السر بكود من المدير (أو كود المالك لمدير النظام)
+            fg = QPushButton(T("نسيت كلمة السر؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
+            v.addWidget(fg, 0, Qt.AlignHCenter)
         v.addStretch(1)
         foot = QLabel("🛡  " + T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة")); foot.setObjectName("loginfoot"); foot.setAlignment(Qt.AlignCenter); foot.setWordWrap(True)
         v.addWidget(foot)
         (self.u if not self.u.text() else self.p).setFocus()
+
+    def forgot(self):
+        from . import pwreset_ui
+        d = pwreset_ui.ForgotDialog(self, self.db, self.u.text().strip())
+        if d.exec() == QDialog.Accepted and d.done_user:
+            if not self.u.isReadOnly():
+                self.u.setText(d.done_user)
+            self.p.clear(); self.p.setFocus()
+            try:
+                vault.forget("login_pass") if hasattr(vault, "forget") else None      # كلمة السر المحفوظة صارت قديمة
+            except Exception:
+                pass
 
     def go(self):
         from datetime import datetime
@@ -385,6 +406,7 @@ SECTIONS = {
     "reportdesign": ("تصميم التقارير", "print", "#B8892B", "#0B1F3A", "backup", "قوالب فخمة وتخصيص كامل"),
     "contactus": ("اتصل بنا", "telegram", "#2563EB", "#22c55e", "guide", "الدعم الفني والتواصل"),
     "company": ("بيانات الشركة", "settings", "#2563EB", "#FF7A8C", "backup", "الاسم والشعار والعنوان واتصل بنا"),
+    "liveboard": ("لوحة الدوام المباشرة", "shift", "#059669", "#C9973A", "reports", "عدّاد حي لكل موظف وتنبيه تجاوز الساعات"),
     "employees": ("الموظفون", "emp", "#2563EB", "#DBEAFE", "employees", "الملفات والرواتب"),
     "departments": ("الأقسام", "dept", "#2563EB", "#2563EB", "departments", "هيكل الشركة"),
     "shifts": ("الورديات والتناوب", "shift", "#0ea5e9", "#2563EB", "shifts", "ثابت أو تناوب"),
@@ -425,14 +447,26 @@ SECTIONS = {
     "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
+    "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
+    "secsrv": ("حماية السيرفر والتشغيل التلقائي", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
+    "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
+    "extacc": ("الجوال من خارج الشركة", "phone", "#0EA5E9", "#059669", "automation", "تطبيق الجوال من أي مكان على الإنترنت بحماية عالية"),
+    "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
+    "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
+    "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
+    "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
+    "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
-GROUPS = [("👥 الموظفون", ("employees", "departments", "files", "letters", "warnings", "custody", "reviews", "contracts")),
-          ("🕒 الدوام والحضور", ("shifts", "schedule", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
+GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
+          ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("devices", "network", "doors", "mobile", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
+          ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
+          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+
+
+perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items()})      # 100.16.0: صلاحية ظهور لكل قسم
 
 
 class _NavTab(QToolButton):
@@ -533,7 +567,9 @@ class MainWindow(QMainWindow):
         # إلا بالضغط على زر ☰ الجانبي. هذا يحل المشكلتين الأساسيتين اللي اشتكى منهم المستخدم بالفحص المباشر:
         # (أ) حجم الواجهة أكبر من اللازم دائماً، (ب) الأيقونات تطلع برا حدود الشريط وتختفي تحت الشاشة.
         fit_window(self, 1180, 720, cap_max=False)
-        self.bg = AnimatedBackground(); self.bg.allow = repo.setting("bg_anim", "1") != "0"; self.setCentralWidget(self.bg)
+        from .bg import BannerFX
+        BannerFX.ENABLED = repo.setting("bg_anim", "1") != "0"           # 100.20.0: «وضع الأداء الفائق» يطفئ كل الحركات
+        self.bg = AnimatedBackground(); self.bg.allow = BannerFX.ENABLED; self.setCentralWidget(self.bg)
         root = QVBoxLayout(self.bg); root.setContentsMargins(18, 14, 18, 14); root.setSpacing(10)
         # شريط علوي رفيع: زر القائمة الجانبية + الرئيسية + العنوان + الساعة والمستخدم فقط — بلا أي شبكة
         # أيقونات ضخمة هنا بعد اليوم (انتقلت بالكامل للدرج الجانبي self.drawer تحت).
@@ -573,9 +609,11 @@ class MainWindow(QMainWindow):
         self.nav_tabs, self.nav_group_of, self.nav_items = [], {}, []
         bv.addWidget(self.navrow)
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
+        root.addWidget(self._footer())                                 # 100.21.0: شريط سفلي فيه تسجيل الخروج
+        self._install_link_hook()
         self.sections, self.index, self.pages = {}, {}, _LazyPages(self._build_page)
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
-        factory = {"employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
+        factory = {"liveboard": lambda: livepage.LivePage(repo, lc, self), "employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
                    "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
@@ -588,7 +626,12 @@ class MainWindow(QMainWindow):
                    "status": lambda: sys_pages.ConnectionStatusPage(repo, lc, self, VERSION), "company": lambda: sys_pages.CompanyInfoPage(repo, lc), "reportdesign": lambda: settingsplus.ReportDesignPage(repo, lc),
                    "contactus": lambda: settingsplus.ContactUsPage(repo, lc), "network": lambda: netpage.NetworkPage(repo, lc, self, VERSION),
                    "sqlserver": lambda: syscenter.SqlServerPage(repo, lc, self), "health": lambda: syscenter.HealthPage(repo, lc, self),
+                   "netdiag": lambda: netdiag_page.NetDiagPage(repo, lc, self, CONN_FILE), "units": lambda: units_page.UnitsPage(repo, lc, self),
+                   "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
+                   "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE), "extacc": lambda: guard_pages.ExtAccessPage(repo, lc, self, CONN_FILE),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
+                   "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc),
+                   "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
@@ -599,7 +642,7 @@ class MainWindow(QMainWindow):
                 title, ic, c1, c2, perm, sub = SECTIONS[key]
                 # 100.10.2: الصفحة تُبنى عند أول فتح لها فقط (كانت تُبنى كل الـ 40 عند الدخول) — مكانها محجوز بعنصر فارغ.
                 self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
-                if self.can(perm):
+                if self.can_sec(key):
                     visible.append((key, title, ic, c1, c2))
             if not visible:
                 continue
@@ -642,6 +685,9 @@ class MainWindow(QMainWindow):
         self._look_timer = QTimer(self); self._look_timer.timeout.connect(self._appearance_tick); self._look_timer.start(60000)
         self._health_busy = False
         self._health_timer = QTimer(self); self._health_timer.timeout.connect(self._health_tick); self._health_timer.start(30 * 60000)
+        from .. import svcmode                                         # 100.20.0: وضع الخدمة (بدون تسجيل دخول ويندوز)
+        self.service_mode = svcmode.is_service()
+        self.automation_off = (not self.service_mode) and self.net_role != "branch" and svcmode.service_running()
         self.mobile = None
         self.apply_mobile()
         self._auto_busy = False
@@ -650,6 +696,21 @@ class MainWindow(QMainWindow):
         self.reset_idle(); QApplication.instance().installEventFilter(self)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
+        self._pwr_seen = set()
+        self._pwr_timer = QTimer(self); self._pwr_timer.timeout.connect(self._pwreset_tick); self._pwr_timer.start(60000); QTimer.singleShot(4000, self._pwreset_tick)
+        self._alerts = self._disc = None
+        if self.net_role == "main" and self.repo.db.kind == "mssql" and not self.automation_off:
+            from .. import netdisc, netsec, netwatch
+            self._alerts = netwatch.Alerts(self.repo)                    # 100.19.0: تنبيهات الشبكة على تيليجرام
+            if getattr(self.repo, "master_key", None):                   # 100.19.0: يرد على الأجهزة الفرعية لو تغيّر عنوانه
+                self._disc = netdisc.Responder(self.repo.master_key, netsys.read_conf(CONN_FILE).get("database", ""),
+                                               sql_port=lambda: netsec.sql_port(CONN_FILE))
+                self._disc.start()
+        if not self.automation_off and self.net_role != "branch":         # 100.20.0: صيانة تلقائية أثناء العمل كل 30 دقيقة
+            self._heal_timer = QTimer(self); self._heal_timer.timeout.connect(self._heal_tick); self._heal_timer.start(30 * 60000)
+            self._hour_timer = QTimer(self); self._hour_timer.timeout.connect(self._hour_tick); self._hour_timer.start(60 * 60000)   # 100.21.0
+            QTimer.singleShot(3 * 60000, self._hour_tick)
+            QTimer.singleShot(5 * 60000, self._heal_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self.cur = "home"; self.open("home")
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
@@ -662,7 +723,7 @@ class MainWindow(QMainWindow):
     def _build_page(self, key, make):
         """يبني صفحة عند أول طلب لها ويضعها مكان العنصر المحجوز بنفس الترتيب."""
         title, ic, c1, c2, perm, sub = SECTIONS[key]
-        w = make(); w.can = self.can; w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
+        w = make(); w.can = (lambda k, _s=key: k == "guide" or perms.page_can(self.granted, _s, k)); w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):
             w.set_icon(ic, c1, c2)
@@ -770,7 +831,7 @@ class MainWindow(QMainWindow):
         باقي الفحص (التنبيهات وتيليجرام) فقط والنافذة ظاهرة أو السيرفر بالخلفية."""
         if self._health_busy:
             return
-        full = (self.isVisible() and not self._locked) or getattr(self, "_bg_mode", False)
+        full = (self.isVisible() and not self._locked) or getattr(self, "_bg_mode", False) or getattr(self, "service_mode", False)
         from .. import health
         self._health_busy = True
 
@@ -795,6 +856,10 @@ class MainWindow(QMainWindow):
             try:                                                   # 100.13.0: محاولات الاختراق المسجلة → تيليجرام فوراً
                 from .. import protect
                 inc = protect.take_incidents()
+                if inc:                                            # 100.21.0: لجوال المدير أيضاً
+                    from .. import events
+                    for x in inc[:10]:
+                        events.push(self.repo, "security", "تنبيه حماية", x.split(" | ", 1)[-1])
                 if inc and not health.security_alert(self.repo, inc):
                     for x in inc:
                         protect.record_incident(x.split(" | ", 1)[-1])   # لم يُرسل (لا تيليجرام/لا إنترنت) — يبقى للمرة الجاية
@@ -832,6 +897,8 @@ class MainWindow(QMainWindow):
         from .. import mobile
         if getattr(self, "net_role", "single") == "branch":
             return "خادم الجوال يعمل على الجهاز الرئيسي فقط"
+        if getattr(self, "automation_off", False):
+            return "خادم الجوال يعمل من خدمة السيرفر بالخلفية"
         try:
             on, port = self.repo.setting("mobile_enabled", "0") == "1", int(self.repo.num_setting("mobile_port", 8787))
             if self.mobile and (not on or self.mobile.port != port):
@@ -845,6 +912,14 @@ class MainWindow(QMainWindow):
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)
+
+    def can_sec(self, key):
+        """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
+        if key == "netdiag" and getattr(self, "net_role", "single") == "single":
+            return False
+        if key in ("secsrv", "ports") and getattr(self, "net_role", "single") != "main":
+            return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
+        return perms.can_section(self.granted, key)
 
     def section_title(self, key):
         return T(SECTIONS[key][0]) if key in SECTIONS else key
@@ -867,7 +942,7 @@ class MainWindow(QMainWindow):
     def _sched_backup(self):
         """نسخة تلقائية مجدولة (إعدادات القاعدة ← «نسخة تلقائية كل N ساعة»)، في خيط خلفي حتى لا تجمّد الواجهة."""
         import threading, time
-        if getattr(self, "net_role", "single") == "branch":          # النسخ المجدول على الرئيسي فقط
+        if getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):   # النسخ المجدول على الرئيسي فقط
             return
         try:
             h = float(self.repo.num_setting("backup_every_h", 0))
@@ -901,7 +976,7 @@ class MainWindow(QMainWindow):
 
     def _auto_tick(self):
         """كل دقيقة: سحب تلقائي إن حان وقته + تقارير تيليجرام المستحقة (في خيط خلفي)."""
-        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch":
+        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
             return
         import threading
         self._auto_busy = True
@@ -937,7 +1012,7 @@ class MainWindow(QMainWindow):
         self._bg_mode, self._in_tray, self._bg_locked, self._hidden_at = True, False, False, 0.0
         QApplication.instance().setQuitOnLastWindowClosed(False)
         self.tray = bgmode.Tray(self, self.windowIcon() if not self.windowIcon().isNull() else QApplication.windowIcon())
-        bgmode.set_autostart(True); bgmode.keep_awake(True)
+        bgmode.set_autostart(self.repo.setting("svc_mode", "0") != "1"); bgmode.keep_awake(True)   # وضع الخدمة يغني عن التشغيل مع الدخول
         if start_hidden:
             import time
             self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time()
@@ -980,6 +1055,84 @@ class MainWindow(QMainWindow):
         else:
             self.showNormal()
         self.raise_(); self.activateWindow()
+
+    # ---------------------------------------------------------------- 100.21.0: الشريط السفلي وتسجيل الخروج
+    def _footer(self):
+        f = QFrame(); f.setObjectName("footbar"); f.setFixedHeight(46)
+        f.setStyleSheet("QFrame#footbar{background:rgba(255,255,255,0.92);border:1px solid #E2E8F0;border-radius:14px}"
+                        "QFrame#footbar QLabel{background:transparent;color:#334155;font-weight:700}"
+                        "QPushButton#footbtn{background:#F1F5F9;color:#0F172A;border:1px solid #E2E8F0;border-radius:10px;padding:4px 14px;font-weight:800}"
+                        "QPushButton#footbtn:hover{background:#E2E8F0}"
+                        "QPushButton#footout{background:#B91C1C;color:#FFFFFF;border:none;border-radius:10px;padding:4px 16px;font-weight:900}"
+                        "QPushButton#footout:hover{background:#991B1B}")
+        h = QHBoxLayout(f); h.setContentsMargins(14, 4, 10, 4); h.setSpacing(8)
+        role = T("مدير النظام") if (self.user.get("role") == "admin" or self.user.get("perms") == "*") else T("مستخدم")
+        h.addWidget(QLabel("👤 %s  ·  %s" % (self.user.get("full_name") or self.user.get("username", ""), role)))
+        h.addWidget(QLabel("   AUREX HR PRO %s" % VERSION))
+        self.foot_msg = QLabel(""); self.foot_msg.setStyleSheet("color:#B91C1C;font-weight:800"); h.addWidget(self.foot_msg); h.addStretch()
+        lk = QPushButton("🔒 " + T("قفل")); lk.setObjectName("footbtn"); lk.setCursor(Qt.PointingHandCursor); lk.setToolTip(T("قفل الشاشة — يرجع بكلمة سرك"))
+        lk.clicked.connect(self.lock_now); h.addWidget(lk)
+        lo = QPushButton("🚪 " + T("تسجيل الخروج")); lo.setObjectName("footout"); lo.setCursor(Qt.PointingHandCursor)
+        lo.setToolTip(T("الخروج من حسابك والرجوع لشاشة اسم المستخدم وكلمة السر")); lo.clicked.connect(self.logout); h.addWidget(lo)
+        ex = QPushButton("⏻ " + T("خروج من البرنامج")); ex.setObjectName("footbtn"); ex.setCursor(Qt.PointingHandCursor)
+        ex.clicked.connect(self._exit_program); h.addWidget(ex)
+        self.foot_logout, self.foot_lock, self.foot_exit = lo, lk, ex
+        return f
+
+    def _install_link_hook(self):
+        """100.21.1: انقطاع السيرفر أثناء فتح أي شاشة لا يُظهر أخطاء برمجية ولا يعلّق: رسالة هادئة بالشريط السفلي
+        وزر الشبكة أحمر، والبرنامج يعيد الاتصال وحده بالخلفية."""
+        import sys as _sys
+        prev = _sys.excepthook
+
+        def hook(t, v, tb):
+            if isinstance(v, ConnectionError) or (v and sqlsrv.link_error(v)):
+                try:
+                    self._link_lost()
+                except Exception:
+                    pass
+                return
+            prev(t, v, tb)
+        _sys.excepthook = hook
+
+    def _link_lost(self):
+        self._paint_net(False)
+        if getattr(self, "foot_msg", None) is not None:
+            self.foot_msg.setText("⚠ " + T("الاتصال بالسيرفر منقطع — يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"))
+            QTimer.singleShot(20000, lambda: self.foot_msg.setText("") if not self.repo.db.__dict__.get("_down_until") else None)
+
+    def lock_now(self):
+        """قفل فوري: تختفي الشاشة وترجع بكلمة سر نفس المستخدم."""
+        import time
+        if self._locked:
+            return
+        if getattr(self, "_bg_mode", False):
+            self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time(); self.hide(); return
+        self._locked = True; self.hide()
+        ld = LoginDialog(self.repo.db, False, lock_user=self.user["username"])
+        if ld.exec() == QDialog.Accepted:
+            self._idle_at = time.time(); self._locked = False; self.show()
+        else:
+            self._closing_restore = True; self._locked = False; self.close()
+
+    def logout(self):
+        """تسجيل الخروج: يرجع لشاشة اسم المستخدم وكلمة السر (أي مستخدم يدخل بصلاحياته). على السيرفر بالخلفية بلا وضع
+        الخدمة: تُقفل الواجهة وتبقى الأعمال الآلية شغّالة."""
+        if QMessageBox.question(self, T("تسجيل الخروج"), T("تسجيل الخروج من حسابك؟")) != QMessageBox.Yes:
+            return
+        try:
+            self.repo.audit(self.user.get("username", ""), "تسجيل الخروج")
+        except Exception:
+            pass
+        if getattr(self, "_bg_mode", False) and not getattr(self, "automation_off", False) and self.net_role == "main":
+            import time
+            self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time(); self.hide(); return
+        self.restart_app()
+
+    def _exit_program(self):
+        if getattr(self, "_bg_mode", False):
+            return self.quit_for_real()
+        self.close()
 
     def quit_for_real(self):
         if QMessageBox.question(None, T("إيقاف السيرفر"), T("سيتوقف السيرفر: سحب البصمات التلقائي وتيليجرام وخادم الجوال.\n"
@@ -1101,7 +1254,8 @@ class MainWindow(QMainWindow):
                 tile = DockItem(key, T(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
                 self.dock.add(tile); self.status_tiles[key] = tile
             self.dock.separator()
-            for key, text, ic, col, fn in (("best", "الأكثر التزاماً", "check", "#B45309", lambda: more.committed_dialog(self, self.repo).exec()),
+            for key, text, ic, col, fn in ((("live", "الدوام المباشر", "shift", "#059669", lambda: self.open("liveboard")),) if self.can_sec("liveboard") else ()) + (
+                                           ("best", "الأكثر التزاماً", "check", "#B45309", lambda: more.committed_dialog(self, self.repo).exec()),
                                            ("pdf", "تقرير اليوم", "print", "#1E3A8A", self._daily_pdf)):
                 a = DockItem(key, T(text), "", ic, col, action=True); a.clicked.connect(lambda _=False, f=fn: f()); self.dock.add(a)
             v.addWidget(self.dock)
@@ -1116,7 +1270,7 @@ class MainWindow(QMainWindow):
         v.addLayout(self.alert_row)
 
         def group(gname, keys):
-            allowed = [k for k in keys if self.can(SECTIONS[k][4])]
+            allowed = [k for k in keys if self.can_sec(k)]
             if not allowed:
                 return None
             c_a, c_b = QColor(SECTIONS[allowed[0]][2]), QColor(SECTIONS[allowed[0]][3])
@@ -1142,7 +1296,7 @@ class MainWindow(QMainWindow):
         for i, gp in enumerate(panels):
             grid.addWidget(gp, i // 3, i % 3)
         self.home_rows = max(1, (len(panels) + 2) // 3)
-        self.home_tile_rows = max([(len([k for k in ks if self.can(SECTIONS[k][4])]) + 4) // 5 for _, ks in GROUPS] or [2])
+        self.home_tile_rows = max([(len([k for k in ks if self.can_sec(k)]) + 4) // 5 for _, ks in GROUPS] or [2])
         for c_ in range(3):
             grid.setColumnStretch(c_, 1)
         v.addLayout(grid)
@@ -1246,7 +1400,7 @@ class MainWindow(QMainWindow):
         v.addWidget(tb, 1)
         bl = QHBoxLayout()
         target = {"in": "attsearch", "left": "attsearch", "late": "followup", "absent": "followup", "leave": "leaves", "errand": "appctl"}[key]
-        if self.can(SECTIONS[target][4]):
+        if self.can_sec(target):
             go = QPushButton(T("فتح %s") % T(SECTIONS[target][0])); go.setObjectName("primary"); go.clicked.connect(lambda: (d.accept(), self.open(target))); bl.addWidget(go)
         bl.addStretch(); cl = QPushButton(T("إغلاق")); cl.clicked.connect(d.reject); bl.addWidget(cl); v.addLayout(bl)
         d.exec()
@@ -1264,7 +1418,7 @@ class MainWindow(QMainWindow):
                 "loanreq": "💰 طلبات سلف من الجوال: %d", "occasions": "🎂 مناسبات قريبة: %d"}
         for name, (b, target) in self.alert_btns.items():
             b.setText(T(text[name]) % counts[name])
-            b.setVisible(bool(counts[name]) and self.can(SECTIONS[target][4]))
+            b.setVisible(bool(counts[name]) and self.can_sec(target))
 
     def _loan_requests(self):
         def changed():
@@ -1284,7 +1438,7 @@ class MainWindow(QMainWindow):
             self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)
 
     def open(self, key):
-        if key != "home" and not self.can(SECTIONS[key][4]):
+        if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
         if key not in ("home",) and getattr(self, "_remember_last", False):
@@ -1307,27 +1461,108 @@ class MainWindow(QMainWindow):
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
 
-    def _paint_net(self, ok):
-        """زر الشبكة بالشريط العلوي: دور الجهاز ولون حالة الاتصال (أخضر متصل، أحمر منقطع، رمادي محلي)."""
+    def _paint_net(self, ok, ms=None):
+        """زر الشبكة بالشريط العلوي = مؤشر اتصال مباشر (100.19.0): أخضر سريع، أصفر بطيء، أحمر منقطع، رمادي محلي + زمن الرد."""
         name = {"single": "محلي", "main": "سيرفر رئيسي", "branch": "فرعي"}.get(self.net_role, "")
-        col = "#64748B" if self.net_role == "single" else ("#059669" if ok in (True, None) else "#DC2626")
-        self.netb.setText("  ● " + T(name)); self.netb.setToolTip(T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
+        if self.net_role == "single":
+            col, lvl = "#64748B", "ok"
+        else:
+            from .. import netwatch
+            lvl = "ok" if ok is None else netwatch.level(ms if ms is not None else 0.0, ok)
+            col = {"ok": "#059669", "slow": "#D97706", "down": "#DC2626"}[lvl]
+        txt = "  ● " + T(name)
+        if self.net_role != "single" and ok is False:
+            txt += "  ·  " + T("منقطع")
+        elif self.net_role != "single" and ms is not None:
+            txt += "  ·  %s ms" % (("%.0f" % ms) if ms >= 10 else ("%.1f" % ms))
+        self.netb.setText(txt)
+        tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن — افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع — يعيد الاتصال تلقائياً"}
+        self.netb.setToolTip(T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
         self.netb.setStyleSheet("QPushButton#netbtn{background:#FFFFFF;color:%s;border:1.5px solid %s;border-radius:12px;padding:0 12px;font-weight:900}" % (col, col))
 
-    def _net_beat(self):
-        """نبضة كل دقيقة لجدول الأجهزة المتصلة (SQL Server فقط) + تلوين زر الشبكة حسب نجاح الاتصال."""
-        if self.repo.db.kind != "mssql":
+    def _pwreset_tick(self):
+        """100.16.2: ينبّه مدير المستخدمين (على أي جهاز) عند وصول طلب استرجاع كلمة سر من شاشة دخول — مرة لكل طلب."""
+        if not self.can("users") or getattr(self, "_pwr_busy", False):
             return
-        import threading
+        import threading                                      # 100.21.1: قراءة الطلبات بالخلفية (لا تعليق لو السيرفر بطيء)
+        self._pwr_busy = True
 
         def work():
-            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
-            QTimer.singleShot(0, lambda: self._paint_net(ok))
+            try:
+                from .. import pwreset
+                rows = pwreset.pending(self.repo.db)
+            except Exception:
+                rows = None
+            self._pwr_busy = False
+            if rows:
+                QTimer.singleShot(0, lambda: self._pwreset_show(rows))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _pwreset_show(self, rows):
+        new = [p for p in rows if (p["username"], p["asked"]) not in self._pwr_seen]
+        if not new:
+            return
+        for p in new:
+            self._pwr_seen.add((p["username"], p["asked"]))
+        text = T("طلب استرجاع كلمة السر") + ": " + "، ".join(p["username"] for p in new)
+        tray = getattr(getattr(self, "tray", None), "tray", None)
+        if tray is not None and not self.isVisible():
+            tray.showMessage("AUREX HR PRO", text); return
+        box = QMessageBox(QMessageBox.Information, T("طلب استرجاع كلمة السر"), text + "\n\n" + T("افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود."), QMessageBox.Ok, self)
+        box.setModal(False); box.show(); self._pwr_box = box
+
+    def _net_beat(self):
+        """نبضة كل دقيقة: جدول الأجهزة المتصلة + مؤشر الاتصال المباشر + سجل جودة الشبكة (كل 5 دقائق) +
+        اكتشاف السيرفر لو تغيّر عنوانه (فرعي) + تنبيهات تيليجرام والصيانة الليلية (رئيسي)."""
+        import threading
+        if self.repo.db.kind != "mssql":
+            if self.net_role != "branch" and not self.automation_off:
+                threading.Thread(target=self._maint_tick, daemon=True).start()
+            return
+        if getattr(self, "_beat_busy", False):
+            return
+        self._beat_busy = True
+        from .. import netwatch
+
+        def work():
+            ok, sql = False, None
+            try:
+                ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
+                if not ok and self.net_role == "branch":
+                    self._net_fails = getattr(self, "_net_fails", 0) + 1
+                    if self._net_fails >= 2 and getattr(self.repo, "master_key", None):
+                        from .. import netdisc
+                        new = netdisc.rediscover(CONN_FILE, self.repo.master_key)       # 100.19.0: السيرفر غيّر عنوانه
+                        if new and self.repo.db.retarget(new):
+                            self.repo.audit("network", "السيرفر غيّر عنوانه — الاتصال التلقائي بالعنوان الجديد %s" % new)
+                            ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
+                if ok:
+                    self._net_fails = 0
+                    host, port = netdiag.server_target(CONN_FILE) if self.net_role == "branch" else (None, None)
+                    tcp, sql = netwatch.measure(self.repo.db, host, port)
+                    self._beat_n = getattr(self, "_beat_n", 0) + 1
+                    if self._beat_n == 1:
+                        netwatch.ensure(self.repo.db)
+                    if self._beat_n % netwatch.SAMPLE_MIN == 1:
+                        netwatch.record(self.repo.db, netsys.hostname(), tcp, sql)
+                if self.net_role == "main" and getattr(self, "_alerts", None):
+                    self._alerts.beat(ok)
+                    if ok:
+                        self._alerts.check(self.repo.db)
+                if ok and self.net_role == "main" and not self.automation_off:
+                    self._maint_tick()
+            except Exception:
+                pass
+            finally:
+                self._beat_busy = False
+            QTimer.singleShot(0, lambda: self._paint_net(ok, sql))
             upd = None
             try:
+                if not ok:
+                    return
                 if self.net_role == "branch":
                     upd = netsys.branch_needs_update(self.repo.db, VERSION)      # 100.10.1: تحديث الفروع من الرئيسي
-                elif self.net_role == "main" and self.repo.setting("net_autopub", "1") == "1":
+                elif self.net_role == "main" and not self.automation_off and self.repo.setting("net_autopub", "1") == "1":
                     from datetime import date as _d
                     today = _d.today().isoformat()
                     if self.repo.setting("net_pub_try", "") != today:
@@ -1340,6 +1575,83 @@ class MainWindow(QMainWindow):
             if upd:
                 QTimer.singleShot(0, lambda: self._net_update_prompt(upd))
         threading.Thread(target=work, daemon=True).start()
+
+    def _auto_backup_fn(self):
+        from .. import backup
+        if not backup.auto_backup(self.repo, int(self.repo.num_setting("backup_keep", 10))):
+            raise RuntimeError("لا توجد كلمة سر للنسخ الاحتياطي")
+
+    def _hour_tick(self):
+        """100.21.0: كل ساعة على السيرفر: فحص البورتات (تنبيه لو انفتح بورت جديد) + تجديد فتح بورت الجوال على الراوتر."""
+        import threading
+
+        def work():
+            from .. import events, extaccess, netsec, portmon
+            try:
+                if self.net_role == "main" and netsys.is_windows() and (self.repo.setting("ports_watch", "1") or "1") == "1":
+                    mp = int(self.repo.num_setting("mobile_port", 8787)) if self.repo.setting("mobile_enabled", "0") == "1" else None
+                    items = portmon.analyze(portmon.raw_scan(), netsec.sql_port(CONN_FILE), mp)
+
+                    def note(title, text):
+                        events.push(self.repo, "security", title, text)
+                        if getattr(self, "_alerts", None):
+                            from datetime import datetime as _dt
+                            self._alerts._send("port:" + text[:40], "🛡 <b>%s</b>\n%s" % (title, text), _dt.now())
+                    portmon.watch(self.repo, items, note)
+            except Exception:
+                pass
+            try:
+                r = extaccess.renew(self.repo)
+                if r and r.get("ip_changed"):
+                    events.push(self.repo, "server", "تغيّر عنوان الإنترنت", "%s ← %s" % r["ip_changed"])
+            except Exception:
+                pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _heal_tick(self):
+        """100.20.0: صيانة SQL تلقائية أثناء العمل (بالخلفية): يصلح فوراً ما لا يزعج المستخدمين، ويؤجّل الباقي لليل."""
+        import threading
+        if getattr(self, "_heal_busy", False) or (self.repo.setting("auto_heal", "1") or "1") != "1":
+            return
+        self._heal_busy = True
+
+        def work():
+            try:
+                from .. import netwatch
+                done, alert = netwatch.auto_heal(self.repo)
+                if done:
+                    self.repo.audit("system", "صيانة تلقائية: " + " · ".join("%s (%s)" % (t, r) for t, r in done))
+                if alert and getattr(self, "_alerts", None):
+                    from datetime import datetime as _dt
+                    self._alerts._send("heal", alert, _dt.now())
+            except Exception:
+                pass
+            finally:
+                self._heal_busy = False
+        threading.Thread(target=work, daemon=True).start()
+
+    def _maint_tick(self):
+        """100.19.0: الصيانة الليلية التلقائية (السيرفر الرئيسي أو النسخة المنفردة) + تقرير تيليجرام."""
+        from .. import netwatch
+        if getattr(self, "_maint_busy", False):
+            return
+        try:
+            if not netwatch.maint_due(self.repo.setting):
+                return
+            self._maint_busy = True
+            lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
+            self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
+            from .. import events
+            events.push(self.repo, "server", "الصيانة الليلية تمت ✔", " · ".join(lines))
+            if (self.repo.setting("maint_tg", "1") or "1") == "1":
+                from .. import tgreport
+                c = tgreport.conf(self.repo)
+                if c.get("token") and c.get("chat"):
+                    tgreport.send(c["token"], c["chat"], text)
+        except Exception:
+            pass
+        finally:
+            self._maint_busy = False
 
     def _net_update_prompt(self, info):
         """جهاز فرعي: نسخة أحدث منشورة على الرئيسي — نعرضها مرة لكل نسخة في الجلسة (والإلزامي في كل مرة)."""
@@ -1486,6 +1798,96 @@ def owner_gate():
     return _OWNER_GATE["ok"]
 
 
+def _open_db(key, progress=None):
+    """100.19.0: فتح القاعدة؛ لو السيرفر غيّر عنوانه (IP) يكتشفه الجهاز الفرعي تلقائياً على الشبكة ويحفظه ثم يتصل.
+    100.20.0: على السيرفر الرئيسي — لو SQL لم يقم بعد إطفاء مفاجئ: يشغّل الخدمة وينتظرها ويصلح القاعدة ثم يفتح."""
+    try:
+        return sqlsrv.open_db(CONN_FILE, key)
+    except Exception:
+        role = netsys.role(CONN_FILE)
+        if role == "main":
+            from .. import sqlrecover
+            prog = progress or _boot_progress
+            ok, log = sqlrecover.boot_recover(CONN_FILE, prog)
+            _boot_progress(None)
+            if log:
+                try:
+                    from .. import protect
+                    protect.record_incident("صيانة SQL عند التشغيل: " + " · ".join(log))
+                except Exception:
+                    pass
+            if ok:
+                return sqlsrv.open_db(CONN_FILE, key)
+            raise
+        from .. import netdisc
+        try:
+            new = netdisc.rediscover(CONN_FILE, key)
+        except Exception:
+            new = None
+        if not new:
+            raise
+        return sqlsrv.open_db(CONN_FILE, key)
+
+
+_BOOT = {}
+
+
+def _boot_progress(text):
+    """شاشة صغيرة «صيانة SQL Server…» أثناء إصلاح القاعدة عند التشغيل (لا شيء في وضع الخدمة)."""
+    if os.environ.get("QT_QPA_PLATFORM") == "offscreen" or QApplication.instance() is None:
+        return
+    sp = _BOOT.get("s")
+    if text is None:
+        if sp:
+            sp.hide()
+        return
+    if sp is None:
+        sp = _BOOT["s"] = SplashScreen()
+    sp.show(); sp.show_status(text); QApplication.processEvents()
+
+
+def run_service(app):
+    """100.20.0: وضع الخدمة — يعمل مخفياً بعد إقلاع السيرفر بدون تسجيل دخول ويندوز: يفتح القاعدة بالكلمة المحفوظة
+    (مع صيانة SQL لو لزم)، بلا أي نوافذ، ويقوم بكل الأعمال الآلية. يعيد المحاولة كل 30 ثانية حتى يقوم SQL."""
+    import time as _t
+    from .. import protect, svcmode
+    mark = svcmode.hold_marker()
+    if mark is None:
+        return 0                                                  # نسخة خدمة أخرى شغّالة
+    app._svc_mark = mark
+    ok_guard, why = protect.startup_guard()
+    if not ok_guard:
+        protect.record_incident("منع تشغيل الخدمة: %s" % why); return 1
+    key = dbsettings.silent_unlock(DBKEY_FILE)
+    if key is None:
+        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا — افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
+        return 2
+    db = None
+    while db is None:
+        try:
+            db = _open_db(key, lambda t: None)
+        except Exception:
+            _t.sleep(30)
+    schema.create(db)
+    lc = Licensing(db)
+    if not lc.status()[0]:
+        return 3
+    get = theme.db_getter(db)
+    u = bgmode.background_user(db, get)
+    if not u:
+        return 4
+    repo = Repo(db, key); repo.master_key = key
+    win = MainWindow(repo, lc, dict(u))
+    app.setQuitOnLastWindowClosed(False)
+    bgmode.keep_awake(True)
+    app._svc_win = win
+    try:
+        repo.audit("system", "بدأ البرنامج كخدمة على السيرفر (بدون تسجيل دخول ويندوز)")
+    except Exception:
+        pass
+    return app.exec()
+
+
 def start_db(app):
     """يفتح قاعدة البيانات بكلمة السر؛ أول مرة ينشئها. يرجع (db, master_key) أو None."""
     first = not (os.path.exists(CONN_FILE) and dbpass.exists(DBKEY_FILE))
@@ -1494,7 +1896,7 @@ def start_db(app):
         key = dbsettings.silent_unlock(DBKEY_FILE)
         if key is not None:
             try:
-                return sqlsrv.open_db(CONN_FILE, key), key
+                return _open_db(key), key
             except Exception:
                 pass
     fails = 0
@@ -1504,8 +1906,14 @@ def start_db(app):
         if rc == 2:
             jd = netpage.JoinDialog()
             if jd.exec() == QDialog.Accepted and jd.db is not None:
-                (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
-                return jd.db, jd.key
+                return jd.db, jd.key                 # 100.17.6: كلمة سر الجهاز حُفظت داخل JoinDialog (remember_local)
+            continue
+        if rc == 3:
+            from . import dbrec_ui
+            rd = dbrec_ui.DbRecoverDialog(DBKEY_FILE)
+            if rd.exec() == QDialog.Accepted and rd.key:
+                (vault.remember("dbpass", rd.new_pw) if (rd.remember.isChecked() and vault.supported()) else vault.forget("dbpass"))
+                return sqlsrv.open_db(CONN_FILE, rd.key), rd.key
             continue
         if rc != QDialog.Accepted:
             return None
@@ -1537,7 +1945,7 @@ def start_db(app):
         try:
             key = dbpass.unlock(DBKEY_FILE, pw)
             (vault.remember("dbpass", pw) if dlg.remember_pw.isChecked() else vault.forget("dbpass"))
-            return sqlsrv.open_db(CONN_FILE, key), key
+            return _open_db(key), key
         except crypto.BadKey:
             fails += 1
             if fails >= UnlockDialog.MAX_FAILS:
@@ -1603,14 +2011,20 @@ def main():
     sc = syscenter.read_ui_scale()                                # 100.14.0: حجم الواجهة والخطوط من التفضيلات
     if sc != 100 and "QT_SCALE_FACTOR" not in os.environ:
         os.environ["QT_SCALE_FACTOR"] = "%.2f" % (sc / 100.0)
+    from .. import svcmode
+    if svcmode.is_service():                                     # 100.20.0: بلا شاشة (قبل تسجيل دخول ويندوز)
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
     app = QApplication(sys.argv)
-    if not single_instance():                                     # 100.15.2: نسخة واحدة لكل مستخدم — تُظهر الموجودة وتخرج
-        return 0
     app.setApplicationName("AUREX HR PRO"); app.setWindowIcon(QIcon(_oz_pixmap("ICON_PNG_B64")))
     app.setStyle("Fusion"); app.setLayoutDirection(Qt.RightToLeft); fonts.apply(app); theme.apply(app); i18n.install_auto(app)
     # شاشة بدء التشغيل الدائرية: تظهر فوراً وتُحدَّث بنص الحالة أثناء كل خطوة غير تفاعلية، وتُخفى فقط
     # قبل أي حوار يحتاج إدخال المستخدم مباشرة (كلمة سر القاعدة/التفعيل/الدخول) كي لا تحجبه.
     # من المثبّت: --netsetup main (تثبيت SQL Server قبل إنشاء القاعدة) أو --netsetup branch (ربط بسيرفر مباشرة)
+    if svcmode.is_service():
+        app.setStyle("Fusion"); fonts.apply(app); theme.apply(app)
+        return run_service(app)
+    if not single_instance():                                     # 100.15.2: نسخة واجهة واحدة لكل مستخدم — تُظهر الموجودة وتخرج
+        return 0                                                  # (وضع الخدمة له حارسه الخاص svcmode ويعمل بجانب الواجهة)
     ns = next((a.split("=", 1)[-1] for a in sys.argv if a.startswith("--netsetup")), "")
     if ns.endswith("main") and netsys.is_windows() and not os.path.exists(CONN_FILE):
         # 100.15.0: نسخة السيرفر بكود المالك فقط — 100.15.2: حتى لو كان SQL Server مثبّتاً مسبقاً
@@ -1623,8 +2037,7 @@ def main():
                                     "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.")
     if ns.endswith("branch") and not os.path.exists(CONN_FILE):
         jd = netpage.JoinDialog()
-        if jd.exec() == QDialog.Accepted:
-            (vault.remember("dbpass", jd.pw.text()) if vault.supported() else None)
+        jd.exec()                                    # 100.17.6: كلمة سر الجهاز تُحفظ داخل JoinDialog
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
     splash.show_status("جارِ الاتصال بقاعدة البيانات...")
     splash.hide()
@@ -1666,7 +2079,7 @@ def main():
         user = ld.user
     if bg_user is None:
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
-    repo = Repo(db, key)
+    repo = Repo(db, key); repo.master_key = key
     if not repo.backup_pw() and bg_user is None:     # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
         splash.hide()
         bd = BackupPwDialog()

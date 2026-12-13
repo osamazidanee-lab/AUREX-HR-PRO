@@ -33,7 +33,40 @@ def is_newer(remote, local):
 LAST_ERROR = None  # سبب فشل آخر فحص (إن وُجد) — لعرضه للمستخدم بدل رسالة غامضة؛ None يعني فحصاً ناجحاً (وجد تحديثاً أو لا)
 
 
-def check(current_version, timeout=6):
+LEGACY_BELOW_BUILD = 17763          # أقدم من Windows 10 1809 / Server 2019 (مثل Server 2016) = نسخة Server 2016
+
+
+def win_build():
+    import sys
+    try:
+        return int(sys.getwindowsversion().build) if sys.platform == "win32" else 0
+    except Exception:
+        return 0
+
+
+def pick_build(data, build=None):
+    """100.15.1: التحديث يختار لحاله أحدث نسخة تعمل على هذا الجهاز: الحديثة لـ Windows 10 1809+ / Server 2019 / 2022 /
+    2025 / Windows 11، ونسخة Server 2016 (مكتبة واجهة متوافقة) لـ Server 2016 و Windows 10 1607–1803. كلتاهما موقّعة."""
+    b = win_build() if build is None else build
+    if b and b < LEGACY_BELOW_BUILD:
+        leg = data.get("legacy")
+        if not isinstance(leg, dict):
+            return None
+        from . import protect
+        if REQUIRE_SIG and not protect.verify_update(leg):
+            return None
+        out = dict(leg); out.setdefault("notes", data.get("notes", "")); out["build"] = "server2016"
+        return out
+    return data
+
+
+def check_raw(current_version, timeout=6):
+    """ملف التحديث كاملاً (بالنسختين) إن كان أحدث وموقّعاً — للسيرفر الذي ينشر للأجهزة الفرعية."""
+    data = check(current_version, timeout, raw=True)
+    return data
+
+
+def check(current_version, timeout=6, raw=False):
     """يرجع dict {version, url, sha256, notes} إن وُجد تحديث أحدث، وإلا None. لا يرمي عند تعذّر الفحص (لا إنترنت مثلاً)،
     لكنه يسجّل السبب في LAST_ERROR حتى تقدر الواجهة تميّز "لا يوجد تحديث" عن "تعذّر الفحص فعلياً"."""
     global LAST_ERROR
@@ -49,7 +82,12 @@ def check(current_version, timeout=6):
             if REQUIRE_SIG and not protect.verify_update(data):
                 LAST_ERROR = "ملف التحديث غير موقّع بمفتاح البرنامج — رُفض لحمايتك"
                 return None
-            return data
+            if raw:
+                return data
+            pick = pick_build(data)
+            if pick is None:
+                LAST_ERROR = "لا توجد نسخة متوافقة مع نظام ويندوز هذا في ملف التحديث"
+            return pick
     except Exception as e:
         LAST_ERROR = "%s: %s" % (type(e).__name__, e)
     return None

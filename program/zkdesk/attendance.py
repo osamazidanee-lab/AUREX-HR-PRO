@@ -196,9 +196,21 @@ def custom_hours(emp):
     return None
 
 
-def resolver(emp, shifts, patterns, dflt):
-    """دالة d→وردية اليوم (None = راحة) حسب نظام التناوب أو الوردية الثابتة، مع وقت الدوام الخاص بالموظف إن وُجد."""
-    base = _resolver(emp, shifts, patterns, dflt)
+def resolver(emp, shifts, patterns, dflt, over=None):
+    """دالة d→وردية اليوم (None = راحة) حسب نظام التناوب أو الوردية الثابتة، مع وقت الدوام الخاص بالموظف إن وُجد.
+    over: {iso: shift_id} من الجدول الذكي (100.22.0) يتقدّم على الكل — 0 = راحة."""
+    base0 = _resolver(emp, shifts, patterns, dflt)
+    if over:
+        def base(d, _b=base0):
+            sid = over.get(d.isoformat())
+            if sid is None:
+                return _b(d)
+            if not sid:
+                return None
+            sh = shifts.get(sid)
+            return {**sh, "weekend": ""} if sh else _b(d)
+    else:
+        base = base0
     ch = custom_hours(emp)
     if not ch:
         return base
@@ -243,6 +255,8 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None):
     hol = {h["day"]: h["name"] for h in repo.holidays()}
     lm = repo.leave_map()
     em = errands.private_map(repo)
+    ra_, rb_ = month_range(month)
+    rmap = repo.roster_map(ra_.isoformat(), (rb_ + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
     loans = repo.loans(); adj = repo.adjustments(month)
     ins, tax = repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0)
     a, _ = month_range(month)
@@ -264,7 +278,7 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None):
     for e in emps:
         if emp_id and e["id"] != emp_id:
             continue
-        fn = resolver(e, shifts, pats, dflt)
+        fn = resolver(e, shifts, pats, dflt, rmap.get(e["id"]))
         if custom:
             rows, s = range_rows(fn, allp.get(e["code"], []), ra, rb, hol, today, lm.get(e["id"]), em.get(e["id"]))
         else:

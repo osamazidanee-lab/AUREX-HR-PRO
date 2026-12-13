@@ -53,11 +53,26 @@ def manifest(exe, version, url, notes_file, out):
     print("manifest signed:", version, h)
 
 
+def legacy(exe, version, url, latest):
+    """يضيف نسخة Server 2016 (موقّعة بنفس المفتاح) داخل latest.json تحت "legacy"."""
+    from zkdesk import protect
+    k = _key()
+    h = hashlib.sha256(open(exe, "rb").read()).hexdigest().lower()
+    m = {"version": version, "url": url, "sha256": h}
+    m["sig"] = base64.b64encode(k.sign(protect.manifest_payload(m))).decode()
+    assert protect.verify_update(m), "التوقيع لا يطابق المفتاح العام المدمج"
+    doc = json.load(open(latest, encoding="utf-8")); doc["legacy"] = m
+    json.dump(doc, open(latest, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+    print("legacy signed:", version, h)
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "integrity":
         _check_pub(_key()); integrity(os.path.abspath(sys.argv[2]))
     elif cmd == "manifest":
         manifest(*sys.argv[2:7])
+    elif cmd == "legacy":
+        legacy(*sys.argv[2:6])
     else:
         sys.exit(__doc__)

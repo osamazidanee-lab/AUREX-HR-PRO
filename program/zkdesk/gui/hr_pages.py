@@ -361,9 +361,25 @@ class UserDialog(QDialog):
         # --- الصلاحيات
         self.cb = {}
         for gname, items in perms.GROUPS:
-            g = QGroupBox(gname); gg = QVBoxLayout(g)
-            for k, t in items:
-                c = QCheckBox(t); self.cb[k] = c; gg.addWidget(c)
+            g = QGroupBox(T(gname)); gg = QVBoxLayout(g)
+            # 100.16.0: «تحديد الكل / إلغاء الكل» لكل مجموعة، ومجموعة الأقسام بثلاثة أعمدة
+            tr0 = QHBoxLayout(); ba, bn = QPushButton(T("تحديد الكل")), QPushButton(T("إلغاء الكل"))
+            keys = [k for k, _ in items]
+            ba.clicked.connect(lambda _=False, ks=keys: [self.cb[k].setChecked(True) for k in ks if self.cb[k].isEnabled()])
+            bn.clicked.connect(lambda _=False, ks=keys: [self.cb[k].setChecked(False) for k in ks if self.cb[k].isEnabled()])
+            for b_ in (ba, bn):
+                b_.setCursor(Qt.PointingHandCursor); b_.setMaximumWidth(120); tr0.addWidget(b_)
+            tr0.addStretch(); gg.addLayout(tr0)
+            if gname == perms.SECTION_GROUP:
+                note = QLabel(T("أزل العلامة عن أي قسم ليختفي عن هذا المستخدم، أو علّم قسماً واحداً ليظهر له وحده حتى بلا صلاحيته العامة."))
+                note.setWordWrap(True); note.setObjectName("hint"); gg.addWidget(note)
+                from PySide6.QtWidgets import QGridLayout
+                grid = QGridLayout(); gg.addLayout(grid)
+                for i, (k, t) in enumerate(items):
+                    c = QCheckBox(T(t[5:]) if t.startswith("قسم: ") else T(t)); self.cb[k] = c; grid.addWidget(c, i // 3, i % 3)
+            else:
+                for k, t in items:
+                    c = QCheckBox(T(t)); self.cb[k] = c; gg.addWidget(c)
             gl.addWidget(g)
         have = perms.parse(user) if user else set()
         key = (user or {}).get("role", "viewer")
@@ -449,7 +465,36 @@ class UsersPage(Page):
                 ("تعديل / صلاحيات", self.edit, "edit", "#f59e0b", "#ca8a04"),
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="users"))
-        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users")); r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+        r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users"))
+        # 100.17.4: الاسترجاع عبر مالك البرنامج فقط (كود جديد من برنامج التفعيل) — أزرار كود الـ 6 أرقام مخفية
+        self.reset_btn = icon_btn("طلبات استرجاع كلمة السر", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); self.reset_btn.hide()
+        self.code_btn = icon_btn("كود استرجاع للمحدد", self.reset_code, "lock", "#0ea5e9", "#0284c7", perm="users"); self.code_btn.hide()
+        r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
+
+    def _by(self):
+        w = self.window(); return (getattr(w, "user", None) or {}).get("username", "admin")
+
+    def reset_requests(self):
+        """100.16.2: طلبات «نسيت كلمة السر؟» الواردة من شاشات الدخول على كل الأجهزة."""
+        if not self.need("users"):
+            return
+        from . import pwreset_ui
+        pwreset_ui.RequestsDialog(self, self.repo, self._by()).exec(); self.refresh()
+
+    def reset_code(self):
+        """كود استرجاع للمستخدم المحدد مباشرة (بلا طلب منه)."""
+        if not self.need("users"):
+            return
+        u = self.cur()
+        if not u:
+            return
+        from .. import pwreset
+        from . import pwreset_ui
+        try:
+            code = pwreset.issue(self.repo.db, u["username"], self._by())
+        except ValueError as e:
+            say(self, str(e), False); return
+        pwreset_ui.show_code(self, u["username"], code)
 
     def export(self):
         export_table(self, "المستخدمون والصلاحيات", self.HEAD, self._disp, "users")
@@ -459,6 +504,11 @@ class UsersPage(Page):
         for u in self.rows:
             g = perms.parse(u); out.append((u["username"], u["full_name"], perms.ROLES.get(u["role"], ("", 0))[0] or u["role"], "كل الصلاحيات" if "*" in g else "%d صلاحية" % len(g), "نشط" if u["active"] else "موقوف", u["last_login"]))
         self._disp = out; fill(self.t, out, [None if u["active"] else "#2563EB" for u in self.rows])
+        try:
+            from .. import pwreset
+            n = len(pwreset.pending(self.repo.db)); self.reset_btn.setText(T("طلبات استرجاع كلمة السر") + (" (%d)" % n if n else ""))
+        except Exception:
+            pass
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None

@@ -178,13 +178,13 @@ class PairDialog(QDialog):
     def make(self):
         conn_file, _ = _paths()
         try:
-            pub = [x.strip() for x in self.pub.text().replace("،", ";").split(";") if x.strip()]
+            pub = [netsys.normalize_server(x) for x in self.pub.text().replace("،", ";").split(";") if x.strip()]
             cfg = netsys.read_conf(conn_file); cfg["public"] = "; ".join(pub); netsys.write_conf(conn_file, cfg)
             code = netsys.make_join_code(conn_file, self.key, self.pin.text().strip(), public=pub or None)
         except ValueError as e:
             return say(self, str(e), True)
         self.code.setPlainText(code); self.cp.setEnabled(True); self.sv.setEnabled(True)
-        self.addr.setText(T("عناوين السيرفر داخل الرمز: ") + "  ·  ".join(netsys.server_addresses() + pub))
+        self.addr.setText(T("عناوين السيرفر داخل الرمز: ") + "  ·  ".join(netsys.server_addresses(netsys.conf_port(_paths()[0])) + pub))
 
     def save(self):
         p, _ = QFileDialog.getSaveFileName(self, T("حفظ رمز الربط"), "AUREX-%s.aurexnet" % netsys.hostname(), "AUREX (*.aurexnet)")
@@ -208,13 +208,26 @@ class JoinDialog(QDialog):
         fb = QPushButton(T("فتح ملف .aurexnet")); fb.clicked.connect(self.open_file); v.addWidget(fb)
         g = QGridLayout(); g.setSpacing(6)
         self.pin, self.pw, self.pw2, self.server = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
+        # 100.17.6 (طلب المالك): لا «كلمة سر هذا الجهاز» — يولّد البرنامج كلمة قوية ويحفظها مشفّرة بحساب ويندوز (DPAPI)
+        # فيفتح الجهاز الفرعي مباشرة على شاشة اسم المستخدم وكلمة السر. على غير ويندوز تبقى الحقول كالسابق.
+        from .. import vault as _vault
+        import secrets as _secrets
+        self.auto_pw = _vault.supported()
+        self.local_pw = (_secrets.token_urlsafe(24) + "aA1!") if self.auto_pw else ""
         for w in (self.pin, self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
         self.server.setPlaceholderText(T("اختياري — مثال 192.168.1.10,1433")); self.server.setLayoutDirection(Qt.LeftToRight)
         for i, (lbl, w) in enumerate((("الرقم السري للربط", self.pin), ("كلمة سر هذا الجهاز", self.pw), ("تأكيد كلمة السر", self.pw2), ("عنوان السيرفر (يدوي)", self.server))):
-            g.addWidget(QLabel(T(lbl)), i, 0); g.addWidget(w, i, 1)
+            lb = QLabel(T(lbl)); g.addWidget(lb, i, 0); g.addWidget(w, i, 1)
+            if w in (self.pw, self.pw2) and self.auto_pw:
+                lb.hide(); w.hide()
         v.addLayout(g)
+        if self.auto_pw:
+            n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر» — كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
+            n.setWordWrap(True); n.setStyleSheet("color:#047857;font-weight:700;font-size:11.5px"); v.addWidget(n)
         self.err = QLabel(""); self.err.setWordWrap(True); self.err.setStyleSheet("color:#B91C1C;font-weight:700"); v.addWidget(self.err)
+        self.test_btn = QPushButton("🔌 " + T("فحص الاتصال بالسيرفر")); self.test_btn.setMinimumHeight(38)
+        self.test_btn.setToolTip(T("يتأكد أن السيرفر يرد على الشبكة قبل الربط")); self.test_btn.clicked.connect(self.test_conn); v.addWidget(self.test_btn)
         r = QHBoxLayout(); self.ok = QPushButton(T("ربط الآن")); self.ok.setObjectName("primary"); self.ok.setMinimumHeight(42); self.ok.clicked.connect(self.go)
         c = QPushButton(T("إلغاء")); c.setMinimumHeight(42); c.clicked.connect(self.reject); r.addWidget(self.ok, 2); r.addWidget(c, 1); v.addLayout(r)
 
@@ -223,22 +236,81 @@ class JoinDialog(QDialog):
         if p:
             self.code.setPlainText(open(p, encoding="utf-8").read().strip())
 
+    def _servers(self):
+        svs = [netsys.normalize_server(self.server.text())]
+        if self.code.toPlainText().strip() and self.pin.text().strip():
+            try:
+                svs += list(netsys.read_join_code(self.code.toPlainText(), self.pin.text()).get("servers") or [])
+            except ValueError:
+                pass
+        return [x for x in svs if x]
+
+    def test_conn(self):
+        """100.17.7: زر «فحص الاتصال» — يفحص عنوان السيرفر (اليدوي و/أو من رمز الربط) قبل الربط، بخيط خلفي."""
+        svs = self._servers()
+        if not svs:
+            return self._show(T("اكتب عنوان السيرفر، أو الصق رمز الربط مع الرقم السري، ثم اضغط «فحص الاتصال»."), "#B91C1C")
+        self._show(T("جارِ فحص الاتصال…"), "#1D4ED8"); self.test_btn.setEnabled(False)
+        self._tb = _Bridge(); self._tb.done.connect(self._tested)
+        threading.Thread(target=lambda: self._tb.done.emit(netsys.check_servers(svs), None), daemon=True).start()
+
+    def _tested(self, res, _e):
+        self.test_btn.setEnabled(True)
+        lines = [("✅ " if ok else "❌ ") + sv + "  —  " + T("متصل" if ok else "لا يرد") for sv, ok in res]
+        if any(ok for _, ok in res):
+            self._show(T("السيرفر متاح — يمكنك الربط الآن.") + "\n" + "\n".join(lines), "#047857")
+        else:
+            self._show(T("السيرفر لا يرد. تأكد أن جهاز السيرفر يعمل وعلى نفس الشبكة، وأن الجدار الناري يسمح بالمنفذ 1433، وأن العنوان صحيح.") + "\n" + "\n".join(lines), "#B91C1C")
+
+    def _show(self, text, col):
+        self.err.setStyleSheet("color:%s;font-weight:700" % col); self.err.setText(text)
+
     def go(self):
+        self.err.setStyleSheet("color:#B91C1C;font-weight:700")
         conn_file, key_file = _paths()
-        if self.pw.text() != self.pw2.text():
-            return self.err.setText(T("كلمتا السر غير متطابقتين"))
+        if not self.auto_pw:
+            if self.pw.text() != self.pw2.text():
+                return self.err.setText(T("كلمتا السر غير متطابقتين"))
+            self.local_pw = self.pw.text()
         try:
             data = netsys.read_join_code(self.code.toPlainText(), self.pin.text())
         except ValueError as e:
             return self.err.setText(str(e))
-        self.err.setText(T("جارِ الاتصال بالسيرفر…")); self.ok.setEnabled(False); QGuiApplication.processEvents()
-        try:
-            self.db, self.key, sv = netsys.join_network(conn_file, key_file, data, self.pw.text(), self.server.text().strip() or None)
-        except (ValueError, ConnectionError) as e:
-            self.ok.setEnabled(True); return self.err.setText(str(e))
-        except Exception as e:
-            self.ok.setEnabled(True); return self.err.setText(T("تعذّر الربط: ") + str(e)[:300])
-        say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s" % (sv, data.get("main", "")))
+        self.err.setText(T("جارِ الاتصال بالسيرفر…")); self.ok.setEnabled(False)
+        # 100.17.5: الاتصال بخيط خلفي — النافذة لا «تتجمّد» (لا يستجيب)، وتظهر العناوين أثناء تجربتها
+        pw, manual = self.local_pw, netsys.normalize_server(self.server.text()) or None
+        if manual:
+            self.server.setText(manual)
+        self._br = _Bridge(); self._br.msg.connect(lambda t, _p: self.err.setText(t)); self._br.done.connect(self._joined); self._data = data
+
+        def work():
+            try:
+                res = netsys.join_network(conn_file, key_file, data, pw, manual,
+                                          progress=lambda sv: self._br.msg.emit(T("جارِ تجربة العنوان") + " " + sv + " …", -1),
+                                          probe=lambda h, p: netsys.test_tcp(h, p, 3))
+                self._br.done.emit(res, None)
+            except (ValueError, ConnectionError) as e:
+                self._br.done.emit(None, str(e))
+            except Exception as e:
+                self._br.done.emit(None, T("تعذّر الربط: ") + str(e)[:300])
+        threading.Thread(target=work, daemon=True).start()
+
+    def remember_local(self):
+        """يحفظ كلمة سر الجهاز المولَّدة بحساب ويندوز؛ إن تعذّر الحفظ تُعرض مرة واحدة ليحتفظ بها المستخدم."""
+        from .. import vault as _vault
+        if not self.local_pw:
+            return
+        ok = _vault.remember("dbpass", self.local_pw) if _vault.supported() else False
+        if self.auto_pw and not ok:
+            say(self, T("تعذّر حفظ كلمة سر الجهاز تلقائياً. احتفظ بها — يطلبها البرنامج عند الفتح:") + "\n\n" + self.local_pw, True, "كلمة سر الجهاز")
+
+    def _joined(self, res, err):
+        if err:
+            self.ok.setEnabled(True); self.err.setText(err); return
+        data = self._data
+        self.db, self.key, sv = res
+        self.remember_local()
+        say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s\n\nسجّل الدخول الآن باسم المستخدم وكلمة السر." % (sv, data.get("main", "")))
         self.accept()
 
 
@@ -271,6 +343,10 @@ class NetworkPage(Page):
         body.addWidget(lst, 1); self.v.addLayout(body, 1)
         self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_clients); self._timer.start(60000)
 
+    def _diag(self):
+        if self.win and hasattr(self.win, "open"):
+            self.win.open("netdiag")
+
     def _btn(self, text, fn, primary=False, tip=""):
         b = QPushButton(T(text)); b.setMinimumHeight(44); b.setToolTip(T(tip)); b.setProperty("perm", "dbsettings")
         if primary:
@@ -298,8 +374,9 @@ class NetworkPage(Page):
             self._btn("تحويل هذا الجهاز إلى سيرفر رئيسي", self.promote, True, "تنزيل وتثبيت SQL Server Express المناسب لنظامك ونقل كل البيانات")
             self._btn("ربط هذا الجهاز بسيرفر موجود (فرعي)", self.join)
         elif r == "main":
-            self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses())), "#1D4ED8")
+            self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses(netsys.conf_port(_paths()[0])))), "#1D4ED8")
             self._btn("إنشاء رمز ربط لجهاز فرعي", self.pair, True)
+            self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag, tip="الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server")
             self._btn("نشر التحديث للأجهزة الفرعية", self.publish, tip="يضع مثبّت نسختك الحالية في القاعدة فتتحدث كل الأجهزة الفرعية منه بدون إنترنت")
             self._upd_line()
             self._btn("اسم هذا الموقع / الفرع", self.site)
@@ -310,6 +387,7 @@ class NetworkPage(Page):
         else:
             self._info("مرتبط بالسيرفر: %s\nالجهاز الرئيسي: %s\nالأعمال الآلية (السحب التلقائي، تيليجرام، خادم الجوال، النسخ المجدول) يقوم بها الرئيسي فقط." % (cfg.get("server", ""), cfg.get("main", "")), "#047857")
             self._btn("فحص الاتصال بالسيرفر", self.check_conn, True)
+            self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag)
             info = netsys.branch_needs_update(self.repo.db, self.version) if self.repo.db.kind == "mssql" else None
             if info:
                 self._btn("⬆ تحديث من الجهاز الرئيسي إلى %s" % info["version"], lambda: self.update_from_main(info), True)
@@ -476,7 +554,7 @@ class NetworkPage(Page):
                 self.win.restart_app()
 
     def check_port(self):
-        ok = any(netsys.test_tcp(a.split(",")[0]) for a in netsys.server_addresses() if "," in a)
+        ok = any(netsys.test_tcp(a.split(",")[0]) for a in netsys.server_addresses(netsys.conf_port(_paths()[0])) if "," in a)
         say(self, "المنفذ 1433 مفتوح ويستقبل الاتصال ✓" if ok else "المنفذ 1433 لا يستقبل الاتصال — استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.", not ok)
 
     def check_conn(self):
@@ -492,7 +570,7 @@ class NetworkPage(Page):
         conn_file, _ = _paths(); cfg = netsys.read_conf(conn_file)
         sv, ok = QInputDialog.getItem(self, T("عنوان السيرفر"), T("اختر أو اكتب عنوان السيرفر (IP,1433 أو اسم الجهاز):"), cfg.get("servers") or [cfg.get("server", "")], 0, True)
         if ok and sv.strip():
-            cfg["server"] = sv.strip(); netsys.write_conf(conn_file, cfg); self.log("تغيير عنوان السيرفر إلى %s" % sv.strip())
+            sv = netsys.normalize_server(sv); cfg["server"] = sv; netsys.write_conf(conn_file, cfg); self.log("تغيير عنوان السيرفر إلى %s" % sv.strip())
             say(self, "حُفظ العنوان. أعد تشغيل البرنامج ليتصل به."); self.refresh()
 
     def _elevated_only(self, with_sql):

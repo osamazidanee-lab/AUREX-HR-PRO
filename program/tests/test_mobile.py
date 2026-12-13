@@ -82,7 +82,7 @@ def test_emp_device_revoked_cannot_checkin():
     st.revoke_emp(did)
     with pytest.raises(mobile.ApiError) as e:
         st.verify_emp("POST", "/api/v1/checkin", {"X-EmpDevice": did, "X-Ts": str(int(time.time())), "X-Nonce": os.urandom(8).hex(), "X-Sig": "x"}, b"", "192.168.1.9")
-    assert e.value.status == 401
+    assert e.value.status == 410                       # 100.17.1: «أُلغي ربط هذا الجوال» بوضوح بدل 401 العامة
 
 
 def emp_qr_pair_call(st, token, dev="هاتفي", cert=None, ip="192.168.1.9"):

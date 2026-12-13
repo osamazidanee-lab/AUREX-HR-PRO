@@ -38,6 +38,8 @@ MSSQL = [
     """IF OBJECT_ID('contracts') IS NULL CREATE TABLE contracts(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL, no NVARCHAR(40) NOT NULL DEFAULT '', kind NVARCHAR(40) NOT NULL DEFAULT '', start_d NVARCHAR(10) NOT NULL DEFAULT '', end_d NVARCHAR(10) NOT NULL DEFAULT '', salary NVARCHAR(200) NOT NULL DEFAULT '', body NVARCHAR(MAX) NOT NULL DEFAULT '', status NVARCHAR(20) NOT NULL DEFAULT 'active', created NVARCHAR(19) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('holidays') IS NULL CREATE TABLE holidays(id INT IDENTITY PRIMARY KEY, day NVARCHAR(10) NOT NULL UNIQUE, name NVARCHAR(120) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('patterns') IS NULL CREATE TABLE patterns(id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, cycle NVARCHAR(300) NOT NULL)""",
+    # 100.22.0: الجدول الذكي — وردية يوم محدد لموظف (تتقدّم على الوردية الثابتة/التناوب). shift_id=0 راحة
+    """IF OBJECT_ID('roster') IS NULL CREATE TABLE roster(emp_id INT NOT NULL, day NVARCHAR(10) NOT NULL, shift_id INT NOT NULL DEFAULT 0, PRIMARY KEY(emp_id, day))""",
     """IF OBJECT_ID('leaves') IS NULL CREATE TABLE leaves(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
         kind NVARCHAR(20) NOT NULL, start_d NVARCHAR(10) NOT NULL, end_d NVARCHAR(10) NOT NULL, days INT NOT NULL DEFAULT 1,
         status NVARCHAR(10) NOT NULL DEFAULT 'pending', note NVARCHAR(400) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '', decided_by NVARCHAR(60) NOT NULL DEFAULT '')""",
@@ -85,6 +87,7 @@ SQLITE = [
     """CREATE TABLE IF NOT EXISTS contracts(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL, no TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT '', start_d TEXT NOT NULL DEFAULT '', end_d TEXT NOT NULL DEFAULT '', salary TEXT NOT NULL DEFAULT '', body TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'active', created TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS holidays(id INTEGER PRIMARY KEY AUTOINCREMENT, day TEXT NOT NULL UNIQUE, name TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS patterns(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, cycle TEXT NOT NULL)""",
+    """CREATE TABLE IF NOT EXISTS roster(emp_id INTEGER NOT NULL, day TEXT NOT NULL, shift_id INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(emp_id, day))""",
     """CREATE TABLE IF NOT EXISTS leaves(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE, kind TEXT NOT NULL,
         start_d TEXT NOT NULL, end_d TEXT NOT NULL, days INTEGER NOT NULL DEFAULT 1, status TEXT NOT NULL DEFAULT 'pending', note TEXT NOT NULL DEFAULT '',
         created TEXT NOT NULL DEFAULT '', decided_by TEXT NOT NULL DEFAULT '')""",
@@ -268,7 +271,41 @@ def _upgrade(db, table, new_cols):
                 db.x("ALTER TABLE %s ADD COLUMN %s %s" % (table, col, l))
 
 
-def create(db):
+def stamp():
+    """100.17.8: بصمة شكل القاعدة (الجداول + الأعمدة + الفهارس). تتغيّر تلقائياً مع أي تعديل على الشكل."""
+    import hashlib
+    from . import netsys, health
+    parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9,
+             USER_NEW, DEPT_NEW, DEV_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
+    return hashlib.sha1(repr(parts).encode("utf-8")).hexdigest()[:16]
+
+
+def up_to_date(db):
+    """100.17.8: تشغيل سريع على الشبكة — لو القاعدة مجهّزة مسبقاً بنفس الشكل يكفي استعلام واحد بدل ~120 أمر
+    (فحص جداول/أعمدة/فهارس) في كل تشغيل لكل جهاز. أول جهاز يُحدَّث يجهّزها مرة واحدة وكل الباقي يدخل فوراً."""
+    try:
+        r = db.one("SELECT v FROM meta WHERE k=?", ("schema_stamp",))
+        return bool(r) and str(r["v"]) == stamp()
+    except Exception:
+        return False
+
+
+def create(db, force=False):
+    if not force and db.kind == "mssql" and up_to_date(db):
+        return False
+    _create(db)
+    try:
+        st = stamp()
+        if not db.one("SELECT v FROM meta WHERE k=?", ("schema_stamp",)):
+            db.insert("meta", {"k": "schema_stamp", "v": st})
+        else:
+            db.x("UPDATE meta SET v=? WHERE k=?", (st, "schema_stamp"))
+    except Exception:
+        pass
+    return True
+
+
+def _create(db):
     for stmt in (MSSQL if db.kind == "mssql" else SQLITE):
         db.x(stmt)
     _upgrade(db, "employees", EMP_NEW)

@@ -7,6 +7,11 @@ from ..i18n import T
 
 
 def shadow(w, blur=28, dy=8, alpha=46, color=(40, 60, 140)):
+    """100.20.0: ظل حقيقي للأزرار فقط. الظل على اللافتات والبطاقات التي فيها جداول/حركة كان يُعاد حسابه (تمويه) مع كل
+    إعادة رسم — أكبر سبب لثقل الواجهة. البطاقات تأخذ حدّاً ناعماً من الثيم بدلاً منه."""
+    from PySide6.QtWidgets import QAbstractButton
+    if not isinstance(w, QAbstractButton):
+        return
     e = QGraphicsDropShadowEffect(w); e.setBlurRadius(blur); e.setOffset(0, dy); e.setColor(QColor(color[0], color[1], color[2], alpha)); w.setGraphicsEffect(e)
 
 

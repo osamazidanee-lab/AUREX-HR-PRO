@@ -31,7 +31,13 @@ def T(ar, lang=None):
     lang = lang or get_lang()
     if lang != "en":
         return ar
-    return STRINGS.get(ar, ar)
+    v = STRINGS.get(ar)
+    if v is None:
+        try:
+            v = tr(ar)            # 100.16.0: رموز/مسافات محيطة، أرقام، ونصوص مركّبة — نفس ترجمة المرشّح التلقائي
+        except Exception:
+            v = ar
+    return v
 
 
 STRINGS = {
@@ -219,20 +225,111 @@ except ImportError:
 _LEAD = _re.compile(r"^([^\w؀-ۿ%]*)(.*?)([^\w؀-ۿ%]*)$", _re.S)
 
 
-def tr(s):
-    """يترجم نصاً عربياً إن وُجدت ترجمة (مع إبقاء الرموز/الإيموجي والمسافات المحيطة)."""
-    if not s or not _re.search("[؀-ۿ]", s):
-        return s
+_NUM = _re.compile(r"\d+(?:[.,:/-]\d+)*")
+_AR = _re.compile("[؀-ۿ]")
+_SEP = _re.compile(r"(\n|\s+[—|·←]\s+|:\s+|،\s+|\s{2,}|(?<=[.؟!])\s+)")
+_TAG = _re.compile(r"(<[^>]+>|&nbsp;)")
+_WORDS = ("السبت", "الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر",
+          "أكتوبر", "نوفمبر", "ديسمبر", "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول")
+_WORD_RE = _re.compile("(?<![؀-ۿ])(" + "|".join(sorted(_WORDS, key=len, reverse=True)) + ")(?![؀-ۿ])")
+_cache = {}
+
+
+_LEAD_ONLY = _re.compile(r"^([^\w؀-ۿ%]*)(.*)$", _re.S)
+_VAR = _re.compile(r"%[-0-9.]*[dsgf]|\d+(?:[.,:/-]\d+)*")
+
+for _k in list(STRINGS):                      # صيغة بلا الرموز/النقاط المحيطة لكل مفتاح («🔍 ابحث…» و«ابحث» سواء)
+    _m = _LEAD.match(_k)
+    if _m and _m.group(2) and _m.group(2) != _k and _AR.search(_m.group(2)):
+        _mv = _LEAD.match(STRINGS[_k])
+        STRINGS.setdefault(_m.group(2), _mv.group(2) if _mv and _mv.group(2) else STRINGS[_k])
+
+
+def _exact(s):
     v = STRINGS.get(s) or STRINGS.get(s.strip())
     if v:
         return v
     m = _LEAD.match(s)
     if m and m.group(2) and m.group(2) in STRINGS:
         return m.group(1) + STRINGS[m.group(2)] + m.group(3)
-    m2 = _re.match(r"^<b>(.*)</b>$", s.strip(), _re.S)
-    if m2 and m2.group(1) in STRINGS:
-        return "<b>%s</b>" % STRINGS[m2.group(1)]
+    m = _LEAD_ONLY.match(s)                                   # رمز بالبداية فقط («☀️ نهاري (يدوي)»)
+    if m and m.group(1) and m.group(2).strip() in STRINGS:
+        return m.group(1) + STRINGS[m.group(2).strip()]
+    return None
+
+
+def _one(s):
+    """ترجمة نص كامل: مطابق، أو مطابق بعد استبدال الأرقام/خانات التنسيق بـ «#» (مثل «يُعرض 24 من 24 موظف» و«%d تنبيه»)."""
+    v = _exact(s)
+    if v:
+        return v
+    nums = _VAR.findall(s)
+    if nums:
+        v = _exact(_VAR.sub("#", s))
+        if v and v.count("#") == len(nums):
+            it = iter(nums)
+            return _re.sub("#", lambda _m: next(it), v)
+    return None
+
+
+_LEVELS = [_re.compile(x) for x in (r"(\n)", r"(\s{2,}|\s+\|\s+)", r"(\s+[—←]\s+)", r"(\s+·\s+)", r"(:\s+)", r"((?<=[.؟!])\s+)", r"(،\s+)")]
+
+
+def _plain(s, lvl=0):
+    """نص مركّب: يُجرَّب كاملاً أولاً، ثم يُقسَّم على الفواصل من الأقوى للأضعف ويُترجم كل جزء وحده."""
+    if not _AR.search(s):
+        return s
+    v = _one(s)
+    if v:
+        return v
+    for i in range(lvl, len(_LEVELS)):
+        parts = _LEVELS[i].split(s)
+        if len(parts) > 1:
+            return "".join((", " if p.strip() == "،" else p) if (j % 2) else _plain(p, i + 1) for j, p in enumerate(parts))
+    return _words(s)
+
+
+_TAIL = _re.compile(r"^(.*?[؀-ۿ])(\s+)((?:(?:%s)|[\d\s\-–/.,→])+)$" % "|".join(sorted(_WORDS, key=len, reverse=True)), _re.S)
+
+
+def _words(s):
+    """تواريخ مثل «السبت 12 ديسمبر 2026»: تُترجم فقط إن كانت كل كلماتها العربية أيام/أشهر. و«السبت 0 موظف» = يوم + باقٍ معروف،
+    و«خريطة حضور كانون الأول 2026» = نص معروف + تاريخ."""
+    if len(s) < 60 and not _AR.search(_WORD_RE.sub("", s)):
+        return _WORD_RE.sub(lambda m: STRINGS.get(m.group(1), m.group(1)), s)
+    m = _re.match(r"^(\s*)(%s)(\s+)(.+)$" % "|".join(_WORDS[:7]), s, _re.S)
+    if m:
+        rest = _one(m.group(4))
+        if rest:
+            return m.group(1) + STRINGS.get(m.group(2), m.group(2)) + m.group(3) + rest
+    m = _TAIL.match(s)
+    if m and _AR.search(m.group(3)):
+        head = _one(m.group(1))
+        if head:
+            return head + m.group(2) + _WORD_RE.sub(lambda x: STRINGS.get(x.group(1), x.group(1)), m.group(3))
     return s
+
+
+def tr(s):
+    """يترجم نصاً عربياً إن وُجدت ترجمة (مع إبقاء الرموز/الإيموجي والمسافات المحيطة). يدعم الأرقام المتغيّرة،
+    النصوص المركّبة بفواصل (— · : ، سطر جديد)، ونصوص HTML (يترجم ما بين الوسوم)."""
+    if not s or not _AR.search(s):
+        return s
+    v = _cache.get(s)
+    if v is not None:
+        return v
+    if "<" in s or "&nbsp;" in s:
+        m2 = _re.match(r"^<b>(.*)</b>$", s.strip(), _re.S)
+        if m2 and m2.group(1) in STRINGS:
+            v = "<b>%s</b>" % STRINGS[m2.group(1)]
+        else:
+            v = "".join(p if (i % 2) else _plain(p) for i, p in enumerate(_TAG.split(s)))
+    else:
+        v = _plain(s)
+    if len(_cache) > 20000:
+        _cache.clear()
+    _cache[s] = v
+    return v
 
 
 def install_auto(app):
@@ -289,5 +386,50 @@ def install_auto(app):
                 it = w.horizontalHeaderItem(j)
                 if it is not None and tr(it.text()) != it.text():
                     it.setText(tr(it.text()))
+    from PySide6.QtCore import QTimer
+
+    def paint_attrs(w):
+        """عناصر مرسومة يدوياً (بلاطات الرئيسية وشريط الحالات): نصوصها خصائص عادية لا يراها المرشّح."""
+        ch = False
+        for a in ("title", "hint", "sub", "label"):
+            v = getattr(w, a, None)
+            if isinstance(v, str) and v:
+                n = tr(v)
+                if n != v:
+                    setattr(w, a, n); ch = True
+        if ch:
+            QWidget.update(w)
+
+    def cells(t):
+        """خلايا الجداول غير القابلة للتحرير: تُترجم فقط الخلايا المطابقة تماماً لمصطلح معروف (حاضر، غائب…)."""
+        if t.editTriggers() != QTableWidget.NoEditTriggers:
+            return
+        for r in range(min(t.rowCount(), 300)):
+            for c in range(t.columnCount()):
+                it = t.item(r, c)
+                if it is not None:
+                    v = it.text()
+                    if v and len(v) < 60 and _AR.search(v):
+                        n = _cache.get("\0" + v)
+                        if n is None:
+                            n = _one(v) or _words(v); _cache["\0" + v] = n
+                        if n != v:
+                            it.setText(n)
+
+    def sweep():
+        """النصوص التي تتغيّر بعد الظهور (عدادات، حالات، جداول): مرور خفيف كل ثانية ونصف على الظاهر فقط."""
+        try:
+            for top in app.topLevelWidgets():
+                if not top.isVisible():
+                    continue
+                fix(top); paint_attrs(top)
+                for w in top.findChildren(QWidget):
+                    if w.isVisible():
+                        fix(w); paint_attrs(w)
+                        if isinstance(w, QTableWidget):
+                            cells(w)
+        except RuntimeError:
+            pass
     flt = _Auto(app); app.installEventFilter(flt); app._auto_tr = flt
+    flt.sweep = sweep; flt.timer = QTimer(flt); flt.timer.timeout.connect(sweep); flt.timer.start(1500)
     return flt
