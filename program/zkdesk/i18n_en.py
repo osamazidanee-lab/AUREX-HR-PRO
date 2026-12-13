@@ -2063,3 +2063,79 @@ for _l in _P28.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.29.0 — التصميم المعتمد الثاني (دائرة C، شاشة التحميل، الرأس الجديد، البحث المنسدل، شريط الحالات)
+_P29 = """
+الآن من البوابات|Live from the gates
+أفضل الموظفين|Top employees
+PDF • طباعة|PDF • Print
+موارد بشرية|HR
+محاسب|Accountant
+مشاهد|Viewer
+جارِ تحميل بياناتك...|Loading your data...
+تجهيز الواجهة|Preparing the interface
+بصمات اليوم|Today's punches
+الحضور اليوم|Present today
+الأجهزة|Devices
+التنبيهات|Alerts
+جارٍ…|Loading…
+SQL Server • متصل|SQL Server • connected
+أهلاً، %s|Welcome, %s
+تغيير اللغة / Switch language|Switch language / تغيير اللغة
+ابحث عن موظف بالاسم أو الرقم، أو عن شاشة…|Search an employee by name or number, or a screen…
+↵ فتح  •  ↑↓ تنقّل  •  Esc إغلاق|↵ Open  •  ↑↓ Move  •  Esc Close
+لا نتائج — اضغط Enter للبحث في كل الموظفين|No results — press Enter to search all employees
+النتائج (%d)|Results (%d)
+اكتب اسم موظف أو رقمه أو اسم شاشة|Type an employee name or number, or a screen name
+شاشة بالبرنامج|Program screen
+تجاوز الساعات الشهرية|Over monthly hours
+على رأس العمل|On duty
+لا أحد على رأس العمل الآن|No one is on duty right now
+المناوبون الآن|On duty now
+مؤقت حي لساعات اليوم وإجمالي الشهر|Live timer for today's hours and the month total
+من %d موظف|of %d employees
+إجازة/استئذان|Leave/permission
+متوسط %d موظف|Average %d employees
+بانتظار قرارك|Awaiting your decision
+لا شيء بانتظارك الآن ✓|Nothing awaiting you ✓
+موعد الصرف %s|Pay date %s
+طلبات إجازة|Leave requests
+بانتظار الموافقة|Awaiting approval
+مستندات للتوقيع|Documents to sign
+عقود وتعهدات|Contracts & undertakings
+طلبات سلف|Advance requests
+من تطبيق الجوال|From the mobile app
+تنبيه ذكي|Smart alert
+تجاوزوا الساعات الشهرية|Exceeded monthly hours
+مستحق لهم إضافي|Overtime due
+رواتب %s|%s payroll
+إجراءات سريعة|Quick actions
+مسير الرواتب|Payroll run
+ربط جوال|Link a phone
+الأمان والشبكة|Security & network
+محاولات اختراق محظورة اليوم|Intrusion attempts blocked today
+عناوين IP محظورة تلقائياً|IP addresses auto-blocked
+جوالات مرتبطة من الخارج|Phones linked from outside
+النظام محمي بالكامل|System fully protected
+يحتاج انتباهك: %d|Needs your attention: %d
+قاعدة مشفّرة · كلمات سر مشفّرة · حظر تلقائي|Encrypted database · encrypted passwords · auto-blocking
+السحب التالي بعد|Next pull in
+سحب الآن|Pull now
+جارِ السحب…|Pulling…
+الآن|Now
+سحب تلقائي كل %d دقيقة|Auto pull every %d minutes
+السحب التلقائي متوقف|Auto pull is off
+غير متصل|Offline
+لا توجد أجهزة بصمة بعد|No fingerprint devices yet
+تعذّر السحب من: %s|Could not pull from: %s
+بدون إنترنت (QR)|Offline (QR)
+طلب كود التفعيل من المالك|Request the activation code from the owner
+وثائق منتهية|Expired documents
+وثائق تنتهي خلال 60 يوماً|Documents expiring within 60 days
+عقود عمل تنتهي خلال 30 يوماً|Contracts ending within 30 days
+1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل».|1) Request the code from the owner via Telegram or email.   2) Copy the message you receive.   3) Press "Paste from clipboard" then "Activate".
+"""
+for _l in _P29.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b

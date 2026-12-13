@@ -1,10 +1,8 @@
-"""100.28.0 — بيانات بطاقات الشاشة الرئيسية الجديدة (التصميم المعتمد رقم 1 / شكل D):
-تنبيهات ذكية، توقّع غياب الغد، مناسبات اليوم، مباشر من البوابات، مهامي اليوم.
+"""100.29.0 — بيانات الشاشة الرئيسية بالتصميم المعتمد (مطابق للصورة): حضور الأسبوع، بانتظار قرارك، الأمان والشبكة،
+أجهزة البصمة مع موعد السحب التالي. (المناوبون الآن ونسبة الحضور من liveboard.snapshot مباشرة.)
 كل الدوال قراءة فقط وخفيفة، وتُستدعى من خيط خلفي؛ أي خطأ في مصدر واحد لا يُسقط البقية."""
 from datetime import date, datetime, timedelta
 
-WEEKS_BACK = 8          # توقّع الغد: متوسط آخر 8 أسابيع لنفس اليوم من الأسبوع
-WORKDAY_MIN = 0.2       # يوم «دوام» تاريخياً إذا بصم فيه 20% من الموظفين على الأقل (وإلا يُعتبر عطلة)
 
 
 def _safe(fn, default):
@@ -12,79 +10,6 @@ def _safe(fn, default):
         return fn()
     except Exception:
         return default
-
-
-def _codes_on(repo, day):
-    """أكواد من بصموا بيوم واحد — استعلام DISTINCT صغير على فهرس الوقت (سريع على الشبكة حتى مع سنوات من البصمات)."""
-    nxt = day + timedelta(days=1)
-    return {str(r["code"]) for r in repo.db.q("SELECT DISTINCT code FROM punches WHERE ts>=? AND ts<?", (day.isoformat(), nxt.isoformat()))}
-
-
-def _codes_by_day(repo, days):
-    """{YYYY-MM-DD: {أكواد}} لأيام محددة فقط (لا يُحمَّل أي يوم غير مطلوب)."""
-    return {d.isoformat(): _codes_on(repo, d) for d in days}
-
-
-def _approved_leave_ids(repo, day):
-    d = day.isoformat()
-    return {r["emp_id"] for r in repo.leaves() if r.get("status") == "approved" and str(r.get("start_d") or "") <= d <= str(r.get("end_d") or r.get("start_d") or "")}
-
-
-def forecast_tomorrow(repo, today=None):
-    """توقّع غياب الغد من سجل البصمة نفسه: لكل يوم مماثل (نفس اليوم من الأسبوع) خلال آخر 8 أسابيع نحسب من لم
-    يبصم من الموظفين الحاليين، ونأخذ المتوسط لكل قسم. الإجازات المعتمدة للغد تُعرض منفصلة لأنها معروفة مسبقاً.
-    يرجع dict: day, workday, expected, by_dept[(القسم، العدد)], leaves, samples."""
-    today = today or date.today()
-    tomorrow = today + timedelta(days=1)
-    emps = [e for e in repo.employees() if e.get("code")]
-    depts = {d["id"]: d.get("name_ar") or d.get("name") or "" for d in _safe(repo.departments, [])}
-    leaves = _safe(lambda: _approved_leave_ids(repo, tomorrow), set())
-    res = {"day": tomorrow.isoformat(), "workday": True, "expected": 0, "by_dept": [], "leaves": len(leaves), "samples": 0}
-    if not emps:
-        return res
-    same = [tomorrow - timedelta(days=7 * k) for k in range(1, WEEKS_BACK + 1)]
-    seen = _codes_by_day(repo, same)
-    worked = [d for d in same if len(seen.get(d.isoformat(), ())) >= max(1, WORKDAY_MIN * len(emps))]
-    res["samples"] = len(worked)
-    if not worked:                                   # لا دوام بهذا اليوم تاريخياً (عطلة أسبوعية) أو لا سجل كافٍ
-        any_punch = repo.db.one("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (same[-1].isoformat(), tomorrow.isoformat()))
-        res["workday"] = not (any_punch and any_punch["n"])   # بصمات بباقي الأيام دون هذا اليوم = عطلة أسبوعية؛ لا بصمات إطلاقاً = سجل غير كافٍ
-        return res
-    miss = {}
-    for e in emps:
-        if e["id"] in leaves:
-            continue
-        hire = str(e.get("hire_date") or "")
-        days = [d for d in worked if not hire or hire <= d.isoformat()]
-        if not days:
-            continue
-        rate = sum(1 for d in days if str(e["code"]) not in seen.get(d.isoformat(), ())) / len(days)
-        k = depts.get(e.get("dept_id"), "") or "بدون قسم"
-        miss[k] = miss.get(k, 0.0) + rate
-    res["by_dept"] = sorted(((k, int(round(v))) for k, v in miss.items() if round(v) > 0), key=lambda x: -x[1])[:4]
-    res["expected"] = int(round(sum(miss.values())))
-    return res
-
-
-def occasions_soon(repo, days=7, today=None):
-    """مناسبات اليوم والأسبوع: [(بعد كم يوم، الاسم، الوصف)] — عيد ميلاد، ذكرى تعيين، أول يوم عمل."""
-    from . import hrx
-    today = today or date.today()
-    out = [(n, name, what) for n, _day, name, what in _safe(lambda: hrx.occasions(repo, days, today), [])]
-    t = today.isoformat()
-    for e in _safe(repo.employees, []):
-        if str(e.get("hire_date") or "") == t:
-            out.append((0, e.get("name") or e.get("name_ar") or "", "أول يوم عمل"))
-    return sorted(out)[:5]
-
-
-def live_feed(repo, n=5, today=None):
-    """آخر حركات البوابات اليوم (أحدث أولاً) مع نوع الحركة واسم الجهاز."""
-    from . import punchkinds as PK
-    today = today or date.today()
-    rows = _safe(lambda: repo.punch_log(today.isoformat(), (today + timedelta(days=1)).isoformat(), limit=n), [])
-    return [{"time": str(r["ts"])[11:16], "name": r["name"], "device": r.get("device") or "", "kind": r["kind"],
-             "label": PK.KIND_AR.get(r["kind"], r["kind"]), "color": PK.KIND_COL.get(r["kind"], "#64748B")} for r in rows]
 
 
 def offline_devices(repo, hours=2, now=None):
@@ -127,25 +52,6 @@ def smart_alerts(repo, today=None):
     return out
 
 
-def my_tasks(repo, today=None):
-    """مهامي اليوم من الطلبات والمستندات المعلّقة: [(text_ar, count, target_key, urgency)] — urgency: urgent/today/week."""
-    from . import esign, hrx
-    out = []
-    _g, _s, pending = _safe(lambda: hrx.alerts(repo, today), (0, 0, 0))
-    if pending:
-        out.append(("الموافقة على طلبات الإجازة", pending, "leaves", "urgent"))
-    loans = len(_safe(lambda: hrx.loan_requests(repo), []))
-    if loans:
-        out.append(("طلبات سلف من الجوال", loans, "loans", "today"))
-    docs = sum(1 for d in _safe(lambda: esign._all(repo), []) if d.get("status") == "pending")     # عدّ فقط — بلا فك تشفير الأسماء
-    if docs:
-        out.append(("مستندات بانتظار توقيع الموظفين", docs, "esign", "today"))
-    off = len(offline_devices(repo))
-    if off:
-        out.append(("فحص أجهزة البصمة غير المتصلة", off, "devices", "week"))
-    return out
-
-
 def week_attendance(repo, today=None):
     """حضور آخر 7 أيام: [(YYYY-MM-DD، عدد الموظفين الذين بصموا)] من الأقدم للأحدث."""
     today = today or date.today(); start = today - timedelta(days=6); out = []
@@ -156,17 +62,84 @@ def week_attendance(repo, today=None):
     return out
 
 
-def today_ratio(repo, today=None):
-    """(بصموا اليوم، إجمالي الموظفين النشطين)."""
+MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
+
+
+def payday(repo, today=None):
+    """أقرب موعد صرف رواتب (يوم الصرف الأكثر شيوعاً بين الموظفين، 28 افتراضياً): (التاريخ، الأيام المتبقية)."""
+    import calendar
     today = today or date.today()
-    seen = _codes_on(repo, today)
-    codes = {str(r["code"]) for r in repo.db.q("SELECT code FROM employees WHERE active=1") if r.get("code")}   # بلا فك تشفير بيانات الموظفين
-    return len(seen & codes), len(codes)
+    days = [int(r["pay_day"] or 28) for r in repo.db.q("SELECT pay_day FROM employees WHERE active=1")] or [28]
+    pd_ = max(set(days), key=days.count)
+    y, m = today.year, today.month
+    for _ in range(2):
+        d = date(y, m, min(pd_, calendar.monthrange(y, m)[1]))
+        if d >= today:
+            return d, (d - today).days
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return today, 0
+
+
+def pending_panel(repo, today=None):
+    """«بانتظار قرارك»: [{icon, title, sub, value, target, chip}] — chip=True يعني قيمة نصية (مثل «17 يوم»)."""
+    from . import esign, hrx
+    today = today or date.today(); out = []
+    _g, _s, pending = _safe(lambda: hrx.alerts(repo, today), (0, 0, 0))
+    out.append({"icon": "leave", "title": "طلبات إجازة", "sub": "بانتظار الموافقة", "value": pending, "target": "leaves"})
+    docs = sum(1 for d in _safe(lambda: esign._all(repo), []) if d.get("status") == "pending")
+    out.append({"icon": "report", "title": "مستندات للتوقيع", "sub": "عقود وتعهدات", "value": docs, "target": "esign"})
+    d, left = _safe(lambda: payday(repo, today), (today, 0))
+    out.append({"icon": "wallet", "title": "رواتب %s" % MONTHS[d.month - 1], "sub": "موعد الصرف %d %s" % (d.day, MONTHS[d.month - 1]),
+                "value": left, "target": "payroll", "chip": True})
+    loans = len(_safe(lambda: hrx.loan_requests(repo), []))
+    if loans:
+        out.append({"icon": "money", "title": "طلبات سلف", "sub": "من تطبيق الجوال", "value": loans, "target": "loans"})
+    for level, text, n, target in _safe(lambda: smart_alerts(repo, today), []):
+        if target != "devices":
+            out.append({"icon": "alert", "title": text.split(":")[0], "sub": "تنبيه ذكي", "value": n, "target": target})
+    return out
+
+
+def security_panel(repo):
+    """«الأمان والشبكة»: محاولات الاختراق المحظورة اليوم، العناوين المحظورة، والجوالات المرتبطة."""
+    from . import shield
+    st = _safe(lambda: shield.Shield(repo).stats(), {"attempts": 0, "bans_today": 0, "banned": 0})
+    phones = 0
+    for k in ("mobile_emp_devices", "mobile_devices"):
+        phones += len(_safe(lambda k=k: repo._json_setting(k, {}), {}) or {})
+    return {"attempts": int(st.get("attempts", 0)), "banned": int(st.get("banned", 0)), "phones": phones}
+
+
+def devices_panel(repo, now=None):
+    """«أجهزة البصمة»: الاسم، العنوان، متصل (سُحب خلال ساعتين)، بصمات اليوم، وموعد السحب التالي."""
+    from . import automation
+    now = now or datetime.now(); day = now.date(); nxt = (day + timedelta(days=1)).isoformat()
+    counts = {}
+    for r in _safe(lambda: repo.db.q("SELECT device_id, COUNT(*) AS n FROM punches WHERE ts>=? AND ts<? GROUP BY device_id", (day.isoformat(), nxt)), []):
+        counts[r["device_id"]] = int(r["n"] or 0)
+    last = _safe(lambda: automation._last_map(repo), {}); out, nexts = [], []
+    for d in _safe(repo.devices, []):
+        if not int(d.get("active", 1) or 0):
+            continue
+        ls = str(d.get("last_sync") or "")
+        try:
+            online = (now - datetime.strptime(ls[:16], "%Y-%m-%d %H:%M")) <= timedelta(hours=2)
+        except ValueError:
+            online = False
+        out.append({"name": d.get("name") or "", "ip": d.get("ip") or "", "online": online, "today": counts.get(d["id"], 0)})
+        iv = _safe(lambda d=d: automation.device_interval(repo, d), 0)
+        if iv > 0:
+            try:
+                nexts.append(datetime.strptime(last.get(str(d["id"]), ""), "%Y-%m-%d %H:%M:%S") + timedelta(minutes=iv))
+            except ValueError:
+                nexts.append(now)
+    return {"devices": out, "interval": _safe(lambda: automation.interval(repo), 0),
+            "next": min(nexts).strftime("%Y-%m-%d %H:%M:%S") if nexts else ""}
 
 
 def collect(repo, today=None):
-    """كل بيانات البطاقات دفعة وحدة (لخيط خلفي واحد)."""
-    return {"alerts": _safe(lambda: smart_alerts(repo, today), []), "forecast": _safe(lambda: forecast_tomorrow(repo, today), None),
-            "occasions": _safe(lambda: occasions_soon(repo, today=today), []), "live": _safe(lambda: live_feed(repo, today=today), []),
-            "tasks": _safe(lambda: my_tasks(repo, today), []), "week": _safe(lambda: week_attendance(repo, today), []),
-            "ratio": _safe(lambda: today_ratio(repo, today), (0, 0))}
+    """كل بيانات البطاقات دفعة وحدة (لخيط خلفي واحد)؛ فشل مصدر لا يُسقط البقية."""
+    return {"week": _safe(lambda: week_attendance(repo, today), []), "pending": _safe(lambda: pending_panel(repo, today), []),
+            "security": _safe(lambda: security_panel(repo), {"attempts": 0, "banned": 0, "phones": 0}),
+            "devices": _safe(lambda: devices_panel(repo), {"devices": [], "interval": 0, "next": ""})}
+

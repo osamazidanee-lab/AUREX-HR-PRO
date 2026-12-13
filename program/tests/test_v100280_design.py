@@ -26,48 +26,30 @@ def _punch(r, codes, day):
     r.add_punches(1, [(c, "%s 08:0%s:00" % (day.isoformat(), c), 0, 0) for c in codes])
 
 
-def test_forecast_uses_same_weekday_history():
-    r = _repo(); tomorrow = TODAY + timedelta(days=1)
-    for k in range(1, 9):                       # نفس يوم الغد بآخر 8 أسابيع: الموظف 5 غاب دائماً، الموظف 4 غاب نصف المرات
-        d = tomorrow - timedelta(days=7 * k)
-        _punch(r, ["1", "2", "3"] + (["4"] if k % 2 else []), d)
-    f = homefeed.forecast_tomorrow(r, TODAY)
-    assert f["workday"] and f["samples"] == 8
-    assert f["expected"] == 2 and f["by_dept"] == [("المبيعات", 2)]
-
-
-def test_forecast_weekend_and_no_history():
-    r = _repo()
-    assert homefeed.forecast_tomorrow(r, TODAY)["samples"] == 0          # لا سجل إطلاقاً
-    tomorrow = TODAY + timedelta(days=1)
-    for k in range(1, 9):
-        _punch(r, ["1", "2", "3", "4", "5"], tomorrow - timedelta(days=7 * k - 1))   # دوام كامل بباقي الأيام، ولا أحد بيوم الغد
-    f = homefeed.forecast_tomorrow(r, TODAY)
-    assert f["samples"] == 0 and f["workday"] is False                   # لا بصمات بهذا اليوم من الأسبوع = عطلة أسبوعية
-
-
-def test_week_and_ratio_and_live():
+def test_week_attendance():
     r = _repo()
     _punch(r, ["1", "2"], TODAY); _punch(r, ["1"], TODAY - timedelta(days=1))
     wk = homefeed.week_attendance(r, TODAY)
     assert len(wk) == 7 and wk[-1] == (TODAY.isoformat(), 2) and wk[-2][1] == 1
-    assert homefeed.today_ratio(r, TODAY) == (2, 5)
-    live = homefeed.live_feed(r, 5, TODAY)
-    assert live and live[0]["time"] == "08:02" and live[0]["label"]
 
 
-def test_alerts_tasks_and_collect_never_crash():
+def test_panels_and_collect_never_crash():
+    """100.29.0: بانتظار قرارك، الأمان والشبكة، أجهزة البصمة (مع موعد السحب التالي)."""
     r = _repo()
-    r.save_device(None, "بوابة", "192.168.1.201")                        # لم تُسحب أبداً → تنبيه + مهمة
-    al = homefeed.smart_alerts(r, TODAY)
-    assert any(t == "devices" for *_x, t in al)
-    assert any(t == "devices" for *_x, t, _u in homefeed.my_tasks(r, TODAY))
+    r.save_device(None, "بوابة", "192.168.1.201")                        # لم تُسحب أبداً → غير متصل + تنبيه ذكي
+    assert any(t == "devices" for *_x, t in homefeed.smart_alerts(r, TODAY))
+    dv = homefeed.devices_panel(r)
+    assert dv["devices"][0]["online"] is False and dv["devices"][0]["ip"] == "192.168.1.201" and "next" in dv
+    pend = homefeed.pending_panel(r, TODAY)
+    pay = next(x for x in pend if x["target"] == "payroll")
+    assert pay["chip"] and pay["value"] == 15                             # يوم الصرف الافتراضي 28 ← 15 يوماً من 13 ديسمبر
+    sec = homefeed.security_panel(r); assert set(sec) == {"attempts", "banned", "phones"}
     data = homefeed.collect(r, TODAY)
-    assert set(data) >= {"alerts", "forecast", "occasions", "live", "tasks", "week", "ratio"}
+    assert set(data) == {"week", "pending", "security", "devices"}
 
 
 def test_new_strings_translated():
-    for s in ("تنبيهات ذكية", "توقّع الغد", "مناسبات اليوم", "مباشر من البوابات", "مهامي اليوم", "حضور الأسبوع", "نسبة الحضور اليوم",
+    for s in ("بانتظار قرارك", "إجراءات سريعة", "الأمان والشبكة", "أجهزة البصمة", "المناوبون الآن", "حضور الأسبوع", "نسبة الحضور اليوم",
               "إغلاق البرنامج؟", "تسجيل خروج فقط", "قفل الشاشة", "تسجيل الخروج", "مساء الخير 🌙"):
         assert i18n.T(s, lang="en") != s, s
 
@@ -77,8 +59,8 @@ def test_login_circle_and_exit_dialog():
     from zkdesk.gui import app as gui, loginfx
     r = _repo()
     ld = gui.LoginDialog(r.db, False)
-    assert isinstance(ld.brand, loginfx.CircleBackdrop) and ld.minimumWidth() >= 780
-    c = ld.brand.circle(); assert abs(c.width() - c.height()) < 0.5
+    assert isinstance(ld.brand, loginfx.CircleBackdrop)
+    assert ld.width() == ld.height() and ld.width() >= 520                      # 100.29.0: النافذة نفسها دائرة (مربعة الحجم بلا إطار)
 
     class W:                                        # يكفي للنص الصادق عمّا يبقى شغّالاً
         automation_off, net_role = True, "main"
