@@ -1932,6 +1932,8 @@ class Server:
     def _hosts(self, mode):
         """mode: lan = العنوان الداخلي فقط، ext = العنوان الخارجي فقط، auto = الداخلي ثم الخارجي احتياطياً."""
         x = self.repo.setting("mobile_external", "")
+        if x and ":" not in x and self.repo.setting("ext_port", ""):            # 100.25.1: العنوان الخارجي بلا بورت ← البورت الخارجي المحفوظ
+            x = "%s:%d" % (x, int(float(self.repo.setting("ext_port", "0") or 0)))
         if mode == "lan":
             return {"h": lan_ip()}
         if mode == "ext":

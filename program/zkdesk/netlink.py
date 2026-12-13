@@ -115,10 +115,10 @@ def set_ports(repo, new_int, new_ext, shield=None, by="المدير", restart=No
     old_int, old_ext = int_port(repo), ext_port(repo)
     repo.set_setting("mobile_port", new_int); repo.set_setting("ext_port", new_ext)
     out = [("حفظ البورتات", True, "%d ← %d" % (new_ext, new_int))]
+    h = ext_host(repo)
+    if h and repo.setting("ext_mode", "") != "tunnel":                       # 100.25.1: العنوان الخارجي يتبع البورت دائماً
+        repo.set_setting("mobile_external", "%s:%d" % (h, new_ext))
     if repo.setting("ext_on", "0") == "1" and repo.setting("ext_mode", "") != "tunnel":
-        h = ext_host(repo)
-        if h:
-            repo.set_setting("mobile_external", "%s:%d" % (h, new_ext))
         if repo.setting("ext_mode", "") == "upnp":
             try:
                 rep = (upnp or extaccess.enable)(repo, "upnp", new_ext, repo.setting("ext_ddns", ""), repo.secret("ddns_token") or "")
@@ -288,6 +288,21 @@ def connect_mikrotik(repo, shield=None, by="المدير", restart=None, runner=
     if shield:
         shield.log("port", "", "تحويل %d ⬅ %d وقواعد الحماية على المايكروتك" % (ext_port(repo), int_port(repo)), "فُتح" if ok else "جزئياً",
                    "من شاشة ربط جوال المدير", by=by, where=["المايكروتك"])
+    return out
+
+
+def manual_forward(repo, shield=None, by="المدير", runner=None, public=None):
+    """100.25.1: «فتحت البورت بنفسي» — البورت محوَّل يدوياً على الراوتر/المايكروتك: يحفظ العنوان الخارجي IP:البورت
+    ويفتح جدار ويندوز، بلا أي تعديل على الراوتر."""
+    rep = extaccess.enable(repo, "manual", ext_port(repo), repo.setting("ext_ddns", ""), repo.secret("ddns_token") or "",
+                           ops={"public_ip": public} if public else None)
+    out = [("العنوان الخارجي", bool(rep.get("ok")), rep.get("address", "") or "؛ ".join(rep.get("steps", []))[:160])]
+    if rep.get("public"):
+        repo.set_setting("nl_last_ip", rep["public"])
+    if netsys.is_windows() or runner:
+        res = SH.win_apply(repo, int_port(repo), runner=runner, shield=shield, by=by)
+        out.append(("جدار ويندوز", all(o for _, o, _ in res), "؛ ".join(m for _, o, m in res if not o)[:160]))
+    log(repo, all(o for _, o, _ in out), "تحويل يدوي: %s ← السيرفر %d" % (rep.get("address", "") or ext_port(repo), int_port(repo)))
     return out
 
 
