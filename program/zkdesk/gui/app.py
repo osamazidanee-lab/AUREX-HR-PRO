@@ -12,13 +12,13 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import guard_pages, netdiag_page, secsrv_page, smart_pages, units_page
+from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, smart_pages, units_page
 from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.22.1"
+VERSION = "100.23.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -189,7 +189,7 @@ class ActivateDialog(QDialog):
             v.addWidget(QLabel("<span style='color:#dc2626'>%s</span>" % reason))
         v.addWidget(QLabel("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
         r2 = QHBoxLayout()
-        for text, fn in (("طلب الكود عبر تيليجرام", self.tg), ("طلب الكود بالبريد", self.mail), ("📋 لصق من الحافظة", self.paste)):
+        for text, fn in (("طلب الكود عبر تيليجرام", self.tg), ("طلب الكود بالبريد", self.mail), ("📷 بدون إنترنت (QR)", self.qr), ("📋 لصق من الحافظة", self.paste)):
             b = QPushButton(text); b.clicked.connect(fn); r2.addWidget(b)
         v.addLayout(r2)
         self.code = QPlainTextEdit(); self.code.setPlaceholderText("الصق كود التفعيل أو الرسالة كاملة هنا"); v.addWidget(self.code)
@@ -197,6 +197,10 @@ class ActivateDialog(QDialog):
 
     def paste(self):
         self.code.setPlainText(QApplication.clipboard().text())
+
+    def qr(self):
+        from . import cloud_ui
+        cloud_ui.OfflineQrDialog(self).exec()
 
     def mail(self):
         to = lic.owner_email()
@@ -456,13 +460,14 @@ SECTIONS = {
     "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
     "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
+    "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
+          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
 
@@ -630,7 +635,7 @@ class MainWindow(QMainWindow):
                    "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
                    "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE), "extacc": lambda: guard_pages.ExtAccessPage(repo, lc, self, CONN_FILE),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
-                   "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc),
+                   "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc), "support": lambda: cloud_ui.SupportPage(repo, lc),
                    "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
@@ -712,7 +717,17 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(3 * 60000, self._hour_tick)
             QTimer.singleShot(5 * 60000, self._heal_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
+        self._lock = cloud_ui.LockOverlay(self); self._cloud_locked = False         # 100.23.0: التحكم السحابي من المالك
+        self._cloud_timer = QTimer(self); self._cloud_timer.timeout.connect(self._cloud_tick); self._cloud_timer.start(30 * 60000)
+        QTimer.singleShot(20000, lambda: self._cloud_tick(force=True))
+        try:
+            from .. import cloudclient
+            if not bgmode.started_in_background():
+                cloudclient.mark_opened(lc)
+        except Exception:
+            pass
         self.cur = "home"; self.open("home")
+        self.apply_cloud_state()
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
         if sp == "last":
             sp = self.repo.setting("last_page", "home") or "home"
@@ -907,6 +922,12 @@ class MainWindow(QMainWindow):
             return False
         if key in ("secsrv", "ports") and getattr(self, "net_role", "single") != "main":
             return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
+        try:                                            # 100.23.0: الميزات الذكية حسب الباقة (من المالك عن بُعد)
+            from .. import cloudclient
+            if not cloudclient.allowed(self.lc, key):
+                return False
+        except Exception:
+            pass
         return perms.can_section(self.granted, key)
 
     def section_title(self, key):
@@ -1301,6 +1322,8 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
+        if getattr(self, "_lock", None) is not None and self._lock.isVisible():
+            self._lock.setGeometry(self.rect())
         gs = getattr(self, "gsearch", None)                      # 100.14.0: شريط علوي مرتب حتى بالنوافذ الأضيق
         if gs is not None:
             gs.setFixedWidth(220 if self.width() >= 1400 else (170 if self.width() >= 1250 else 130))
@@ -1426,6 +1449,8 @@ class MainWindow(QMainWindow):
             self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)
 
     def open(self, key):
+        if key != "home" and getattr(self, "_cloud_locked", False):
+            return self.apply_cloud_state()
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
@@ -1568,6 +1593,41 @@ class MainWindow(QMainWindow):
         from .. import backup
         if not backup.auto_backup(self.repo, int(self.repo.num_setting("backup_keep", 10))):
             raise RuntimeError("لا توجد كلمة سر للنسخ الاحتياطي")
+
+    def apply_cloud_state(self):
+        """100.23.0: يقفل الشاشات (فقط) عند تجميد النسخة أو انتهاء السماح بلا إنترنت."""
+        try:
+            from .. import cloudclient
+            st, text = cloudclient.state(self.lc)
+        except Exception:
+            return
+        lock = st in ("frozen", "locked_offline")
+        if lock:
+            self._cloud_locked = True; self._lock.show_state(st, text)
+        elif self._cloud_locked or self._lock.isVisible():
+            self._cloud_locked = False; self._lock.hide()
+        if st == "grace" and hasattr(self, "foot_msg"):
+            try:
+                self.foot_msg.setText("⏳ " + text)
+            except Exception:
+                pass
+
+    def _cloud_tick(self, force=False):
+        import threading
+        import time as _t
+        from .. import cloudclient
+        due = force or (_t.time() - int(self.lc._get("ctl_try_at", "0") or 0)) >= cloudclient.check_hours(self.lc) * 3600
+        if not due:
+            return self.apply_cloud_state()
+        self.lc._put("ctl_try_at", int(_t.time()))
+        role = getattr(self, "net_role", "single")
+
+        def work():
+            cloudclient.fetch(self.lc)
+            if role != "branch":
+                cloudclient.heartbeat(self.lc, self.repo, VERSION)
+        th = threading.Thread(target=work, daemon=True); th.start()
+        QTimer.singleShot(15000, self.apply_cloud_state)
 
     def _hour_tick(self):
         """100.21.0: كل ساعة على السيرفر: فحص البورتات (تنبيه لو انفتح بورت جديد) + تجديد فتح بورت الجوال على الراوتر."""
