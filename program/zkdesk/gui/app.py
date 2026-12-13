@@ -12,13 +12,13 @@ from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, smart_pages, units_page
+from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
 from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.23.0"
+VERSION = "100.24.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -454,6 +454,9 @@ SECTIONS = {
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
     "secsrv": ("حماية السيرفر والتشغيل التلقائي", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
+    "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
+    "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف"),
+    "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام — 4 طبقات حماية"),
     "extacc": ("الجوال من خارج الشركة", "phone", "#0EA5E9", "#059669", "automation", "تطبيق الجوال من أي مكان على الإنترنت بحماية عالية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
     "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
@@ -466,7 +469,7 @@ SECTIONS = {
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
+          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
@@ -559,6 +562,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.data_changed_sig.connect(self.data_changed)
         self.repo, self.lc, self.user = repo, lc, user
+        self.user_name = (user or {}).get("full_name") or (user or {}).get("username", "")
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
         self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
         self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
@@ -634,6 +638,7 @@ class MainWindow(QMainWindow):
                    "netdiag": lambda: netdiag_page.NetDiagPage(repo, lc, self, CONN_FILE), "units": lambda: units_page.UnitsPage(repo, lc, self),
                    "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
                    "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE), "extacc": lambda: guard_pages.ExtAccessPage(repo, lc, self, CONN_FILE),
+                   "shield": lambda: shield_pages.ShieldPage(repo, lc, self), "emplink": lambda: shield_pages.EmpLinkPage(repo, lc, self), "mgrlink": lambda: shield_pages.MgrLinkPage(repo, lc, self),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
                    "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc), "support": lambda: cloud_ui.SupportPage(repo, lc),
                    "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
