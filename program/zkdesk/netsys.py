@@ -214,6 +214,9 @@ def is_private(addr):
     return False
 
 
+LEGACY_SLOT = 2                          # 100.15.1: نسخة Server 2016 تُنشر بجانب الحديثة (id=1) في net_update
+
+
 def signed_manifest(version, sha256, url="", sig=""):
     """100.29.2: نفس حقول latest.json الموقّعة (protect.manifest_payload)."""
     return {"version": str(version or ""), "url": str(url or ""), "sha256": str(sha256 or "").lower(), "sig": str(sig or "")}
@@ -253,9 +256,6 @@ def publish_update(db, path, version, sha256, notes="", forced=False, slot=1, ur
     db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data, url, sig) VALUES(?,?,?,?,?,?,?,?,?,?)",
          (slot, version, sha256.lower(), notes or "", len(data), now, 1 if forced else 0, data, url or "", sig or ""))
     return len(data)
-
-
-LEGACY_SLOT = 2                          # 100.15.1: نسخة Server 2016 تُنشر بجانب الحديثة (id=1) في net_update
 
 
 def _slot(build=None):
@@ -596,6 +596,9 @@ def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, por
         "  Add-Content -LiteralPath $st -Value 'DONE|0' -Encoding UTF8",
         "} catch {",
         "  Add-Content -LiteralPath $st -Value ('FAIL|' + $_.Exception.Message) -Encoding UTF8",
+        "} finally {",
+        # 100.29.2 (أمان): السكربت فيه كلمة سر sa (مدير SQL الكامل) نصاً صريحاً — يحذف نفسه بعد التنفيذ بدل أن يبقى بمجلد Temp
+        "  if ($PSCommandPath) { Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue }",
         "}",
     ]
     return "\r\n".join(lines)
@@ -654,7 +657,7 @@ def odbc_ok():
 
 def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
     """ينزّل ملفات مايكروسوفت الرسمية ويجهّز سكربت التثبيت. يرجع (مسار السكربت، ملف الحالة، كلمة سر sa)."""
-    work = work or os.path.join(tempfile.gettempdir(), "aurex_sql_%d" % int(time.time()))
+    work = work or tempfile.mkdtemp(prefix="aurex_sql_")      # 100.29.2: مجلد جديد باسم عشوائي (لا اسماً متوقعاً قد يكون مُعدّاً مسبقاً)
     os.makedirs(work, exist_ok=True)
     ver, url, need_net = sql_plan()
     ssei = os.path.join(work, "SQL%s-SSEI-Expr.exe" % ver) if with_sql else ""

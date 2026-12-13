@@ -200,7 +200,10 @@ def on_message(repo, conf, m, opener=None, today=None):
             return reply("🔒 محاولات كثيرة خاطئة. حاول بعد قليل.")
         if len(parts) != 3:
             return reply("اكتب: <code>/link رقم_الموظف الرمز_الشخصي</code>")
-        eid = repo.check_employee_pin(parts[1], parts[2])
+        from . import mobile                                   # 100.29.2: قفل لكل موظف مشترك مع ربط الجوال (لا لكل محادثة فقط)
+        eid, locked = mobile.check_pin_guarded(repo, parts[1], parts[2])
+        if locked:
+            _bump_fail(repo, chat); return reply("🔒 محاولات خاطئة كثيرة على رقم هذا الموظف. حاول بعد ساعة.")
         if eid is None:
             _bump_fail(repo, chat); return reply("❌ رقم الموظف أو الرمز غير صحيح.")
         d = {k: v for k, v in _load(repo, "tg_links").items() if v != eid}

@@ -115,8 +115,12 @@ class NetUpdatePrompt(UpdatePrompt):
     def __init__(self, parent, repo, info, version):
         super().__init__(parent, repo, dict(info), version)
         self.setWindowTitle(T("تحديث من الجهاز الرئيسي"))
-        self.forced = bool(info.get("forced"))
+        # 100.29.2 (أمان): «إلزامي» يبدأ تلقائياً فقط إن كان التحديث موقّعاً بمفتاح التحديثات (أي جهاز يملك حساب SQL
+        # يستطيع كتابة جدول التحديث؛ غير الموقّع يحتاج ضغطة المستخدم نفسه).
+        self.forced = bool(info.get("forced")) and bool(info.get("signed"))
         self.status.show(); self.status.setText(T("النسخة الجديدة منشورة على الجهاز الرئيسي — التنزيل من الشبكة الداخلية بدون إنترنت."))
+        if not info.get("signed"):
+            self.status.setText(T("تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً) — ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره."))
         if self.forced:
             self.later.hide(); self.left = self.COUNT
             self.cd = QTimer(self); self.cd.timeout.connect(self._tick); self.cd.start(1000); self._tick()
