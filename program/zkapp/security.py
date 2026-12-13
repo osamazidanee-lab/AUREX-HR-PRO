@@ -1,4 +1,4 @@
-import hashlib, hmac, os, re, secrets, threading, time
+import hashlib, hmac, os, secrets, threading, time
 from datetime import datetime
 from . import db
 from .config import TS_FMT

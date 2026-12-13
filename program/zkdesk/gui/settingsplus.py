@@ -1,8 +1,7 @@
 """الإعدادات العامة (10.2): تصميم التقارير الفخم القابل للتخصيص + اتصل بنا."""
 from PySide6.QtCore import QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QIcon, QPainter, QPixmap
-from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QListView, QListWidget, QListWidgetItem,
-                               QPushButton, QSpinBox, QTextBrowser, QVBoxLayout)
+from PySide6.QtWidgets import (QApplication, QCheckBox, QColorDialog, QComboBox, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSpinBox, QTextBrowser, QVBoxLayout)
 from ..i18n import T
 from . import pages, pdf, theme
 

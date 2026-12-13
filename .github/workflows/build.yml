@@ -3,54 +3,17 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths-ignore: ['docs/**']
 permissions:
   contents: write
 jobs:
-  program:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
-      - name: Install Inno Setup
-        run: choco install innosetup -y --no-progress
-      - name: Put owner build config in place
-        shell: pwsh
-        run: |
-          if (-not ((Test-Path build_config.json) -or (Test-Path public_key.txt))) { Write-Error 'build_config.json (or public_key.txt) is missing in the repo root. Install ZK License Manager, create the owner password, then add its build_config.json to the repo root.'; exit 1 }
-          New-Item -ItemType Directory -Force "$env:APPDATA\ZKLicenseManager" | Out-Null
-          foreach ($f in 'build_config.json','public_key.txt') { if (Test-Path $f) { Copy-Item $f "$env:APPDATA\ZKLicenseManager\$f" } }
-      - name: Build ZK Attendance Pro
-        working-directory: program
-        shell: cmd
-        run: call build.bat auto
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ZKAttendance_Setup
-          path: program/installer_output/*.exe
-      - name: Publish installer to branch builds-program
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          $tmp = Join-Path $env:RUNNER_TEMP 'builds-program'
-          New-Item -ItemType Directory -Force $tmp | Out-Null
-          Copy-Item program/installer_output/*.exe $tmp
-          Set-Location $tmp
-          git init -q
-          git checkout -q -b builds-program
-          git config user.name "github-actions"
-          git config user.email "actions@users.noreply.github.com"
-          git add -A
-          git commit -q -m "installer build"
-          git push -f "https://x-access-token:$($env:GH_TOKEN)@github.com/$($env:GITHUB_REPOSITORY).git" builds-program
-
   desktop-tests:
     runs-on: windows-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
+        with: { python-version: '3.12' }
       - name: Install test dependencies
         shell: pwsh
         run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow
@@ -84,7 +47,7 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -v -p no:unraisableexception tests
+        run: python -m pytest -v -p no:unraisableexception -o faulthandler_timeout=900 tests
       - name: Run desktop tests again on the newest Qt (the modern build)
         working-directory: program
         shell: pwsh
@@ -94,7 +57,7 @@ jobs:
           python -m pip uninstall -y PySide6 PySide6-Essentials PySide6-Addons PySide6_Pdf PySide6_WebEngine shiboken6
           python -m pip install PySide6
           python -c "import PySide6; print('PySide6', PySide6.__version__)"
-          python -m pytest -q -p no:unraisableexception tests
+          python -m pytest -q -p no:unraisableexception -o faulthandler_timeout=900 tests
 
   desktop-build:
     needs: desktop-tests
@@ -102,7 +65,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
+        with: { python-version: '3.12' }
       - name: Install build dependencies
         shell: pwsh
         run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow pefile psutil
@@ -132,7 +95,7 @@ jobs:
         run: |
           $mods = Get-Content hidden_mods.txt
           $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
-          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
       - name: Protect — smoke test the compiled EXE (integrity check passes)
         working-directory: program
         shell: pwsh
@@ -151,7 +114,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $mods = Get-Content hidden_mods.txt
           $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
-          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
           $env:AUREX_SELFTEST = '1'
           $p = Start-Process dist_legacy\AUREX_HR_PRO.exe -PassThru -Wait -NoNewWindow
           if ($p.ExitCode -ne 0) { Write-Error "Server 2016 EXE self-test failed ($($p.ExitCode))"; exit 1 }
@@ -180,7 +143,9 @@ jobs:
           $env:GIT_SSH_COMMAND = "ssh -i `"$key`" -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes"
           git clone -q --depth 1 git@github.com:osamazidanee-lab/AUREX-HR-PRO-Releases.git $rel
           $keep = Join-Path $env:RUNNER_TEMP 'keep'; New-Item -ItemType Directory -Force $keep | Out-Null
-          foreach ($f in 'revoked.json','README.md','manager') { if (Test-Path (Join-Path $rel $f)) { Copy-Item -Recurse (Join-Path $rel $f) $keep } }
+          foreach ($f in 'revoked.json','control.json','README.md','manager') { if (Test-Path (Join-Path $rel $f)) { Copy-Item -Recurse (Join-Path $rel $f) $keep } }
+          # 100.24.2: نُبقي آخر نسختين سابقتين (العادية + Server 2016) — جهاز فحص قبل لحظات وبدأ التنزيل لا يجد 404
+          Get-ChildItem $rel -Filter 'AUREX_HR_PRO_Setup_*.exe' | Sort-Object { [version](($_.BaseName -replace 'AUREX_HR_PRO_Setup_','') -replace '_Server2016','') } -Descending | Select-Object -First 4 | ForEach-Object { Copy-Item $_.FullName $keep }
           Remove-Item -Recurse -Force $rel
           New-Item -ItemType Directory -Force $rel | Out-Null
           Copy-Item -Recurse "$keep\*" $rel -ErrorAction SilentlyContinue
@@ -231,7 +196,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: { python-version: '3.11' }
+        with: { python-version: '3.12' }
       - name: Install build dependencies
         shell: pwsh
         run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc cryptography pyzk openpyxl pyinstaller qrcode

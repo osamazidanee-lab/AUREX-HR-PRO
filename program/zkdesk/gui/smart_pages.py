@@ -5,7 +5,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPainter
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton,
-                               QSpinBox, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QSpinBox, QTableWidgetItem, QWidget)
 
 from .. import analytics, assistant, roster
 from ..i18n import T
@@ -244,7 +244,6 @@ class AskPage(Page):
         self._add("bot", T("مرحباً 👋 أنا AUREX. اسألني عن الحضور اليوم، المتأخرين، الإضافي وتوقّعه، أو من بخطر الاستقالة."))
 
     def _add(self, who, text):
-        import html
         self._msgs.append((who, text)); self._render()
 
     def _render(self):

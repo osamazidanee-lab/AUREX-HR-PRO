@@ -1,5 +1,5 @@
 """تخزين مدير التراخيص: المفتاح الخاص وسجل العملاء مشفّران بـ AES-256-GCM بمفتاح مشتق من كلمة سر المالك (scrypt)."""
-import base64, json, os, secrets, sys, time
+import base64, json, os, secrets, time
 from datetime import date, datetime
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives import hashes, serialization

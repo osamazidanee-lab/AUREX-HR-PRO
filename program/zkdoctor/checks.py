@@ -1,6 +1,6 @@
 """ZK Doctor: فحص وإصلاح بيئة ZK Attendance Pro (منطق بلا واجهة، قابل للاختبار).
 كل فحص يرجع Check؛ والإصلاح لا يحذف شيئاً أبداً (يُعيد التسمية/ينقل إلى مجلد quarantine) فيمكن التراجع عنه."""
-import json, os, platform, re, shutil, socket, subprocess, sys, time, zipfile
+import json, os, platform, re, shutil, socket, subprocess, sys, zipfile
 from datetime import datetime
 
 OK, WARN, FAIL = "ok", "warn", "fail"
@@ -178,7 +178,6 @@ def c_license(x):
     if not txt:
         return Check("license", "ترخيص البرنامج", WARN, "لا يوجد ترخيص مفعّل على هذا الجهاز.", manual="رقم جهازك: %s — أرسله للمالك ليصدر لك كود التفعيل." % x.machine_id())
     try:
-        from zkapp import licformat as lf
         from zkapp import license as lic
         ok, msg, info = lic.parse(txt, x.machine_id())
     except Exception as e:

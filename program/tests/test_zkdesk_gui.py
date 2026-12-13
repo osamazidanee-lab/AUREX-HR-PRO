@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 54 and w.can("payroll")  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
+    assert len(w.pages) == 56 and w.can("payroll")  # − ربط الجوال القديم والجوال من خارج الشركة (100.25.0)  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
     assert not w.can_sec("netdiag") and not w.can_sec("secsrv") and w.can_sec("units")       # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
@@ -68,7 +68,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert emp_page.t.item(0, 1).text() == "أحمد علي" and e0["hire_date"] == "2025-01-01" and e0["ot_rate"] == 35 and e0["pattern_id"] == pid and e0["pattern_start"]
     for k in w.pages:
         w.open(k); qa.processEvents()
-    w.open("home"); assert w.dash.c[0].big.text() == "1" and w.dash.c[1].big.text() == "1"
+    w.open("home"); w.dash.refresh(); assert w.dash.c[0].big.text() == "1" and w.dash.c[1].big.text() == "1"   # 100.28.0: تُحدَّث عند الطلب فقط
     # الأجهزة بجهاز وهمي
     dev = w.page("devices")
     class U:

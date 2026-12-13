@@ -219,10 +219,8 @@ def test_banner_animation_stops_by_itself():
         fx._tick()
     assert not fx.timer.isActive()
     BannerFX.ENABLED = False; fx._play(); assert not fx.timer.isActive(); BannerFX.ENABLED = True
-    bg = AnimatedBackground(); bg.show(); bg.set_theme("home"); assert bg.timer.isActive()
-    for _ in range(bg.FPS * bg.RUN_SECONDS + 2):
-        bg.tick()
-    assert not bg.timer.isActive()
+    bg = AnimatedBackground(); bg.show(); bg.set_theme("home")
+    assert not bg.findChildren(type(fx.timer))                                   # 100.28.0: الخلفية ثابتة — بلا أي مؤقّت
     from zkdesk.gui import glassui
     glassui.shadow(f); assert f.graphicsEffect() is None                         # لا ظل ثقيل على البطاقات
 

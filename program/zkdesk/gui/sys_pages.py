@@ -1,16 +1,15 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
 import json, os
-from datetime import date, datetime
-from PySide6.QtWidgets import QAbstractItemView
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
-from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient
-from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QComboBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QMenu, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QToolTip, QVBoxLayout, QWidget)
+from datetime import datetime
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QTableWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
-from . import glassui, guide
+from . import guide
 from . import pages
 from . import fonts, theme
-from .pages import Page, ask, btn, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
+from .pages import Page, btn, hero_stat, fill, icon_btn, make_table, rtl_form, run_bg, say
 from ..i18n import T
 
 AR_DAYS = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
@@ -90,8 +89,8 @@ class BackupMenu(QPushButton):
         self.setToolTip("نسخ احتياطي واسترجاع (مشفّر بكلمة سر)")
         self.clicked.connect(self.popup)
 
-    def popup(self):
-        w = self.win
+    def popup(self, anchor=None):
+        w = self.win; anchor = anchor or self
         if not w.can("backup"):
             return say(w, "ليس لديك صلاحية النسخ الاحتياطي.", True, "صلاحيات")
         m = QMenu(self); key = w.cur
@@ -103,7 +102,7 @@ class BackupMenu(QPushButton):
             m.addSeparator()
         m.addAction("💾 نسخة احتياطية كاملة لكل البرنامج", lambda: do_backup(w, w.repo, None, "all", w.user["username"]))
         m.addAction("♻️ استرجاع نسخة كاملة", lambda: self.restore(None, "الكل"))
-        m.exec(self.mapToGlobal(self.rect().bottomLeft()))
+        m.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))
 
     def restore(self, tables, label):
         w = self.win
@@ -249,7 +248,7 @@ class AutoPage(Page):
                                  "QPushButton#herobtn2{background:#fff;color:#1E3A8A;border:none;border-radius:12px;padding:0 16px;font-weight:900}")
         self.h_next, self.h_devs, self.h_every = hero_stat(self, "للسحب التالي", "—"), hero_stat(self, "جهاز مربوط", "0"), hero_stat(self, "السحب كل", "—")
         sv = QPushButton(T("حفظ كل الإعدادات")); sv.setObjectName("herobtn2"); sv.setMinimumHeight(38); sv.setProperty("perm", "automation"); sv.clicked.connect(self.save); self._head.layout().addWidget(sv)
-        tabs = uikit.panel(margins=(8, 8, 8, 8)); th, self._tabs = uikit.seg_row([(i, t) for i, t in enumerate(("السحب من الأجهزة", "التقارير المجدولة", "التنبيهات الفورية", "البوت والأوامر", "سجل الإرسال"))], 0, self._tab, self)
+        tabs = uikit.panel(margins=(8, 8, 8, 8)); th, self._tabs = uikit.seg_row([(i, t) for i, t in enumerate(("السحب من الأجهزة", "حالات البصمة", "التقارير المجدولة", "التنبيهات الفورية", "البوت والأوامر", "سجل الإرسال"))], 0, self._tab, self)
         tabs.body.addLayout(th); self.v.addWidget(tabs)
         for b_ in self._tabs.values():
             b_.setMinimumHeight(44)
@@ -261,8 +260,14 @@ class AutoPage(Page):
         dv.body.addWidget(self.dev_t, 1); h1.addWidget(dv, 3)
         rules = uikit.panel("قواعد السحب"); rules.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
         g2 = rtl_form(QFormLayout())
-        self.sync = QSpinBox(); self.sync.setRange(0, 1440); self.sync.setSpecialValueText("معطّل"); self.sync.setSuffix(" دقيقة"); self.sync.setMinimumHeight(38)
-        g2.addRow("سحب البصمات تلقائياً كل", self.sync); rules.body.addLayout(g2)
+        # 100.26.0: مفتاح تفعيل/إيقاف صريح + الفترة (افتراضياً 30 دقيقة)
+        self.auto_on = QCheckBox("تفعيل السحب التلقائي من أجهزة البصمة")
+        self.auto_on.setStyleSheet("QCheckBox{background:#ECFDF5;border:1px solid #A7F3D0;border-radius:12px;padding:10px;font-weight:900;color:#065F46}")
+        self.sync = QSpinBox(); self.sync.setRange(1, 1440); self.sync.setSuffix(" دقيقة"); self.sync.setMinimumHeight(38); self.sync.setValue(30)
+        self.auto_on.toggled.connect(self.sync.setEnabled)
+        g2.addRow(self.auto_on); g2.addRow("سحب البصمات تلقائياً كل", self.sync); rules.body.addLayout(g2)
+        what = QLabel("يُسحب مع كل بصمة نوعها: حضور، انصراف، خروج استراحة، رجوع من الاستراحة، خروج بإذن، رجوع من الإذن. "
+                      "اضبط أرقام أزرار الجهاز من تبويب «حالات البصمة»."); what.setWordWrap(True); what.setObjectName("hint"); rules.body.addWidget(what)
         r3 = QHBoxLayout()
         r3.addWidget(icon_btn("سحب الآن من كل الأجهزة", self.sync_now, "refresh", "#0ea5e9", "#2563EB", perm="automation"))
         r3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); rules.body.addLayout(r3)
@@ -278,6 +283,7 @@ class AutoPage(Page):
         self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه")
         self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة")
         rules.body.addStretch(); h1.addWidget(rules, 2); self.stack.addWidget(p1)
+        self.stack.addWidget(self._build_states())
         # ---- 2) التقارير المجدولة
         p2 = uikit.panel("التقارير المجدولة على تيليجرام"); g = rtl_form(QFormLayout())
         self.token, self.chat = QLineEdit(), QLineEdit(); self.token.setEchoMode(QLineEdit.Password); self.token.setLayoutDirection(Qt.LeftToRight); self.chat.setLayoutDirection(Qt.LeftToRight)
@@ -335,7 +341,10 @@ class AutoPage(Page):
         self.dt.setTime(QTime.fromString(c["daily_time"], "HH:mm")); self.wt.setTime(QTime.fromString(c["weekly_time"], "HH:mm"))
         self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"]); self.emp_req.setChecked(self.repo.setting("tg_emp_requests", "0") == "1")
         self.late.setChecked(self.repo.setting("tg_late_alert", "0") == "1"); self.noshow.setValue(int(self.repo.num_setting("tg_noshow_h", 0))); self.forgot.setChecked(self.repo.setting("tg_forgot_alert", "0") == "1")
-        self.sync.setValue(int(self.repo.num_setting("sync_min", 0)))
+        from .. import automation as _au
+        self.auto_on.setChecked(_au.auto_on(self.repo)); self.sync.setEnabled(self.auto_on.isChecked())
+        self.sync.setValue(int(self.repo.num_setting("sync_min", 0)) or _au.DEFAULT_MIN)
+        self._fill_states()
         self.ts_on.setChecked(self.repo.setting("time_sync_on", "0") == "1"); self.ts_at.setTime(QTime.fromString(self.repo.setting("time_sync_at", "06:00") or "06:00", "HH:mm"))
         self.ts_status.setText(self.repo.setting("time_sync_status", "") or "يمنع انحراف ساعة جهاز البصمة الذي يسبب تأخيراً وهمياً أو حضوراً مبكراً خاطئاً.")
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
@@ -345,9 +354,64 @@ class AutoPage(Page):
     def _tab(self, k):
         self.stack.setCurrentIndex(k)
 
+    # ---------------------------------------------------------------- 100.26.0: حالات البصمة (ربط أزرار الجهاز)
+    def _build_states(self):
+        from .. import punchkinds as PK
+        uk = self.uk
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(14)
+        pm = uk.panel("ربط أزرار الجهاز بنوع الحركة"); pm.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
+        self.st_t = make_table(["الحركة", "رقمها على الجهاز", "اليوم"]); self.st_t.verticalHeader().setDefaultSectionSize(46); self.st_t.setShowGrid(False)
+        self.st_t.setRowCount(len(PK.STATES)); self.st_spin = {}
+        for i, (val, name, code) in enumerate(PK.STATES):
+            it = QTableWidgetItem("●  " + name); it.setForeground(QColor(PK.KIND_COL.get(code, "#334155"))); self.st_t.setItem(i, 0, it)
+            sp = QSpinBox(); sp.setRange(0, 255); sp.setProperty("perm", "automation"); sp.setToolTip("الرقم الذي يرسله الجهاز لهذه الحركة")
+            self.st_t.setCellWidget(i, 1, sp); self.st_spin[val] = sp
+            n_ = QTableWidgetItem("0"); n_.setTextAlignment(Qt.AlignCenter); f_ = n_.font(); f_.setBold(True); n_.setFont(f_)
+            self.st_t.setItem(i, 2, n_)
+        pm.body.addWidget(self.st_t, 1)
+        rb = QHBoxLayout()
+        rb.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True))
+        rb.addWidget(icon_btn("استعادة الافتراضي (ZKTeco)", self._reset_states, "refresh", "#64748b", "#334155", perm="automation"))
+        rb.addStretch(); pm.body.addLayout(rb); h.addWidget(pm, 3)
+        hp = uk.panel("كيف أضبط الجهاز؟"); hp.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
+        t = QLabel("1) من قائمة الجهاز: <b>إعدادات الحضور ← خيارات حالة الحضور</b> (أو «مفاتيح الاختصار»).<br>"
+                   "2) اربط كل زر (F1..F6 أو زر على الشاشة) بحالة واكتب اسمه بالعربي: حضور، انصراف، استراحة، رجوع، إذن، رجوع إذن.<br>"
+                   "3) الموظف يضغط الزر ثم يبصم، فتصل الحركة بنوعها مع السحب التلقائي.<br><br>"
+                   "الأرقام الافتراضية تطابق أجهزة ZKTeco (0 حضور، 1 انصراف، 2 خروج استراحة، 3 رجوع، 4 خروج بإذن، 5 رجوع من الإذن). "
+                   "إن كان جهازك يرقّم أزراره بشكل آخر غيّر الرقم هنا. أجهزة Hikvision تُقرأ حالتها تلقائياً.<br><br>"
+                   "إن نسي الموظف الضغط على الزر: أول بصمة باليوم حضور وآخر بصمة انصراف، وما بينهما يُصنَّف بالترتيب.")
+        t.setWordWrap(True); t.setObjectName("hint"); t.setTextFormat(Qt.RichText); hp.body.addWidget(t); hp.body.addStretch(); h.addWidget(hp, 2)
+        return w
+
+    def _fill_states(self):
+        from .. import punchkinds as PK
+        m = PK.load_map(self.repo)
+        for val, sp in self.st_spin.items():
+            sp.setValue(m[val])
+        try:
+            today = __import__("datetime").date.today().isoformat()
+            rows = self.repo.db.q("SELECT punch FROM punches WHERE ts>=? AND ts<?", (today, today + " 99"))
+            kinds = PK.count_kinds(r["punch"] for r in rows)
+        except Exception:
+            kinds = {}
+        for i, (_, _, code) in enumerate(PK.STATES):
+            self.st_t.item(i, 2).setText(str(kinds.get(code, 0)))
+
+    def _reset_states(self):
+        from .. import punchkinds as PK
+        for val, sp in self.st_spin.items():
+            sp.setValue(PK.DEFAULT_MAP[val])
+
+    def _save_states(self):
+        from .. import punchkinds as PK
+        try:
+            PK.save_map(self.repo, {v: sp.value() for v, sp in self.st_spin.items()}); return True
+        except ValueError as e:
+            say(self, str(e), True, "حالات البصمة"); return False
+
     def _fill_devices(self):
         from .. import automation
-        devs = self.repo.devices(); mins = int(self.repo.num_setting("sync_min", 0))
+        devs = self.repo.devices(); mins = automation.interval(self.repo)
         st = self.repo.setting("sync_status", "")
         rows, nxts = [], []
         for d in devs:
@@ -399,7 +463,10 @@ class AutoPage(Page):
         r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
         r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0"); r.set_setting("tg_emp_requests", "1" if self.emp_req.isChecked() else "0")
         r.set_setting("tg_late_alert", "1" if self.late.isChecked() else "0"); r.set_setting("tg_noshow_h", self.noshow.value()); r.set_setting("tg_forgot_alert", "1" if self.forgot.isChecked() else "0")
-        r.set_setting("sync_min", self.sync.value())
+        from .. import automation as _au
+        _au.set_auto(r, self.auto_on.isChecked(), self.sync.value())
+        if not self._save_states():
+            return False
         r.set_setting("time_sync_on", "1" if self.ts_on.isChecked() else "0"); r.set_setting("time_sync_at", self.ts_at.time().toString("HH:mm")); self.log("تعديل إعدادات التقارير الآلية والسحب"); say(self, "تم الحفظ.", False, "إعدادات"); return True
 
     def test(self, kind):
@@ -426,444 +493,6 @@ def tgreport_days():
     from .. import tgreport
     return tgreport.DAYS_AR
 
-
-class MobilePage(Page):
-    """ربط تطبيق الجوال: تفعيل الخادم، إنشاء كود/QR، موافقة على الجهاز، قائمة الأجهزة، ونشر تحديث التطبيق."""
-    def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "ربط الجوال", "تطبيق AUREX HR PRO Mobile: اتصال مشفّر مباشر بهذا الكمبيوتر بكود لمرة واحدة")
-        self.win = win
-        self._head.hide(); self.v.setSpacing(8)
-        self.v.addWidget(glassui.banner("ربط الجوال", "اتصال مشفّر مباشر بين هذا الكمبيوتر وجوالات المدير والموظفين، بكود لمرة واحدة", "device"))
-        sr = QHBoxLayout(); sr.setSpacing(10)
-        self.st_conn = glassui.Stat("phone", "جوال متصل الآن", "#10B981"); self.st_all = glassui.Stat("device", "جوال مرتبط", "#2563EB"); self.st_pend = glassui.Stat("pending", "طلب ربط بانتظارك", "#F59E0B")
-        for w_ in (self.st_conn, self.st_all, self.st_pend):
-            sr.addWidget(w_, 1)
-        self.v.addLayout(sr)
-        # الإعدادات المشتركة بسطر واحد، والخيارات المتقدمة (من خارج الشبكة) مخفية حتى تُطلب
-        self.on = QCheckBox("تفعيل الربط مع الجوال"); self.port = QSpinBox(); self.port.setRange(1024, 65000); self.port.setValue(8787); self.port.setLayoutDirection(Qt.LeftToRight)
-        self.addr = QLabel(""); self.addr.setTextInteractionFlags(Qt.TextSelectableByMouse); self.addr.setLayoutDirection(Qt.LeftToRight)
-        bar = QHBoxLayout(); bar.addWidget(self.on); bar.addWidget(QLabel("المنفذ")); bar.addWidget(self.port); bar.addWidget(QLabel("العنوان")); bar.addWidget(self.addr); bar.addStretch()
-        bar.addWidget(icon_btn("حفظ وتطبيق", self.save, "save", "", "", perm="automation", primary=True))
-        adv_btn = QPushButton(T("خيارات متقدمة")); adv_btn.setObjectName("seg"); adv_btn.setCheckable(True); bar.addWidget(adv_btn); self.v.addLayout(bar)
-        adv = QFrame(); adv.setObjectName("card"); g = rtl_form(QFormLayout(adv))
-        self.pub = QCheckBox("السماح بالاتصال من خارج الشبكة المحلية (غير مستحسن — استخدم Tailscale بدلاً منه)")
-        self.ext = QLineEdit(); self.ext.setLayoutDirection(Qt.LeftToRight); self.ext.setPlaceholderText("مثال: 203.0.113.7 أو office.example.com (اختياري)")
-        er = QHBoxLayout(); er.addWidget(self.ext, 1); er.addWidget(icon_btn("اكتشاف IP الخارجي تلقائياً", self.find_ip, "device", "", "", perm="automation"))
-        hint = QLabel("للاتصال من خارج الشركة: اكتشف IP الخارجي، افتح المنفذ في الراوتر (Port Forwarding)، فعّل الخيار واحفظ، ثم أنشئ كود ربط. الأكثر أماناً: Tailscale بدل فتح المنفذ."); hint.setObjectName("hint"); hint.setWordWrap(True)
-        g.addRow(self.pub); g.addRow("العنوان الخارجي", er); g.addRow(hint)
-        # تعميم للموظفين يظهر بتطبيقهم (الإشعارات)، وخيار عرض الراتب على الجوال
-        self.notice = QLineEdit(self.repo.setting("mobile_notice", "")); self.notice.setMaxLength(300); self.notice.setPlaceholderText("تعميم قصير يصل لكل الموظفين على جوالاتهم (اتركه فارغاً لإخفائه)")
-        self.notice.editingFinished.connect(lambda: (self.repo.set_setting("mobile_notice", self.notice.text().strip()), self.repo.set_setting("mobile_notice_day", date.today().isoformat())))
-        self.slip = QCheckBox("السماح للموظف برؤية كشف راتبه على جواله"); self.slip.setChecked(self.repo.setting("mobile_payslip", "1") == "1")
-        self.slip.toggled.connect(lambda v: self.repo.set_setting("mobile_payslip", "1" if v else "0"))
-        g.addRow("تعميم للموظفين", self.notice); g.addRow(self.slip); adv.hide(); adv_btn.toggled.connect(adv.setVisible); self.v.addWidget(adv)
-
-        tiles = QHBoxLayout(); self.side_btns = []
-        for i_, (text, ic) in enumerate((("ربط جوال المدير", "shield"), ("ربط جوال الموظفين", "emp"))):
-            t = QPushButton(T(text)); t.setObjectName("bigtile"); t.setCheckable(True); t.setAutoExclusive(True); t.setIcon(theme.lux(ic, 32)); t.setIconSize(QSize(32, 32))
-            t.setCursor(Qt.PointingHandCursor); t.clicked.connect(lambda _=False, k=i_: self.show_side(k)); tiles.addWidget(t); self.side_btns.append(t)
-            t.setMinimumHeight(58); t.setStyleSheet("QPushButton#bigtile{background:rgba(255,255,255,0.92);border:1px solid #D6E2FA;border-radius:20px;font-size:16px;font-weight:900;color:#1E293B;}"
-                                                    "QPushButton#bigtile:hover{background:#F2F7FF;border-color:#93B4FF;}"
-                                                    "QPushButton#bigtile:checked{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #2F5BFF,stop:1 #19C6B7);color:#FFFFFF;border:1px solid #2F5BFF;}")
-            glassui.shadow(t, 20, 6, 36)
-        self.v.addLayout(tiles)
-        self.sides = QStackedWidget(); self.v.addWidget(self.sides, 1)
-
-        def listbox(layout, title):
-            layout.addWidget(QLabel("<b>%s</b>" % title)); w = QListWidget(); w.setFixedHeight(84)
-            w.setStyleSheet("QListWidget{background:rgba(255,255,255,0.7);border:1px solid #DDE7FB;border-radius:14px;padding:4px;}QListWidget::item{padding:6px;border-radius:8px;}QListWidget::item:selected{background:#DCE8FF;color:#14223F;}")
-            layout.addWidget(w); return w
-
-        # ---- المدير
-        man = QFrame(); man.setObjectName("card"); mh = QHBoxLayout(man); right = QVBoxLayout(); left = QVBoxLayout(); mh.addLayout(right, 1); mh.addLayout(left, 1)
-        mb = QHBoxLayout()
-        mb.addWidget(icon_btn("ربط داخلي (نفس الشبكة)", lambda: self.make_code("lan"), "key", "", "", perm="automation", primary=True))
-        mb.addWidget(icon_btn("ربط خارجي (الإنترنت)", lambda: self.make_code("ext"), "key", "", "", perm="automation")); right.addLayout(mb)
-        self.codebox = QLabel(""); self.codebox.setAlignment(Qt.AlignCenter); self.codebox.setTextInteractionFlags(Qt.TextSelectableByMouse); self.codebox.setWordWrap(True); right.addWidget(self.codebox)
-        self.paylbl = QLabel(""); self.paylbl.setObjectName("hint"); self.paylbl.setWordWrap(True); self.paylbl.setTextInteractionFlags(Qt.TextSelectableByMouse); self.paylbl.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.paylbl)
-        note = QLabel("داخلي: الجوال على نفس شبكة الواي فاي. خارجي: من الإنترنت (يحتاج العنوان الخارجي وفتح المنفذ)."); note.setObjectName("hint"); note.setWordWrap(True); right.addWidget(note)
-        self.pend = listbox(right, "طلبات ربط بانتظار موافقتك")
-        r2 = QHBoxLayout()
-        r2.addWidget(icon_btn("موافقة", lambda: self.decide(True), "check", "", "", perm="automation"))
-        r2.addWidget(icon_btn("رفض", lambda: self.decide(False), "ban", "", "", perm="automation")); r2.addStretch(); right.addLayout(r2); right.addStretch()
-        self.devs_sum = QLabel(""); left.addWidget(self.devs_sum)
-        self.devs = self._devtable(left, ("الرقم", "الاسم", "الجهاز", "آخر ظهور", "الحالة", "العنوان"))
-        r3 = QHBoxLayout()
-        r3.addWidget(icon_btn("كود استرجاع كلمة السر", self.reset_pin_code, "lock", "", "إن نسي المدير كلمة سر التطبيق: أصدر له كوداً لمرة واحدة", perm="automation"))
-        r3.addWidget(icon_btn("صلاحيات الجوال", self.device_perms, "lock", "", "ما الذي يراه ويفعله هذا الجوال بتطبيق المدير", perm="automation"))
-        r3.addWidget(icon_btn("إلغاء الربط", self.revoke, "trash", "", "", perm="automation"))
-        r3.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_apk, "upload", "", "", perm="automation")); r3.addStretch(); left.addLayout(r3)
-        self.apkv = QLabel(""); self.apkv.setObjectName("hint"); left.addWidget(self.apkv); left.addStretch()
-        glassui.shadow(man, 26, 8, 36); self.sides.addWidget(man)
-
-        # ---- الموظفون: صفحة ويب (QR مشترك) أو تطبيق الحضور (QR لكل موظف) — نفس جدول emp_devices
-        ckf = QFrame(); ckf.setObjectName("card"); eh = QHBoxLayout(ckf); right = QVBoxLayout(); left = QVBoxLayout(); eh.addLayout(right, 1); eh.addLayout(left, 1)
-        right.addWidget(QLabel(T("<b>صفحة الويب (بلا تطبيق)</b> — على نفس شبكة الواي فاي")))
-        self.checkin_url = QLabel(""); self.checkin_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.checkin_url.setLayoutDirection(Qt.LeftToRight); right.addWidget(self.checkin_url)
-        qb = QHBoxLayout()
-        qb.addWidget(icon_btn("إظهار QR", self.show_checkin_qr, "phone", "", "", perm="automation", primary=True))
-        qb.addWidget(icon_btn("لافتة للطباعة", self.save_checkin_poster, "print", "", "", perm="automation")); qb.addStretch(); right.addLayout(qb)
-        self.checkin_qr = QLabel(""); self.checkin_qr.setAlignment(Qt.AlignCenter); self.checkin_qr.hide(); right.addWidget(self.checkin_qr)
-        # لوحة المدير على الجوال (100.10.1)
-        dh = QLabel("📊 <b>لوحة المدير على الجوال</b> — حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً. الدخول بحساب مستخدم البرنامج (مدير أو صلاحية التقارير).")
-        dh.setWordWrap(True); dh.setObjectName("hint"); right.addWidget(dh)
-        self.dash_url = QLabel(""); self.dash_url.setTextInteractionFlags(Qt.TextSelectableByMouse); self.dash_url.setLayoutDirection(Qt.LeftToRight)
-        self.dash_url.setStyleSheet("color:#0F766E;font-weight:800"); right.addWidget(self.dash_url)
-        db_ = QHBoxLayout(); db_.addWidget(icon_btn("QR لوحة المدير", self.show_dash_qr, "chart", "", "", perm="automation")); db_.addStretch(); right.addLayout(db_)
-        self.dash_qr = QLabel(""); self.dash_qr.setAlignment(Qt.AlignCenter); self.dash_qr.hide(); right.addWidget(self.dash_qr)
-        ck_hint = QLabel("أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.")
-        ck_hint.setObjectName("hint"); ck_hint.setWordWrap(True); right.addWidget(ck_hint); right.addStretch()
-        left.addWidget(QLabel(T("<b>تطبيق الحضور (APK)</b>")))
-        qr_row = QHBoxLayout()
-        self.emp_pick = QComboBox(); qr_row.addWidget(self.emp_pick, 1)
-        qr_row.addWidget(icon_btn("QR داخلي", lambda: self.make_emp_qr("lan"), "phone", "", "", perm="automation"))
-        qr_row.addWidget(icon_btn("QR خارجي", lambda: self.make_emp_qr("ext"), "phone", "", "", perm="automation")); left.addLayout(qr_row)
-        self.emp_qr_img = QLabel(""); self.emp_qr_img.setAlignment(Qt.AlignCenter); left.addWidget(self.emp_qr_img)
-        self.emp_qr_txt = QLabel(""); self.emp_qr_txt.setObjectName("hint"); self.emp_qr_txt.setWordWrap(True); self.emp_qr_txt.setTextInteractionFlags(Qt.TextSelectableByMouse); left.addWidget(self.emp_qr_txt)
-        self.emp_sum = QLabel(""); left.addWidget(self.emp_sum)
-        self.emp_devs = self._devtable(left, ("رقم الموظف", "الاسم", "الجهاز", "آخر ظهور", "الحالة", "العنوان"))
-        r4 = QHBoxLayout()
-        r4.addWidget(icon_btn("إلغاء الربط", self.revoke_emp_device, "trash", "", "", perm="automation"))
-        r4.addWidget(icon_btn("نشر تحديث التطبيق", self.publish_checkin_apk, "upload", "", "", perm="automation")); r4.addStretch(); left.addLayout(r4)
-        self.checkin_apkv = QLabel(""); self.checkin_apkv.setObjectName("hint"); left.addWidget(self.checkin_apkv); left.addStretch()
-        glassui.shadow(ckf, 26, 8, 36); self.sides.addWidget(ckf)
-        self.show_side(1)
-
-        self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.start(2000)
-
-    def _devtable(self, layout, heads):
-        t = make_table([T(h) for h in heads]); glassui.table_style(t); t.setMinimumHeight(150); t.setSelectionMode(QAbstractItemView.SingleSelection); layout.addWidget(t, 1); return t
-
-    @staticmethod
-    def _online(ls):
-        try:
-            return (datetime.now() - datetime.strptime(ls, "%Y-%m-%d %H:%M")).total_seconds() < 180
-        except (ValueError, TypeError):
-            return False
-
-    def _fill_devs(self, table, summary, devs, emp):
-        """جدول أجهزة مرتّب مثل نظام الجوال: رقم + اسم + طراز + آخر ظهور + حالة (متصل الآن/غير متصل) + عنوان."""
-        sel = table.currentRow(); rows, cols, ids, on = [], [], [], 0
-        for n, (did, d) in enumerate([x for x in devs.items() if x[1].get("active")], 1):
-            ok = self._online(d.get("last_seen", "")); on += ok
-            num = n
-            if emp:
-                e = self.repo.employee(d.get("emp_id"))
-                num = e["code"] if e else "؟"
-            rows.append((num, d["name"], d.get("dev") or "—", d.get("last_seen") or "لم يتصل", "🟢 متصل الآن" if ok else "⚪ غير متصل", d.get("ip", ""))); cols.append("#10b981" if ok else None); ids.append(did)
-        fill(table, rows, cols)
-        for i, did in enumerate(ids):
-            if table.item(i, 0):
-                table.item(i, 0).setData(Qt.UserRole, did)
-        if sel >= 0 and rows:
-            table.selectRow(min(sel, len(rows) - 1))
-        summary.setText("<span style='font-size:13pt'><b>%d</b> %s &nbsp;·&nbsp; <span style='color:#10b981'><b>%d</b> %s</span></span>" % (len(rows), T("جهاز مرتبط"), on, T("متصل الآن")))
-
-    @staticmethod
-    def _did(table):
-        r = table.currentRow(); it = table.item(r, 0) if r >= 0 else None
-        return it.data(Qt.UserRole) if it else None
-
-    def show_side(self, k):
-        self.side_btns[k].setChecked(True); self.sides.setCurrentIndex(k)
-
-    def srv(self):
-        return getattr(self.win, "mobile", None)
-
-    def refresh(self):
-        from .. import mobile
-        r = self.repo
-        self.on.setChecked(r.setting("mobile_enabled", "0") == "1"); self.port.setValue(int(r.num_setting("mobile_port", 8787))); self.pub.setChecked(r.setting("mobile_public", "0") == "1"); self.ext.setText(r.setting("mobile_external", ""))
-        self.addr.setText("%s:%d" % (mobile.lan_ip(), self.port.value()))
-        v = r.setting("mobile_apk_version", ""); self.apkv.setText("نسخة التطبيق المنشورة للتحديث: %s" % (v or "لا يوجد"))
-        self.checkin_url.setText("https://%s:%d/checkin" % (mobile.lan_ip(), self.port.value()))
-        self.dash_url.setText("https://%s:%d/dash" % (mobile.lan_ip(), self.port.value()))
-        v2 = r.setting("mobile_checkin_apk_version", ""); self.checkin_apkv.setText("نسخة تطبيق الحضور المنشورة للتحديث: %s" % (v2 or "لا يوجد"))
-        cur = self.emp_pick.currentData(); self.emp_pick.clear()
-        for e in r.employees():
-            self.emp_pick.addItem("%s — %s" % (e["code"], e["name_ar"]), e["id"])
-        if cur is not None and self.emp_pick.findData(cur) >= 0:
-            self.emp_pick.setCurrentIndex(self.emp_pick.findData(cur))
-        self.tick()
-
-    def tick(self):
-        s = self.srv()
-        if not s:                                            # 100.17.1: الخادم متوقف هنا — الجداول تظهر والإلغاء يعمل مع ذلك
-            st = self._state()
-            self._fill_devs(self.devs, self.devs_sum, st.devices(), False); self._fill_devs(self.emp_devs, self.emp_sum, st.emp_devices(), True)
-            return
-        self.pend.clear()
-        for p in s.state.pending_list():
-            self.pend.addItem("%s — %s [%s]" % (p["name"], p["ip"], p["pair_id"]))
-        for r in s.state.reset_list():                    # 100.16.1: جوال مدير نسي كلمة سر التطبيق
-            self.pend.addItem("🔑 %s — %s [reset:%s]" % (T("طلب استرجاع كلمة سر التطبيق"), r["name"], r["did"]))
-        self._fill_devs(self.devs, self.devs_sum, s.state.devices(), False)
-        self._fill_devs(self.emp_devs, self.emp_sum, s.state.emp_devices(), True)
-        allv = [d for d in list(s.state.devices().values()) + list(s.state.emp_devices().values()) if d.get("active")]
-        self.st_all.set(len(allv)); self.st_conn.set(sum(1 for d in allv if self._online(d.get("last_seen", "")))); self.st_pend.set(len(s.state.pending_list()) + len(s.state.reset_list()))
-
-    @staticmethod
-    def _id(item):
-        return item.text().rsplit("[", 1)[1].rstrip("]") if item else None
-
-    def save(self):
-        if not self.need("automation"):
-            return False
-        r = self.repo
-        r.set_setting("mobile_enabled", "1" if self.on.isChecked() else "0"); r.set_setting("mobile_port", self.port.value()); r.set_setting("mobile_public", "1" if self.pub.isChecked() else "0")
-        from .. import mobile
-        try:
-            ext = mobile.clean_host(self.ext.text())
-        except ValueError as e:
-            say(self, str(e), True, "ربط الجوال"); return False
-        r.set_setting("mobile_external", ext)
-        if ext and not self.pub.isChecked():
-            self.pub.setChecked(True); r.set_setting("mobile_public", "1")           # الاتصال الخارجي يحتاج السماح بالعناوين العامة
-        err = ""
-        if self.win:
-            err = self.win.apply_mobile()
-        self.log("تعديل إعدادات ربط الجوال")
-        say(self, err or "تم الحفظ.", bool(err), "ربط الجوال"); self.refresh(); return not err
-
-    def make_code(self, mode="lan"):
-        if not self.need("automation"):
-            return
-        if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
-            say(self, "فعّل الربط واحفظ أولاً.", True, "ربط الجوال"); return
-        if mode == "ext" and self.repo.setting("mobile_public", "0") != "1":
-            say(self, "الربط الخارجي مغلق: افتح «خيارات متقدمة»، اكتب العنوان الخارجي، فعّل السماح بالاتصال من خارج الشبكة واحفظ.", True, "ربط الجوال"); return
-        s = self.srv()
-        try:
-            payload = s.qr_payload("00000000", mode)
-        except ValueError as ex:
-            say(self, str(ex), True, "ربط الجوال"); return
-        code = s.state.new_code(); payload = s.qr_payload(code, mode)
-        html = "<div dir='rtl' style='font-size:12pt'>كود الربط (صالح 5 دقائق ولمرة واحدة):<br><b style='font-size:28pt;letter-spacing:6px'>%s %s</b><br>%s:%d</div>" % (code[:4], code[4:], json.loads(payload)["h"], s.port)
-        pm = None
-        try:
-            # نرسم مربعات الكيو آر يدوياً بـ QPainter بدل الاعتماد على Pillow (qrcode[pil]) - يحذف اعتماديّة
-            # ثقيلة كاملة من حجم المثبّت، ولا حاجة لإنتاج PNG وسيط وإعادة تحميله.
-            import qrcode
-            from PySide6.QtGui import QPixmap, QImage, QPainter, QColor
-            qr = qrcode.QRCode(border=2); qr.add_data(payload); qr.make(fit=True)
-            mat = qr.get_matrix(); n = len(mat); scale = max(1, 240 // n); size = n * scale
-            img = QImage(size, size, QImage.Format_RGB32); img.fill(QColor("white"))
-            p = QPainter(img); p.setPen(Qt.NoPen); p.setBrush(QColor("black"))
-            for y, row in enumerate(mat):
-                for x, dark in enumerate(row):
-                    if dark:
-                        p.drawRect(x * scale, y * scale, scale, scale)
-            p.end(); pm = QPixmap.fromImage(img)
-        except Exception:
-            pm = None
-        if pm and not pm.isNull():
-            self.codebox.setPixmap(pm.scaled(240, 240, Qt.KeepAspectRatio)); self.codebox.setToolTip(payload); self.paylbl.setText("نص الربط (للّصق في التطبيق إن تعذّر المسح):\n" + payload)
-        else:
-            self.codebox.setText(html); self.paylbl.setText("نص الربط (للّصق في التطبيق):\n" + payload)
-        self.log("إنشاء كود ربط جوال")
-
-    def find_ip(self):
-        from .. import mobile
-        if not self.need("automation"):
-            return
-
-        def done(ip, err):
-            if err:
-                say(self, str(err), True, "ربط الجوال")
-            else:
-                self.ext.setText(ip); say(self, "عنوانك الخارجي: %s\nاضغط «حفظ وتطبيق» ثم افتح المنفذ في الراوتر." % ip, False, "ربط الجوال")
-        pages.run_bg(self, mobile.public_ip, done)
-
-    def decide(self, ok):
-        if not self.need("automation"):
-            return
-        pid = self._id(self.pend.currentItem()); s = self.srv()
-        if pid and s and pid.startswith("reset:"):
-            if ok:
-                self._show_reset_code(s, pid[6:])
-            else:
-                s.state.resets.pop(pid[6:], None)
-            self.tick(); return
-        if pid and s:
-            s.state.decide(pid, ok); self.tick()
-
-    def _show_reset_code(self, s, did):
-        code = s.state.reset_code(did)
-        if not code:
-            say(self, "هذا الجوال غير مرتبط", False); return
-        name = s.state.devices().get(did, {}).get("name", "")
-        from PySide6.QtWidgets import QMessageBox
-        QMessageBox.information(self, T("كود استرجاع كلمة السر"), "%s: %s\n\n%s\n\n        %s  %s\n\n%s" % (
-            T("الجوال"), name, T("أعطِ صاحب الجوال هذا الكود ليكتبه في شاشة «نسيت كلمة السر» بتطبيق المدير:"), code[:3], code[3:],
-            T("صالح 10 دقائق ولمرة واحدة. لا تعطه إلا لصاحب الجوال نفسه بعد التأكد من هويته.")))
-
-    def reset_pin_code(self):
-        """كود استرجاع كلمة سر تطبيق المدير للجوال المحدد (حتى بلا طلب من الجوال)."""
-        if not self.need("automation"):
-            return
-        did = self._did(self.devs); s = self.srv()
-        if not (did and s):
-            say(self, "اختر جوالاً من القائمة أولاً", False); return
-        self._show_reset_code(s, did); self.tick()
-
-    def device_perms(self):
-        """100.16.1: صلاحيات جوال المدير المحدد (لوحة مباشرة، موظفون، طلبات، تقارير، مبالغ، تعاميم، حدود الساعات)."""
-        if not self.need("automation"):
-            return
-        did = self._did(self.devs); s = self.srv()
-        if not (did and s):
-            say(self, "اختر جوالاً من القائمة أولاً", False); return
-        from .. import mobile
-        from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QVBoxLayout
-        dev = s.state.devices().get(did, {}); cur = mobile.dev_perms(dev)
-        d = QDialog(self); d.setWindowTitle(T("صلاحيات الجوال") + " — " + dev.get("name", "")); d.setLayoutDirection(Qt.RightToLeft); d.setMinimumWidth(380)
-        v = QVBoxLayout(d); v.addWidget(QLabel(T("علّم ما يُسمح لهذا الجوال برؤيته وفعله في تطبيق المدير:")))
-        boxes = {}
-        for k, label in mobile.MGR_PERMS:
-            c = QCheckBox(T(label)); c.setChecked(k in cur); v.addWidget(c); boxes[k] = c
-        bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); v.addWidget(bb)
-        if d.exec() == QDialog.Accepted:
-            s.state.set_perms(did, [k for k, c in boxes.items() if c.isChecked()]); self.tick()
-
-    def _state(self):
-        """100.17.1: حالة الجوالات حتى لو خادم الجوال متوقف على هذا الجهاز (كان «إلغاء الربط» لا يفعل شيئاً بصمت)."""
-        s = self.srv()
-        if s:
-            return s.state
-        from .. import mobile
-        return mobile.State(self.repo)
-
-    def _unlink(self, table, emp):
-        if not self.need("automation"):
-            return
-        did = self._did(table)
-        if not did:
-            return say(self, "اختر الجوال من الجدول أولاً ثم اضغط «إلغاء الربط».", True, "إلغاء الربط")
-        st = self._state(); devs = st.emp_devices() if emp else st.devices(); name = devs.get(did, {}).get("name", did)
-        if not ask(self, "إلغاء ربط جوال «%s»؟\nلن يستطيع هذا الجوال الاتصال بالبرنامج حتى يُربط من جديد." % name):
-            return
-        ok = st.revoke_emp(did) if emp else st.revoke(did)
-        self.log("إلغاء ربط %s: %s" % ("جوال حضور" if emp else "جوال مدير", name))
-        self.tick() if self.srv() else self._fill_devs(table, self.emp_sum if emp else self.devs_sum, st.emp_devices() if emp else st.devices(), emp)
-        say(self, ("تم إلغاء ربط «%s» ✓ — سيظهر على الجوال أن الربط أُلغي." % name) if ok else "هذا الجوال غير موجود في القائمة.", not ok, "إلغاء الربط")
-
-    def revoke(self):
-        self._unlink(self.devs, False)
-
-    def revoke_emp_device(self):
-        self._unlink(self.emp_devs, True)
-
-    def _checkin_ready(self):
-        if not self.need("automation"):
-            return ""
-        if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
-            say(self, "فعّل «تفعيل الربط مع الجوال» واضغط «حفظ وتطبيق» أولاً.", True, "ربط الجوال"); return ""
-        from .. import mobile
-        return "https://%s:%d/checkin" % (mobile.lan_ip(), self.srv().port)
-
-    def show_dash_qr(self):
-        if self.repo.setting("mobile_enabled", "0") != "1":
-            return say(self, "فعّل خادم الجوال أولاً (الخيار أعلى الصفحة) ثم احفظ.", True, "لوحة المدير")
-        from . import more
-        try:
-            self.dash_qr.setPixmap(QPixmap.fromImage(more.qr_image(self.dash_url.text(), 200))); self.dash_qr.show()
-        except ImportError:
-            say(self, "مكتبة QR غير متوفرة؛ استخدم الرابط المكتوب.", True, "لوحة المدير")
-        say(self, "افتح الرابط من جوال على نفس الشبكة. سيظهر تحذير شهادة أمان (لأن الشهادة ذاتية لهذا الجهاز) — اختر «متابعة».", False, "لوحة المدير")
-
-    def show_checkin_qr(self):
-        url = self._checkin_ready()
-        if url:
-            from . import more
-            try:
-                self.checkin_qr.setPixmap(QPixmap.fromImage(more.qr_image(url, 200))); self.checkin_qr.show()
-            except ImportError:
-                say(self, "مكتبة QR غير متوفرة؛ استخدم الرابط المكتوب.", True, "ربط الجوال")
-
-    def save_checkin_poster(self):
-        url = self._checkin_ready()
-        if not url:
-            return
-        path, _ = QFileDialog.getSaveFileName(self, "لافتة QR", "checkin_qr.pdf", "PDF (*.pdf)")
-        if not path:
-            return
-        import tempfile
-        from . import more, pdf
-        try:
-            png = os.path.join(tempfile.mkdtemp(prefix="aurex_qr_"), "qr.png"); more.qr_image(url, 600).save(png, "PNG")
-            pdf.write(path, more.qr_poster_html(url, png))
-        except (OSError, ImportError) as ex:
-            return say(self, "تعذّر إنشاء اللافتة: %s" % ex, True)
-        say(self, "تم الحفظ:\n" + path)
-
-    def make_emp_qr(self, mode="lan"):
-        if not self.need("automation"):
-            return
-        if self.repo.setting("mobile_enabled", "0") != "1" or not self.srv() or not self.srv().httpd:
-            say(self, "فعّل الربط واحفظ أولاً.", True, "ربط الجوال"); return
-        eid = self.emp_pick.currentData()
-        if eid is None:
-            say(self, "اختر موظفاً أولاً.", True, "ربط الجوال"); return
-        name = self.emp_pick.currentText()
-        if mode == "ext" and self.repo.setting("mobile_public", "0") != "1":
-            say(self, "الربط الخارجي مغلق: افتح «خيارات متقدمة»، اكتب العنوان الخارجي، فعّل السماح بالاتصال من خارج الشبكة واحفظ.", True, "ربط الجوال"); return
-        s = self.srv()
-        try:
-            s.qr_payload_emp("x", mode)
-        except ValueError as ex:
-            say(self, str(ex), True, "ربط الجوال"); return
-        token = s.state.emp_qr_token(eid); payload = s.qr_payload_emp(token, mode)
-        pm = None
-        try:
-            import qrcode
-            from PySide6.QtGui import QPixmap, QImage, QPainter, QColor
-            qr = qrcode.QRCode(border=2); qr.add_data(payload); qr.make(fit=True)
-            mat = qr.get_matrix(); n = len(mat); scale = max(1, 240 // n); size = n * scale
-            img = QImage(size, size, QImage.Format_RGB32); img.fill(QColor("white"))
-            p = QPainter(img); p.setPen(Qt.NoPen); p.setBrush(QColor("black"))
-            for y, row in enumerate(mat):
-                for x, dark in enumerate(row):
-                    if dark:
-                        p.drawRect(x * scale, y * scale, scale, scale)
-            p.end(); pm = QPixmap.fromImage(img)
-        except Exception:
-            pm = None
-        if pm and not pm.isNull():
-            self.emp_qr_img.setPixmap(pm.scaled(170, 170, Qt.KeepAspectRatio)); self.emp_qr_img.setToolTip(payload)
-        else:
-            self.emp_qr_img.setText(payload)
-        self.emp_qr_txt.setText(("رمز تفعيل %s لموظف: %s — صالح 10 دقائق ولمرة واحدة." % ("خارجي" if mode == "ext" else "داخلي", name)))
-        self.log("إنشاء QR تفعيل تطبيق حضور لموظف: %s" % name)
-
-    def publish_checkin_apk(self):
-        if not self.need("automation"):
-            return
-        import shutil
-        from .. import mobile
-        path, _ = QFileDialog.getOpenFileName(self, "اختر ملف تطبيق الحضور", "", "تطبيق أندرويد (*.apk)") if not pages.SYNC else ("", "")
-        if not path:
-            return
-        ver, ok = QInputDialog.getText(self, "نسخة تطبيق الحضور", "رقم النسخة (مثل 1.0.0):")
-        if not ok or not ver.strip():
-            return
-        shutil.copyfile(path, mobile.checkin_apk_path()); self.repo.set_setting("mobile_checkin_apk_version", ver.strip()); self.log("نشر تحديث تطبيق الحضور %s" % ver.strip())
-        self.refresh(); say(self, "نُشر التحديث. سيظهر لجوالات الحضور المرتبطة عند اتصالها.", False, "ربط الجوال")
-
-    def publish_apk(self):
-        if not self.need("automation"):
-            return
-        import shutil
-        from .. import mobile
-        path, _ = QFileDialog.getOpenFileName(self, "اختر ملف التطبيق", "", "تطبيق أندرويد (*.apk)") if not pages.SYNC else ("", "")
-        if not path:
-            return
-        ver, ok = QInputDialog.getText(self, "نسخة التطبيق", "رقم النسخة (مثل 1.0.1):")
-        if not ok or not ver.strip():
-            return
-        shutil.copyfile(path, mobile.apk_path()); self.repo.set_setting("mobile_apk_version", ver.strip()); self.log("نشر تحديث التطبيق %s" % ver.strip())
-        self.refresh(); say(self, "نُشر التحديث. سيظهر للجوالات المرتبطة عند اتصالها.", False, "ربط الجوال")
-
-
 # الشجرة التفصيلية: كيف كل وحدة بالبرنامج مربوطة بالباقي فعلياً بالكود (ثابتة، مش حالة حية) — كل عقدة:
 # (الاسم، الوصف، [أبناء]). تُبنى مرّة وحدة بـ _build_tree. الخانة الرئيسية "القاعدة" لأن كل شيء يمرّ فيها.
 # كل عقدة: (الاسم، الوصف، أيقونة (الاسم، لون1، لون2) أو None، الأبناء) — الأيقونة توضّح طبيعة كل جزء
@@ -886,159 +515,6 @@ CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server
     ("التحديث التلقائي (selfupdate)", "الوحيد اللي يتصل بالإنترنت خارج الشبكة المحلية دايماً؛ يقرأ ملف الإصدار من مستودع التحديث على GitHub (إن ضُبط) ويُنزّل المثبّت الجديد فقط عند الموافقة", ("cycle", "#22c55e", "#0ea5e9"), []),
     ("النسخ الاحتياطي (backup)", "ينسخ أو يستعيد ملف القاعدة نفسه مباشرة (مشفّراً بكلمة سر)؛ لا علاقة له بالأجهزة أو الإنترنت", ("db", "#10b981", "#0ea5e9"), []),
 ])
-
-
-class CircularConnectionDiagram(QWidget):
-    """شجرة التربيط الحيّة بشكل "نظام دائرة": شارة AUREX HR PRO بالمركز، وحولها كل جزء متصل بالبرنامج
-    الآن (قاعدة البيانات، الترخيص، أجهزة البصمة، ربط الجوال، تيليجرام، نسخة البرنامج) على محيط دائرة،
-    كل واحدة بخط يربطها بالمركز بلون حالتها (أخضر=متصل، أحمر=معطّل، رمادي=غير مفعّل) — مطابقة لمخطط
-    Status.dc.html المعتمد، بدل جدول النقاط النصّي القديم."""
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.nodes = []  # كل عنصر: (label, icon_name, ok_or_none, detail)
-        self.setMinimumHeight(480); self.setMouseTracking(True)
-
-    def sizeHint(self):
-        return QSize(900, self.minimumHeight())
-
-    def set_nodes(self, nodes):
-        self.nodes = nodes; self.update()
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e); self.update()
-
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        w, h = self.width(), self.height()
-        bg = QPainterPath(); bg.addRoundedRect(QRectF(0, 0, w, h), 18, 18)
-        bgrad = QLinearGradient(0, 0, w, h); bgrad.setColorAt(0, QColor("#FFFFFF")); bgrad.setColorAt(.55, QColor("#F5F8FF")); bgrad.setColorAt(1, QColor("#EEF2FF"))
-        p.fillPath(bg, QBrush(bgrad))
-        n = max(1, len(self.nodes))
-        cx, cy = w / 2.0, h / 2.0
-        r = max(80, min(w, h) / 2 - 92)
-        node_r = 34
-        import math
-        pts = []
-        for i, (label, icon, ok, detail) in enumerate(self.nodes):
-            ang = -math.pi / 2 + i * (2 * math.pi / n)
-            x, y = cx + r * math.cos(ang), cy + r * math.sin(ang)
-            pts.append((x, y))
-        color = lambda ok: QColor("#22c55e") if ok is True else (QColor("#ef4444") if ok is False else QColor("#55636F"))
-        # خطوط الربط (من المركز لكل عقدة)، بلون حالتها، متقطّعة بلطف
-        for (x, y), (label, icon, ok, detail) in zip(pts, self.nodes):
-            pen = QPen(color(ok)); pen.setWidthF(2); pen.setStyle(Qt.DashLine); pen.setDashPattern([3, 4]); p.setPen(pen)
-            p.drawLine(QPointF(cx, cy), QPointF(x, y))
-        # الشارة المركزية: AUREX HR PRO
-        cr = 46
-        glow = QRadialGradient(QPointF(cx, cy), cr * 1.8)
-        glow.setColorAt(0, QColor(37, 99, 235, 130)); glow.setColorAt(1, QColor(37, 99, 235, 0))
-        p.setPen(Qt.NoPen); p.setBrush(QBrush(glow)); p.drawEllipse(QPointF(cx, cy), cr * 1.8, cr * 1.8)
-        cg = QLinearGradient(cx - cr, cy - cr, cx + cr, cy + cr)
-        cg.setColorAt(0, QColor("#2563EB")); cg.setColorAt(.6, QColor("#2563EB")); cg.setColorAt(1, QColor("#2563EB"))
-        p.setBrush(QBrush(cg)); p.setPen(QPen(QColor(255, 255, 255, 90), 2)); p.drawEllipse(QPointF(cx, cy), cr, cr)
-        p.setPen(QColor("#ffffff")); f = QFont("Georgia", 20); f.setBold(True); p.setFont(f)
-        p.drawText(QRectF(cx - cr, cy - cr, cr * 2, cr * 2), Qt.AlignCenter, "A")
-        p.setPen(QColor("#1E293B")); f2 = QFont(fonts.family(), 9); f2.setBold(True); p.setFont(f2)
-        p.drawText(QRectF(cx - 70, cy + cr + 6, 140, 18), Qt.AlignCenter, "AUREX HR PRO")
-        # العقد المحيطة: شارة زجاجية + تسمية + حالة
-        self._hit = []
-        for (x, y), (label, icon, ok, detail) in zip(pts, self.nodes):
-            badge_pm = theme.badge(icon, "#2563EB", "#2563EB", int(node_r * 2)).pixmap(int(node_r * 2), int(node_r * 2))
-            p.drawPixmap(int(x - node_r), int(y - node_r), badge_pm)
-            dot_c = color(ok)
-            p.setBrush(QBrush(dot_c)); p.setPen(QPen(QColor("#FFFFFF"), 2))
-            p.drawEllipse(QPointF(x - node_r * .78, y + node_r * .78), 7, 7)
-            p.setPen(QColor("#1E293B")); f3 = QFont(fonts.family(), 8); f3.setBold(True); p.setFont(f3)
-            p.drawText(QRectF(x - 70, y + node_r + 6, 140, 16), Qt.AlignCenter, T(label))
-            p.setPen(dot_c); f4 = QFont(fonts.family(), 7.5); p.setFont(f4)
-            p.drawText(QRectF(x - 90, y + node_r + 22, 180, 28), Qt.AlignCenter | Qt.TextWordWrap, detail[:46])
-            self._hit.append((QRectF(x - node_r, y - node_r, node_r * 2, node_r * 2), label, detail))
-        p.end()
-
-    def mouseMoveEvent(self, e):
-        pos = e.position() if hasattr(e, "position") else e.localPos()
-        for rect, label, detail in getattr(self, "_hit", []):
-            if rect.contains(pos):
-                self.setToolTip("%s — %s" % (T(label), detail)); return
-        self.setToolTip("")
-
-
-class ConnectionDiagram(QWidget):
-    """رسم «شجرة الترابط» كنظام أيقونات متصلة بخطوط — بدل جدول نصي بعمودين كان صعب القراءة بنظرة واحدة.
-    كل وحدة = شارة أيقونة ملوّنة باسمها، وخط يصلها بالوحدة الأم (الجذر = القاعدة، وتحت «المستودع Repo»
-    تحديداً أبناؤه السبعة بخط منفصل يوصلهم فيه هو بالذات لا بالجذر مباشرة). التفاصيل الكاملة بتلميحة (tooltip)
-    عند المرور فوق أي عقدة، فما يضل محتاج يقرأ كل سطر نص عشان يفهم الصورة العامة."""
-    NODE_W, NODE_H, HGAP, VGAP = 168, 86, 14, 44
-
-    def __init__(self, tree, parent=None):
-        super().__init__(parent)
-        self.root_name, self.root_desc, self.root_icon, self.children = tree
-        self._rects = []
-        self.setMinimumHeight(420)
-
-    def sizeHint(self):
-        return QSize(900, self.minimumHeight())
-
-    def resizeEvent(self, e):
-        super().resizeEvent(e); self.update()
-
-    def _rows(self, items, top_y, width):
-        per_row = max(1, int((width - 20 + self.HGAP) // (self.NODE_W + self.HGAP)))
-        rects, y = [], top_y
-        for i in range(0, len(items), per_row):
-            row = items[i:i + per_row]
-            row_w = len(row) * self.NODE_W + (len(row) - 1) * self.HGAP
-            start_x = (width - row_w) / 2
-            for j in range(len(row)):
-                rects.append(QRectF(start_x + j * (self.NODE_W + self.HGAP), y, self.NODE_W, self.NODE_H))
-            y += self.NODE_H + self.VGAP
-        return rects, y
-
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w = self.width(); self._rects = []
-        root_rect = QRectF((w - self.NODE_W) / 2, 14, self.NODE_W, self.NODE_H)
-        self._draw_node(p, root_rect, self.root_name, self.root_icon)
-        self._rects.append((root_rect, self.root_name, self.root_desc))
-        child_rects, y = self._rows(self.children, root_rect.bottom() + self.VGAP, w)
-        pen = QPen(QColor(100, 116, 139, 150)); pen.setWidthF(1.6)
-        rb = (root_rect.center().x(), root_rect.bottom())
-        for rect, (name, desc, icon, kids) in zip(child_rects, self.children):
-            self._draw_node(p, rect, name, icon); self._rects.append((rect, name, desc))
-            p.setPen(pen); p.drawLine(int(rb[0]), int(rb[1]), int(rect.center().x()), int(rect.top()))
-        for rect, (name, desc, icon, kids) in zip(child_rects, self.children):
-            if kids:
-                grandchild_rects, gy = self._rows(kids, y, w)
-                pb = (rect.center().x(), rect.bottom()); pen2 = QPen(QColor(100, 116, 139, 110)); pen2.setWidthF(1.2)
-                for grect, (gname, gdesc, gicon, _) in zip(grandchild_rects, kids):
-                    self._draw_node(p, grect, gname, gicon, small=True); self._rects.append((grect, gname, gdesc))
-                    p.setPen(pen2); p.drawLine(int(pb[0]), int(pb[1]), int(grect.center().x()), int(grect.top()))
-                y = gy
-        if int(y) + 10 != self.minimumHeight():
-            self.setMinimumHeight(int(y) + 10)
-        p.end()
-
-    def _draw_node(self, p, rect, name, icon, small=False):
-        path = QPainterPath(); path.addRoundedRect(rect, 14, 14)
-        bg = QLinearGradient(rect.topLeft(), rect.bottomRight()); bg.setColorAt(0, QColor(255, 255, 255, 235)); bg.setColorAt(1, QColor(232, 241, 242, 215))
-        p.fillPath(path, bg); p.setPen(QPen(QColor(37, 99, 235, 100), 1.2)); p.drawPath(path)
-        sz = 28 if small else 34
-        if icon:
-            ic, c1, c2 = icon
-            pm = theme.badge(ic, c1, c2, sz).pixmap(sz, sz)
-            p.drawPixmap(int(rect.center().x() - sz / 2), int(rect.top() + 7), pm)
-        f = QFont(p.font()); f.setPointSizeF(7.6 if small else 8.4); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#0F2A43")))
-        txt = QRectF(rect.x() + 4, rect.top() + 7 + sz + 4, rect.width() - 8, rect.height() - (7 + sz + 8))
-        p.drawText(txt, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, name)
-
-    def event(self, e):
-        if e.type() == e.Type.ToolTip:
-            pos = e.pos()
-            for rect, name, desc in self._rects:
-                if rect.contains(pos):
-                    QToolTip.showText(e.globalPos(), "<b>%s</b><br>%s" % (name, desc), self)
-                    return True
-            QToolTip.hideText()
-        return super().event(e)
 
 
 class DoorGatesDiagram(QWidget):
@@ -1419,11 +895,8 @@ class ConnectionStatusPage(Page):
         kind = "SQL Server" if r.db.kind == "mssql" else "SQLite"
         n_emp = len(r.employees())
         mob = next((x for x in rows if x[0] == "ربط الجوال"), None); tg = next((x for x in rows if x[0] == "تقارير تيليجرام"), None)
-        try:
-            sync_min = int(float(r.setting("sync_min", "0") or 0))
-        except ValueError:
-            sync_min = 0
-        auto_on = sync_min > 0
+        from .. import automation as _au
+        sync_min = _au.interval(r); auto_on = sync_min > 0
         last_bk = (r.setting("last_sched_backup", "") or "")[:16] or "—"
         cards = [("قاعدة البيانات", "db", db_ok, "متصلة" if db_ok else "خلل", "%s · %d موظف" % (kind, n_emp), 1.0 if db_ok else 0.1),
                  ("الترخيص", "key", bool(i), "فعّال" if i else "غير مفعّل", ("صالح حتى %s" % (i.get("exp") or "دائم")) if i else "فعّل البرنامج من «الترخيص»", 1.0 if i else 0.1),

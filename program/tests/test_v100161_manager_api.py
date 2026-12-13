@@ -35,7 +35,8 @@ def _call(st, dev, method, path, body=None):
 
 
 def _paired(r):
-    st = mobile.State(r); p = st.pair(st.new_code(), "جوال المدير", "t", mobile.CERT_APP_SHA256, "127.0.0.1"); st.decide(p["pair_id"], True)
+    r.set_setting("mgr_pair_account", "0")                       # 100.24.0: الطبقة الثالثة مختبرة في test_v10024_shield
+    st = mobile.State(r); code = st.new_code(); p = st.pair(code, "جوال المدير", "t", mobile.CERT_APP_SHA256, "127.0.0.1", st.vcode); st.decide(p["pair_id"], True)
     return st, st.poll(p["pair_id"], p["poll"])
 
 
@@ -98,24 +99,20 @@ def test_device_perms_dialog(monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QCheckBox, QDialog
     app = QApplication.instance() or QApplication([])
-    from zkdesk.gui import sys_pages
+    from zkdesk.gui import shield_pages                       # 100.25.0: صلاحيات جوال المدير من «ربط جوال المدير»
     r = _repo(); r.set_setting("mobile_enabled", "1"); st, dev = _paired(r)
-
-    class Srv:
-        state = st
     page = type("P", (), {})()
-    page.need = lambda k: True; page.srv = lambda: Srv; page.devs = None; page._did = lambda w: dev["device_id"]; page.tick = lambda: None
+    page.state = lambda: st; page.devs = None; page.tick = lambda: None
+    monkeypatch.setattr(shield_pages, "sel_data", lambda t: dev["device_id"])
 
     def fake_exec(self):
         for c in self.findChildren(QCheckBox)[2:]:
             c.setChecked(False)
         return QDialog.Accepted
     monkeypatch.setattr(QDialog, "exec", fake_exec)
-    monkeypatch.setattr(sys_pages.QDialog if hasattr(sys_pages, "QDialog") else QDialog, "__init__", QDialog.__init__, raising=False)
-    cls = next(c for c in vars(sys_pages).values() if isinstance(c, type) and hasattr(c, "device_perms"))
     orig = QDialog.__init__
     monkeypatch.setattr(QDialog, "__init__", lambda self, parent=None, *a: orig(self))        # الصفحة الوهمية ليست QWidget
-    cls.device_perms(page)
+    shield_pages.MgrLinkPage.edit_perms(page)
     assert mobile.dev_perms(st.devices()[dev["device_id"]]) == ["live", "employees"]
 
 

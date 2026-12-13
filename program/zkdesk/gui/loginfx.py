@@ -1,14 +1,13 @@
-"""واجهة الدخول الجديدة (100.14.0): بطاقة مقسومة — لوحة العلامة الملكية (كحلي متدرّج للذهبي، الشعار بحلقاته،
-ساعة حيّة، تحية حسب الوقت، اسم الشركة) + نموذج الدخول (إظهار كلمة السر، تنبيه Caps Lock، زر دخول ذهبي)."""
-import math
+"""واجهة الدخول (100.29.0: نافذة دائرية فقط بشكل C مع شبكة متحركة — كانت 100.28.0 — التصميم المعتمد «الدائرة الذهبية»): خلفية كحلية داكنة، ودائرة ذهبية كبيرة بوسط النافذة
+فيها الشعار ونموذج الدخول كاملاً (إظهار كلمة السر، تنبيه Caps Lock، زر دخول ذهبي). نفس الشكل لشاشة القفل.
+الرسم خطوط وتدرّجات فقط بلا صور خلفية، فتفتح فوراً."""
 import sys
 from datetime import datetime
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QToolButton, QVBoxLayout, QWidget
 
-from . import fonts
+from . import design2
 
 DAYS = ("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")
@@ -36,51 +35,11 @@ def caps_on():
         return False
 
 
-class BrandPanel(QWidget):
-    """اللوحة الملكية: تدرّج كحلي→ذهبي، أقواس ذهبية متحركة ببطء، الشعار داخل حلقات، الساعة والتاريخ والتحية."""
-    def __init__(self, logo, company="", version=""):
-        super().__init__(); self.logo, self.company, self.version, self.t = logo, company, version, 0.0
-        self.setMinimumSize(270, 380)
-        self._tm = QTimer(self); self._tm.timeout.connect(self._tick); self._tm.start(50)
-
-    def _tick(self):
-        self.t += 0.05; self.update()
-
-    def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect())
-        clip = QPainterPath(); clip.addRoundedRect(r, 22, 22); p.setClipPath(clip)
-        g = QLinearGradient(r.topRight(), r.bottomLeft())
-        g.setColorAt(0, QColor("#0B1430")); g.setColorAt(.55, QColor("#1E3A8A")); g.setColorAt(1, QColor("#7C4A10")); p.fillPath(clip, g)
-        glow = QRadialGradient(QPointF(r.width() * .5, r.height() * .34), r.width() * .7)
-        glow.setColorAt(0, QColor(232, 199, 122, 70)); glow.setColorAt(1, QColor(232, 199, 122, 0)); p.fillRect(r, glow)
-        cx, cy = r.width() / 2, r.height() * .30
-        for i, rad in enumerate((62, 80, 98)):                     # أقواس ذهبية تدور ببطء حول الشعار
-            pen = QPen(QColor(232, 199, 122, 170 - i * 45)); pen.setWidthF(2.2 - i * .5); pen.setCapStyle(Qt.RoundCap); p.setPen(pen)
-            a = (self.t * (18 - i * 5) * (1 if i % 2 == 0 else -1)) % 360
-            p.drawArc(QRectF(cx - rad, cy - rad, rad * 2, rad * 2), int(a * 16), int((200 - i * 40) * 16))
-        for k in range(14):                                          # نجوم ذهبية صغيرة تتلألأ
-            x = (k * 97.3) % r.width(); y = (k * 61.7) % r.height()
-            al = int(60 + 60 * math.sin(self.t * 1.4 + k))
-            p.setPen(Qt.NoPen); p.setBrush(QColor(243, 223, 166, max(0, al))); p.drawEllipse(QPointF(x, y), 1.6, 1.6)
-        p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 245)); p.drawEllipse(QPointF(cx, cy), 50, 50)
-        ring = QPen(QColor("#E8C77A")); ring.setWidthF(3); p.setPen(ring); p.setBrush(Qt.NoBrush); p.drawEllipse(QPointF(cx, cy), 50, 50)
-        if self.logo and not self.logo.isNull():
-            lg = self.logo.scaled(72, 72, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            p.drawPixmap(int(cx - lg.width() / 2), int(cy - lg.height() / 2), lg)
-        fam = fonts.family(); now = datetime.now()
-        def txt(y, s, px, col, bold=True, h=40):
-            f = QFont(fam); f.setPixelSize(px); f.setBold(bold); p.setFont(f); p.setPen(QColor(col))
-            p.drawText(QRectF(16, y, r.width() - 32, h), Qt.AlignHCenter | Qt.AlignVCenter | Qt.TextWordWrap, s)
-        txt(cy + 62, "AUREX HR PRO", 21, "#FFFFFF", h=30)
-        txt(cy + 88, "نظام الحضور والرواتب", 11, "#E8C77A", h=22)
-        ln = QPen(QColor(232, 199, 122, 150)); ln.setWidthF(1.4); p.setPen(ln); p.drawLine(QPointF(cx - 44, cy + 116), QPointF(cx + 44, cy + 116))
-        txt(cy + 120, now.strftime("%H:%M"), 32, "#FFFFFF", h=42)
-        txt(cy + 160, "%s %d %s %d" % (DAYS[now.weekday()], now.day, MONTHS[now.month - 1], now.year), 11, "#DBE4F5", False, 22)
-        txt(cy + 180, greeting(now.hour), 13, "#F3DFA6", h=26)
-        if self.company:
-            txt(r.height() - 50, self.company, 11, "#FFFFFF", h=24)
-        txt(r.height() - 30, self.version, 9, "#C7D2FE", False, 20)
-        p.end()
+class CircleBackdrop(design2.CirclePanel):
+    """100.29.0 — شكل C المعتمد: النافذة دائرة فقط (بلا إطار)، كحلية بخط ذهبي رفيع وشبكة ذهبية متحركة بداخلها،
+    والإصدار صغير بأسفل الدائرة. الحركة تتوقف تلقائياً عند إخفاء النافذة."""
+    def __init__(self, company="", version=""):
+        super().__init__(version); self.company = company
 
 
 def eye_button(edit):
@@ -98,43 +57,53 @@ def eye_button(edit):
 
 
 def login_shell(dlg, title, sub, logo, company="", version=""):
-    """يرجع QVBoxLayout للنموذج داخل البطاقة المقسومة."""
-    dlg.setObjectName("loginwin"); dlg.setMinimumSize(700, 430); dlg.setMaximumWidth(700)
-    outer = QHBoxLayout(dlg); outer.setContentsMargins(10, 10, 10, 10); outer.setSpacing(0)
-    card = QFrame(); card.setObjectName("logincard2"); outer.addWidget(card)
-    h = QHBoxLayout(card); h.setContentsMargins(7, 7, 7, 7); h.setSpacing(0)
-    dlg.brand = BrandPanel(logo, company, version); h.addWidget(dlg.brand, 5)   # يمين (RTL)
-    form = QWidget(); form.setObjectName("loginform"); h.addWidget(form, 6)
-    v = QVBoxLayout(form); v.setContentsMargins(28, 14, 28, 12); v.setSpacing(4)
+    """يرجع QVBoxLayout للنموذج داخل الدائرة. النافذة نفسها دائرية بلا إطار وتُسحب بالماوس؛ زر ✕ صغير أعلاها."""
+    dlg.setObjectName("loginwin"); size = design2.circle_size(700); design2.make_round(dlg, size)
+    outer = QVBoxLayout(dlg); outer.setContentsMargins(0, 0, 0, 0)
+    dlg.brand = CircleBackdrop(company, version); outer.addWidget(dlg.brand)
+    lay = QVBoxLayout(dlg.brand); lay.setContentsMargins(0, int(size * .055), 0, int(size * .12)); lay.setSpacing(0)
+    dlg.close_dot = design2.CloseDot(); dlg.close_dot.clicked.connect(dlg.reject); lay.addWidget(dlg.close_dot, 0, Qt.AlignHCenter)
+    mid = QHBoxLayout(); mid.addStretch()
+    form = QWidget(); form.setObjectName("loginform"); form.setFixedWidth(int(min(360, size * .52))); mid.addWidget(form); mid.addStretch()
+    lay.addLayout(mid, 1)
+    v = QVBoxLayout(form); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(4)
     v.addStretch(1)
-    t = QLabel(title); t.setObjectName("logintitle"); v.addWidget(t)
+    dlg.logo_spin = design2.LogoSpinner(logo, int(size * .17)); v.addWidget(dlg.logo_spin, 0, Qt.AlignHCenter)
+    brand = QLabel("AUREX"); brand.setObjectName("loginbrand"); brand.setAlignment(Qt.AlignCenter); v.addWidget(brand)
+    tag = QLabel("H R   P R O"); tag.setObjectName("logintag"); tag.setAlignment(Qt.AlignCenter); v.addWidget(tag)
+    v.addSpacing(6)
+    if title:
+        t = QLabel(title); t.setObjectName("logintitle"); t.setAlignment(Qt.AlignCenter); v.addWidget(t)
     if sub:
-        s = QLabel(sub); s.setObjectName("loginsub"); s.setWordWrap(True); v.addWidget(s)
-    bar = QFrame(); bar.setFixedSize(48, 3); bar.setObjectName("logingold"); v.addWidget(bar); v.addSpacing(4)
+        s = QLabel(sub); s.setObjectName("loginsub"); s.setWordWrap(True); s.setAlignment(Qt.AlignCenter); v.addWidget(s)
+    v.addSpacing(4)
+    QTimer.singleShot(0, lambda: design2.center_on_screen(dlg))
     return v
 
 
 QSS = """
-QDialog#loginwin { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #E9EEF8, stop:1 #F6F0E2); }
-QDialog#loginwin QFrame#logincard2 { background: #FFFFFF; border: 1px solid #E5D7AE; border-radius: 22px; }
+QDialog#loginwin { background: transparent; }
 QDialog#loginwin QWidget#loginform { background: transparent; }
-QDialog#loginwin QLabel { color: #0F172A; background: transparent; }
-QDialog#loginwin QLabel#logintitle { font-size: 20px; font-weight: 900; color: #0B1430; }
-QDialog#loginwin QLabel#loginsub { font-size: 11px; color: #64748B; }
-QDialog#loginwin QFrame#logingold { border-radius: 2px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
-QDialog#loginwin QLabel#authfield { color: #1E293B; font-weight: 800; font-size: 12px; margin-top: 3px; }
-QDialog#loginwin QLineEdit { background: #F8FAFC; color: #0F172A; border: 2px solid #E2E8F0; border-radius: 11px; padding: 4px 10px; font-size: 13px; min-height: 24px; }
-QDialog#loginwin QLineEdit:focus { background: #FFFFFF; border-color: #C9973A; }
-QDialog#loginwin QToolButton#eyebtn { border: none; background: transparent; font-size: 16px; color: #475569; }
-QDialog#loginwin QToolButton#eyebtn:checked { color: #B45309; }
+QDialog#loginwin QLabel { color: #E6EAF7; background: transparent; }
+QDialog#loginwin QLabel#loginbrand { font-size: 30px; font-weight: 900; color: #F6DC8F; letter-spacing: 6px; }
+QDialog#loginwin QLabel#logintag { font-size: 10px; font-weight: 800; color: #D4AF37; }
+QDialog#loginwin QLabel#logintitle { font-size: 17px; font-weight: 900; color: #FFFFFF; }
+QDialog#loginwin QLabel#loginsub { font-size: 11px; color: #AAB4D4; }
+QDialog#loginwin QFrame#logingold { border-radius: 2px; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QDialog#loginwin QLabel#authfield { color: #C9D1E8; font-weight: 800; font-size: 12px; margin-top: 3px; }
+QDialog#loginwin QLineEdit { background: rgba(0,0,0,0.30); color: #FFFFFF; border: 1px solid rgba(255,255,255,0.16); border-radius: 19px; padding: 4px 14px; font-size: 13px; min-height: 28px; }
+QDialog#loginwin QLineEdit:focus { border: 1px solid #F3D98B; background: rgba(212,175,55,0.10); }
+QDialog#loginwin QLineEdit:read-only { color: #F3D98B; }
+QDialog#loginwin QToolButton#eyebtn { border: none; background: transparent; font-size: 16px; color: #AAB4D4; }
+QDialog#loginwin QToolButton#eyebtn:checked { color: #F3D98B; }
 QDialog#loginwin QLabel#capswarn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; border-radius: 8px; padding: 3px 8px; font-size: 11px; font-weight: 700; }
-QDialog#loginwin QLabel#authwarn { color: #94A3B8; font-size: 11px; }
-QDialog#loginwin QCheckBox { color: #334155; font-weight: 700; }
-QDialog#loginwin QPushButton#loginbtn { color: #0B1430; font-size: 14px; font-weight: 900; border: none; border-radius: 12px; min-height: 38px;
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
-QDialog#loginwin QPushButton#loginbtn:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F8E9BE, stop:1 #D6A548); }
-QDialog#loginwin QPushButton#loginbtn:pressed { background: #C9973A; }
-QDialog#loginwin QPushButton#logincancel { color: #475569; background: transparent; border: none; font-weight: 700; min-height: 24px; }
-QDialog#loginwin QPushButton#logincancel:hover { color: #0F172A; }
-QDialog#loginwin QLabel#loginfoot { color: #94A3B8; font-size: 10px; }
+QDialog#loginwin QLabel#authwarn { color: #7F8BB0; font-size: 10px; }
+QDialog#loginwin QCheckBox { color: #C9D1E8; font-weight: 700; }
+QDialog#loginwin QPushButton#loginbtn { color: #0B1430; font-size: 15px; font-weight: 900; border: none; border-radius: 20px; min-height: 40px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FFF4C9, stop:.45 #E6C35C, stop:1 #B8901F); }
+QDialog#loginwin QPushButton#loginbtn:hover { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #FFF8DC, stop:1 #D4AF37); }
+QDialog#loginwin QPushButton#loginbtn:pressed { background: #D4AF37; }
+QDialog#loginwin QPushButton#logincancel { color: #AAB4D4; background: transparent; border: none; font-weight: 700; min-height: 22px; }
+QDialog#loginwin QPushButton#logincancel:hover { color: #F3D98B; }
+QDialog#loginwin QLabel#loginfoot { color: #7F8BB0; font-size: 10px; }
 """

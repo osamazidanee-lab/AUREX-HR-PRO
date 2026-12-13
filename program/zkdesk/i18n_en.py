@@ -2001,3 +2001,141 @@ for _l in _P11.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.28.0 — التصميم المعتمد رقم 1 (شكل D): الرأس، أزرار الحساب، بطاقات الرئيسية، شاشة الدخول الدائرية، تأكيد الإغلاق
+_P28 = """
+تنبيهات ذكية|Smart alerts
+فتح القسم|Open section
+توقّع الغد|Tomorrow's forecast
+تحليل تنبؤي|Predictive
+لا تتوفر بيانات كافية بعد|Not enough data yet
+غداً عطلة حسب سجل الدوام — لا غياب متوقع|Tomorrow is a day off by the attendance record — no absences expected
+يحتاج التوقّع سجل بصمات لأسبوعين على الأقل|The forecast needs at least two weeks of punch history
+غياب متوقع غداً|expected absent tomorrow
++ %d بإجازة معتمدة|+ %d on approved leave
+تقديري من آخر %d أسابيع لنفس اليوم|Estimated from the same weekday over the last %d weeks
+فتح التحليلات التنبؤية|Open predictive analytics
+مناسبات اليوم|Today's occasions
+جديد|New
+لا مناسبات اليوم ولا هذا الأسبوع|No occasions today or this week
+غداً|Tomorrow
+بعد %d أيام|In %d days
+أول يوم عمل|First working day
+ذكرى تعيين (%d سنة)|Work anniversary (%d yrs)
+كل المناسبات|All occasions
+مباشر من البوابات|Live from the gates
+مباشر|Live
+لا حركات بصمة اليوم بعد|No punches today yet
+مهامي اليوم|My tasks today
+✓ لا مهام معلّقة — كل شيء منجز|✓ Nothing pending — all done
+عاجل|Urgent
+نسبة الحضور اليوم|Attendance today
+حضور الأسبوع|This week's attendance
+%d من %d|%d of %d
+أجهزة بصمة لم تُسحب منذ ساعتين: %d|Devices not pulled for 2 hours: %d
+وثائق تنتهي خلال 60 يوماً: %d|Documents expiring within 60 days: %d
+عقود عمل تنتهي خلال 30 يوماً: %d|Contracts ending within 30 days: %d
+الموافقة على طلبات الإجازة|Approve leave requests
+طلبات سلف من الجوال|Loan requests from the phone app
+مستندات بانتظار توقيع الموظفين|Documents awaiting employee signature
+فحص أجهزة البصمة غير المتصلة|Check offline fingerprint devices
+بدون قسم|No department
+صباح الخير ☀|Good morning ☀
+نهارك سعيد|Good afternoon
+مساء الخير 🌙|Good evening 🌙
+ليلة هادئة ✦|Good night ✦
+قفل الشاشة — يرجع بكلمة سرك|Lock the screen — unlock with your password
+إغلاق البرنامج|Close the program
+قفل الشاشة|Lock screen
+تسجيل الخروج|Sign out
+إغلاق البرنامج؟|Close the program?
+سيتم إغلاق AUREX HR PRO على هذا الجهاز|AUREX HR PRO will close on this computer
+تسجيل خروج فقط|Sign out only
+خدمة AUREX تعمل في الخلفية على هذا الجهاز، والسحب التلقائي من أجهزة البصمة وتيليجرام مستمرة.|The AUREX service keeps running in the background on this computer; automatic device pulls and Telegram continue.
+هذا جهاز فرعي — الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.|This is a branch computer — the main server and database keep running as usual.
+بعد الإغلاق يتوقف السحب التلقائي من أجهزة البصمة على هذا الجهاز حتى تفتح البرنامج مرة أخرى (يُحفظ كل شيء).|After closing, automatic device pulls on this computer stop until you open the program again (everything is saved).
+سجّل دخولك باسم المستخدم وكلمة السر|Sign in with your username and password
+أدخل كلمة السر للمتابعة|Enter your password to continue
+إنشاء الحساب|Create account
+أنشئ حساب المدير الأول لإدارة البرنامج|Create the first administrator account
+"""
+for _l in _P28.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
+
+# 100.29.0 — التصميم المعتمد الثاني (دائرة C، شاشة التحميل، الرأس الجديد، البحث المنسدل، شريط الحالات)
+_P29 = """
+الآن من البوابات|Live from the gates
+أفضل الموظفين|Top employees
+PDF • طباعة|PDF • Print
+موارد بشرية|HR
+محاسب|Accountant
+مشاهد|Viewer
+جارِ تحميل بياناتك...|Loading your data...
+تجهيز الواجهة|Preparing the interface
+بصمات اليوم|Today's punches
+الحضور اليوم|Present today
+الأجهزة|Devices
+التنبيهات|Alerts
+جارٍ…|Loading…
+SQL Server • متصل|SQL Server • connected
+أهلاً، %s|Welcome, %s
+تغيير اللغة / Switch language|Switch language / تغيير اللغة
+ابحث عن موظف بالاسم أو الرقم، أو عن شاشة…|Search an employee by name or number, or a screen…
+↵ فتح  •  ↑↓ تنقّل  •  Esc إغلاق|↵ Open  •  ↑↓ Move  •  Esc Close
+لا نتائج — اضغط Enter للبحث في كل الموظفين|No results — press Enter to search all employees
+النتائج (%d)|Results (%d)
+اكتب اسم موظف أو رقمه أو اسم شاشة|Type an employee name or number, or a screen name
+شاشة بالبرنامج|Program screen
+تجاوز الساعات الشهرية|Over monthly hours
+على رأس العمل|On duty
+لا أحد على رأس العمل الآن|No one is on duty right now
+المناوبون الآن|On duty now
+مؤقت حي لساعات اليوم وإجمالي الشهر|Live timer for today's hours and the month total
+من %d موظف|of %d employees
+إجازة/استئذان|Leave/permission
+متوسط %d موظف|Average %d employees
+بانتظار قرارك|Awaiting your decision
+لا شيء بانتظارك الآن ✓|Nothing awaiting you ✓
+موعد الصرف %s|Pay date %s
+طلبات إجازة|Leave requests
+بانتظار الموافقة|Awaiting approval
+مستندات للتوقيع|Documents to sign
+عقود وتعهدات|Contracts & undertakings
+طلبات سلف|Advance requests
+من تطبيق الجوال|From the mobile app
+تنبيه ذكي|Smart alert
+تجاوزوا الساعات الشهرية|Exceeded monthly hours
+مستحق لهم إضافي|Overtime due
+رواتب %s|%s payroll
+إجراءات سريعة|Quick actions
+مسير الرواتب|Payroll run
+ربط جوال|Link a phone
+الأمان والشبكة|Security & network
+محاولات اختراق محظورة اليوم|Intrusion attempts blocked today
+عناوين IP محظورة تلقائياً|IP addresses auto-blocked
+جوالات مرتبطة من الخارج|Phones linked from outside
+النظام محمي بالكامل|System fully protected
+يحتاج انتباهك: %d|Needs your attention: %d
+قاعدة مشفّرة · كلمات سر مشفّرة · حظر تلقائي|Encrypted database · encrypted passwords · auto-blocking
+السحب التالي بعد|Next pull in
+سحب الآن|Pull now
+جارِ السحب…|Pulling…
+الآن|Now
+سحب تلقائي كل %d دقيقة|Auto pull every %d minutes
+السحب التلقائي متوقف|Auto pull is off
+غير متصل|Offline
+لا توجد أجهزة بصمة بعد|No fingerprint devices yet
+تعذّر السحب من: %s|Could not pull from: %s
+بدون إنترنت (QR)|Offline (QR)
+طلب كود التفعيل من المالك|Request the activation code from the owner
+وثائق منتهية|Expired documents
+وثائق تنتهي خلال 60 يوماً|Documents expiring within 60 days
+عقود عمل تنتهي خلال 30 يوماً|Contracts ending within 30 days
+1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل».|1) Request the code from the owner via Telegram or email.   2) Copy the message you receive.   3) Press "Paste from clipboard" then "Activate".
+"""
+for _l in _P29.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b

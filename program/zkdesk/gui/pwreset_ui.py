@@ -153,7 +153,6 @@ class ForgotDialog(QDialog):
 
     def owner_confirm(self):
         """يتحقق من كود [ZK-SQL] لهذا الجهاز ثم ينشئ حساب المدير الجديد (أو يغيّر كلمة سر مدير بنفس الاسم)."""
-        from PySide6.QtWidgets import QApplication
         from zkapp import license as lic
         text = self.ocode.toPlainText().strip()
         if not text:

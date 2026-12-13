@@ -1,24 +1,23 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import (QIcon, QDesktopServices, QFont, QPainter, QPixmap, QColor, QPen, QBrush,
-                            QLinearGradient)
+from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPixmap, QColor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from .. import backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
-from .. import hrx, i18n
+from .. import i18n
 from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
-from . import guard_pages, netdiag_page, secsrv_page, smart_pages, units_page
-from . import appctl_page, bgmode, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
+from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
+from . import appctl_page, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
-from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
+from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.22.2"
+VERSION = "100.29.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -42,34 +41,32 @@ def msg(parent, title, text, error=False):
 
 # ------------------------------------------------------------------ شاشة بدء التشغيل
 class SplashScreen(QSplashScreen):
-    """شاشة بدء تشغيل فاتحة بشعار A؛ تظهر لثوانٍ أثناء الإقلاع."""
+    """100.29.0 — شاشة البدء بنفس دائرة C (كحلي بخط ذهبي رفيع وشبكة ذهبية)، والشعار والحالة بالوسط والإصدار أسفلها."""
 
     def __init__(self):
-        pm = self._paint(560, "جارِ تهيئة البرنامج...")
+        pm = self._paint(540, "جارِ تهيئة البرنامج...")
         super().__init__(pm)
-        self.setWindowFlag(Qt.FramelessWindowHint, True)
+        self.setWindowFlag(Qt.FramelessWindowHint, True); self.setAttribute(Qt.WA_TranslucentBackground, True)
 
     def show_status(self, text):
-        self.setPixmap(self._paint(560, text))
+        self.setPixmap(self._paint(540, text))
         self.repaint()
         QApplication.processEvents()
 
     @staticmethod
     def _paint(size, status_text):
-        pm = QPixmap(size, size); pm.fill(Qt.transparent)
+        from . import design2
+        dpr = 2.0; pm = QPixmap(int(size * dpr), int(size * dpr)); pm.fill(Qt.transparent); pm.setDevicePixelRatio(dpr)
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        card = QRectF(8, size * .14, size - 16, size * .72)
-        g = QLinearGradient(card.topLeft(), card.bottomRight()); g.setColorAt(0, QColor("#FFFFFF")); g.setColorAt(1, QColor("#E8EEFF"))
-        p.setPen(QPen(QColor("#C7D7FE"), 2)); p.setBrush(QBrush(g)); p.drawRoundedRect(card, 34, 34)
-        logo = _oz_pixmap().scaledToWidth(int(size * .3), Qt.SmoothTransformation)
-        p.drawPixmap(int((size - logo.width()) / 2), int(size * .2), logo)
-        ty = size * .53
-        p.setPen(QColor("#1E293B")); f2 = QFont(fonts.family(), int(size * .036)); f2.setBold(True); p.setFont(f2)
-        p.drawText(QRectF(0, ty, size, size * .07), Qt.AlignCenter, "AUREX HR PRO")
-        p.setPen(QColor("#64748B")); p.setFont(QFont(fonts.family(), int(size * .019)))
-        p.drawText(QRectF(0, ty + size * .08, size, size * .05), Qt.AlignCenter, "نظام إدارة الموارد البشرية والحضور والرواتب")
-        p.setPen(QColor("#2563EB")); p.setFont(QFont(fonts.family(), int(size * .02)))
-        p.drawText(QRectF(0, ty + size * .2, size, size * .05), Qt.AlignCenter, status_text)
+        design2.paint_circle(p, QRectF(0, 0, size, size), design2.NetField(), 1.7, VERSION_TAG)
+        logo = _oz_pixmap(); ls = size * .2
+        p.drawPixmap(QRectF((size - ls) / 2, size * .25, ls, ls), logo, QRectF(logo.rect()))
+        f = QFont(fonts.family()); f.setPixelSize(int(size * .06)); f.setBold(True); f.setLetterSpacing(QFont.AbsoluteSpacing, size * .012); p.setFont(f)
+        p.setPen(QColor("#F3D98B")); p.drawText(QRectF(0, size * .49, size, size * .08), Qt.AlignCenter, "AUREX")
+        f2 = QFont(fonts.family()); f2.setPixelSize(int(size * .02)); f2.setBold(True); f2.setLetterSpacing(QFont.AbsoluteSpacing, size * .01); p.setFont(f2)
+        p.setPen(QColor("#C9A227")); p.drawText(QRectF(0, size * .57, size, size * .04), Qt.AlignCenter, "HR PRO")
+        f3 = QFont(fonts.family()); f3.setPixelSize(int(size * .026)); p.setFont(f3); p.setPen(QColor("#C9D1E8"))
+        p.drawText(QRectF(0, size * .66, size, size * .05), Qt.AlignCenter, T(status_text))
         p.end()
         return pm
 
@@ -91,7 +88,7 @@ def auth_card(dlg, title, sub):
 
 
 def auth_field(v, label, w, ic):
-    l = QLabel(label); l.setObjectName("authfield"); v.addWidget(l)
+    l = QLabel(T(label)); l.setObjectName("authfield"); v.addWidget(l)
     w.setMinimumHeight(34 if v.parentWidget() is not None and v.parentWidget().objectName() == "loginform" else 42); w.addAction(theme.lux(ic, 24), QLineEdit.LeadingPosition); v.addWidget(w)
 
 
@@ -175,28 +172,50 @@ class UnlockDialog(QDialog):
         self.pw.setFocus()
 
 
+ACT_QSS = """
+QDialog#loginwin QFrame#midbox { background: rgba(255,255,255,0.05); border: 1px solid rgba(212,175,55,0.45); border-radius: 15px; }
+QDialog#loginwin QLabel#midcap { color: #8F9BBF; font-size: 11px; }
+QDialog#loginwin QLabel#midval { color: #F3D98B; font-size: 16px; font-weight: 900; }
+QDialog#loginwin QPushButton#midcopy { background: rgba(212,175,55,0.18); color: #F3D98B; border: none; border-radius: 10px; padding: 5px 12px; font-weight: 800; }
+QDialog#loginwin QPushButton#midcopy:hover { background: rgba(212,175,55,0.32); }
+QDialog#loginwin QPushButton#actbtn { background: rgba(255,255,255,0.06); color: #E6EAF7; border: 1px solid rgba(255,255,255,0.16); border-radius: 12px; min-height: 34px; font-size: 12px; font-weight: 800; }
+QDialog#loginwin QPushButton#actbtn:hover { border-color: #F3D98B; color: #F3D98B; }
+QDialog#loginwin QPlainTextEdit#actcode { background: rgba(0,0,0,0.30); color: #FFFFFF; border: 1px solid #D4AF37; border-radius: 15px; padding: 6px 10px; font-size: 12px; }
+"""
+
+
 class ActivateDialog(QDialog):
     """كود تفعيل واحد: يُلصق من الحافظة (أو الرسالة كاملة) ويعمل مرة واحدة."""
     def __init__(self, lc, reason=""):
         super().__init__()
         self.lc = lc
         self.setWindowTitle(T("تفعيل البرنامج"))
-        fit_window(self, 560, 520, margin=24, min_w=0, min_h=0)
-        v = QVBoxLayout(self); v.addWidget(brand_label(200))
-        row = QHBoxLayout(); self.mid = QLabel("رقم الجهاز:  <b>%s</b>" % lic.machine_id()); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); row.addWidget(self.mid, 1)
-        cp = QPushButton("نسخ رقم الجهاز"); cp.clicked.connect(lambda: QApplication.clipboard().setText(lic.machine_id())); row.addWidget(cp); v.addLayout(row)
-        if reason:
-            v.addWidget(QLabel("<span style='color:#dc2626'>%s</span>" % reason))
-        v.addWidget(QLabel("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
-        r2 = QHBoxLayout()
-        for text, fn in (("طلب الكود عبر تيليجرام", self.tg), ("طلب الكود بالبريد", self.mail), ("📋 لصق من الحافظة", self.paste)):
-            b = QPushButton(text); b.clicked.connect(fn); r2.addWidget(b)
-        v.addLayout(r2)
-        self.code = QPlainTextEdit(); self.code.setPlaceholderText("الصق كود التفعيل أو الرسالة كاملة هنا"); v.addWidget(self.code)
-        bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.button(QDialogButtonBox.Ok).setText("تفعيل"); bb.accepted.connect(self.go); bb.rejected.connect(self.reject); v.addWidget(bb)
+        # 100.29.0 — التصميم المعتمد رقم 2: نفس دائرة C لشاشة الدخول (أول شاشة يراها الزبون بعد التنزيل)
+        from . import loginfx
+        self.setStyleSheet(loginfx.QSS + ACT_QSS)
+        v = loginfx.login_shell(self, T("تفعيل البرنامج"), reason, _oz_pixmap(), "", VERSION_TAG)
+        box = QFrame(); box.setObjectName("midbox"); h = QHBoxLayout(box); h.setContentsMargins(14, 6, 8, 6); h.setSpacing(10)
+        cap = QLabel(T("رقم الجهاز")); cap.setObjectName("midcap")
+        self.mid = QLabel("\u202a%s\u202c" % lic.machine_id()); self.mid.setObjectName("midval"); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); self.mid.setLayoutDirection(Qt.LeftToRight)
+        cp = QPushButton(T("نسخ")); cp.setObjectName("midcopy"); cp.setCursor(Qt.PointingHandCursor); cp.clicked.connect(lambda: QApplication.clipboard().setText(lic.machine_id()))
+        h.addWidget(cap); h.addWidget(self.mid, 1); h.addWidget(cp); v.addWidget(box); v.addSpacing(4)
+        r2 = QHBoxLayout(); r2.setSpacing(6)
+        for text, fn in (("تيليجرام", self.tg), ("البريد", self.mail), ("بدون إنترنت (QR)", self.qr)):
+            b = QPushButton(T(text)); b.setObjectName("actbtn"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T("طلب كود التفعيل من المالك")); b.clicked.connect(fn); r2.addWidget(b)
+        v.addLayout(r2); v.addSpacing(4)
+        self.code = QPlainTextEdit(); self.code.setObjectName("actcode"); self.code.setFixedHeight(70); self.code.setPlaceholderText(T("الصق كود التفعيل أو الرسالة كاملة هنا")); v.addWidget(self.code)
+        v.addSpacing(6)
+        ok = QPushButton(T("تفعيل")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True); ok.clicked.connect(self.go); v.addWidget(ok)
+        pb = QPushButton("📋 " + T("لصق من الحافظة")); pb.setObjectName("logincancel"); pb.setCursor(Qt.PointingHandCursor); pb.clicked.connect(self.paste); v.addWidget(pb, 0, Qt.AlignHCenter)
+        v.addStretch(1)
+        self.brand.setToolTip(T("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
 
     def paste(self):
         self.code.setPlainText(QApplication.clipboard().text())
+
+    def qr(self):
+        from . import cloud_ui
+        cloud_ui.OfflineQrDialog(self).exec()
 
     def mail(self):
         to = lic.owner_email()
@@ -258,8 +277,9 @@ class LoginDialog(QDialog):
         except Exception:
             company = ""
         self.setStyleSheet(loginfx.QSS)
-        v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else T("أهلاً بك مجدداً")),
-                                T("أنشئ حساب المدير الأول لإدارة البرنامج") if first else (T("أدخل كلمة السر للمتابعة") if lock_user else T("سجّل دخولك باسم المستخدم وكلمة السر")),
+        # 100.29.0 — شكل C المعتمد: دائرة فقط؛ الدخول العادي بلا عنوان (الشعار والحقول فقط)، والعنوان يظهر للقفل وإنشاء المدير
+        v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else ""),
+                                T("أنشئ حساب المدير الأول لإدارة البرنامج") if first else (T("أدخل كلمة السر للمتابعة") if lock_user else ""),
                                 _oz_pixmap(), company, VERSION_TAG)
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         for w in (self.p, self.p2):
@@ -275,14 +295,13 @@ class LoginDialog(QDialog):
             loginfx.eye_button(w)
         self.caps = QLabel(T("⇪ زر الأحرف الكبيرة (Caps Lock) مفعّل")); self.caps.setObjectName("capswarn"); self.caps.hide(); v.addWidget(self.caps)
         self._capst = QTimer(self); self._capst.timeout.connect(lambda: self.caps.setVisible(loginfx.caps_on())); self._capst.start(400)
-        self.remember = QCheckBox("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز")
+        self.remember = QCheckBox(T("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز"))
         if vault.supported() and not first:
             # افتراضياً مفعّلة لنفس السبب: الجهاز شخصي غالباً، فتذكّر بيانات الدخول أنسب لمعظم المستخدمين،
             # ويقدر أي مستخدم يلغي تفعيلها.
             self.remember.setChecked(True)
             v.addWidget(self.remember)
-            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."); hint.setWordWrap(True); hint.setObjectName("authwarn")
-            v.addWidget(hint)
+            self.remember.setToolTip(T("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."))   # 100.29.0: تلميح بدل سطر داخل الدائرة
             su, sp = vault.recall("login_user"), vault.recall("login_pass")
             if su and (not lock_user or lock_user == su):
                 if not lock_user:
@@ -292,14 +311,12 @@ class LoginDialog(QDialog):
         v.addSpacing(8)
         ok = QPushButton(T("إنشاء الحساب") if first else T("دخول  ←")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True)
         ok.clicked.connect(self.go); v.addWidget(ok)
-        cancel = QPushButton(T("خروج")); cancel.setObjectName("logincancel"); cancel.setCursor(Qt.PointingHandCursor); cancel.clicked.connect(self.reject)
-        v.addWidget(cancel, 0, Qt.AlignHCenter)
+        self.close_dot.setToolTip(T("إغلاق البرنامج"))               # 100.29.0: زر ✕ أعلى الدائرة بدل زر «خروج»
         if not first:                                    # 100.16.2: استرجاع كلمة السر بكود من المدير (أو كود المالك لمدير النظام)
             fg = QPushButton(T("نسيت كلمة السر؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
             v.addWidget(fg, 0, Qt.AlignHCenter)
         v.addStretch(1)
-        foot = QLabel("🛡  " + T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة")); foot.setObjectName("loginfoot"); foot.setAlignment(Qt.AlignCenter); foot.setWordWrap(True)
-        v.addWidget(foot)
+        self.brand.setToolTip("🛡  " + T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
         (self.u if not self.u.text() else self.p).setFocus()
 
     def forgot(self):
@@ -374,6 +391,51 @@ class LoginDialog(QDialog):
         self.accept()
 
 
+class ExitDialog(QDialog):
+    """100.28.0 — تأكيد إغلاق البرنامج (التصميم المعتمد): أيقونة إيقاف، وماذا يبقى شغّالاً بعد الإغلاق، وثلاثة خيارات."""
+
+    def __init__(self, win):
+        super().__init__(win); self.choice = "cancel"
+        self.setObjectName("exitdlg"); self.setWindowTitle(T("إغلاق البرنامج")); self.setFixedWidth(500)
+        self.setStyleSheet("QDialog#exitdlg{background:#FFFFFF} QLabel{background:transparent;color:#14213D}"
+                           "QLabel#exitic{background:#FEF2F2;border-radius:34px;color:#DC2626;font-size:30px;font-weight:900}"
+                           "QLabel#exittitle{font-size:21px;font-weight:900} QLabel#exitsub{color:#6B7593;font-size:13px}"
+                           "QLabel#exitinfo{border-radius:14px;padding:10px 12px;font-size:12px;line-height:150%}"
+                           "QPushButton{border-radius:12px;min-height:40px;font-size:13px;font-weight:800;padding:0 14px}"
+                           "QPushButton#exitclose{background:#DC2626;color:#FFFFFF;border:none} QPushButton#exitclose:hover{background:#B91C1C}"
+                           "QPushButton#exitlogout{background:#FFF7ED;color:#C2410C;border:1px solid #FED7AA}"
+                           "QPushButton#exitcancel{background:#F4F5F9;color:#3B4766;border:1px solid #E6E9F2}")
+        v = QVBoxLayout(self); v.setContentsMargins(26, 24, 26, 20); v.setSpacing(10)
+        ic = QLabel("⏻"); ic.setObjectName("exitic"); ic.setFixedSize(68, 68); ic.setAlignment(Qt.AlignCenter); v.addWidget(ic, 0, Qt.AlignHCenter)
+        t = QLabel(T("إغلاق البرنامج؟")); t.setObjectName("exittitle"); t.setAlignment(Qt.AlignCenter); v.addWidget(t)
+        s = QLabel(T("سيتم إغلاق AUREX HR PRO على هذا الجهاز")); s.setObjectName("exitsub"); s.setAlignment(Qt.AlignCenter); v.addWidget(s)
+        ok, text = self._what_continues(win)
+        info = QLabel(text); info.setObjectName("exitinfo"); info.setWordWrap(True)
+        info.setStyleSheet("background:%s;border:1px solid %s;color:%s" % (("#F0FDF4", "#BBF7D0", "#166534") if ok else ("#FFFBEB", "#FDE68A", "#92400E")))
+        v.addWidget(info)
+        h = QHBoxLayout(); h.setSpacing(8)
+        for name, label, val in (("exitclose", "⏻  " + T("إغلاق"), "close"), ("exitlogout", "🚪  " + T("تسجيل خروج فقط"), "logout"), ("exitcancel", T("إلغاء"), "cancel")):
+            b = QPushButton(label); b.setObjectName(name); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, c=val: self._pick(c)); h.addWidget(b, 1)
+            if val == "cancel":
+                b.setDefault(True)
+        v.addLayout(h)
+
+    @staticmethod
+    def _what_continues(win):
+        """نص صادق حسب وضع الجهاز: ما الذي يبقى يعمل بعد إغلاق الواجهة."""
+        if getattr(win, "automation_off", False):
+            return True, T("خدمة AUREX تعمل في الخلفية على هذا الجهاز، والسحب التلقائي من أجهزة البصمة وتيليجرام مستمرة.")
+        if getattr(win, "net_role", "single") == "branch":
+            return True, T("هذا جهاز فرعي — الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.")
+        return False, T("بعد الإغلاق يتوقف السحب التلقائي من أجهزة البصمة على هذا الجهاز حتى تفتح البرنامج مرة أخرى (يُحفظ كل شيء).")
+
+    def _pick(self, c):
+        self.choice = c; self.accept()
+
+    def ask(self):
+        self.exec(); return self.choice
+
+
 def _oz_pixmap(which="LOGO_PNG_B64"):
     import base64
     from PySide6.QtGui import QPixmap
@@ -433,7 +495,6 @@ SECTIONS = {
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
-    "mobile": ("ربط الجوال", "device", "#2563EB", "#22c55e", "automation", "تطبيق AUREX HR PRO Mobile"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
     "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة السر، النسخ والاسترجاع"),
@@ -441,29 +502,41 @@ SECTIONS = {
     "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
-    "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
+    "status": ("شجرة الترابط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
     "tamper": ("كشف التلاعب", "shield", "#B91C1C", "#7C2D12", "reports", "بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
     "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
-    "secsrv": ("حماية السيرفر والتشغيل التلقائي", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
+    "secsrv": ("حماية السيرفر وتشغيله", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
-    "extacc": ("الجوال من خارج الشركة", "phone", "#0EA5E9", "#059669", "automation", "تطبيق الجوال من أي مكان على الإنترنت بحماية عالية"),
+    "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
+    "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف"),
+    "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام — 4 طبقات حماية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
     "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
     "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
     "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
+    "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "guide", "update", "help")),
+          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "appctl", "bcast", "auto", "status")),
+          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+
+
+NAV_ICONS = ("users", "clockin", "wallet", "net", "shield", "settings")      # 100.29.0: أيقونة كل مجموعة بالشريط العائم (بنفس ترتيب GROUPS)
+
+
+def _plain(name):
+    """اسم المجموعة بلا الرمز التعبيري بأوله (الأيقونة صارت رسمة ذهبية بجانبه)."""
+    import re
+    return re.sub(r"^[^\w]+\s*", "", name)
 
 
 perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items()})      # 100.16.0: صلاحية ظهور لكل قسم
@@ -554,6 +627,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.data_changed_sig.connect(self.data_changed)
         self.repo, self.lc, self.user = repo, lc, user
+        self.user_name = (user or {}).get("full_name") or (user or {}).get("username", "")
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
         self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
         self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
@@ -578,20 +652,35 @@ class MainWindow(QMainWindow):
         self.menu_btn = QPushButton("☰"); self.menu_btn.setObjectName("menubtn"); self.menu_btn.setFixedSize(42, 42)
         self.menu_btn.setToolTip(T("إظهار/إخفاء شريط الأقسام العلوي")); self.menu_btn.clicked.connect(self._toggle_drawer)
         bl.addWidget(self.menu_btn)
-        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(theme.badge("home", "#2563EB", "#DBEAFE", 30)); self.back.setIconSize(QSize(26, 26))
+        from . import design2
+        self.back = QPushButton(T("  الرئيسية")); self.back.setObjectName("back"); self.back.setIcon(design2.nav_icon("home")); self.back.setIconSize(QSize(30, 30))
         self.back.setFixedHeight(42); self.back.setMinimumWidth(42); self.back.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed); self.back.clicked.connect(lambda: self.open("home"))
         # 100.11.1 — مطابق للتصميم المتفق عليه: الشريط العلوي بطاقة واحدة بسطرين: (1) الشعار والعنوان والبحث
         # والساعة والمستخدم، (2) «الرئيسية» ثم أسماء المجموعات، وكل اسم يُنزل قائمة أيقونات (NavPopup).
-        self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(brand_label(36)); bl.addWidget(self.crumb); bl.addStretch()
+        self.crumb = QLabel(""); self.crumb.setObjectName("title"); bl.addWidget(brand_label(36))
+        # 100.28.0 — التصميم المعتمد رقم 1 (شكل D): تحية حسب الوقت باسم المستخدم + اسم القسم المفتوح تحتها
+        from . import loginfx
+        gbox = QVBoxLayout(); gbox.setSpacing(0); gbox.setContentsMargins(6, 0, 6, 0)
+        first = (user.get("full_name") or user["username"]).split()[0]
+        self.greet = QLabel(("%s, %s" if i18n.get_lang() == "en" else "%s، %s") % (T(loginfx.greeting()).rstrip(" ☀🌙✦"), first)); self.greet.setObjectName("greet")
+        gbox.addWidget(self.greet); gbox.addWidget(self.crumb); self.crumb.setObjectName("greetsub")
+        for lb in (self.greet, self.crumb):                       # 100.29.0: النوافذ الضيقة لا تُجبر النافذة على الاتساع
+            lb.setMinimumWidth(60); lb.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+        bl.addLayout(gbox); bl.addStretch()
+        # 100.29.0 — التصميم المعتمد الثاني: الساعة بكبسولة بالوسط، وكل الأزرار أيقونات أكبر وأوضح داخل مجموعة واحدة،
+        # والبحث أيقونة تُنزل شريط الكتابة مع النتائج، وبطاقة المستخدم بالزاوية. الأزرار تُبنى هنا وتُرتّب بعد الشريط.
+        from . import design2
+        self.menu_btn.hide()                                           # شريط الأقسام ظاهر دائماً بالتصميم الجديد
         self.net_role = netsys.role(CONN_FILE)
-        self.netb = QPushButton(); self.netb.setObjectName("netbtn"); self.netb.setFixedHeight(38); self.netb.setCursor(Qt.PointingHandCursor)
-        self.netb.clicked.connect(lambda: self.open("network")); bl.addWidget(self.netb); self._paint_net(None)
-        self.bkb = sys_pages.BackupMenu(self); self.bkb.setIcon(theme.badge("db", "#10b981", "#0ea5e9", 26)); self.bkb.setIconSize(QSize(22, 22)); self.bkb.setToolTip(T("نسخ احتياطي واسترجاع")); self.back.setToolTip(T("العودة للشاشة الرئيسية")); bl.addWidget(self.bkb)
-        self.clock = sys_pages.Clock(); self.clock.setToolTip(T("الوقت والتاريخ الآن")); bl.addWidget(self.clock)
+        self.netb = design2.HdrButton("net", "#64748B", T("الشبكة والسيرفر")); self.netb.setObjectName("netbtn")
+        self.netb.clicked.connect(lambda: self.open("network")); self._paint_net(None)
+        self.bkb = sys_pages.BackupMenu(self); self.bkb.hide()                       # قائمة النسخ تبقى كما هي، تُفتح من زر الأيقونة
+        self.bk_btn = design2.HdrButton("db", "#0F766E", T("نسخ احتياطي واسترجاع")); self.bk_btn.clicked.connect(lambda: self.bkb.popup(self.bk_btn))
+        self.back.setToolTip(T("العودة للشاشة الرئيسية"))
+        self.clock = design2.ClockCapsule(sys_pages.AR_DAYS, sys_pages.AR_MON, T); self.clock.setToolTip(T("الوقت والتاريخ الآن"))
         self.clock.h12 = repo.setting("clock_12h", "0") == "1"; self.clock.tick()
-        who = QLabel(T("👤 %s") % (user.get("full_name") or user["username"])); who.setObjectName("hint"); bl.addWidget(who)
-        langb = QPushButton("EN" if i18n.get_lang() == "ar" else "AR"); langb.setToolTip(T("تغيير اللغة / Switch language")); langb.setFixedWidth(40); langb.setObjectName("iconbtn")
-        langb.clicked.connect(self._toggle_lang); bl.addWidget(langb)
+        langb = design2.HdrButton("globe", "#1B2A5E", T("تغيير اللغة / Switch language"), label="EN" if i18n.get_lang() == "ar" else "AR")
+        langb.clicked.connect(self._toggle_lang); self.lang_btn = langb
         bv.addLayout(bl)
         root.addWidget(self.bar)
         self.brandstrip = QFrame(); self.brandstrip.setObjectName("brandstrip"); self.brandstrip.setFixedHeight(6); self.brandstrip.hide()   # لم يعد بالتصميم المتفق عليه
@@ -607,7 +696,9 @@ class MainWindow(QMainWindow):
         tabs = QHBoxLayout(); tabs.setSpacing(6); nbox.addLayout(tabs)
         self.back.setObjectName("homepill"); tabs.addWidget(self.back)
         self.nav_tabs, self.nav_group_of, self.nav_items = [], {}, []
-        bv.addWidget(self.navrow)
+        self.navrow.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Fixed)
+        dockrow = QHBoxLayout(); dockrow.setContentsMargins(0, 0, 0, 0); dockrow.addStretch(); dockrow.addWidget(self.navrow); dockrow.addStretch()
+        root.addLayout(dockrow)                                         # 100.28.0: شريط الأقسام عائم بالمنتصف تحت الرأس
         self.stack = QStackedWidget(); root.addWidget(self.stack, 1)
         root.addWidget(self._footer())                                 # 100.21.0: شريط سفلي فيه تسجيل الخروج
         self._install_link_hook()
@@ -619,7 +710,7 @@ class MainWindow(QMainWindow):
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
-                   "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
+                   "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
@@ -628,9 +719,10 @@ class MainWindow(QMainWindow):
                    "sqlserver": lambda: syscenter.SqlServerPage(repo, lc, self), "health": lambda: syscenter.HealthPage(repo, lc, self),
                    "netdiag": lambda: netdiag_page.NetDiagPage(repo, lc, self, CONN_FILE), "units": lambda: units_page.UnitsPage(repo, lc, self),
                    "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
-                   "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE), "extacc": lambda: guard_pages.ExtAccessPage(repo, lc, self, CONN_FILE),
+                   "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE),
+                   "shield": lambda: shield_pages.ShieldPage(repo, lc, self), "emplink": lambda: shield_pages.EmpLinkPage(repo, lc, self), "mgrlink": lambda: shield_pages.MgrLinkPage(repo, lc, self),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
-                   "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc),
+                   "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc), "support": lambda: cloud_ui.SupportPage(repo, lc),
                    "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
@@ -647,7 +739,8 @@ class MainWindow(QMainWindow):
             if not visible:
                 continue
             gi = len(self.nav_tabs)
-            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(T(gname) + "  ▾"); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(T(gname)).replace("&", "&&") + "  ▾"); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab.setIcon(design2.nav_icon(NAV_ICONS[min(len(NAV_ICONS) - 1, len(self.nav_tabs))])); tab.setIconSize(QSize(30, 30)); tab.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)   # 100.28.0: «&&» حتى لا يظهر «&» خطاً سفلياً (اختصار) بالإنجليزي
             tab.clicked.connect(lambda _=False, i=gi: self._drop_group(i)); tabs.addWidget(tab)
             holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder); holder.hide()   # صف الأيقونات القديم: مخفي دائماً
             self.nav_tabs.append((tab, holder)); self.nav_items.append((T(gname), visible))
@@ -658,27 +751,31 @@ class MainWindow(QMainWindow):
                 btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
-        tabs.addStretch(); self._show_group(-1)
+        self._show_group(-1)
         # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
         # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
-        self.gsearch = QLineEdit(); self.gsearch.setObjectName("gsearch"); self.gsearch.setPlaceholderText(T("🔎 بحث بالاسم أو الرقم ..."))
-        self.gsearch.setFixedWidth(220); self.gsearch.returnPressed.connect(self._global_search)
-        bl.insertWidget(bl.count() - 3, self.gsearch)
-        self.gsearch_btn = QPushButton("🔎"); self.gsearch_btn.setObjectName("iconbtn"); self.gsearch_btn.setFixedWidth(34)
-        self.gsearch_btn.setCursor(Qt.PointingHandCursor); self.gsearch_btn.setToolTip(T("بحث"))
-        self.gsearch_btn.clicked.connect(self._global_search)
-        bl.insertWidget(bl.count() - 3, self.gsearch_btn)
+        # البحث العام (100.29.0): أيقونة 🔍 تُنزل شريط الكتابة مع نتائج فورية (موظفون وشاشات)؛ Enter بلا اختيار =
+        # نفس البحث العام القديم (يفتح الموظفين مع التصفية، أو الأقسام لو طابق اسم قسم).
+        self.search_pop = design2.SearchPopup(self, T); self.gsearch = self.search_pop.edit
+        self.search_pop.submit.connect(self._global_search)
+        self.search_pop.open_section.connect(lambda k: self.open(k) if self.can_sec(k) else None)
+        self.search_pop.open_employee.connect(self._search_open_emp)
+        self.gsearch_btn = design2.HdrButton("search", "#0B1430", T("بحث") + "  (Ctrl+K)", solid=("#0B1430", "#1B2A5E"))
+        self.gsearch_btn.clicked.connect(self._open_search)
         self.dark_on = theme.DARK
-        self.theme_btn = QPushButton("☀️" if self.dark_on else "🌙")
-        self.theme_btn.setObjectName("iconbtn"); self.theme_btn.setFixedWidth(34)
-        self.theme_btn.setToolTip(T("تبديل الوضع الليلي/النهاري"))
-        self.theme_btn.clicked.connect(self._toggle_theme)
-        bl.addWidget(self.theme_btn)
-        # 100.12.0: زر فحص النظام (🩺 — يتلوّن ويعرض عدد التنبيهات) وزر الإعدادات لكل النظام (⚙)
-        self.health_btn = QPushButton("🩺"); self.health_btn.setObjectName("healthbtn"); self.health_btn.setFixedHeight(34); self.health_btn.setCursor(Qt.PointingHandCursor)
-        self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None); bl.addWidget(self.health_btn)
-        self.gear_btn = QPushButton(T("⚙ الإعدادات")); self.gear_btn.setObjectName("gearbtn"); self.gear_btn.setFixedHeight(34); self.gear_btn.setCursor(Qt.PointingHandCursor)
-        self.gear_btn.setToolTip(T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.clicked.connect(self.open_settings); bl.addWidget(self.gear_btn)
+        self.theme_btn = design2.HdrButton("sun" if self.dark_on else "moon", "#D97706" if self.dark_on else "#7C3AED", T("تبديل الوضع الليلي/النهاري"))
+        self.theme_btn.setText("☀️" if self.dark_on else "🌙"); self.theme_btn.clicked.connect(self._toggle_theme)
+        # 100.12.0: زر فحص النظام (يتلوّن ويعرض عدد التنبيهات) وزر الإعدادات لكل النظام
+        self.health_btn = design2.HdrButton("pulse", "#16A34A"); self.health_btn.setObjectName("healthbtn")
+        self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
+        self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
+        self.gear_btn.clicked.connect(self.open_settings)
+        lk, pw, card = self._account_buttons(bl)
+        bl.addWidget(self.clock); bl.addStretch()
+        grp = QFrame(); grp.setObjectName("hdrgroup"); gl = QHBoxLayout(grp); gl.setContentsMargins(5, 5, 5, 5); gl.setSpacing(5)
+        for b in (self.gsearch_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
+            gl.addWidget(b)
+        bl.addWidget(grp); bl.addSpacing(4); bl.addWidget(card)
         self.set_health_alerts([])
         self.ui_lag_ms, self._lag_hist, self._lag_t = 0.0, [], None
         self._lag_timer = QTimer(self); self._lag_timer.timeout.connect(self._lag_tick); self._lag_timer.start(500)
@@ -711,8 +808,20 @@ class MainWindow(QMainWindow):
             self._hour_timer = QTimer(self); self._hour_timer.timeout.connect(self._hour_tick); self._hour_timer.start(60 * 60000)   # 100.21.0
             QTimer.singleShot(3 * 60000, self._hour_tick)
             QTimer.singleShot(5 * 60000, self._heal_tick)
+            self._nl_timer = QTimer(self); self._nl_timer.timeout.connect(self._netlink_tick); self._nl_timer.start(5 * 60000)   # 100.25.0
+            QTimer.singleShot(90000, self._netlink_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
+        self._lock = cloud_ui.LockOverlay(self); self._cloud_locked = False         # 100.23.0: التحكم السحابي من المالك
+        self._cloud_timer = QTimer(self); self._cloud_timer.timeout.connect(self._cloud_tick); self._cloud_timer.start(30 * 60000)
+        QTimer.singleShot(20000, lambda: self._cloud_tick(force=True))
+        try:
+            from .. import cloudclient
+            if not bgmode.started_in_background():
+                cloudclient.mark_opened(lc)
+        except Exception:
+            pass
         self.cur = "home"; self.open("home")
+        self.apply_cloud_state()
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
         if sp == "last":
             sp = self.repo.setting("last_page", "home") or "home"
@@ -754,7 +863,7 @@ class MainWindow(QMainWindow):
         if not items:
             return
         color = items[0][4]
-        self._popup = NavPopup(self, name, items[0][2], color, [(k, T(t), ic, c1, c2) for k, t, ic, c1, c2 in items], self.open)
+        self._popup = NavPopup(self, _plain(name), items[0][2], color, [(k, T(t), ic, c1, c2) for k, t, ic, c1, c2 in items], self.open)
         self._popup.show_under(self.nav_tabs[gi][0])
 
     def _global_search(self):
@@ -794,7 +903,8 @@ class MainWindow(QMainWindow):
         """يطبّق لوحة الألوان الحالية (theme.set_palette) والوضع الليلي/النهاري فوراً على كل البرنامج."""
         self.dark_on = bool(dark)
         theme.apply(QApplication.instance(), self.dark_on)
-        self.theme_btn.setText("☀️" if self.dark_on else "🌙")
+        self.theme_btn.setText("☀️" if self.dark_on else "🌙"); self.theme_btn.set_look("sun" if self.dark_on else "moon", "#D97706" if self.dark_on else "#7C3AED")
+        self.avatar_btn.update()
         self.bg._ck = None; self.bg.update()
         self.set_health_alerts(getattr(self, "_health_alerts", []))
         self.open(self.cur)
@@ -820,9 +930,10 @@ class MainWindow(QMainWindow):
     def set_health_alerts(self, alerts):
         self._health_alerts = list(alerts or [])
         n = len(self._health_alerts)
-        self.health_btn.setText(T("✚ فحص النظام") if not n else T("⚠ فحص النظام · %d") % n)
-        bg, fg, bd = ("#FFE4E6", "#BE123C", "#FDA4AF") if n else ("rgba(255,255,255,0.9)", "#047857", "#BBF7D0")
-        self.health_btn.setStyleSheet("QPushButton#healthbtn{background:%s;color:%s;border:1px solid %s;border-radius:11px;padding:4px 12px;font-weight:800}" % (bg, fg, bd))
+        self.health_btn.setText("✚" if not n else "⚠ %d" % n)                      # الرقم يظهر شارة حمراء على الأيقونة
+        self.health_btn.set_look("alert" if n else "pulse", "#DC2626" if n else "#16A34A")
+        if getattr(self, "homebody", None) is not None:
+            self.homebody.security.set_health(self._health_alerts)
         self.health_btn.setToolTip(T("فحص النظام: الشبكة والأجهزة والسرعة وقاعدة البيانات") + ("\n" + "\n".join("• " + T(a) for a in self._health_alerts) if n else ""))
 
     def _health_tick(self):
@@ -919,6 +1030,12 @@ class MainWindow(QMainWindow):
             return False
         if key in ("secsrv", "ports") and getattr(self, "net_role", "single") != "main":
             return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
+        try:                                            # 100.23.0: الميزات الذكية حسب الباقة (من المالك عن بُعد)
+            from .. import cloudclient
+            if not cloudclient.allowed(self.lc, key):
+                return False
+        except Exception:
+            pass
         return perms.can_section(self.granted, key)
 
     def section_title(self, key):
@@ -976,7 +1093,8 @@ class MainWindow(QMainWindow):
 
     def _auto_tick(self):
         """كل دقيقة: سحب تلقائي إن حان وقته + تقارير تيليجرام المستحقة (في خيط خلفي)."""
-        if self._auto_busy or self._locked or getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
+        # 100.26.0: قفل الشاشة لا يوقف السحب — كان يتوقف طوال فترة القفل فتتأخر البصمات حتى يفتح أحد البرنامج
+        if self._auto_busy or getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
             return
         import threading
         self._auto_busy = True
@@ -996,7 +1114,7 @@ class MainWindow(QMainWindow):
         """بعد سحب موظفين/بصمات من الجهاز (يدوياً أو تلقائياً): تحديث لوحة التحكم والتنبيهات والصفحة المفتوحة. باقي الصفحات
         تُعيد تحميل بياناتها تلقائياً عند فتحها (open → refresh)."""
         try:
-            self.dash.refresh(); self._refresh_alerts()
+            self._refresh_alerts(force=True)
             w = self.pages.get(self.cur)
             if self.cur not in ("home", "devices") and hasattr(w, "refresh"):
                 w.refresh()
@@ -1058,26 +1176,70 @@ class MainWindow(QMainWindow):
 
     # ---------------------------------------------------------------- 100.21.0: الشريط السفلي وتسجيل الخروج
     def _footer(self):
-        f = QFrame(); f.setObjectName("footbar"); f.setFixedHeight(46)
-        f.setStyleSheet("QFrame#footbar{background:rgba(255,255,255,0.92);border:1px solid #E2E8F0;border-radius:14px}"
-                        "QFrame#footbar QLabel{background:transparent;color:#334155;font-weight:700}"
-                        "QPushButton#footbtn{background:#F1F5F9;color:#0F172A;border:1px solid #E2E8F0;border-radius:10px;padding:4px 14px;font-weight:800}"
-                        "QPushButton#footbtn:hover{background:#E2E8F0}"
-                        "QPushButton#footout{background:#B91C1C;color:#FFFFFF;border:none;border-radius:10px;padding:4px 16px;font-weight:900}"
-                        "QPushButton#footout:hover{background:#991B1B}")
-        h = QHBoxLayout(f); h.setContentsMargins(14, 4, 10, 4); h.setSpacing(8)
+        """100.28.0: سطر سفلي خفيف للمعلومات والرسائل فقط — أزرار القفل والخروج والإغلاق انتقلت لأعلى الشاشة بجانب صورة المستخدم."""
+        f = QFrame(); f.setObjectName("footbar2"); f.setFixedHeight(24)
+        h = QHBoxLayout(f); h.setContentsMargins(10, 0, 10, 0); h.setSpacing(8)
         role = T("مدير النظام") if (self.user.get("role") == "admin" or self.user.get("perms") == "*") else T("مستخدم")
-        h.addWidget(QLabel("👤 %s  ·  %s" % (self.user.get("full_name") or self.user.get("username", ""), role)))
-        h.addWidget(QLabel("   AUREX HR PRO %s" % VERSION))
+        h.addWidget(QLabel("%s  ·  %s" % (self.user.get("full_name") or self.user.get("username", ""), role)))
         self.foot_msg = QLabel(""); self.foot_msg.setStyleSheet("color:#B91C1C;font-weight:800"); h.addWidget(self.foot_msg); h.addStretch()
-        lk = QPushButton("🔒 " + T("قفل")); lk.setObjectName("footbtn"); lk.setCursor(Qt.PointingHandCursor); lk.setToolTip(T("قفل الشاشة — يرجع بكلمة سرك"))
-        lk.clicked.connect(self.lock_now); h.addWidget(lk)
-        lo = QPushButton("🚪 " + T("تسجيل الخروج")); lo.setObjectName("footout"); lo.setCursor(Qt.PointingHandCursor)
-        lo.setToolTip(T("الخروج من حسابك والرجوع لشاشة اسم المستخدم وكلمة السر")); lo.clicked.connect(self.logout); h.addWidget(lo)
-        ex = QPushButton("⏻ " + T("خروج من البرنامج")); ex.setObjectName("footbtn"); ex.setCursor(Qt.PointingHandCursor)
-        ex.clicked.connect(self._exit_program); h.addWidget(ex)
-        self.foot_logout, self.foot_lock, self.foot_exit = lo, lk, ex
+        ver = QLabel("AUREX HR PRO %s · %s" % (VERSION, BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
         return f
+
+    def _account_buttons(self, bl):
+        """أزرار الحساب أعلى الشاشة (100.29.0): قفل · إغلاق البرنامج · بطاقة المستخدم (قائمة: الإعدادات، قفل، تسجيل خروج، إغلاق).
+        ترجع (قفل، إغلاق، البطاقة) ليرتّبها الرأس."""
+        from PySide6.QtGui import QKeySequence, QShortcut
+        from PySide6.QtWidgets import QMenu
+        from . import design2
+        lk = design2.HdrButton("lock", "#B8901F", T("قفل الشاشة — يرجع بكلمة سرك") + "  (Ctrl+L)"); lk.clicked.connect(self.lock_now)
+        pw = design2.HdrButton("power", "#DC2626", T("إغلاق البرنامج")); pw.setObjectName("hdrpower"); pw.clicked.connect(self._exit_program)
+        name = self.user.get("full_name") or self.user.get("username", "")
+        role = {"admin": "مدير النظام", "hr": "موارد بشرية", "accountant": "محاسب", "viewer": "مشاهد"}.get(self.user.get("role"), "مستخدم")
+        if self.user.get("perms") == "*":
+            role = "مدير النظام"
+        av = design2.UserCard(name, T(role), lambda: bool(getattr(self, "dark_on", theme.DARK)))
+        m = QMenu(av); m.setLayoutDirection(QApplication.instance().layoutDirection())
+        head = m.addAction("👤  %s" % name); head.setEnabled(False)
+        m.addSeparator()
+        m.addAction("⚙  " + T("الإعدادات"), self.open_settings)
+        m.addSeparator()
+        m.addAction("🔒  " + T("قفل الشاشة") + "\tCtrl+L", self.lock_now)
+        m.addAction("🚪  " + T("تسجيل الخروج") + "\tCtrl+Q", self.logout)
+        m.addSeparator()
+        m.addAction("⏻  " + T("إغلاق البرنامج"), self._exit_program)
+        av.setMenu(m)
+        QShortcut(QKeySequence("Ctrl+L"), self, activated=self.lock_now)
+        QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.logout)
+        QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_search)
+        self.foot_lock, self.foot_exit, self.foot_logout, self.avatar_btn = lk, pw, av, av
+        return lk, pw, av
+
+    def _open_search(self):
+        """أيقونة البحث: تنزل لوحة الكتابة فوراً، وقائمة الموظفين تُحمّل بالخلفية (مرة كل دقيقتين)."""
+        import time
+        secs = []
+        for k, (title, ic, c1, c2, perm, sub) in SECTIONS.items():
+            if k in self.index and self.can_sec(k):
+                secs.append((k, T(title), NAV_ICONS[self.nav_group_of[k]] if k in self.nav_group_of else "report"))
+        self.search_pop.set_data(sections=secs)
+        self.search_pop.show_under(self.gsearch_btn)
+        if time.time() - getattr(self, "_srch_at", 0) > 120 and not getattr(self, "_srch_busy", False):
+            self._srch_busy = True
+
+            def work():
+                deps = {d["id"]: d.get("name_ar") or d.get("name_en") or "" for d in self.repo.departments()}
+                return [{"name": e.get("name") or "", "code": e.get("code"), "phone": e.get("phone"), "dept": deps.get(e.get("dept_id"), "")}
+                        for e in self.repo.employees(active_only=False)]
+
+            def done(res, err):
+                self._srch_busy = False
+                if not err and res is not None:
+                    self._srch_at = time.time(); self.search_pop.set_data(emps=res)
+            pages.run_bg(self, work, done)
+
+    def _search_open_emp(self, name):
+        if "employees" in self.pages and self.can_sec("employees"):
+            self.open("employees"); ep = self.pages["employees"]; ep.q.setText(name); ep.q.setFocus()
 
     def _install_link_hook(self):
         """100.21.1: انقطاع السيرفر أثناء فتح أي شاشة لا يُظهر أخطاء برمجية ولا يعلّق: رسالة هادئة بالشريط السفلي
@@ -1115,10 +1277,10 @@ class MainWindow(QMainWindow):
         else:
             self._closing_restore = True; self._locked = False; self.close()
 
-    def logout(self):
+    def logout(self, confirm=True):
         """تسجيل الخروج: يرجع لشاشة اسم المستخدم وكلمة السر (أي مستخدم يدخل بصلاحياته). على السيرفر بالخلفية بلا وضع
         الخدمة: تُقفل الواجهة وتبقى الأعمال الآلية شغّالة."""
-        if QMessageBox.question(self, T("تسجيل الخروج"), T("تسجيل الخروج من حسابك؟")) != QMessageBox.Yes:
+        if confirm and QMessageBox.question(self, T("تسجيل الخروج"), T("تسجيل الخروج من حسابك؟")) != QMessageBox.Yes:
             return
         try:
             self.repo.audit(self.user.get("username", ""), "تسجيل الخروج")
@@ -1164,7 +1326,10 @@ class MainWindow(QMainWindow):
             e.ignore(); self.hide(); self._in_tray, self._hidden_at = True, time.time(); self.tray.note_hidden(); return
         if (not getattr(self, "_backup_done", False) and not getattr(self, "_exit_ok", False) and not getattr(self, "_closing_restore", False) and self.isVisible()
                 and self.repo.setting("confirm_exit", "1") != "0" and not os.environ.get("AUREX_NO_CONFIRM")):
-            if QMessageBox.question(self, T("إغلاق البرنامج"), T("هل تريد إغلاق AUREX HR PRO؟")) != QMessageBox.Yes:
+            choice = ExitDialog(self).ask()
+            if choice == "logout":
+                e.ignore(); QTimer.singleShot(0, lambda: self.logout(confirm=False)); return
+            if choice != "close":
                 e.ignore(); return
             self._exit_ok = True
         try:
@@ -1240,9 +1405,7 @@ class MainWindow(QMainWindow):
         """الشاشة الرئيسية بتصميم «ملكي ذهبي» (100.11.0، اختيار المستخدم): لافتة متدرّجة متحركة، ثم صف
         أيقونات حالة بالأرقام (الموجودون الآن، غادروا، تأخروا، لم يبصموا، إجازة، مهمة عمل) — الضغط على أي
         حالة يفتح أسماء الموظفين فيها بالضبط — ثم كل الأقسام بمجموعاتها في شبكة من ثلاثة أعمدة."""
-        from PySide6.QtWidgets import QGridLayout
         inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(8); v.setContentsMargins(0, 0, 6, 0)
-        self.home_tiles, self.home_rows = [], 1
         # لوحة الإحصائيات القديمة تبقى (مخفية) لأن «تقرير اليوم PDF» واختبارات البرنامج تعتمد عليها.
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); self.dash.hide(); v.addWidget(self.dash)
         self.status_tiles = {}
@@ -1259,83 +1422,28 @@ class MainWindow(QMainWindow):
                                            ("pdf", "تقرير اليوم", "print", "#1E3A8A", self._daily_pdf)):
                 a = DockItem(key, T(text), "", ic, col, action=True); a.clicked.connect(lambda _=False, f=fn: f()); self.dock.add(a)
             v.addWidget(self.dock)
-        self.alert_row = QHBoxLayout(); self.alert_btns = {}
-        for name, target in (("gone", "followup"), ("soon", "followup"), ("pending", "leaves")):
-            b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
-            b.clicked.connect(lambda _=False, k=target: self.open(k)); self.alert_btns[name] = (b, target); self.alert_row.addWidget(b)
-        for name, ic_fn in (("loanreq", self._loan_requests), ("occasions", lambda: more.occasions_dialog(self, self.repo).exec())):
-            b = QPushButton(); b.setObjectName("alert_" + name); b.setCursor(Qt.PointingHandCursor); b.hide()
-            b.clicked.connect(lambda _=False, f=ic_fn: f()); self.alert_btns[name] = (b, "loans" if name == "loanreq" else "employees"); self.alert_row.addWidget(b)
-        self.alert_row.addStretch()
-        v.addLayout(self.alert_row)
-
-        def group(gname, keys):
-            allowed = [k for k in keys if self.can_sec(k)]
-            if not allowed:
-                return None
-            c_a, c_b = QColor(SECTIONS[allowed[0]][2]), QColor(SECTIONS[allowed[0]][3])
-            col = (c_a if c_a.lightness() < c_b.lightness() else c_b).name()           # الأغمق من لوني القسم (للقراءة)
-            g = QFrame(); g.setObjectName("grouppanel"); gl = QVBoxLayout(g); gl.setContentsMargins(0, 0, 0, 10); gl.setSpacing(6)
-            hd = QFrame(); hd.setStyleSheet("QFrame{background:qlineargradient(x1:1,y1:0,x2:0,y2:0,stop:0 rgba(%d,%d,%d,40),stop:1 rgba(255,255,255,0));border:none;"
-                                            "border-top-left-radius:22px;border-top-right-radius:22px}" % QColor(col).getRgb()[:3])
-            hh = QHBoxLayout(hd); hh.setContentsMargins(14, 5, 14, 5)
-            lab = QLabel(T(gname)); lab.setObjectName("grouptitle"); hh.addWidget(lab); hh.addStretch()
-            cnt = QLabel(T("%d أقسام") % len(allowed)); cnt.setObjectName("groupcount"); cnt.setStyleSheet("color:%s" % col); hh.addWidget(cnt)
-            gl.addWidget(hd)
-            row = QGridLayout(); row.setContentsMargins(8, 0, 8, 0); row.setHorizontalSpacing(0); row.setVerticalSpacing(0)
-            cols = 5                                    # 100.14.0: خمس أيقونات بالسطر وارتفاع أقل — كل الأقسام ظاهرة بلا نزول
-            for i_, k in enumerate(allowed):
-                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.bare = True; tile.icon_size = 34
-                tile.setFixedHeight(86); tile.setMinimumWidth(70); self.home_tiles.append(tile)
-                tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile, i_ // cols, i_ % cols)
-            for c_ in range(cols):
-                row.setColumnStretch(c_, 1)
-            gl.addLayout(row); gl.addStretch(); return g
-        grid = QGridLayout(); grid.setSpacing(10)
-        panels = [p for p in (group(n, k) for n, k in GROUPS) if p]
-        for i, gp in enumerate(panels):
-            grid.addWidget(gp, i // 3, i % 3)
-        self.home_rows = max(1, (len(panels) + 2) // 3)
-        self.home_tile_rows = max([(len([k for k in ks if self.can_sec(k)]) + 4) // 5 for _, ks in GROUPS] or [2])
-        for c_ in range(3):
-            grid.setColumnStretch(c_, 1)
-        v.addLayout(grid)
-        # 100.14.0: بلا تذييل — رقم النسخة ظاهر بالشريط العلوي، وكل الرئيسية تظهر بلا نزول لتحت
-        v.addStretch()
+        # 100.28.0 — التصميم المعتمد رقم 1 (شكل D): شريط «تنبيهات ذكية» ثم أربع بطاقات (توقّع الغد، مناسبات اليوم،
+        # مباشر من البوابات، مهامي اليوم). شبكة الأقسام القديمة أُزيلت من الرئيسية لأن كل الأقسام صارت بالشريط العائم بالأعلى.
+        # 100.29.0 — مطابق للتصميم المعتمد (الصورة رقم 1): المناوبون الآن بعدّاد حي، نسبة الحضور، حضور الأسبوع، ثم بانتظار
+        # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
+        self.homebody = hb = homecards.HomeBody(); v.addWidget(hb, 1)
+        hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
+        for c in (hb.pending, hb.security, hb.devices):
+            c.open_section.connect(self._home_open)
+        hb.devices.pull_now.connect(self._pull_now); hb.quick.action.connect(self._quick_action)
+        self._feed_busy = False
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
         self.home_scroll = sc
-        _old_rz = sc.resizeEvent
-        def _rz(e):
-            _old_rz(e); QTimer.singleShot(0, self._fit_home)
-        sc.resizeEvent = _rz
         return sc
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
-        gs = getattr(self, "gsearch", None)                      # 100.14.0: شريط علوي مرتب حتى بالنوافذ الأضيق
-        if gs is not None:
-            gs.setFixedWidth(220 if self.width() >= 1400 else (170 if self.width() >= 1250 else 130))
-
-    def _fit_home(self):
-        """100.14.0: كثافة تلقائية — الأيقونات والشريط يصغروا شوي حسب ارتفاع النافذة فتظهر الرئيسية كاملة بلا نزول."""
-        sc = getattr(self, "home_scroll", None)
-        if sc is None or not self.home_tiles:
-            return
-        H = sc.viewport().height()
-        rows = self.home_rows * getattr(self, "home_tile_rows", 2)
-        dock_h = 94 if H >= 520 else 80
-        fixed = dock_h + 8 + self.home_rows * 50 + 12 + (self.alert_row.sizeHint().height() if hasattr(self, "alert_row") else 0)
-        th = int(max(60, min(86, (H - fixed) / max(1, rows))))
-        if getattr(self, "_home_th", None) == (th, dock_h):
-            return
-        self._home_th = (th, dock_h)
-        if hasattr(self, "dock"):
-            self.dock.setFixedHeight(dock_h)
-            for it in self.dock.findChildren(DockItem):
-                it.setFixedHeight(dock_h - 12)
-        for t in self.home_tiles:
-            t.icon_size = 34 if th >= 80 else (28 if th >= 70 else 24); t.setFixedHeight(th); t.update()
+        if getattr(self, "_lock", None) is not None and self._lock.isVisible():
+            self._lock.setGeometry(self.rect())
+        ck = getattr(self, "clock", None)                         # 100.29.0: بالنوافذ الضيقة يختفي التاريخ من كبسولة الساعة
+        if ck is not None and hasattr(ck, "compact"):
+            ck.compact(self.width() < 1480)
 
     def _status_data(self):
         """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
@@ -1362,20 +1470,33 @@ class MainWindow(QMainWindow):
             data["errand"] = []
         return data
 
-    def _refresh_status(self):
+    def _refresh_status(self, wait=False):
+        """100.27.0: حساب حالات اليوم في خيط خلفي — مع آلاف الموظفين كان يجمّد الواجهة لحظة فتح الرئيسية.
+        wait=True (عند فتح قائمة حالة) يحسب مباشرة لأن القائمة تحتاج النتيجة فوراً."""
         if not getattr(self, "status_tiles", None):
             return
-        try:
-            self._status_cache = self._status_data()
-        except Exception:
+
+        def show(res, err):
+            self._status_busy = False
+            if err or res is None:
+                return
+            self._status_cache = res
+            for k, tile in self.status_tiles.items():
+                tile.set_value(len(res.get(k, [])))
+        if wait:
+            try:
+                return show(self._status_data(), None)
+            except Exception as e:
+                return show(None, e)
+        if getattr(self, "_status_busy", False):
             return
-        for k, tile in self.status_tiles.items():
-            tile.set_value(len(self._status_cache.get(k, [])))
+        self._status_busy = True
+        pages.run_bg(self, self._status_data, show)
 
     def _status_dialog(self, key):
         """قائمة الموظفين بالحالة المضغوطة — بنفس تصميم اللافتة الملكية."""
         from PySide6.QtWidgets import QAbstractItemView, QTableWidget, QTableWidgetItem, QHeaderView
-        self._refresh_status()
+        self._refresh_status(wait=True)
         meta = next(x for x in self.STATUS if x[0] == key); rows = getattr(self, "_status_cache", {}).get(key, [])
         d = QDialog(self); d.setObjectName("statusdlg"); d.setWindowTitle(T(meta[1])); d.resize(720, 520)
         v = QVBoxLayout(d); v.setContentsMargins(14, 14, 14, 14); v.setSpacing(10)
@@ -1405,20 +1526,64 @@ class MainWindow(QMainWindow):
         bl.addStretch(); cl = QPushButton(T("إغلاق")); cl.clicked.connect(d.reject); bl.addWidget(cl); v.addLayout(bl)
         d.exec()
 
-    def _refresh_alerts(self):
-        try:
-            counts = dict(zip(("gone", "soon", "pending"), hrx.alerts(self.repo)))
-        except Exception:
+    def _refresh_alerts(self, force=False):
+        """100.29.0: يحدّث جسم الرئيسية في خيط خلفي — homefeed.collect (الأسبوع، بانتظار قرارك، الأمان، الأجهزة) ثم
+        liveboard.snapshot (المناوبون الآن ونسبة الحضور). الرجوع للرئيسية خلال دقيقة لا يعيد الاستعلامات (أسرع على الشبكة)."""
+        import time
+        if not hasattr(self, "homebody") or self._feed_busy:
             return
-        try:
-            counts["loanreq"] = len(hrx.loan_requests(self.repo)); counts["occasions"] = len(hrx.occasions(self.repo))
-        except Exception:
-            counts.setdefault("loanreq", 0); counts.setdefault("occasions", 0)
-        text = {"gone": "⛔ وثائق منتهية: %d", "soon": "⏳ تنتهي خلال 60 يوماً: %d", "pending": "📅 طلبات إجازة بانتظارك: %d",
-                "loanreq": "💰 طلبات سلف من الجوال: %d", "occasions": "🎂 مناسبات قريبة: %d"}
-        for name, (b, target) in self.alert_btns.items():
-            b.setText(T(text[name]) % counts[name])
-            b.setVisible(bool(counts[name]) and self.can_sec(target))
+        if not force and time.time() - getattr(self, "_feed_at", 0) < 60:
+            return
+        from .. import homefeed, liveboard
+        self._feed_busy = True; self._feed_at = time.time(); hb = self.homebody
+
+        def done(res, err):
+            self._feed_busy = False
+            if err or not res:
+                return
+            feed, items = res
+            can = lambda k: k in SECTIONS and self.can_sec(k)
+            over = sum(1 for i in items if i.get("month_over"))
+            pend = list(feed["pending"])
+            if over:
+                pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
+            hb.duty.fill(items); hb.ratio.fill(items); hb.week.fill(feed["week"]); hb.pending.fill(pend, can)
+            hb.security.fill(feed["security"]); hb.security.set_health(getattr(self, "_health_alerts", [])); hb.devices.fill(feed["devices"])
+        pages.run_bg(self, lambda: (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else []), done)
+
+    def _pull_now(self):
+        """زر «سحب الآن» بالرئيسية: نفس السحب اليدوي من كل الأجهزة (بالخلفية)، ثم تحديث كل البرنامج."""
+        from .. import automation
+        if not self.can_sec("devices"):
+            return pages.say(self, "ليس لديك صلاحية أجهزة البصمة.", True, "صلاحيات")
+        hb = self.homebody; hb.devices.busy(True)
+
+        def done(res, err):
+            hb.devices.busy(False)
+            if err:
+                return pages.say(self, "❌ %s" % err, True, "السحب")
+            bad = [n for n, ok, _m in (res or []) if not ok]
+            self.foot_msg.setText(("⚠ " + T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
+            self.data_changed()
+        pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
+
+    def _quick_action(self, key):
+        if key == "new_emp":
+            if self.can_sec("employees"):
+                self.open("employees"); QTimer.singleShot(0, self.pages["employees"].on_add)
+        elif key == "payroll":
+            self._home_open("payroll")
+        elif key == "pdf":
+            self._daily_pdf()
+        elif key == "phone":
+            self._home_open("emplink")
+
+    def _home_open(self, key):
+        """فتح ما تشير إليه بطاقات الرئيسية (مع احترام الصلاحيات)."""
+        if key == "loans" and self.can_sec("loans"):
+            return self._loan_requests()
+        if key in SECTIONS and self.can_sec(key):
+            self.open(key)
 
     def _loan_requests(self):
         def changed():
@@ -1438,6 +1603,8 @@ class MainWindow(QMainWindow):
             self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)
 
     def open(self, key):
+        if key != "home" and getattr(self, "_cloud_locked", False):
+            return self.apply_cloud_state()
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
@@ -1454,7 +1621,7 @@ class MainWindow(QMainWindow):
         w = self.pages.get(key) or self.stack.currentWidget()
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
-            self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self.dash.refresh(); self._refresh_alerts()
+            self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self._refresh_alerts()   # 100.28.0: اللوحة المخفية تُحدَّث عند الحاجة فقط (تقرير اليوم PDF)
             QTimer.singleShot(0, self._refresh_status)
         else:
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
@@ -1475,10 +1642,9 @@ class MainWindow(QMainWindow):
             txt += "  ·  " + T("منقطع")
         elif self.net_role != "single" and ms is not None:
             txt += "  ·  %s ms" % (("%.0f" % ms) if ms >= 10 else ("%.1f" % ms))
-        self.netb.setText(txt)
+        self.netb.set_look(fg=col); self.netb.setAccessibleName(txt.strip())    # 100.29.0: أيقونة ملوّنة بالحالة (النص بالتلميح)
         tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن — افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع — يعيد الاتصال تلقائياً"}
-        self.netb.setToolTip(T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال"))
-        self.netb.setStyleSheet("QPushButton#netbtn{background:#FFFFFF;color:%s;border:1.5px solid %s;border-radius:12px;padding:0 12px;font-weight:900}" % (col, col))
+        self.netb.setToolTip(txt.strip() + "\n" + (T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال")))
 
     def _pwreset_tick(self):
         """100.16.2: ينبّه مدير المستخدمين (على أي جهاز) عند وصول طلب استرجاع كلمة سر من شاشة دخول — مرة لكل طلب."""
@@ -1581,6 +1747,41 @@ class MainWindow(QMainWindow):
         if not backup.auto_backup(self.repo, int(self.repo.num_setting("backup_keep", 10))):
             raise RuntimeError("لا توجد كلمة سر للنسخ الاحتياطي")
 
+    def apply_cloud_state(self):
+        """100.23.0: يقفل الشاشات (فقط) عند تجميد النسخة أو انتهاء السماح بلا إنترنت."""
+        try:
+            from .. import cloudclient
+            st, text = cloudclient.state(self.lc)
+        except Exception:
+            return
+        lock = st in ("frozen", "locked_offline")
+        if lock:
+            self._cloud_locked = True; self._lock.show_state(st, text)
+        elif self._cloud_locked or self._lock.isVisible():
+            self._cloud_locked = False; self._lock.hide()
+        if st == "grace" and hasattr(self, "foot_msg"):
+            try:
+                self.foot_msg.setText("⏳ " + text)
+            except Exception:
+                pass
+
+    def _cloud_tick(self, force=False):
+        import threading
+        import time as _t
+        from .. import cloudclient
+        due = force or (_t.time() - int(self.lc._get("ctl_try_at", "0") or 0)) >= cloudclient.check_hours(self.lc) * 3600
+        if not due:
+            return self.apply_cloud_state()
+        self.lc._put("ctl_try_at", int(_t.time()))
+        role = getattr(self, "net_role", "single")
+
+        def work():
+            cloudclient.fetch(self.lc)
+            if role != "branch":
+                cloudclient.heartbeat(self.lc, self.repo, VERSION)
+        th = threading.Thread(target=work, daemon=True); th.start()
+        QTimer.singleShot(15000, self.apply_cloud_state)
+
     def _hour_tick(self):
         """100.21.0: كل ساعة على السيرفر: فحص البورتات (تنبيه لو انفتح بورت جديد) + تجديد فتح بورت الجوال على الراوتر."""
         import threading
@@ -1601,11 +1802,29 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             try:
-                r = extaccess.renew(self.repo)
-                if r and r.get("ip_changed"):
-                    events.push(self.repo, "server", "تغيّر عنوان الإنترنت", "%s ← %s" % r["ip_changed"])
+                extaccess.renew(self.repo)                  # تجديد UPnP والاسم الثابت — تغيّر الـ IP يتابعه netlink كل 5 دقائق
             except Exception:
                 pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _netlink_tick(self):
+        """100.25.0: كل 5 دقائق — تحديث العنوان الخارجي إذا تغيّر IP الإنترنت، وإصلاح قواعد المايكروتك المحذوفة."""
+        import threading
+        if getattr(self, "_nl_busy", False):
+            return
+        self._nl_busy = True
+
+        def work():
+            try:
+                from .. import events, netlink
+                def note(title, text):
+                    if (self.repo.setting("nl_notify", "1") or "1") == "1":
+                        events.push(self.repo, "server", title, text)
+                netlink.watch(self.repo, shield=self.mobile.state.shield if self.mobile else None, notify=note)
+            except Exception:
+                pass
+            finally:
+                self._nl_busy = False
         threading.Thread(target=work, daemon=True).start()
 
     def _heal_tick(self):
@@ -1972,7 +2191,9 @@ def _loading_steps(repo):
                 if len(v) == 10 and v <= soon:
                     n += 1
         return n
-    return [("الموظفون", lambda: len(repo.employees())), ("بصمات اليوم", lambda: cnt("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
+    def db_ok():
+        repo.db.one("SELECT 1 AS n"); return T("SQL Server • متصل") if repo.db.kind == "mssql" else T("متصلة")
+    return [("قاعدة البيانات", db_ok), ("الموظفون", lambda: len(repo.employees())), ("بصمات اليوم", lambda: cnt("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
             ("الحضور اليوم", lambda: cnt("SELECT COUNT(DISTINCT code) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
             ("الأجهزة", lambda: len(repo.devices())), ("التنبيهات", alerts)]
 
@@ -2095,10 +2316,12 @@ def main():
                 return 1
             center_main(win)
         return app.exec()
-    loader = brandfx.LoadingCard(_loading_steps(repo)); loader.run()
-    loader.status.setText("جارِ تجهيز الواجهة..."); QApplication.processEvents()
+    from . import design2                                           # 100.29.0: شاشة التحميل بنفس دائرة C
+    loader = design2.CircleLoader(_loading_steps(repo), _oz_pixmap(), ((user.get("full_name") or user.get("username") or "").split() or [""])[0], VERSION_TAG, T)
+    loader.run()
+    loader.status.setText(T("جارِ تجهيز الواجهة...")); QApplication.processEvents()
     win = MainWindow(repo, lc, user); _INSTANCE["win"] = win
-    loader.close()
+    loader.finish(); loader.close()
     # فتح النافذة مكبّرة دائماً بدل الاعتماد على حجم افتراضي قد يكون صغيراً على بعض الشاشات (طلب المستخدم:
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)

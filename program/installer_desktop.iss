@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.22.2"
+#define AppVer "100.29.1"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -79,6 +79,8 @@ Source: "dist_legacy\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "dist\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 Source: "assets\oz_uninstall.ico"; DestDir: "{app}"; Flags: ignoreversion
+; 100.24.1: تطبيقا الموظف والمدير داخل البرنامج — يُنشران للجوالات تلقائياً عند تشغيل خادم الجوال
+Source: "assets\apk\*.apk"; DestDir: "{app}\apk"; Flags: ignoreversion
 Source: "assets\oz_network.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
@@ -91,6 +93,7 @@ Name: "{autodesktop}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.e
 Name: "{autodesktop}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\oz_uninstall.ico"; Tasks: uninstallicon
 
 [InstallDelete]
+Type: files; Name: "{app}\apk\*.apk"
 Type: files; Name: "{userdesktop}\ZKAttendancePro4.exe"
 Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"
 
@@ -99,11 +102,11 @@ Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Mobile"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=TCP profile=private enable=yes"; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Discovery"""; Flags: runhidden
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall add rule name=""AUREX HR PRO Discovery"" dir=in action=allow program=""{app}\AUREX_HR_PRO.exe"" protocol=UDP localport=47431 profile=private,domain enable=yes"; Flags: runhidden
-Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netsingle
-Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=main"; Description: "{cm:NetMain}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netmain
-Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=branch"; Description: "{cm:NetBranch}"; Flags: nowait postinstall skipifsilent runasoriginaluser; Tasks: netbranch
-; التحديث من داخل البرنامج تثبيت صامت: أعد فتح البرنامج بحساب المستخدم نفسه لا بحساب المدير
-Filename: "{app}\AUREX_HR_PRO.exe"; Flags: nowait runasoriginaluser; Check: WizardSilent
+Filename: "{app}\AUREX_HR_PRO.exe"; Description: "{cm:RunNow}"; Flags: nowait postinstall skipifsilent shellexec; Tasks: netsingle
+Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=main"; Description: "{cm:NetMain}"; Flags: nowait postinstall skipifsilent shellexec; Tasks: netmain
+Filename: "{app}\AUREX_HR_PRO.exe"; Parameters: "--netsetup=branch"; Description: "{cm:NetBranch}"; Flags: nowait postinstall skipifsilent shellexec; Tasks: netbranch
+; التحديث من داخل البرنامج تثبيت صامت: أعد فتح البرنامج (يعمل كمسؤول من 100.25.0)
+Filename: "{app}\AUREX_HR_PRO.exe"; Flags: nowait shellexec; Check: WizardSilent
 
 [UninstallRun]
 Filename: "{sys}\netsh.exe"; Parameters: "advfirewall firewall delete rule name=""AUREX HR PRO Mobile"""; Flags: runhidden; RunOnceId: "DelFwMobile"

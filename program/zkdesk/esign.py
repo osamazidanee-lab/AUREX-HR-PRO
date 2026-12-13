@@ -8,7 +8,7 @@
 import base64
 import hashlib
 import json
-from datetime import date, datetime
+from datetime import datetime
 
 MAX_SIG = 300_000          # حجم صورة التوقيع (PNG) بالبايت
 KINDS = {"contract": "عقد عمل", "warning": "إنذار", "custody": "استلام عهدة", "policy": "سياسة / تعميم", "other": "مستند"}

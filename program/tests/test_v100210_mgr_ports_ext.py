@@ -176,4 +176,4 @@ def test_pages_and_footer(tmp_path):
     p.show_items(portmon.analyze(RAW, 41733, 8787)); assert p.t.rowCount() == 6
     prot = [cb for it, cb in p.combos if it["port"] == 41733][0]
     assert prot.findData("close") < 0 and prot.findData("restrict") >= 0
-    e = guard_pages.ExtAccessPage(r, None, None, cf); e.refresh(); assert "داخل الشركة" in e.st_chip.text()
+    assert not hasattr(guard_pages, "ExtAccessPage")              # 100.25.0: انتقلت إلى «ربط جوال المدير»

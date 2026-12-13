@@ -212,7 +212,9 @@ class _HikPunch:
         except Exception:
             self.timestamp = None
         self.status = 0
-        self.punch = 0
+        from .punchkinds import HIK_STATUS, DEFAULT
+        st = str(d.get("attendanceStatus") or d.get("label") or "").replace("_", "").replace(" ", "").lower()
+        self.punch = HIK_STATUS.get(st, DEFAULT)      # 100.26.0: كانت دائماً 0 فتضيع الاستراحة والإذن
 
 
 def _search_events(c, start, end, page=30):
@@ -257,7 +259,7 @@ def collect(repo, dev, max_emp=0, factory=None):
     secs = round(time.time() - t0, 1)
     if pr["door"]:
         return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
-    return {"door": False, "new": pr["new"], "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
+    return {"door": False, "new": pr["new"], "kinds": pr.get("kinds", {}), "total": len(rows), "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}
 
 
 def set_time(dev, factory=None):

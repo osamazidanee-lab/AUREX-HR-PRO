@@ -5,6 +5,27 @@ from . import tgreport, zkdevice
 
 _alerted = {}          # اسم الجهاز -> وقت آخر تنبيه
 ALERT_EVERY = 6 * 3600
+DEFAULT_MIN = 30       # 100.26.0: السحب التلقائي كل نصف ساعة افتراضياً
+DEFAULT_ON = True      # الاختبارات تطفئه (conftest) حتى لا تحاول نوافذ الاختبار الاتصال بأجهزة وهمية بالخلفية
+
+
+def auto_on(repo):
+    """مفتاح السحب التلقائي (100.26.0): مفعّل افتراضياً؛ إيقافه يوقف السحب الآلي لكل الأجهزة (يبقى «سحب الآن» يدوياً)."""
+    return repo.setting("auto_pull_on", "1" if DEFAULT_ON else "0") != "0"
+
+
+def set_auto(repo, on, minutes=None):
+    repo.set_setting("auto_pull_on", "1" if on else "0")
+    if minutes is not None:
+        repo.set_setting("sync_min", max(1, min(1440, int(minutes))))
+
+
+def interval(repo):
+    """الفترة العامة بالدقائق (0 = السحب التلقائي متوقف)."""
+    if not auto_on(repo):
+        return 0
+    v = int(repo.num_setting("sync_min", 0))
+    return v if v > 0 else DEFAULT_MIN
 
 
 def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None):
@@ -15,7 +36,12 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None):
             continue
         try:
             r = zkdevice.collect(repo, d, limit, factory)
-            res.append((d["name"], True, "جديد %d بصمة" % r["new"]))
+            if r.get("door"):
+                res.append((d["name"], True, "فتح أبواب: %d حركة" % r.get("count", 0)))
+            else:
+                from .punchkinds import summary_ar
+                det = summary_ar(r.get("kinds") or {})
+                res.append((d["name"], True, "جديد %d بصمة" % r["new"] + (" (%s)" % det if det else "")))
         except Exception as e:
             res.append((d["name"], False, str(e)[:120]))
     stamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
@@ -39,7 +65,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None):
 
 
 def sync_due(repo, now=None):
-    mins = int(repo.num_setting("sync_min", 0))
+    mins = interval(repo)
     if mins <= 0:
         return False
     last = repo.setting("sync_last", "")
@@ -59,8 +85,10 @@ def _last_map(repo):
 
 def device_interval(repo, d):
     """فترة سحب الجهاز بالدقائق: فترته الخاصة إن وُجدت، وإلا الفترة العامة (0 = لا سحب تلقائي)."""
+    if not auto_on(repo):
+        return 0
     own = int(d.get("sync_min") or 0)
-    return own if own > 0 else int(repo.num_setting("sync_min", 0))
+    return own if own > 0 else interval(repo)
 
 
 def due_devices(repo, now=None):

@@ -6,7 +6,6 @@ def run(path):
     out = []
     try:
         os.environ["ZKM_DATA_DIR"] = tempfile.mkdtemp(prefix="zkm_selftest_")
-        from datetime import date, timedelta
         from zkapp import licformat as lf
         from zkmanager import store
         from zkmanager.app import app

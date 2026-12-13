@@ -9,12 +9,12 @@ from zkdesk.repo import Repo
 
 
 def mk():
-    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32))); r.add_shift("ص"); r.set_setting("mobile_enabled", "1"); return r
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32))); r.add_shift("ص"); r.set_setting("mobile_enabled", "1"); r.set_setting("mgr_pair_account", "0"); r.set_setting("pair_vcode", "0"); return r
 
 
 def pair(st, ip="192.168.1.5"):
     code = st.new_code()
-    out = json.loads(mobile.handle(st, "POST", "/api/v1/pair", json.dumps({"code": code, "name": "جوالي", "dev": "abc", "cert": mobile.CERT_APP_SHA256}).encode(), {}, ip)[2])
+    out = json.loads(mobile.handle(st, "POST", "/api/v1/pair", json.dumps({"code": code, "vcode": st.vcode, "name": "جوالي", "dev": "abc", "cert": mobile.CERT_APP_SHA256}).encode(), {}, ip)[2])
     assert st.pending_list() and st.decide(out["pair_id"], True)
     r = json.loads(mobile.handle(st, "POST", "/api/v1/pair/status", json.dumps(out).encode(), {}, ip)[2])
     assert r["status"] == "approved"
@@ -43,11 +43,11 @@ def test_emp_pair_rejects_wrong_pin():
     repo = mk(); eid = repo.add_employee(code="7", name_ar="سارة", hourly_rate=10, salary_type="hourly")
     repo.set_employee_pin(eid, "4321")
     st = mobile.State(repo)
-    before = len(st.fails.get("192.168.1.9", []))
+    before = len(st.shield.fails.get("192.168.1.9", []))
     with pytest.raises(mobile.ApiError) as e:
         emp_pair_call(st, "7", "0000")
     assert e.value.status == 403 and "غير صحيح" in e.value.msg
-    assert len(st.fails.get("192.168.1.9", [])) > before
+    assert len(st.shield.fails.get("192.168.1.9", [])) > before
 
 
 def test_emp_pair_checkin_and_status():
@@ -269,5 +269,7 @@ def test_qr_lan_and_external_modes_are_separate():
     repo.set_setting("mobile_external", "203.0.113.7")
     ext = json.loads(srv.qr_payload("12345678", "ext")); assert ext["h"] == "203.0.113.7" and "x" not in ext and ext["c"] == "12345678"
     lan = json.loads(srv.qr_payload("12345678", "lan")); assert lan["h"] == mobile.lan_ip() and "x" not in lan
+    e = json.loads(srv.qr_payload_emp("tok", "ext")); assert e["h"] == mobile.lan_ip() and "x" not in e      # 100.25.0: الموظف داخل الشركة فقط
+    repo.set_setting("emp_net", "all")
     e = json.loads(srv.qr_payload_emp("tok", "ext")); assert e["h"] == "203.0.113.7" and e["ec"] == "tok" and "x" not in e
     both = json.loads(srv.qr_payload("12345678")); assert both["h"] == mobile.lan_ip() and both["x"] == "203.0.113.7"

@@ -71,10 +71,12 @@ def test_auto_sync_and_alert(monkeypatch):
     automation.sync_all(repo, 0, boom, tg); assert len(tg.sent) == 1                  # لا إزعاج: تنبيه واحد كل 6 ساعات
 
 
-def test_sync_due_interval():
+def test_sync_due_interval(monkeypatch):
+    monkeypatch.setattr(automation, "DEFAULT_ON", True)
     repo = mk(); now = datetime(2026, 11, 2, 12, 0, 0)
-    assert automation.sync_due(repo, now) is False
-    repo.set_setting("sync_min", 10); assert automation.sync_due(repo, now) is True
+    assert automation.sync_due(repo, now) is True                                    # 100.26.0: مفعّل افتراضياً كل 30 دقيقة
+    automation.set_auto(repo, False); assert automation.sync_due(repo, now) is False
+    automation.set_auto(repo, True); repo.set_setting("sync_min", 10); assert automation.sync_due(repo, now) is True
     repo.set_setting("sync_last", "2026-11-02 11:55:00"); assert automation.sync_due(repo, now) is False
     repo.set_setting("sync_last", "2026-11-02 11:49:00"); assert automation.sync_due(repo, now) is True
 

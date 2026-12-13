@@ -1,7 +1,7 @@
-import csv, hmac, io, os, secrets, time
+import csv, hmac, io, secrets, time
 from calendar import monthrange
 from datetime import date, datetime
-from flask import Flask, Response, abort, flash, g, redirect, render_template, request, session
+from flask import Flask, Response, abort, flash, redirect, render_template, request, session
 from jinja2 import DictLoader
 from markupsafe import Markup
 from zkapp import brand, licformat as lf

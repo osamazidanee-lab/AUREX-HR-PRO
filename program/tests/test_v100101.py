@@ -22,6 +22,7 @@ def did(repo, name):
 
 # ---------- 5) سحب لكل جهاز بفترته
 def test_per_device_interval(monkeypatch):
+    monkeypatch.setattr(automation, "DEFAULT_ON", True)
     r = mk(); r.save_device(None, "أ", "10.0.0.1"); r.save_device(None, "ب", "10.0.0.2")
     a, b = did(r, "أ"), did(r, "ب")
     r.set_setting("sync_min", "30"); r.set_device_interval(b, 5)
@@ -33,7 +34,8 @@ def test_per_device_interval(monkeypatch):
     automation.tick(r, now=datetime(2026, 12, 11, 8, 6)); assert got == [b]; got.clear()     # ب كل 5 دقائق فقط
     automation.tick(r, now=datetime(2026, 12, 11, 8, 31)); assert set(got) == {a, b}
     assert automation.next_pull(r, r.device(b), datetime(2026, 12, 11, 8, 31)) == "08:36"
-    r.set_setting("sync_min", "0"); assert automation.due_devices(r, datetime(2026, 12, 11, 9, 0)) == [b]   # العام مطفأ: ب فقط
+    r.set_setting("sync_min", "60"); assert automation.due_devices(r, datetime(2026, 12, 11, 9, 0)) == [b]   # العام كل ساعة: ب فقط
+    automation.set_auto(r, False); assert automation.due_devices(r, datetime(2026, 12, 11, 12, 0)) == []     # 100.26.0: المفتاح يوقف الكل
 
 
 # ---------- 6) ضبط الساعة يومياً
