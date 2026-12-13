@@ -1,14 +1,5 @@
-"""مركز المساعدة: فيديوهات قصيرة صامتة (تسجيل شاشة حقيقي من لقطات البرنامج) مع ترجمة نصية ظاهرة
-ونص صوتي مكتوب لكل فيديو ليعتمده المالك لاحقاً (تعليق صوتي حقيقي بصوته، أو تحويل النص لصوت).
-"""
-import os
-import sys
-
-
-def assets_dir():
-    base = getattr(sys, "_MEIPASS", None) or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    d = os.path.join(base, "zkdesk", "assets", "help")
-    return d if os.path.isdir(d) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "help")
+"""مركز المساعدة: مواضيع الشرح المكتوبة ونص التعليق الصوتي المقترح لكل موضوع، والشروحات المصوّرة (تُلتقط صورتها حيّة من البرنامج).
+100.28.0: حُذفت ملفات الفيديو القديمة لأنها لم تكن تُعرض في أي شاشة (كانت تكبّر حجم البرنامج بلا فائدة)."""
 
 
 # (المفتاح، العنوان، الوصف، اسم ملف الفيديو، نص التعليق الصوتي المقترح)
@@ -49,14 +40,6 @@ def topic(key):
         if t[0] == key:
             return t
     return None
-
-
-def video_path(key):
-    t = topic(key)
-    if not t:
-        return None
-    p = os.path.join(assets_dir(), t[3])
-    return p if os.path.exists(p) else None
 
 
 # شروحات مصوّرة: المفتاح -> (القسم الذي تُلتقط صورته الحيّة من البرنامج، [الخطوات])

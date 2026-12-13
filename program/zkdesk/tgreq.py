@@ -50,11 +50,6 @@ def linked_emp(repo, chat):
     return e if e and e.get("active") else None
 
 
-def unlink_employee(repo, eid):
-    d = {k: v for k, v in _load(repo, "tg_links").items() if v != eid}
-    _save(repo, "tg_links", d)
-
-
 def _state(repo, chat):
     s = _load(repo, "tg_state").get(str(chat))
     if s and time.time() - s.get("t", 0) > STATE_TTL:

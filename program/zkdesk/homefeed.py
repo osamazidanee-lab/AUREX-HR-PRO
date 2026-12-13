@@ -14,12 +14,15 @@ def _safe(fn, default):
         return default
 
 
-def _codes_by_day(repo, start, end_excl):
-    """{YYYY-MM-DD: {أكواد من بصموا}} لمدى زمني."""
-    out = {}
-    for r in repo.punches(start.isoformat(), end_excl.isoformat()):
-        out.setdefault(str(r["ts"])[:10], set()).add(str(r["code"]))
-    return out
+def _codes_on(repo, day):
+    """أكواد من بصموا بيوم واحد — استعلام DISTINCT صغير على فهرس الوقت (سريع على الشبكة حتى مع سنوات من البصمات)."""
+    nxt = day + timedelta(days=1)
+    return {str(r["code"]) for r in repo.db.q("SELECT DISTINCT code FROM punches WHERE ts>=? AND ts<?", (day.isoformat(), nxt.isoformat()))}
+
+
+def _codes_by_day(repo, days):
+    """{YYYY-MM-DD: {أكواد}} لأيام محددة فقط (لا يُحمَّل أي يوم غير مطلوب)."""
+    return {d.isoformat(): _codes_on(repo, d) for d in days}
 
 
 def _approved_leave_ids(repo, day):
@@ -40,11 +43,12 @@ def forecast_tomorrow(repo, today=None):
     if not emps:
         return res
     same = [tomorrow - timedelta(days=7 * k) for k in range(1, WEEKS_BACK + 1)]
-    seen = _codes_by_day(repo, same[-1], same[0] + timedelta(days=1))
+    seen = _codes_by_day(repo, same)
     worked = [d for d in same if len(seen.get(d.isoformat(), ())) >= max(1, WORKDAY_MIN * len(emps))]
     res["samples"] = len(worked)
     if not worked:                                   # لا دوام بهذا اليوم تاريخياً (عطلة أسبوعية) أو لا سجل كافٍ
-        res["workday"] = not seen          # بصمات قليلة بهذا اليوم = عطلة أسبوعية؛ لا بصمات إطلاقاً = سجل غير كافٍ
+        any_punch = repo.db.one("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (same[-1].isoformat(), tomorrow.isoformat()))
+        res["workday"] = not (any_punch and any_punch["n"])   # بصمات بباقي الأيام دون هذا اليوم = عطلة أسبوعية؛ لا بصمات إطلاقاً = سجل غير كافٍ
         return res
     miss = {}
     for e in emps:
@@ -133,7 +137,7 @@ def my_tasks(repo, today=None):
     loans = len(_safe(lambda: hrx.loan_requests(repo), []))
     if loans:
         out.append(("طلبات سلف من الجوال", loans, "loans", "today"))
-    docs = len(_safe(lambda: esign.listing(repo, "pending"), []))
+    docs = sum(1 for d in _safe(lambda: esign._all(repo), []) if d.get("status") == "pending")     # عدّ فقط — بلا فك تشفير الأسماء
     if docs:
         out.append(("مستندات بانتظار توقيع الموظفين", docs, "esign", "today"))
     off = len(offline_devices(repo))
@@ -144,16 +148,19 @@ def my_tasks(repo, today=None):
 
 def week_attendance(repo, today=None):
     """حضور آخر 7 أيام: [(YYYY-MM-DD، عدد الموظفين الذين بصموا)] من الأقدم للأحدث."""
-    today = today or date.today(); start = today - timedelta(days=6)
-    seen = _codes_by_day(repo, start, today + timedelta(days=1))
-    return [((start + timedelta(days=k)).isoformat(), len(seen.get((start + timedelta(days=k)).isoformat(), ()))) for k in range(7)]
+    today = today or date.today(); start = today - timedelta(days=6); out = []
+    for k in range(7):
+        d = start + timedelta(days=k)
+        r = repo.db.one("SELECT COUNT(DISTINCT code) AS n FROM punches WHERE ts>=? AND ts<?", (d.isoformat(), (d + timedelta(days=1)).isoformat()))
+        out.append((d.isoformat(), int(r["n"]) if r else 0))
+    return out
 
 
 def today_ratio(repo, today=None):
     """(بصموا اليوم، إجمالي الموظفين النشطين)."""
     today = today or date.today()
-    seen = _codes_by_day(repo, today, today + timedelta(days=1)).get(today.isoformat(), set())
-    codes = {str(e["code"]) for e in repo.employees() if e.get("code")}
+    seen = _codes_on(repo, today)
+    codes = {str(r["code"]) for r in repo.db.q("SELECT code FROM employees WHERE active=1") if r.get("code")}   # بلا فك تشفير بيانات الموظفين
     return len(seen & codes), len(codes)
 
 

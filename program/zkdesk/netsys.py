@@ -13,7 +13,7 @@
 
 تثبيت SQL Server 2025 Express (مجاني، حتى 50 جيجا لكل قاعدة) يتم من روابط مايكروسوفت الرسمية: المُنزّل الصغير
 SQL2025-SSEI-Expr.exe ينزّل حزمة التثبيت، ثم تثبيت صامت بنسخة SQLEXPRESS على المنفذ 1433 مع فتح الجدار الناري."""
-import base64, hashlib, json, os, re, secrets, socket, subprocess, sys, tempfile, time
+import base64, hashlib, json, os, re, secrets, socket, sys, tempfile, time
 from datetime import datetime
 
 ROLES = {"single": "جهاز منفرد (قاعدة محلية)", "main": "الجهاز الرئيسي (السيرفر)", "branch": "جهاز فرعي"}
@@ -640,16 +640,6 @@ def check_servers(servers, probe=None, timeout=3):
         seen.add(sv); h, p = _hostport(sv)
         out.append((sv, bool(probe(h, p or SQL_PORT))))
     return out
-
-
-def run_quiet(cmd):
-    """تشغيل أمر نظام بلا نافذة (ويندوز)؛ يرجع (رمز الخروج، المخرجات)."""
-    kw = {"creationflags": 0x08000000} if is_windows() else {}
-    try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=30, **kw)
-        return p.returncode, (p.stdout or "") + (p.stderr or "")
-    except Exception as e:
-        return -1, str(e)
 
 
 def auto_publish(db, my_version, check=None, download=None, forced=False):

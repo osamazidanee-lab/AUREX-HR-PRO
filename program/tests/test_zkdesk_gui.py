@@ -68,7 +68,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert emp_page.t.item(0, 1).text() == "أحمد علي" and e0["hire_date"] == "2025-01-01" and e0["ot_rate"] == 35 and e0["pattern_id"] == pid and e0["pattern_start"]
     for k in w.pages:
         w.open(k); qa.processEvents()
-    w.open("home"); assert w.dash.c[0].big.text() == "1" and w.dash.c[1].big.text() == "1"
+    w.open("home"); w.dash.refresh(); assert w.dash.c[0].big.text() == "1" and w.dash.c[1].big.text() == "1"   # 100.28.0: تُحدَّث عند الطلب فقط
     # الأجهزة بجهاز وهمي
     dev = w.page("devices")
     class U:

@@ -1,5 +1,5 @@
-"""خلفية متحركة بألوان فاخمة (تتبدّل مع كل قسم) + بلاطات أيقونات زجاجية."""
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
+"""الخلفية الثابتة «ملكي ذهبي»، حركة لافتات الأقسام، شريط الحالات، والقائمة المنسدلة للأقسام."""
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QAbstractButton, QFrame, QSizePolicy, QWidget
 from . import theme
@@ -25,60 +25,19 @@ PALETTES = {
 }
 
 
-def _lerp(a, b, t):
-    return QColor(int(a.red() + (b.red() - a.red()) * t), int(a.green() + (b.green() - a.green()) * t), int(a.blue() + (b.blue() - a.blue()) * t))
-
-
 class AnimatedBackground(QWidget):
-    """خلفية «ملكي ذهبي» (100.11.0): أبيض لؤلؤي بلمسة كحلي من فوق وذهبي من تحت، وبقع ضوء تطوف ببطء
-    وفقاعات صاعدة. الحركة تعمل بالشاشة الرئيسية فقط (الصفحات الداخلية فيها جداول كبيرة، وإعادة رسمها
-    15 مرة بالثانية تثقّل البرنامج)، وتتوقّف تماماً والنافذة مصغّرة أو مخفية."""
-    FPS = 15
-    BUBBLES = ((.06, 14, 13, 0), (.14, 22, 17, 3), (.22, 10, 11, 6), (.31, 18, 15, 1.5), (.40, 12, 12, 8), (.52, 26, 19, 4), (.61, 9, 10, 2),
-               (.69, 16, 14, 7), (.77, 20, 16, .5), (.85, 11, 12, 5), (.92, 24, 18, 9), (.47, 8, 9, 10), (.27, 13, 13, 11), (.73, 10, 11, 12))
+    """خلفية «ملكي ذهبي» ثابتة: تدرّج لؤلؤي وبقع ضوء ناعمة تُرسم مرة واحدة لكل مقاس نافذة ثم تُنسخ فقط.
+    100.28.0: أُلغيت الفقاعات المتحركة نهائياً (تصميم D الهادئ) — لا مؤقّت ولا إعادة رسم مستمرة، فالبرنامج أخف
+    على الأجهزة الضعيفة وجلسات الريموت. الاسم بقي كما هو لأن باقي البرنامج يستعمله."""
 
     def __init__(self, parent=None, theme_name="home"):
         super().__init__(parent)
-        self.t = 0.0; self.moving = False; self.allow = True       # allow: إعداد «حركة الخلفية» (100.14.0)
-        self.timer = QTimer(self); self.timer.timeout.connect(self.tick); self.timer.setInterval(int(1000 / self.FPS))
+        self.allow = True                                # إعداد «حركات الواجهة» (يتحكم بحركة لافتات الأقسام فقط)
         self.setAttribute(Qt.WA_OpaquePaintEvent, True)
-        self.set_theme(theme_name)
-
-    RUN_SECONDS = 25                                  # 100.20.0: الحركة تعمل ثوانٍ عند فتح الرئيسية ثم تثبت (لا استهلاك دائم)
 
     def set_theme(self, name):
-        """الحركة بالرئيسية فقط؛ باقي الأقسام خلفية ثابتة بنفس الألوان."""
-        self._frames = 0
-        self.moving = (name == "home") and self.allow and BannerFX.ENABLED
-        if self.moving and not self.timer.isActive():
-            self.timer.start()
-        elif not self.moving and self.timer.isActive():
-            self.timer.stop()
+        """لا حركة بالخلفية؛ يكفي إعادة رسم واحدة (لتغيّر الألوان/الوضع الليلي)."""
         self.update()
-
-    def tick(self):
-        w = self.window()
-        if not self.isVisible() or (w and w.isMinimized()):
-            return
-        from PySide6.QtCore import QRect
-        from PySide6.QtGui import QRegion
-        self._frames = getattr(self, "_frames", 0) + 1
-        if self._frames > self.FPS * self.RUN_SECONDS:
-            self.timer.stop(); return
-        old = self._bubble_rects(); self.t += 1.0 / self.FPS
-        reg = QRegion()
-        for r in old + self._bubble_rects():         # يُعاد رسم مواضع الفقاعات فقط (لا الشاشة كلها) — خفيف جداً
-            reg += QRect(int(r.x()) - 3, int(r.y()) - 3, int(r.width()) + 6, int(r.height()) + 6)
-        self.update(reg)
-
-    def _bubble_rects(self):
-        import math
-        W, H = self.width(), self.height(); out = []
-        for x, size, dur, delay in self.BUBBLES:
-            k = ((self.t + delay) % dur) / dur
-            y = H + 30 - k * (H + 80); bx = x * W + 14 * math.sin(k * 6.28)
-            out.append(QRectF(bx - size / 2, y - size / 2, size, size))
-        return out
 
     def _cache(self):
         """الخلفية الثابتة وبقع الضوء تُرسم مرة واحدة لكل مقاس نافذة، وكل إطار يكتفي بنسخها (أخف بكثير)."""
@@ -97,10 +56,8 @@ class AnimatedBackground(QWidget):
         self._base, self._blobs, self._ck = base, blobs, key
 
     def paintEvent(self, e):
-        import math
-        from PySide6.QtGui import QRadialGradient
         self._cache()
-        p = QPainter(self); W, H = self.width(), self.height(); t = self.t
+        p = QPainter(self); W, H = self.width(), self.height()
         p.drawPixmap(e.rect(), self._base, e.rect())
         if theme.DARK:
             p.end(); return
@@ -108,15 +65,6 @@ class AnimatedBackground(QWidget):
         p.drawPixmap(int(W * .92 - r1), int(H * -.05 - r1), b1)
         p.drawPixmap(int(W * .02 - r2), int(H * 1.02 - r2), b2)
         p.drawPixmap(int(W * .45 - r3), int(H * .45 - r3), b3)
-        if self.moving:
-            p.setRenderHint(QPainter.Antialiasing)
-            for x, size, dur, delay in self.BUBBLES:
-                k = ((t + delay) % dur) / dur
-                y = H + 30 - k * (H + 80); bx = x * W + 14 * math.sin(k * 6.28)
-                a = int(200 * min(1.0, k * 8) * min(1.0, (1 - k) * 3))
-                rg = QRadialGradient(bx - size * .15, y - size * .15, size * .6); rg.setColorAt(0, QColor(255, 255, 255, a)); rg.setColorAt(1, QColor(255, 255, 255, a // 6))
-                p.setBrush(rg); pen = QPen(QColor(30, 58, 138, a // 3)); pen.setWidthF(1.2); p.setPen(pen)
-                p.drawEllipse(QRectF(bx - size / 2, y - size / 2, size, size))
         p.end()
 
 
@@ -177,130 +125,6 @@ class BannerFX(QWidget):
             sg = QLinearGradient(x - 70, 0, x + 70, 0); sg.setColorAt(0, QColor(255, 255, 255, 0)); sg.setColorAt(.5, QColor(255, 255, 255, 52)); sg.setColorAt(1, QColor(255, 255, 255, 0))
             path = QPainterPath(); path.moveTo(x - 40, 0); path.lineTo(x + 70, 0); path.lineTo(x + 40, H); path.lineTo(x - 70, H); path.closeSubpath()
             p.fillPath(path, sg)
-        p.end()
-
-
-class GlassTile(QAbstractButton):
-    """بلاطة زجاجية: شارة أيقونة بتدرّج لوني + عنوان + وصف. تتوهّج عند المرور.
-    حجم مصغّر وثابت دائماً (طلب المستخدم المباشر: ما بدو الأيقونات تكبر/تصغر أو "تختفي وترجع" حسب مقاس
-    النافذة) — self.scale يبقى 1.0 طول الوقت، وما حدا بينادي set_scale من MainWindow بعد اليوم."""
-    BASE_H = 92
-
-    def __init__(self, key, title, icon, c1, c2, sub="", parent=None):
-        super().__init__(parent)
-        self.key, self.title, self.icon_name, self.c1, self.c2, self.sub = key, title, icon, QColor(c1), QColor(c2), sub
-        self.scale = 1.0
-        self.setMinimumSize(78, 86); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setFixedHeight(self.BASE_H); self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub or title)
-        self.hover = 0.0; self.target = 0.0
-        self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
-
-    def enterEvent(self, e):
-        self.target = 1.0; self.timer.start(16); super().enterEvent(e)
-
-    def leaveEvent(self, e):
-        self.target = 0.0; self.timer.start(16); super().leaveEvent(e)
-
-    def _anim(self):
-        self.hover += (self.target - self.hover) * 0.25
-        if abs(self.target - self.hover) < 0.01:
-            self.hover = self.target; self.timer.stop()
-        self.update()
-
-    def sizeHint(self):
-        # FlowLayout (الحاوي لمجموعات بلاطات الرئيسية) يستخدم sizeHint مباشرة لحساب حجم كل بلاطة. حجم مصغّر
-        # وثابت دائماً (self.scale ثابتة على 1.0 — انظر تعليق الصنف أعلاه).
-        return QSize(int(104 * self.scale), int(self.BASE_H * self.scale))
-
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        hv = self.hover; down = self.isDown()
-        r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2 + (2 if down else 0))
-        path = QPainterPath(); path.addRoundedRect(r, 16, 16)
-        # تدرّج البلاطة نفسه أبيض-لافندر فاتح، وحدّ المرور بنفسجي-كهربائي (#2563EB) مطابق لشعار
-        # AUREX HR PRO الحقيقي بدل أي لون سابق ما كان له علاقة بالهوية.
-        accent = QColor(theme.ICON_COLORS.get(self.icon_name, theme.BLUE)[1])
-        if getattr(self, "bare", False):               # 100.11.1: أيقونة بلا إطار (مطابق للتصميم المتفق عليه) — الإطار يظهر بالمرور فقط
-            if hv > 0.01:
-                fill = QColor(accent); fill.setAlpha(int(26 * hv)); p.fillPath(path, fill)
-                edge = QColor(accent); edge.setAlpha(int(120 * hv)); pen = QPen(edge); pen.setWidthF(1.1); p.setPen(pen); p.drawPath(path)
-        else:
-            fill = QColor(accent); fill.setAlpha(int(14 + 26 * hv)); p.fillPath(path, QColor(theme.c("#FFFFFF"))); p.fillPath(path, fill)
-            edge = QColor(accent); edge.setAlpha(int(70 + 185 * hv)); pen = QPen(edge); pen.setWidthF(1.2); p.setPen(pen); p.drawPath(path)
-        # شارة الأيقونة: حجم مصغّر وثابت (لا يتبع مقاس النافذة بعد اليوم). كانت هاي البلاطة ترسم شارتها
-        # يدوياً بتدرّج لوني صلب (bgrad/shine) بمعزل عن theme.badge()، فظلّت على الشكل القديم حتى بعد
-        # إعادة تصميم الشارات الزجاجية — الآن تستخدم theme.badge() نفسها (الوهج + الزجاج + اللمعان)
-        # تماماً متل باقي البرنامج، وهذا أهم مكان كانت تظهر فيه (كل بلاطات الشاشة الرئيسية).
-        sz = getattr(self, "icon_size", None) or max(30, min(58, 40 * self.scale)); top = getattr(self, "icon_top", None); badge = QRectF(r.center().x() - sz / 2, r.top() + (top if top is not None else (10 * self.scale if self.height() >= 80 else 5)), sz, sz)
-        ck = (int(sz), theme.DARK)
-        if getattr(self, "_icon_key", None) != ck:     # 100.11.0: الأيقونة تُرسم مرة واحدة (كانت تُعاد مع كل إطار حركة بالخلفية)
-            self._icon_pm, self._icon_key = theme.lux(self.icon_name, int(sz)).pixmap(int(sz) * 2, int(sz) * 2), ck
-        bm = self._icon_pm
-        p.drawPixmap(QRectF(badge.x(), badge.y(), sz, sz), bm, QRectF(bm.rect()))
-        # العنوان فقط (بلا وصف فرعي — ما في مساحة كافية ببلاطة مصغّرة، والوصف أصلاً موجود كـ tooltip).
-        # 100.14.0: الاسم كامل دائماً (كان يُقصّ بنص الكلمة): سطران كحد أقصى، والخط يصغر قليلاً فقط إن لزم
-        p.setPen(QColor(theme.ink("#1E293B"))); f = QFont(self.font()); f.setBold(True)
-        tr = QRectF(r.x() + 2, badge.bottom() + 3, r.width() - 4, r.bottom() - badge.bottom() - 3)
-        from PySide6.QtGui import QFontMetricsF
-        base = max(10, min(12, int(tr.height() / 2.45)))            # حجم موحّد لكل البلاطات بنفس الارتفاع (يتسع سطرين)
-        for px in range(base, 8, -1):
-            f.setPixelSize(px); fm = QFontMetricsF(f)
-            if fm.boundingRect(tr, int(Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap), self.title).height() <= tr.height():
-                break
-        p.setFont(f)
-        p.drawText(tr, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
-        p.end()
-
-
-class StatusTile(QAbstractButton):
-    """بلاطة حالة بالشاشة الرئيسية (100.11.0): أيقونة بمربع ملوّن + رقم كبير + اسم الحالة + سطر شرح.
-    الضغط عليها يفتح قائمة الموظفين بهذه الحالة بالضبط."""
-    def __init__(self, key, title, hint, icon, color, parent=None):
-        super().__init__(parent)
-        self.key, self.title, self.hint, self.icon_name, self.color = key, title, hint, icon, QColor(color)
-        self.value = "—"; self.hover = 0.0; self.target = 0.0
-        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(96); self.setMinimumWidth(130)
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setToolTip(title)
-        self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
-
-    def set_value(self, v):
-        self.value = str(v); self.setAccessibleName("%s %s" % (self.title, self.value)); self.update()
-
-    def enterEvent(self, e):
-        self.target = 1.0; self.timer.start(16); super().enterEvent(e)
-
-    def leaveEvent(self, e):
-        self.target = 0.0; self.timer.start(16); super().leaveEvent(e)
-
-    def _anim(self):
-        self.hover += (self.target - self.hover) * 0.25
-        if abs(self.target - self.hover) < 0.01:
-            self.hover = self.target; self.timer.stop()
-        self.update()
-
-    def paintEvent(self, e):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        hv = self.hover; rtl = self.layoutDirection() == Qt.RightToLeft
-        r = QRectF(self.rect()).adjusted(3, 3 - hv * 2, -3, -3 - hv * 2)
-        path = QPainterPath(); path.addRoundedRect(r, 20, 20)
-        p.fillPath(path, QColor(theme.c("#FFFFFF")))
-        edge = QColor(self.color); edge.setAlpha(int(40 + 180 * hv)); pen = QPen(edge); pen.setWidthF(1.2 + hv); p.setPen(pen); p.drawPath(path)
-        s = 42; ix = r.right() - 14 - s if rtl else r.left() + 14
-        box = QRectF(ix, r.top() + 12, s, s); bp = QPainterPath(); bp.addRoundedRect(box, 13, 13); p.fillPath(bp, self.color)
-        if getattr(self, "_gl", None) is None:
-            self._gl = theme._pix(theme.ICONS[self.icon_name], 96, "#ffffff").scaled(26, 26, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-        gl = self._gl
-        p.drawPixmap(int(box.center().x() - gl.width() / 2), int(box.center().y() - gl.height() / 2), gl)
-        f = QFont(self.font()); f.setPixelSize(30); f.setBold(True); p.setFont(f); p.setPen(self.color)
-        nr = QRectF(r.left() + 12, r.top() + 10, r.width() - 24 - s - 10, s + 4)
-        if rtl:
-            nr.moveRight(ix - 10)
-        else:
-            nr.moveLeft(ix + s + 10)
-        p.drawText(nr, (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.value)
-        f.setPixelSize(14); p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
-        p.drawText(QRectF(r.left() + 14, r.top() + 58, r.width() - 28, 20), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.title)
-        f.setPixelSize(11); f.setBold(False); p.setFont(f); p.setPen(QColor(theme.ink("#64748B")))
-        p.drawText(QRectF(r.left() + 14, r.top() + 76, r.width() - 28, 16), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, self.hint)
         p.end()
 
 

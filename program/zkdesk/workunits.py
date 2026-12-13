@@ -93,11 +93,6 @@ def mobile_allowed(repo, e):
     return True if u is None else u["mobile_punch"]
 
 
-def device_allowed(repo, e):
-    u = unit_of_emp(repo, e)
-    return True if u is None else u["device_punch"]
-
-
 def geo_for(repo, e):
     """نطاق موقع بصمة الجوال الخاص بفرع الموظف (lat, lon, radius) أو None = نطاق الشركة العام."""
     u = unit_of_emp(repo, e)

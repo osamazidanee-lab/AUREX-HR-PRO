@@ -66,14 +66,9 @@ QFrame#navheader QLabel#date { color: #DBEAFE; }
 /* شريط رفيع زخرفي بتدرّج الشعار بالضبط: بنفسجي كهربائي ← مرجاني ← وردي. */
 QFrame#brandstrip { background: #2563EB; border: none; border-radius: 3px; }
 /* فاصل رفيع + تسمية صغيرة بين كل مجموعة أقسام وأخرى. */
-QFrame#navdivider { background: rgba(37, 99, 235,0.18); border: none; }
-QLabel#navgrouptag { color: rgba(37, 99, 235,0.65); font-size: 10px; font-weight: 700; background: transparent; }
 /* تذييل بأسفل الصفحة الرئيسية — بنفسجي كهربائي يتلاشى للأسود-الكحلي ليغلق "إطار" الهوية حول الصفحة. */
-QFrame#navfooter { background: #2563EB; border-radius: 16px; }
-QFrame#navfooter QLabel { color: rgba(255,255,255,0.92); font-size: 12px; }
 /* شريط التنقّل العلوي (navrow): خلفية بيضاء-لافندر فاتحة شبه شفافة، متناسقة مع خلفية الصفحة. */
 QFrame#navrow { background: rgba(255,255,255,0.6); border: none; border-bottom: 1px solid rgba(37, 99, 235,0.2); }
-QFrame#navsep { background: rgba(37, 99, 235,0.25); border: none; }
 /* شريط القوائم الكلاسيكي: زر نصّي لكل مجموعة + قائمة منسدلة أيقونة/عنوان تحته — بألوان هوية Aurora
    الصحيحة بدل الرمادي الافتراضي لـ Qt أو أي تجربة سابقة. */
 QToolButton#navmenubtn { background: transparent; border: none; border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: #1E293B; }
@@ -91,9 +86,6 @@ QPushButton#primary { background: #2563EB; color: #ffffff; border: 1px solid #25
 QPushButton#primary:hover { background: #2563EB; }
 /* بانر ترحيبي أعلى الصفحة الرئيسية: زجاجي شفاف بتدرّج الشعار بالضبط فوق الخلفية الفاتحة. */
 QFrame#hero { background: rgba(37, 99, 235,0.16); border-radius: 16px; border: 1px solid rgba(255,255,255,0.75); }
-QFrame#hero QLabel#herotitle { color: #1E293B; font-size: 16px; font-weight: 800; }
-QFrame#hero QLabel#herosub { color: #2563EB; font-size: 11px; font-weight: 700; }
-QFrame#hero QLabel#herotag { color: rgba(37, 99, 235,0.75); font-size: 9.5px; }
 /* رأس نوافذ الإضافة/التعديل: داكن ثابت دائماً (مطابق لمخطط Dialog.dc.html المعتمد)، بنفس منطق شاشة
    الدخول — لا يتبع وضع البرنامج الليلي/النهاري. */
 QFrame#dialoghead { background: #1E293B; border-top-left-radius: 14px; border-top-right-radius: 14px; }
@@ -102,10 +94,7 @@ QFrame#dialoghead QLabel#dialogheadsub { color: #DBEAFE; font-size: 10.5px; }
 /* واجهة تسجيل الدخول: دائماً داكنة (مطابقة لمخطط التصميم المعتمد Login.dc.html) بغض النظر عن وضع
    البرنامج العام ليلي/نهاري — شاشة الدخول هوية ثابتة لا تتبع تبديل الوضع. */
 QWidget#loginwin { background: #1E293B; }
-QFrame#logincard { background: rgba(30, 41, 59,0.88); border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; }
 QLabel#logintitle { color: #F5F8FF; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
-QLineEdit#logininput { background: rgba(27, 61, 92,0.92); border: 1px solid rgba(255,255,255,0.14); border-radius: 10px; padding: 6px 10px; font-size: 13px; color: #F5F8FF; }
-QLineEdit#logininput:focus { border: 1px solid #2563EB; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #1E293B; }
 QLabel#hint { color: #64748B; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #2563EB; }
@@ -116,14 +105,7 @@ QTabBar::tab:selected { background: #F5F8FF; color: #2563EB; font-weight: 700; }
 QScrollArea { background: transparent; border: 1px solid rgba(37, 99, 235,0.2); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 /* حبّة زجاجية بنفسجية بدل أي لون سابق. */
-QPushButton#dock { padding: 0; border-radius: 14px;
-  background: rgba(37, 99, 235,0.07); border: 1px solid rgba(37, 99, 235,0.18); }
-QPushButton#dock:hover { background: rgba(37, 99, 235,0.14); border-color: rgba(37, 99, 235,0.32); }
-QPushButton#dock:pressed { background: #2563EB; border-color: #2563EB; }
-QLabel#dockcap { color: #1E293B; font-size: 11px; font-weight: 700; background: transparent; }
 /* زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية — حبّة صغيرة خفيفة بدل زر عادي بحجم كامل. */
-QPushButton#statstoggle { background: rgba(37, 99, 235,0.09); border: 1px solid rgba(37, 99, 235,0.22); border-radius: 12px; padding: 4px 12px; font-size: 11px; font-weight: 700; color: #2563EB; }
-QPushButton#statstoggle:hover { background: rgba(37, 99, 235,0.18); }
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #1E293B; color: #F5F8FF; border: 1px solid #2563EB; padding: 5px; }
@@ -436,16 +418,8 @@ QFrame#navrow QToolButton#navtab:hover { background: #E0EAFF; color: #1D4ED8; }
 QFrame#navrow QToolButton#navtab:checked { color: #ffffff; background: #2563EB; border-color: #2563EB; }
 QFrame#navrow QToolButton#navmenubtn { color: #1E293B; font-size: 11px; font-weight: 700; padding: 4px 2px; border: 1px solid transparent; border-radius: 12px; }
 QFrame#navrow QToolButton#navmenubtn:hover { background: #EFF6FF; border-color: #93C5FD; color: #1D4ED8; }
-QPushButton#alert_gone { background: #FFE4E6; color: #BE123C; border: 1px solid #FDA4AF; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
-QPushButton#alert_soon { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
-QPushButton#alert_pending { background: #D1FAE5; color: #065F46; border: 1px solid #6EE7B7; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
-QPushButton#alert_loanreq { background: #FFEDD5; color: #9A3412; border: 1px solid #FDBA74; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
-QPushButton#alert_occasions { background: #EDE9FE; color: #5B21B6; border: 1px solid #C4B5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
-QPushButton#quick { background: #FFFFFF; color: #1D4ED8; border: 1px solid #93C5FD; border-radius: 10px; padding: 7px 14px; font-weight: 800; }
 QPushButton#seg { background: #FFFFFF; color: #475569; border: 1px solid #DBE4F5; border-radius: 10px; padding: 6px 12px; font-weight: 800; }
 QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2563EB, stop:1 #6D28D9); color: #FFFFFF; border: 1px solid #2563EB; }
-QPushButton#bigtile { background: #FFFFFF; color: #1E293B; border: 2px solid #DBE4F5; border-radius: 16px; padding: 8px; font-size: 15px; font-weight: 800; }
-QPushButton#bigtile:checked { background: #2563EB; color: #FFFFFF; border-color: #2563EB; }
 QFrame#loading { background: #FFFFFF; border: 2px solid #93C5FD; border-radius: 16px; }
 QFrame#emphead { background: #F0F6FF; border: 1px solid #DBE4F5; border-radius: 14px; }
 QLabel#empname { color: #1E293B; font-size: 19px; font-weight: 800; }
@@ -498,8 +472,6 @@ QFrame#navheader QLabel#date { color: #64748B; }
 QFrame#brandstrip { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #7C3AED, stop:.35 #2563EB, stop:.65 #06B6D4, stop:.85 #10B981, stop:1 #F59E0B); }
 QFrame#hero { background: #FFFFFF; border: 1px solid #DBE4F5; border-radius: 18px; }
 QFrame#card { background: #FFFFFF; border: 1px solid #DBE4F5; border-radius: 18px; }
-QFrame#navfooter { background: #E0EAFF; border-radius: 14px; }
-QFrame#navfooter QLabel { color: #1E3A8A; }
 QFrame#dialoghead { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0EAFF, stop:1 #EDE9FE); }
 QFrame#dialoghead QLabel#dialogheadtitle { color: #1E293B; }
 QFrame#dialoghead QLabel#dialogheadsub { color: #475569; }
@@ -546,13 +518,6 @@ QFrame#brandstrip { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #
 QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #B8901F); border: none; border-radius: 22px; }
 QFrame#navrow QToolButton#navtab:checked { color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.6 #1B2A5E, stop:1 #B8901F); border-color: #1B2A5E; }
 QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1B2A5E, stop:1 #B8901F); color: #FFFFFF; border: 1px solid #1B2A5E; }
-QFrame#homehero { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #B8901F); border: none; border-radius: 22px; }
-QFrame#homehero QLabel { background: transparent; color: #FFFFFF; }
-QFrame#grouppanel { background: rgba(255,255,255,0.86); border: 1px solid #E5E7F0; border-radius: 22px; }
-QFrame#grouppanel QLabel#grouptitle { font-size: 15px; font-weight: 900; color: #0B1430; }
-QLabel#groupcount { background: #FFFFFF; border: 1px solid #E5E7F0; border-radius: 9px; padding: 1px 9px; font-size: 11px; font-weight: 800; }
-QFrame#navfooter { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0E7FF, stop:1 #FEF3C7); border-radius: 14px; }
-QFrame#navfooter QLabel { color: #1B2A5E; }
 QDialog#statusdlg QFrame#statushead { border-radius: 16px; }
 QFrame#navheader QFrame#navrow { background: transparent; border: none; border-top: 1px solid #E5E7F0; border-radius: 0; }
 QFrame#navrow QToolButton#navtab { color: #1E293B; background: rgba(255,255,255,0.9); border: 1px solid #E2E8F0; border-radius: 12px; padding: 7px 16px; font-size: 13px; font-weight: 800; }

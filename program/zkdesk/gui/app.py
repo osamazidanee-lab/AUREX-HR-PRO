@@ -1065,7 +1065,7 @@ class MainWindow(QMainWindow):
         """بعد سحب موظفين/بصمات من الجهاز (يدوياً أو تلقائياً): تحديث لوحة التحكم والتنبيهات والصفحة المفتوحة. باقي الصفحات
         تُعيد تحميل بياناتها تلقائياً عند فتحها (open → refresh)."""
         try:
-            self.dash.refresh(); self._refresh_alerts()
+            self._refresh_alerts(force=True)
             w = self.pages.get(self.cur)
             if self.cur not in ("home", "devices") and hasattr(w, "refresh"):
                 w.refresh()
@@ -1326,7 +1326,6 @@ class MainWindow(QMainWindow):
         أيقونات حالة بالأرقام (الموجودون الآن، غادروا، تأخروا، لم يبصموا، إجازة، مهمة عمل) — الضغط على أي
         حالة يفتح أسماء الموظفين فيها بالضبط — ثم كل الأقسام بمجموعاتها في شبكة من ثلاثة أعمدة."""
         inner = QWidget(); v = QVBoxLayout(inner); v.setSpacing(8); v.setContentsMargins(0, 0, 6, 0)
-        self.home_tiles, self.home_rows = [], 1
         # لوحة الإحصائيات القديمة تبقى (مخفية) لأن «تقرير اليوم PDF» واختبارات البرنامج تعتمد عليها.
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); self.dash.hide(); v.addWidget(self.dash)
         self.status_tiles = {}
@@ -1351,10 +1350,6 @@ class MainWindow(QMainWindow):
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
         self.home_scroll = sc
-        _old_rz = sc.resizeEvent
-        def _rz(e):
-            _old_rz(e); QTimer.singleShot(0, self._fit_home)
-        sc.resizeEvent = _rz
         return sc
 
     def resizeEvent(self, e):
@@ -1364,26 +1359,6 @@ class MainWindow(QMainWindow):
         gs = getattr(self, "gsearch", None)                      # 100.14.0: شريط علوي مرتب حتى بالنوافذ الأضيق
         if gs is not None:
             gs.setFixedWidth(220 if self.width() >= 1400 else (170 if self.width() >= 1250 else 130))
-
-    def _fit_home(self):
-        """100.14.0: كثافة تلقائية — الأيقونات والشريط يصغروا شوي حسب ارتفاع النافذة فتظهر الرئيسية كاملة بلا نزول."""
-        sc = getattr(self, "home_scroll", None)
-        if sc is None or not self.home_tiles:
-            return
-        H = sc.viewport().height()
-        rows = self.home_rows * getattr(self, "home_tile_rows", 2)
-        dock_h = 94 if H >= 520 else 80
-        fixed = dock_h + 8 + self.home_rows * 50 + 12 + (self.alert_row.sizeHint().height() if hasattr(self, "alert_row") else 0)
-        th = int(max(60, min(86, (H - fixed) / max(1, rows))))
-        if getattr(self, "_home_th", None) == (th, dock_h):
-            return
-        self._home_th = (th, dock_h)
-        if hasattr(self, "dock"):
-            self.dock.setFixedHeight(dock_h)
-            for it in self.dock.findChildren(DockItem):
-                it.setFixedHeight(dock_h - 12)
-        for t in self.home_tiles:
-            t.icon_size = max(30, min(46, th - 34)); t.setFixedHeight(th); t.update()        # 100.25.0: كانت 24–34
 
     def _status_data(self):
         """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
@@ -1466,12 +1441,15 @@ class MainWindow(QMainWindow):
         bl.addStretch(); cl = QPushButton(T("إغلاق")); cl.clicked.connect(d.reject); bl.addWidget(cl); v.addLayout(bl)
         d.exec()
 
-    def _refresh_alerts(self):
+    def _refresh_alerts(self, force=False):
         """100.28.0: يحدّث شريط التنبيهات الذكية وبطاقات الرئيسية من zkdesk.homefeed في خيط خلفي."""
+        import time
         if not hasattr(self, "features") or self._feed_busy:
             return
+        if not force and time.time() - getattr(self, "_feed_at", 0) < 60:      # الرجوع للرئيسية لا يعيد كل الاستعلامات (أسرع على الشبكة)
+            return
         from .. import homefeed
-        self._feed_busy = True
+        self._feed_busy = True; self._feed_at = time.time()
 
         def done(res, err):
             self._feed_busy = False
@@ -1526,7 +1504,7 @@ class MainWindow(QMainWindow):
         w = self.pages.get(key) or self.stack.currentWidget()
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
-            self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self.dash.refresh(); self._refresh_alerts()
+            self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self._refresh_alerts()   # 100.28.0: اللوحة المخفية تُحدَّث عند الحاجة فقط (تقرير اليوم PDF)
             QTimer.singleShot(0, self._refresh_status)
         else:
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))

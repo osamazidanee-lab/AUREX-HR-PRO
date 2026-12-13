@@ -95,7 +95,7 @@ jobs:
         run: |
           $mods = Get-Content hidden_mods.txt
           $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
-          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
       - name: Protect — smoke test the compiled EXE (integrity check passes)
         working-directory: program
         shell: pwsh
@@ -114,7 +114,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $mods = Get-Content hidden_mods.txt
           $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
-          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\help;zkdesk\assets\help" --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
           $env:AUREX_SELFTEST = '1'
           $p = Start-Process dist_legacy\AUREX_HR_PRO.exe -PassThru -Wait -NoNewWindow
           if ($p.ExitCode -ne 0) { Write-Error "Server 2016 EXE self-test failed ($($p.ExitCode))"; exit 1 }

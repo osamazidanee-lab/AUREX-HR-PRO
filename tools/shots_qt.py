@@ -33,7 +33,7 @@ if mode == "manager":
     w = gui.MainWindow(); w.resize(1180, 760)
     gui.BOT.pending["B43C-6AA1-8763"] = {"mid": "B43C-6AA1-8763", "chat": 1, "name": "x", "user": "u", "ts": ""}
     for k, n in (("home", "01_home"), ("new", "02_new_license"), ("customers", "03_customers"), ("tg", "05_telegram"), ("settings", "06_settings"), ("guide", "08_guide")):
-        w.open(k); w.bg.cur = list(w.bg.tgt); snap(w, n, (1180, 760))
+        w.open(k); snap(w, n, (1180, 760))
     snap(gui.CodesDialog(V.customers()[0]), "07_codes_dialog", (680, 600))
     snap(gui.PasswordDialog(first=True), "00_first_run_password", (460, 240))
 elif mode == "doctor":
@@ -45,7 +45,7 @@ elif mode == "doctor":
     open(os.path.join(x.app_dir, "conn.json"), "w").write("{broken"); open(os.path.join(x.backups, "ZK-auto-1.zkbak"), "wb").write(C.MAGIC + b"x" * 90); open(os.path.join(x.backups, "ZK-old.zkbak"), "wb").write(b"junk")
     x.tcp = lambda h, p, t=4: None; x.windows = True
     x.services = lambda: [("MSSQL$SQLEXPRESS", "STOPPED")]
-    w = dg.Main(x); w._show(C.run_all(x)); w.bg.cur = list(w.bg.tgt); w.ring.shown = w.ring.v; snap(w, "01_doctor_problems", (1000, 760))
+    w = dg.Main(x); w._show(C.run_all(x)); w.ring.shown = w.ring.v; snap(w, "01_doctor_problems", (1000, 760))
     for c in list(C.run_all(x)):
         if c.fix and not c.fix.startswith("start_sql"): C.apply_fix(c.fix, x)
     x.services = lambda: [("MSSQL$SQLEXPRESS", "RUNNING")]; w._show(C.run_all(x)); w.ring.shown = w.ring.v; snap(w, "02_doctor_after_fix", (1000, 760))
@@ -122,7 +122,7 @@ else:
     admin = {"id": 1, "username": "admin", "full_name": "أسامة زيدان", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin); w.resize(1320, 840)
     def go(key, name):
-        w.open(key); w.bg.cur = list(w.bg.tgt); w.bg.t = 3.0 + len(name) * 0.7; app.processEvents(); snap(w, name, (1320, 840))
+        w.open(key); app.processEvents(); snap(w, name, (1320, 840))
     go("home", "01_home")
     for i, k in enumerate(("employees", "departments", "shifts", "leaves", "loans", "adjust", "devices", "reports", "payroll", "rules", "users", "audit", "license", "backup", "guide", "auto", "attsearch", "schedule", "files", "letters", "warnings", "custody", "reviews", "eos", "charts", "followup"), 2):
         if k == "reports": w.page("reports").m.setCurrentIndex(1)
@@ -180,7 +180,7 @@ else:
     repo.set_setting("dark_mode", "1"); theme.apply(app, True)
     nw = gui.MainWindow(repo, FakeLic(), admin); nw.resize(1366, 720)
     def night(key, name):
-        nw.open(key); nw.bg.cur = list(nw.bg.tgt); app.processEvents(); snap(nw, name, (1366, 720))
+        nw.open(key); app.processEvents(); snap(nw, name, (1366, 720))
     for i, k in enumerate(("home", "employees", "payroll", "attsearch", "status", "mobile", "leaves", "devices", "reports", "charts", "letters", "schedule", "rules", "users", "backup", "guide", "loans", "shifts", "company", "update", "followup", "auto", "gates", "help")):
         if k in nw.index:
             if k == "payroll": nw.page("payroll").m.setCurrentIndex(1)
@@ -335,13 +335,4 @@ else:
             br.close()
     except Exception as ex:
         print("checkin shots failed:", ex)
-    # متحرك: إطارات للخلفية
-    w.open("home"); w.bg.cur = list(w.bg.tgt); import os as _o; _o.makedirs(os.path.join(out, "anim"), exist_ok=True)
-    for k in range(30):
-        w.bg.t += 0.085; app.processEvents(); w.grab().scaled(880, 560, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).save(os.path.join(out, "anim", "f%02d.png" % k))
-    for k, key in enumerate(("leaves", "payroll", "users", "devices")):
-        w.open(key)
-        for j in range(8):
-            w.bg.cur = [QColorLerp(a, b, 0.12 * (j + 1)) for a, b in zip(w.bg.cur, w.bg.tgt)] if False else w.bg.cur
-            w.bg.tick() if hasattr(w.bg, "tick") else None; w.bg.t += 0.1; app.processEvents()
-        w.bg.cur = list(w.bg.tgt); w.bg.t += 0.2; app.processEvents(); w.grab().scaled(880, 560, Qt.IgnoreAspectRatio, Qt.SmoothTransformation).save(os.path.join(out, "anim", "t%d.png" % k))
+    # 100.28.0: الخلفية صارت ثابتة (بلا فقاعات) — لا إطارات حركة لالتقاطها
