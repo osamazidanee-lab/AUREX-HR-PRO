@@ -426,42 +426,185 @@ def mt_script(lan_net, server, int_port, ext_port, opts=None, harden=True):
     return "\n".join(lines)
 
 
+# 100.30.1 (F15): كلمة سر المايكروتك لم تعد في القاعدة المشتركة (كانت تُقرأ من كل جهاز فرعي). تُحفظ محلياً
+# بحماية ويندوز (DPAPI — vault.py) على الجهاز الذي يضبط الراوتر فقط، وتُنقل القيمة القديمة من القاعدة إليه
+# أول تشغيل على الجهاز الرئيسي ثم تُمسح من القاعدة. وشهادة الراوتر تُثبَّت عند أول اتصال ناجح (TOFU) ويُرفض
+# أي تغيّر لها (أو لعنوان الراوتر) حتى يعيد المدير ضبط التثبيت من نفس شاشة الإعدادات.
+MT_VAULT = "mt_pass"
+MT_PIN = "mt_pin"
+
+
+class MikroTikPinError(ValueError):
+    """شهادة الراوتر تغيّرت عن المثبّتة — نرفض إرسال كلمة السر."""
+
+
+def _vault():
+    from . import vault
+    return vault
+
+
+def mt_password(repo):
+    """كلمة سر المايكروتك: المحفوظة محلياً أولاً، ثم (للتوافق فقط، قبل الترحيل) القيمة القديمة في القاعدة."""
+    v = _vault()
+    try:
+        pw = v.recall(MT_VAULT) if v.supported() else None
+    except Exception:
+        pw = None
+    return pw or repo.secret("mt_pass") or ""
+
+
+def set_mt_password(repo, pw):
+    """يحفظ كلمة السر محلياً (DPAPI) ويمسحها من القاعدة. إن تعذّر DPAPI (ليس ويندوز/فشل) تبقى بالقاعدة كما كانت
+    حتى لا ينقطع الربط. يرجع True لو حُفظت محلياً."""
+    v = _vault()
+    ok = False
+    try:
+        ok = bool(pw) and v.supported() and v.remember(MT_VAULT, pw) and v.recall(MT_VAULT) == pw
+    except Exception:
+        ok = False
+    if ok:
+        if repo.secret("mt_pass"):
+            repo.set_secret("mt_pass", "")
+        return True
+    repo.set_secret("mt_pass", pw)
+    return False
+
+
+def mt_migrate(repo):
+    """أول تشغيل بعد التحديث على الجهاز الرئيسي/المنفرد: ينقل كلمة السر القديمة من القاعدة إلى التخزين المحلي
+    المحمي ويمسحها من القاعدة. لا يُستدعى على الأجهزة الفرعية (لا تحتاجها). يرجع True لو نُقلت."""
+    old = repo.secret("mt_pass")
+    if not old:
+        return False
+    v = _vault()
+    try:
+        have = v.recall(MT_VAULT) if v.supported() else None
+    except Exception:
+        have = None
+    if have and have == old:
+        repo.set_secret("mt_pass", ""); return True
+    if have:                       # محفوظة محلياً ومختلفة: المحلية هي الأحدث — نمسح القديمة فقط
+        repo.set_secret("mt_pass", ""); return True
+    return set_mt_password(repo, old)
+
+
+def _pin_get():
+    v = _vault()
+    try:
+        raw = v.recall(MT_PIN) if v.supported() else None
+        return json.loads(raw) if raw else None
+    except Exception:
+        return None
+
+
+def _pin_set(host, port, fp):
+    v = _vault()
+    try:
+        if v.supported():
+            v.remember(MT_PIN, json.dumps({"host": host, "port": int(port), "fp": fp}))
+    except Exception:
+        pass
+
+
+def mt_pin_info():
+    """{"host","port","fp"} للشهادة المثبّتة على هذا الجهاز، أو None."""
+    return _pin_get()
+
+
+def mt_pin_reset():
+    """يمسح تثبيت شهادة الراوتر — الاتصال التالي يثبّت الشهادة الجديدة (للمدير بعد تغيير الراوتر/شهادته)."""
+    v = _vault()
+    try:
+        v.forget(MT_PIN)
+    except Exception:
+        pass
+
+
+def _fp(der):
+    import hashlib
+    return hashlib.sha256(der or b"").hexdigest()
+
+
+def fp_text(fp):
+    return ":".join(fp[i:i + 2] for i in range(0, min(len(fp), 64), 2)).upper()
+
+
 class MikroTik:
     """REST API (RouterOS 7.1+): https://router/rest/... بمستخدم صلاحياته محدودة."""
-    def __init__(self, host, user, pw, port=443, http=None, timeout=8):
+    def __init__(self, host, user, pw, port=443, http=None, timeout=8, connect=None):
         self.host, self.user, self.pw, self.port, self.http, self.timeout = host.strip(), user, pw, int(port or 443), http, timeout
+        self.connect = connect            # للاختبارات: connect(host, port, timeout) -> اتصال HTTPS له sock.getpeercert(True)
 
     @classmethod
     def from_repo(cls, repo, http=None):
         host = repo.setting("mt_host", "")
         if not host:
             raise ValueError("اكتب عنوان المايكروتك أولاً")
-        return cls(host, repo.setting("mt_user", ""), repo.secret("mt_pass") or "", repo.num_setting("mt_port", 443), http)
+        return cls(host, repo.setting("mt_user", ""), mt_password(repo), repo.num_setting("mt_port", 443), http)
+
+    def _open(self):
+        if self.connect:
+            return self.connect(self.host, self.port, self.timeout)
+        import http.client
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # شهادة ذاتية — نتحقق بالتثبيت أدناه
+        c = http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=ctx)
+        c.connect()
+        return c
+
+    def _check_pin(self, conn):
+        """يقارن بصمة شهادة الراوتر بالمثبّتة قبل إرسال أي كلمة سر. أول اتصال: تُثبَّت (TOFU)."""
+        try:
+            der = conn.sock.getpeercert(True)
+        except Exception:
+            der = None
+        if not der:
+            raise MikroTikPinError("تعذّر قراءة شهادة الراوتر — لم تُرسل كلمة السر")
+        fp, pin = _fp(der), _pin_get()
+        if pin is None:
+            return fp, True                 # يُثبَّت بعد نجاح الدخول
+        if pin.get("fp") != fp or str(pin.get("host", "")).strip().lower() != self.host.lower() or int(pin.get("port") or 0) != self.port:
+            raise MikroTikPinError("⚠️ شهادة الراوتر أو عنوانه تغيّر عن المثبّت على هذا الجهاز (%s:%s) — لم تُرسل كلمة السر. "
+                                   "إن كنت غيّرت الراوتر أو شهادته بنفسك اضغط «إعادة ضبط تثبيت الشهادة» في إعدادات المايكروتك، "
+                                   "وإلا فقد يكون هناك جهاز ينتحل الراوتر." % (pin.get("host", ""), pin.get("port", "")))
+        return fp, False
 
     def _req(self, method, path, body=None):
         url = "https://%s:%d/rest/%s" % (self.host, self.port, path)
         if self.http:
             return self.http(method, url, body)
-        import urllib.request, urllib.error
         data = json.dumps(body).encode() if body is not None else None
-        rq = urllib.request.Request(url, data=data, method=method)
-        rq.add_header("Authorization", "Basic " + base64.b64encode(("%s:%s" % (self.user, self.pw)).encode()).decode())
-        rq.add_header("Content-Type", "application/json")
-        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # شهادة الراوتر ذاتية — داخل الشبكة فقط
+        headers = {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (self.user, self.pw)).encode()).decode(),
+                   "Content-Type": "application/json"}
         try:
-            with urllib.request.urlopen(rq, timeout=self.timeout, context=ctx) as r:
-                raw = r.read()
-                return json.loads(raw) if raw else {}
-        except urllib.error.HTTPError as e:
-            try:
-                msg = json.loads(e.read()).get("detail") or e.reason
-            except Exception:
-                msg = e.reason
-            if e.code == 401:
-                msg = "اسم المستخدم أو كلمة السر خاطئة"
-            raise ValueError("المايكروتك: %s" % msg)
+            conn = self._open()
         except Exception as e:
             raise ValueError("تعذّر الوصول للمايكروتك (%s) — فعّل خدمة www-ssl على الراوتر" % e)
+        try:
+            fp, first = self._check_pin(conn)
+            try:
+                conn.request(method, "/rest/" + path, body=data, headers=headers)
+                r = conn.getresponse(); raw = r.read(); code = r.status
+            except Exception as e:
+                raise ValueError("تعذّر الوصول للمايكروتك (%s) — فعّل خدمة www-ssl على الراوتر" % e)
+        finally:
+            try:
+                conn.close()
+            except Exception:
+                pass
+        if code >= 400:
+            try:
+                msg = json.loads(raw).get("detail") or getattr(r, "reason", "") or code
+            except Exception:
+                msg = getattr(r, "reason", "") or code
+            if code == 401:
+                msg = "اسم المستخدم أو كلمة السر خاطئة"
+            raise ValueError("المايكروتك: %s" % msg)
+        if first:
+            _pin_set(self.host, self.port, fp)      # أول دخول ناجح: تثبيت الشهادة
+        try:
+            return json.loads(raw) if raw else {}
+        except ValueError:
+            raise ValueError("المايكروتك: رد غير مفهوم")
 
     def test(self):
         r = self._req("GET", "system/resource")

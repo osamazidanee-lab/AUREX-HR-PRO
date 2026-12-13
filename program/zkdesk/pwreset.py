@@ -31,7 +31,8 @@ def _save(db, d):
 
 def _audit(db, usr, what, now):
     try:
-        db.insert("audit", {"ts": now.strftime(FMT), "usr": usr, "what": what})
+        from . import auditchain
+        auditchain.write(db, usr, what, now.strftime(FMT))
     except Exception:
         pass
 

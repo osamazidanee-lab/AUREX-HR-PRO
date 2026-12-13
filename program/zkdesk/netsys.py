@@ -44,7 +44,10 @@ ODBC18_URL = "https://go.microsoft.com/fwlink/?linkid=2345415"
 SQL_PORT = 1433
 INSTANCE = "SQLEXPRESS"
 DB_NAME = "ZKAttendancePro4"
-JOIN_MAGIC = "AUREXNET1:"
+JOIN_MAGIC = "AUREXNET1:"                 # رموز ما قبل 100.30.1 (scrypt n=2^15) — تُقرأ دائماً
+JOIN_MAGIC2 = "AUREXNET2:"                # 100.30.1 (R3): أول بايت = log2(n) لـ scrypt، و PIN جديد 8 خانات على الأقل
+JOIN_LOGN = 17
+JOIN_MIN_PIN = 8
 ONLINE_SEC = 180                      # جهاز يُعتبر متصلاً إن أرسل نبضة خلال آخر 3 دقائق
 
 NET_MSSQL = ("IF OBJECT_ID('net_clients') IS NULL CREATE TABLE net_clients(host NVARCHAR(100) NOT NULL PRIMARY KEY, role NVARCHAR(10) NOT NULL DEFAULT '', "
@@ -285,7 +288,7 @@ def set_forced(db, forced):
     db.x("UPDATE net_update SET forced=?", (1 if forced else 0,))
 
 
-def fetch_update(db, dest_dir=None, build=None):
+def fetch_update(db, dest_dir=None, build=None, newer_than=None):
     """الجهاز الفرعي يأخذ المثبّت المناسب لنظامه من القاعدة، يتحقق من توقيعه وبصمته، ويحفظه بملف مؤقت. يرجع المسار.
     100.29.2: وجود السجل بالقاعدة لا يكفي — يجب أن يحمل توقيع Ed25519 صحيحاً بمفتاح التحديثات (نفس فحص التحديث
     عبر الإنترنت)، وإلا يُرفض: من يملك الكتابة بالقاعدة لا يستطيع تشغيل برنامج على كل الأجهزة الفرعية."""
@@ -297,6 +300,10 @@ def fetch_update(db, dest_dir=None, build=None):
         raise ValueError("لا يوجد تحديث منشور من الجهاز الرئيسي")
     if not is_signed(r["version"], r["sha256"], r["url"], r["sig"]):
         raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج — رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
+    if newer_than:                                    # 100.30.1: لا تخفيض — الصف قد يُبدَّل بنسخة موقّعة أقدم بين العرض والتنزيل
+        from .selfupdate import is_newer
+        if not is_newer(str(r["version"]), str(newer_than)):
+            raise ValueError("التحديث المنشور ليس أحدث من نسختك (%s) — لن يُثبَّت" % newer_than)
     data = bytes(r["data"])
     sha = hashlib.sha256(data).hexdigest().lower()
     if sha != str(r["sha256"]).lower():
@@ -322,16 +329,18 @@ def branch_needs_update(db, my_version):
 
 
 # ------------------------------------------------------------------ رمز ربط الجهاز الفرعي
-def _kdf(pin, salt):
-    return hashlib.scrypt(str(pin).encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, dklen=32, maxmem=2 ** 27)
+def _kdf(pin, salt, logn=15):
+    if not 14 <= int(logn) <= 20:
+        raise ValueError("رمز الربط تالف أو ناقص — انسخه كاملاً")
+    return hashlib.scrypt(str(pin).encode("utf-8"), salt=salt, n=2 ** int(logn), r=8, p=1, dklen=32, maxmem=2 ** (int(logn) + 11))
 
 
 def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
     """رمز نصّي (يُنسخ أو يُحفظ كملف .aurexnet) يحمل عنوان السيرفر وحساب الاتصال ومفتاح البيانات، مشفّراً بالـ PIN."""
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from . import crypto
-    if len(str(pin or "")) < 4:
-        raise ValueError("الرقم السري للربط 4 خانات على الأقل")
+    if len(str(pin or "")) < JOIN_MIN_PIN:
+        raise ValueError("الرقم السري للربط %d خانات على الأقل" % JOIN_MIN_PIN)
     cfg = read_conf(conn_file)
     if cfg.get("kind") == "sqlite" or "cred" not in cfg:
         raise ValueError("هذا الجهاز ليس سيرفراً بعد — حوّله إلى «جهاز رئيسي» أولاً")
@@ -344,8 +353,9 @@ def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
     payload = {"v": 1, "servers": servers, "database": cfg.get("database", DB_NAME), "login": cred["login"], "pwd": cred["pwd"],
                "key": base64.b64encode(master_key).decode(), "main": hostname(), "created": datetime.now().strftime("%Y-%m-%d %H:%M")}
     salt, nonce = os.urandom(16), os.urandom(12)
-    blob = AESGCM(_kdf(pin, salt)).encrypt(nonce, json.dumps(payload).encode("utf-8"), JOIN_MAGIC.encode())
-    return JOIN_MAGIC + base64.urlsafe_b64encode(salt + nonce + blob).decode()
+    aad = JOIN_MAGIC2.encode() + bytes([JOIN_LOGN])
+    blob = AESGCM(_kdf(pin, salt, JOIN_LOGN)).encrypt(nonce, json.dumps(payload).encode("utf-8"), aad)
+    return JOIN_MAGIC2 + base64.urlsafe_b64encode(bytes([JOIN_LOGN]) + salt + nonce + blob).decode()
 
 
 def read_join_code(code, pin):
@@ -353,12 +363,18 @@ def read_join_code(code, pin):
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     code = "".join(str(code or "").split())
-    if not code.startswith(JOIN_MAGIC):
+    v2 = code.startswith(JOIN_MAGIC2)
+    if not v2 and not code.startswith(JOIN_MAGIC):
         raise ValueError("هذا ليس رمز ربط AUREX صالحاً")
     try:
-        raw = base64.urlsafe_b64decode(code[len(JOIN_MAGIC):].encode())
+        raw = base64.urlsafe_b64decode(code[len(JOIN_MAGIC2 if v2 else JOIN_MAGIC):].encode())
+        if v2:                                              # 100.30.1: معاملات scrypt داخل الرمز
+            logn, raw = raw[0], raw[1:]
+            aad = JOIN_MAGIC2.encode() + bytes([logn])
+        else:
+            logn, aad = 15, JOIN_MAGIC.encode()
         salt, nonce, blob = raw[:16], raw[16:28], raw[28:]
-        data = json.loads(AESGCM(_kdf(pin, salt)).decrypt(nonce, blob, JOIN_MAGIC.encode()))
+        data = json.loads(AESGCM(_kdf(pin, salt, logn)).decrypt(nonce, blob, aad))
     except InvalidTag:
         raise ValueError("الرقم السري غير صحيح") from None
     except Exception:
@@ -367,7 +383,88 @@ def read_join_code(code, pin):
     return data
 
 
-def join_network(conn_file, key_file, data, local_pw, server=None, connect=None, progress=None, probe=None):
+def _tds_packet(ptype, payload, pid=1):
+    import struct
+    return struct.pack(">BBHHBB", ptype, 0x01, len(payload) + 8, 0, pid & 0xFF, 0) + payload
+
+
+def _tds_read(sock):
+    """يقرأ رسالة TDS كاملة (حتى حزمة EOM). يرجع (النوع، البيانات)."""
+    import struct
+    out, ptype = b"", None
+    while True:
+        hdr = b""
+        while len(hdr) < 8:
+            c = sock.recv(8 - len(hdr))
+            if not c:
+                raise OSError("انقطع الاتصال")
+            hdr += c
+        ptype, status, length = struct.unpack(">BBH", hdr[:4])
+        if length < 8 or length > 32768:
+            raise OSError("رد TDS غير صالح")
+        body = b""
+        while len(body) < length - 8:
+            c = sock.recv(length - 8 - len(body))
+            if not c:
+                raise OSError("انقطع الاتصال")
+            body += c
+        out += body
+        if status & 0x01:
+            return ptype, out
+
+
+def sql_cert_fingerprint(host, port=SQL_PORT, timeout=3.0, sock_factory=None):
+    """100.30.1 (F10، تمهيد): بصمة SHA-256 لشهادة TLS التي يقدّمها SQL Server، عبر مصافحة TLS داخل حزم PRELOGIN
+    (TDS 7.x). لا تُستعمل للرفض بعد — تُحفظ عند الربط فقط تمهيداً لتثبيت الشهادة لاحقاً (TrustServerCertificate=no).
+    يرجع النص السداسي أو "" عند أي فشل (لا يمنع الربط أبداً)."""
+    import ssl
+    try:
+        sock = (sock_factory or (lambda: socket.create_connection((host, int(port or SQL_PORT)), timeout=timeout)))()
+    except Exception:
+        return ""
+    try:
+        sock.settimeout(timeout)
+        # PRELOGIN: VERSION(0) + ENCRYPTION(1)=ON + TERMINATOR
+        opts = bytes([0x00, 0x00, 0x0B, 0x00, 0x06, 0x01, 0x00, 0x11, 0x00, 0x01, 0xFF])
+        sock.sendall(_tds_packet(0x12, opts + bytes([0x0F, 0x00, 0x00, 0x00, 0x00, 0x00]) + b"\x01"))
+        _ptype, resp = _tds_read(sock)
+        enc = None
+        i = 0
+        while i + 5 <= len(resp) and resp[i] != 0xFF:
+            tok, off, ln = resp[i], int.from_bytes(resp[i + 1:i + 3], "big"), int.from_bytes(resp[i + 3:i + 5], "big")
+            if tok == 0x01 and ln >= 1 and off < len(resp):
+                enc = resp[off]
+            i += 5
+        if enc not in (0x01, 0x03):                         # الخادم لا يدعم التشفير = لا شهادة
+            return ""
+        ctx = ssl.create_default_context(); ctx.check_hostname = False; ctx.verify_mode = ssl.CERT_NONE   # نقرأ البصمة فقط
+        inb, outb = ssl.MemoryBIO(), ssl.MemoryBIO()
+        tls = ctx.wrap_bio(inb, outb, server_side=False)
+        for _ in range(20):
+            try:
+                tls.do_handshake()
+                done = True
+            except ssl.SSLWantReadError:
+                done = False
+            data = outb.read()
+            if data:
+                sock.sendall(_tds_packet(0x12, data))
+            if done:
+                break
+            _ptype, chunk = _tds_read(sock)
+            inb.write(chunk)
+        der = tls.getpeercert(True)
+        return hashlib.sha256(der).hexdigest() if der else ""
+    except Exception:
+        return ""
+    finally:
+        try:
+            sock.close()
+        except Exception:
+            pass
+
+
+def join_network(conn_file, key_file, data, local_pw, server=None, connect=None, progress=None, probe=None, cert_probe=None):
     """يربط هذا الجهاز كجهاز فرعي: يجرّب عناوين السيرفر حتى ينجح أحدها، ثم يحفظ الاتصال (مشفّراً) ومفتاح البيانات
     محمياً بكلمة سر محلية لهذا الجهاز. connect(server, database, login, pwd) يرجع Db (قابل للاستبدال بالاختبارات).
     يرجع (db, master_key, العنوان الذي نجح)."""
@@ -375,6 +472,7 @@ def join_network(conn_file, key_file, data, local_pw, server=None, connect=None,
     bad = dbpass.check_strength(local_pw)
     if bad:
         raise ValueError(bad)
+    connect_is_real = connect is None
     connect = connect or (lambda sv, d, l, p: sqlsrv.Db.mssql(sqlsrv.conn_string(sv, d, l, p)))
     server = normalize_server(server) if server else server
     tried, last = ([server] if server else []) + [normalize_server(s) for s in data["servers"] if normalize_server(s) != server], None
@@ -399,7 +497,19 @@ def join_network(conn_file, key_file, data, local_pw, server=None, connect=None,
         raise ConnectionError("تعذّر الوصول للسيرفر على أي عنوان (%s). تأكد أن الجهاز الرئيسي يعمل وعلى نفس الشبكة.\n%s" % ("، ".join(tried), str(last)[:200]))
     master = data["master"]
     blob = crypto.seal(crypto.subkey(master, "sqlpw"), json.dumps({"login": data["login"], "pwd": data["pwd"]}), b"conn")
-    write_conf(conn_file, {"server": sv, "database": data["database"], "cred": blob, "role": "branch", "main": data.get("main", ""), "servers": data["servers"]})
+    cfg = {"server": sv, "database": data["database"], "cred": blob, "role": "branch", "main": data.get("main", ""), "servers": data["servers"]}
+    # 100.30.1 (F10): تسجيل بصمة شهادة SQL Server عند الربط (معلومة فقط — الاتصال ما زال TrustServerCertificate=yes)
+    if cert_probe is None and connect_is_real:
+        cert_probe = lambda h, p: sql_cert_fingerprint(h, p)
+    if cert_probe:
+        try:
+            h, p = _hostport(sv)
+            fp = cert_probe(h, p or SQL_PORT)
+            if fp:
+                cfg["sql_cert_fp"] = fp
+        except Exception:
+            pass
+    write_conf(conn_file, cfg)
     dbpass.create(key_file, local_pw, master)
     return db, master, sv
 
@@ -530,6 +640,49 @@ def download(url, path, progress=None, chunk=1 << 16):
     return path
 
 
+# 100.30.1 (R8): مثبّتات مايكروسوفت (SQL Server / ODBC / .NET) تُنزَّل عبر HTTPS ثم تُشغَّل بصلاحية مدير — قبل تشغيلها
+# نتحقق من توقيع Authenticode بأداة ويندوز نفسها: الحالة Valid والموقّع شركة Microsoft Corporation، وإلا يُحذف الملف ويُرفض.
+_SIG_PS = ("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+           "$s = Get-AuthenticodeSignature -LiteralPath $env:AUREX_SIGPATH; "
+           "$subj = ''; if ($s.SignerCertificate) { $subj = [string]$s.SignerCertificate.Subject }; "
+           "@{status=[string]$s.Status; subject=$subj} | ConvertTo-Json -Compress")
+_MS_SIGNER = re.compile(r"(?:^|,)\s*(?:CN|O)=\"?Microsoft Corporation\"?\s*(?:,|$)")
+
+
+def _ps_run(cmd, env):
+    import subprocess
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    r = subprocess.run(cmd, env=env, capture_output=True, timeout=120, creationflags=flags)
+    return (r.stdout or b"").decode("utf-8", "replace")
+
+
+def verify_authenticode(path, runner=None):
+    """يرجع (موثوق؟، الحالة، الموقّع). على غير ويندوز (بلا runner) يُتخطّى ويرجع (None, "skipped", "")."""
+    if runner is None and not is_windows():
+        return None, "skipped", ""
+    env = dict(os.environ); env["AUREX_SIGPATH"] = os.path.abspath(path)
+    try:
+        out = (runner or _ps_run)(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SIG_PS], env)
+        d = json.loads((out or "").strip().lstrip("\ufeff").splitlines()[-1])
+        status, subj = str(d.get("status") or ""), str(d.get("subject") or "")
+    except Exception as e:
+        return False, "error: %s" % str(e)[:120], ""
+    return (status == "Valid" and bool(_MS_SIGNER.search(subj))), status, subj
+
+
+def require_microsoft_signed(path, runner=None, what="الملف"):
+    """يرفض (ويحذف) أي مثبّت غير موقّع توقيعاً صالحاً من مايكروسوفت. على غير ويندوز لا شيء يُشغَّل فيُتخطّى."""
+    ok, status, subj = verify_authenticode(path, runner)
+    if ok is None or ok:
+        return True
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    raise ValueError("%s الذي نُزّل ليس موقّعاً توقيعاً صالحاً من مايكروسوفت (الحالة: %s%s) — لم يُشغَّل لحمايتك. "
+                     "قد يكون هناك وسيط على الشبكة يعدّل التنزيلات؛ جرّب شبكة أخرى." % (what, status or "—", ("، الموقّع: " + subj[:80]) if subj else ""))
+
+
 def sysadmin_account():
     dom, usr = os.environ.get("USERDOMAIN", ""), os.environ.get("USERNAME", "")
     return ("%s\\%s" % (dom, usr)) if dom and usr else usr
@@ -655,7 +808,7 @@ def odbc_ok():
         return ""
 
 
-def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
+def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None, sig_runner=None, fetch=None):
     """ينزّل ملفات مايكروسوفت الرسمية ويجهّز سكربت التثبيت. يرجع (مسار السكربت، ملف الحالة، كلمة سر sa)."""
     work = work or tempfile.mkdtemp(prefix="aurex_sql_")      # 100.29.2: مجلد جديد باسم عشوائي (لا اسماً متوقعاً قد يكون مُعدّاً مسبقاً)
     os.makedirs(work, exist_ok=True)
@@ -663,12 +816,16 @@ def prepare_install(with_sql=True, with_odbc=True, progress=None, work=None):
     ssei = os.path.join(work, "SQL%s-SSEI-Expr.exe" % ver) if with_sql else ""
     msi = os.path.join(work, "msodbcsql18.msi") if with_odbc else ""
     net = os.path.join(work, "ndp48-x86-x64-allos-enu.exe") if (with_sql and need_net) else ""
+    fetch = fetch or download
     if with_odbc:
-        download(ODBC18_URL, msi, (lambda d, t: progress("تنزيل تعريف ODBC 18", d, t)) if progress else None)
+        fetch(ODBC18_URL, msi, (lambda d, t: progress("تنزيل تعريف ODBC 18", d, t)) if progress else None)
+        require_microsoft_signed(msi, sig_runner, "تعريف ODBC 18")
     if net:
-        download(NET48_URL, net, (lambda d, t: progress("تنزيل .NET Framework 4.8", d, t)) if progress else None)
+        fetch(NET48_URL, net, (lambda d, t: progress("تنزيل .NET Framework 4.8", d, t)) if progress else None)
+        require_microsoft_signed(net, sig_runner, ".NET Framework 4.8")
     if with_sql:
-        download(url, ssei, (lambda d, t: progress("تنزيل مُثبّت SQL Server %s Express" % ver, d, t)) if progress else None)
+        fetch(url, ssei, (lambda d, t: progress("تنزيل مُثبّت SQL Server %s Express" % ver, d, t)) if progress else None)
+        require_microsoft_signed(ssei, sig_runner, "مُثبّت SQL Server")
     sa = secrets.token_urlsafe(18) + "aA1!"
     status = os.path.join(work, "status.txt")
     ps1 = os.path.join(work, "install.ps1")

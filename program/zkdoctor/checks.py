@@ -5,6 +5,7 @@ from datetime import datetime
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 MAGIC = b"ZKBK2"
+MAGICS = (b"ZKBK2", b"ZKBK3")          # ZKBK3 = نسخ AUREX 100.30.1+ (معاملات scrypt داخل الملف)
 MIN_FREE_MB = 300
 
 
@@ -194,7 +195,7 @@ def inspect_backup(path):
             head = f.read(len(MAGIC))
         if sz < 45:
             return False, "الملف صغير جداً (%d بايت)" % sz
-        if head != MAGIC:
+        if head not in MAGICS:
             return False, "ليس ملف نسخة احتياطية صالحاً"
         return True, "%d KB" % max(1, sz // 1024)
     except OSError as e:

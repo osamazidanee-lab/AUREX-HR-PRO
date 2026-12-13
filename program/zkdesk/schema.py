@@ -260,6 +260,13 @@ USER_NEW = [
 ]
 
 
+# 100.30.1 (R4): سلسلة مفتاحية لسجل التدقيق (auditchain.py) — أعمدة إضافية فقط، الأسطر القديمة تبقى كما هي
+AUDIT_NEW = [
+    ('prev', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('mac', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+]
+
+
 def _upgrade(db, table, new_cols):
     if db.kind == "mssql":
         for col, m, _ in new_cols:
@@ -276,7 +283,7 @@ def stamp():
     import hashlib
     from . import netsys, health
     parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9,
-             USER_NEW, DEPT_NEW, DEV_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
+             USER_NEW, DEPT_NEW, DEV_NEW, AUDIT_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
     return hashlib.sha1(repr(parts).encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
@@ -320,6 +327,7 @@ def _create(db):
     _upgrade(db, "users", USER_NEW)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)
+    _upgrade(db, "audit", AUDIT_NEW)
     from .netsys import ensure_table                        # أجهزة الشبكة المتصلة (10.12.0)
     ensure_table(db)
     try:                                                    # 100.12.0: فهارس السرعة للبيانات الضخمة (تُنشأ مرة واحدة)

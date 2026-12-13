@@ -1,11 +1,18 @@
 """نافذة «يوجد تحديث جديد» وسط البرنامج عند التشغيل: تحديث الآن أو لاحقاً."""
-import threading
+import html, re, threading
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QDialog, QFrame, QHBoxLayout, QLabel, QProgressBar, QPushButton, QVBoxLayout
 
 from .. import backup, selfupdate
 from ..i18n import T
 from . import pages, theme
+
+
+def plain(text, limit=300):
+    """100.30.1: نص من خارج التوقيع (ملاحظات التحديث في جدول net_update المشترك، أو latest.json) يُعرض نصاً
+    صريحاً فقط — لا HTML ولا روابط ولا صور: يُزال كل محرف تحكّم ويُهرَّب كل وسم."""
+    t = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u202a-\u202e\u2066-\u2069]", "", str(text or ""))[:limit]
+    return html.escape(t, quote=True)
 
 
 class UpdatePrompt(QDialog):
@@ -24,9 +31,9 @@ class UpdatePrompt(QDialog):
         icon = QLabel(); icon.setPixmap(theme.lux("download", 76, ("#3B82F6", "#7C3AED")).pixmap(76, 76)); icon.setAlignment(Qt.AlignCenter); v.addWidget(icon)
         title = QLabel(T("يوجد تحديث جديد للبرنامج")); title.setAlignment(Qt.AlignCenter); title.setStyleSheet("font-size:22px;font-weight:900;color:#0B1B3F"); v.addWidget(title)
         vr = QHBoxLayout(); vr.addStretch()
-        mine = QLabel("%s <b>%s</b>" % (T("نسختك"), version)); mine.setStyleSheet("background:#F1F5F9;color:#334155;border-radius:11px;padding:3px 12px")
+        mine = QLabel("%s <b>%s</b>" % (T("نسختك"), plain(version, 40))); mine.setStyleSheet("background:#F1F5F9;color:#334155;border-radius:11px;padding:3px 12px")
         arrow = QLabel("←"); arrow.setStyleSheet("color:#2563EB;font-size:16px;font-weight:900")
-        new = QLabel("%s <b>%s</b>" % (T("الجديدة"), info.get("version", ""))); new.setStyleSheet("background:#2563EB;color:#fff;border-radius:11px;padding:3px 12px")
+        new = QLabel("%s <b>%s</b>" % (T("الجديدة"), plain(info.get("version", ""), 40))); new.setStyleSheet("background:#2563EB;color:#fff;border-radius:11px;padding:3px 12px")
         for w in (mine, arrow, new):
             vr.addWidget(w)
         vr.addStretch(); v.addLayout(vr)
@@ -37,8 +44,11 @@ class UpdatePrompt(QDialog):
             h = QLabel(T("الجديد في هذا الإصدار")); h.setStyleSheet("color:#1E3A8A;font-weight:900"); bv.addWidget(h)
             body = notes.split(":", 1)[-1] if notes.startswith("إصدار") else notes
             items = [x.strip(" .؛") for x in body.replace("؛", "،").split("،") if x.strip()][:6]
-            for it in items:
-                l = QLabel("<span style='color:#2563EB'>●</span>&nbsp; %s" % it); l.setWordWrap(True); l.setStyleSheet("font-size:12.5px;color:#1E293B"); bv.addWidget(l)
+            for it in items:                       # 100.30.1: الملاحظات غير موقّعة — نص صريح مُهرَّب، والوسم الوحيد هو النقطة
+                l = QLabel("<span style='color:#2563EB'>●</span>&nbsp; %s" % plain(it)); l.setTextFormat(Qt.RichText)
+                l.setOpenExternalLinks(False); l.setTextInteractionFlags(Qt.NoTextInteraction)
+                l.setWordWrap(True); l.setStyleSheet("font-size:12.5px;color:#1E293B"); bv.addWidget(l)
+                l.setObjectName("upnote")
             v.addWidget(box)
         cards = QHBoxLayout(); cards.setSpacing(8)
         for txt, fg, bg in (("نسخة احتياطية تلقائية قبل التحديث", "#047857", "#ECFDF5"), ("بياناتك وإعداداتك تبقى كما هي", "#1D4ED8", "#EFF6FF"),
@@ -117,7 +127,10 @@ class NetUpdatePrompt(UpdatePrompt):
         self.setWindowTitle(T("تحديث من الجهاز الرئيسي"))
         # 100.29.2 (أمان): «إلزامي» يبدأ تلقائياً فقط إن كان التحديث موقّعاً بمفتاح التحديثات (أي جهاز يملك حساب SQL
         # يستطيع كتابة جدول التحديث؛ غير الموقّع يحتاج ضغطة المستخدم نفسه).
-        self.forced = bool(info.get("forced")) and bool(info.get("signed"))
+        # 100.30.1: «forced» و notes خارج التوقيع (AUREXUPD1|version|url|sha256) — فالإلزامي يبدأ تلقائياً فقط إن كانت
+        # النسخة الموقّعة أحدث فعلاً من النسخة الشغّالة، والتنزيل نفسه يرفض أي نسخة ليست أحدث (لا تخفيض بتبديل الصف).
+        self.my_version = version
+        self.forced = bool(info.get("forced")) and bool(info.get("signed")) and selfupdate.is_newer(str(info.get("version") or ""), str(version or ""))
         self.status.show(); self.status.setText(T("النسخة الجديدة منشورة على الجهاز الرئيسي — التنزيل من الشبكة الداخلية بدون إنترنت."))
         if not info.get("signed"):
             self.status.setText(T("تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً) — ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره."))
@@ -143,4 +156,4 @@ class NetUpdatePrompt(UpdatePrompt):
         except Exception:
             pass
         self._set_busy(True); self.status.setText(T("جارٍ أخذ التحديث من الجهاز الرئيسي..."))
-        pages.run_bg(self, lambda: netsys.fetch_update(self.repo.db), self._downloaded)
+        pages.run_bg(self, lambda: netsys.fetch_update(self.repo.db, newer_than=self.my_version), self._downloaded)

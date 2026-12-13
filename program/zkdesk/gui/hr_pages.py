@@ -547,15 +547,49 @@ class UsersPage(Page):
 
 
 # ------------------------------------------------------------------ سجل التدقيق
+def audit_chain_text(res):
+    """نص نتيجة فحص سلسلة سجل التدقيق (100.30.1)."""
+    if not res.get("keyed"):
+        return T("لا يوجد مفتاح للتحقق على هذا الجهاز")
+    if res.get("broken"):
+        ids = "، ".join(str(i) for i, _ in res["broken"][:5])
+        return T("⚠️ السجل عُدّل خارج البرنامج: %d سطر مكسور (أرقام: %s)") % (len(res["broken"]), ids)
+    t = T("✅ السجل سليم: %d سطر موقّع") % res.get("checked", 0)
+    if res.get("unsigned"):
+        t += T(" — %d سطر غير موقّع (أجهزة بنسخة أقدم أو إدخال مباشر بالقاعدة)") % res["unsigned"]
+    if res.get("legacy"):
+        t += T(" — %d سطر قديم قبل التوقيع") % res["legacy"]
+    return t
+
+
 class AuditPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "سجل التدقيق", "من فعل ماذا ومتى — آخر 300 عملية")
         self.t = make_table(["الوقت", "المستخدم", "العملية"]); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         r.addWidget(icon_btn("تحديث", self.refresh, "refresh", "#0ea5e9", "#2563EB"))
-        r.addWidget(icon_btn("تصدير", self.export, "download", "#10b981", "#0ea5e9", perm="export")); r.addStretch(); self.v.addLayout(r); self.refresh()
+        r.addWidget(icon_btn("تصدير", self.export, "download", "#10b981", "#0ea5e9", perm="export"))
+        # 100.30.1: تصفّح بالصفحات (300 سطر) بدل تحميل السجل، وفحص سلسلة التوقيع المفتاحية
+        self.offset = 0
+        r.addWidget(icon_btn("→ الأحدث", lambda: self._page(-1), "refresh", "#64748b", "#475569"))
+        r.addWidget(icon_btn("الأقدم ←", lambda: self._page(1), "refresh", "#64748b", "#475569"))
+        r.addWidget(icon_btn("🔐 فحص سلامة السجل", self.verify_chain, "check", "#7c3aed", "#6d28d9"))
+        self.chain = QLabel(""); self.chain.setWordWrap(True); self.chain.setTextFormat(Qt.PlainText); r.addWidget(self.chain, 1)
+        r.addStretch(); self.v.addLayout(r); self.refresh()
+
+    PAGE = 300
+
+    def _page(self, d):
+        self.offset = max(0, self.offset + d * self.PAGE); self.refresh()
 
     def refresh(self):
-        self.rows = self.repo.audit_list(); fill(self.t, [(a["ts"], a["usr"], a["what"]) for a in self.rows])
+        self.rows = self.repo.audit_page(self.offset, self.PAGE) if self.offset else self.repo.audit_list(self.PAGE)
+        if not self.rows and self.offset:
+            self.offset = max(0, self.offset - self.PAGE); self.rows = self.repo.audit_page(self.offset, self.PAGE)
+        fill(self.t, [(a["ts"], a["usr"], a["what"]) for a in self.rows])
+
+    def verify_chain(self):
+        res = self.repo.audit_verify(50000)
+        self.chain.setText(audit_chain_text(res))
 
     def export(self):
         export_table(self, "سجل التدقيق", ["الوقت", "المستخدم", "العملية"], [(a["ts"], a["usr"], a["what"]) for a in self.rows], "audit")
