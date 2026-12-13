@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, GlassTile, StatusDock, StatusTile, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.24.2"
+VERSION = "100.25.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -437,7 +437,6 @@ SECTIONS = {
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
-    "mobile": ("ربط الجوال", "device", "#2563EB", "#22c55e", "automation", "تطبيق AUREX HR PRO Mobile"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
     "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
     "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة السر، النسخ والاسترجاع"),
@@ -445,19 +444,18 @@ SECTIONS = {
     "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
-    "status": ("شجرة التربيط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
+    "status": ("شجرة الترابط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
     "tamper": ("كشف التلاعب", "shield", "#B91C1C", "#7C2D12", "reports", "بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
     "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
-    "secsrv": ("حماية السيرفر والتشغيل التلقائي", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
+    "secsrv": ("حماية السيرفر وتشغيله", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
     "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
     "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف"),
     "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام — 4 طبقات حماية"),
-    "extacc": ("الجوال من خارج الشركة", "phone", "#0EA5E9", "#059669", "automation", "تطبيق الجوال من أي مكان على الإنترنت بحماية عالية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
     "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
     "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
@@ -469,7 +467,7 @@ SECTIONS = {
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "extacc", "doors", "mobile", "appctl", "bcast", "auto", "status")),
+          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
@@ -628,7 +626,7 @@ class MainWindow(QMainWindow):
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
-                   "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "mobile": lambda: sys_pages.MobilePage(repo, lc, self), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
+                   "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
                    "warnings": lambda: xp.RecordsPage(repo, lc, "warnings"), "custody": lambda: xp.RecordsPage(repo, lc, "custody"), "reviews": lambda: xp.RecordsPage(repo, lc, "reviews"), "contracts": lambda: hrplus.ContractsPage(repo, lc),
@@ -637,7 +635,7 @@ class MainWindow(QMainWindow):
                    "sqlserver": lambda: syscenter.SqlServerPage(repo, lc, self), "health": lambda: syscenter.HealthPage(repo, lc, self),
                    "netdiag": lambda: netdiag_page.NetDiagPage(repo, lc, self, CONN_FILE), "units": lambda: units_page.UnitsPage(repo, lc, self),
                    "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
-                   "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE), "extacc": lambda: guard_pages.ExtAccessPage(repo, lc, self, CONN_FILE),
+                   "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE),
                    "shield": lambda: shield_pages.ShieldPage(repo, lc, self), "emplink": lambda: shield_pages.EmpLinkPage(repo, lc, self), "mgrlink": lambda: shield_pages.MgrLinkPage(repo, lc, self),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
                    "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc), "support": lambda: cloud_ui.SupportPage(repo, lc),
@@ -721,6 +719,8 @@ class MainWindow(QMainWindow):
             self._hour_timer = QTimer(self); self._hour_timer.timeout.connect(self._hour_tick); self._hour_timer.start(60 * 60000)   # 100.21.0
             QTimer.singleShot(3 * 60000, self._hour_tick)
             QTimer.singleShot(5 * 60000, self._heal_tick)
+            self._nl_timer = QTimer(self); self._nl_timer.timeout.connect(self._netlink_tick); self._nl_timer.start(5 * 60000)   # 100.25.0
+            QTimer.singleShot(90000, self._netlink_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
         self._lock = cloud_ui.LockOverlay(self); self._cloud_locked = False         # 100.23.0: التحكم السحابي من المالك
         self._cloud_timer = QTimer(self); self._cloud_timer.timeout.connect(self._cloud_tick); self._cloud_timer.start(30 * 60000)
@@ -1299,7 +1299,7 @@ class MainWindow(QMainWindow):
             row = QGridLayout(); row.setContentsMargins(8, 0, 8, 0); row.setHorizontalSpacing(0); row.setVerticalSpacing(0)
             cols = 5                                    # 100.14.0: خمس أيقونات بالسطر وارتفاع أقل — كل الأقسام ظاهرة بلا نزول
             for i_, k in enumerate(allowed):
-                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.bare = True; tile.icon_size = 34
+                title, ic, c1, c2, perm, sub = SECTIONS[k]; tile = GlassTile(k, T(title), ic, c1, c2, T(sub)); tile.bare = True; tile.icon_size = 46; tile.icon_top = 4   # 100.25.0: أيقونة أكبر بنفس مقاس البلاطة
                 tile.setFixedHeight(86); tile.setMinimumWidth(70); self.home_tiles.append(tile)
                 tile.clicked.connect(lambda _=False, kk=k: self.open(kk)); row.addWidget(tile, i_ // cols, i_ % cols)
             for c_ in range(cols):
@@ -1351,7 +1351,7 @@ class MainWindow(QMainWindow):
             for it in self.dock.findChildren(DockItem):
                 it.setFixedHeight(dock_h - 12)
         for t in self.home_tiles:
-            t.icon_size = 34 if th >= 80 else (28 if th >= 70 else 24); t.setFixedHeight(th); t.update()
+            t.icon_size = max(30, min(46, th - 34)); t.setFixedHeight(th); t.update()        # 100.25.0: كانت 24–34
 
     def _status_data(self):
         """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
@@ -1654,11 +1654,29 @@ class MainWindow(QMainWindow):
             except Exception:
                 pass
             try:
-                r = extaccess.renew(self.repo)
-                if r and r.get("ip_changed"):
-                    events.push(self.repo, "server", "تغيّر عنوان الإنترنت", "%s ← %s" % r["ip_changed"])
+                extaccess.renew(self.repo)                  # تجديد UPnP والاسم الثابت — تغيّر الـ IP يتابعه netlink كل 5 دقائق
             except Exception:
                 pass
+        threading.Thread(target=work, daemon=True).start()
+
+    def _netlink_tick(self):
+        """100.25.0: كل 5 دقائق — تحديث العنوان الخارجي إذا تغيّر IP الإنترنت، وإصلاح قواعد المايكروتك المحذوفة."""
+        import threading
+        if getattr(self, "_nl_busy", False):
+            return
+        self._nl_busy = True
+
+        def work():
+            try:
+                from .. import events, netlink
+                def note(title, text):
+                    if (self.repo.setting("nl_notify", "1") or "1") == "1":
+                        events.push(self.repo, "server", title, text)
+                netlink.watch(self.repo, shield=self.mobile.state.shield if self.mobile else None, notify=note)
+            except Exception:
+                pass
+            finally:
+                self._nl_busy = False
         threading.Thread(target=work, daemon=True).start()
 
     def _heal_tick(self):

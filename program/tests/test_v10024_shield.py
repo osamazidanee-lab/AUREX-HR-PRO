@@ -119,7 +119,7 @@ def test_qr_payload_flags():
 
 
 def test_employee_qr_with_vcode():
-    r = mk(); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
+    r = mk(); r.set_setting("emp_net", "all"); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
     st = mobile.State(r); tok, v = st.emp_qr_new(eid)
     call = lambda vc: json.loads(mobile.handle(st, "POST", "/api/v1/pair/emp/qr", json.dumps({"token": tok, "dev": "Pixel 8", "cert": mobile.CERT_APP_SHA256, "vcode": vc}).encode(), {}, PUB)[2])
     with pytest.raises(mobile.ApiError) as e:
@@ -143,7 +143,7 @@ def test_vcode_optional_inside_lan_when_disabled():
 
 # ------------------------------------------------------------------ جدار كل جهاز
 def test_device_policy():
-    r = mk(); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
+    r = mk(); r.set_setting("emp_net", "all"); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
     d = {"emp_id": eid, "name": "يوسف", "pol": dict(mobile.DEFAULT_POL)}
     assert mobile.device_policy_block(r, d, PUB) == ""
     d["pol"]["ext"] = False; assert "خارج الشركة" in mobile.device_policy_block(r, d, PUB)
@@ -156,7 +156,7 @@ def test_device_policy():
 
 
 def test_device_hours_window(monkeypatch):
-    r = mk(); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
+    r = mk(); r.set_setting("emp_net", "all"); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
     monkeypatch.setattr(mobile, "emp_shift", lambda repo, e: {"shift_start": "08:00", "shift_end": "17:00"})
     d = {"emp_id": eid, "name": "يوسف", "pol": dict(mobile.DEFAULT_POL, hours=True, grace=30)}
     day = date(2026, 12, 13)

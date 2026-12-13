@@ -1,11 +1,10 @@
 # -*- coding: utf-8 -*-
-"""100.21.0 — «مراقبة البورتات والحماية» و«تطبيق الجوال من خارج الشركة» (السيرفر الرئيسي فقط)."""
-from PySide6.QtCore import Qt, QTimer
+"""100.21.0 — «مراقبة البورتات والحماية» (السيرفر الرئيسي فقط). الوصول الخارجي للجوال صار في «ربط جوال المدير» (100.25.0)."""
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QProgressBar,
-                               QRadioButton, QSpinBox, QTableWidgetItem, QVBoxLayout)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QHBoxLayout, QInputDialog, QLabel, QProgressBar, QTableWidgetItem)
 
-from .. import extaccess, netsec, netsys, portmon, svcmode
+from .. import netsec, netsys, portmon, svcmode
 from ..i18n import T
 from .pages import Page, ask, icon_btn, run_bg, say
 from .syscenter import _card, _chip
@@ -166,110 +165,3 @@ class PortsPage(_Elevated, Page):
             self._run(portmon.fix_all_actions(self.items), "إغلاق البورتات الخطرة")
 
 
-class ExtAccessPage(Page):
-    def __init__(self, repo, lc, win=None, conn_file=None):
-        super().__init__(repo, lc, "تطبيق الجوال من خارج الشركة", "الموظف والمدير يستخدمون التطبيق من أي مكان على الإنترنت — بضغطة تفعيل واحدة وحماية عالية")
-        self.win, self.conn_file = win, conn_file
-        g = lambda k, d="": repo.setting(k, d)
-        top = QHBoxLayout()
-        sc, scv = _card("", "")
-        h = QHBoxLayout()
-        self.sw = QCheckBox(T("تفعيل الوصول من الإنترنت")); self.sw.setStyleSheet("font-size:16px;font-weight:900"); self.sw.setChecked(g("ext_on", "0") == "1")
-        h.addWidget(self.sw); h.addStretch(); self.st_chip = _chip("…", "#334155", "#F1F5F9"); h.addWidget(self.st_chip); scv.addLayout(h)
-        self.info = QLabel(""); self.info.setStyleSheet("font-size:13px"); self.info.setWordWrap(True); scv.addWidget(self.info)
-        self.info2 = QLabel(""); self.info2.setObjectName("hint"); self.info2.setWordWrap(True); scv.addWidget(self.info2)
-        top.addWidget(sc, 3)
-        qc, qcv = _card("", "")
-        ql = QLabel(T("بعد التفعيل: أنشئ «رمز ربط خارجي» من صفحة «ربط الجوال» — الجوال يحفظ العنوان الداخلي والخارجي معاً ويتنقّل بينهما وحده."))
-        ql.setWordWrap(True); ql.setObjectName("hint"); qcv.addWidget(ql)
-        qcv.addWidget(icon_btn("فتح «ربط الجوال»", lambda: self.win.open("mobile") if self.win else None, "phone", "", ""))
-        top.addWidget(qc, 2); self.v.addLayout(top)
-        oc, ocv = _card("طريقة فتح الاتصال", "")
-        og = QGridLayout(); og.setSpacing(12); self.modes = {}
-        opts = [("upnp", "① تلقائي (UPnP) — موصى به", "البرنامج يطلب من الراوتر يفتح البورت ويوجّهه للسيرفر لحاله، ويجدّده كل ساعة. يحتاج UPnP مفعّل بالراوتر."),
-                ("manual", "② يدوي من الراوتر", "البرنامج يعطيك القيم بالضبط (البورت وعنوان السيرفر) لتفتحها من إعدادات الراوتر (Port Forwarding)."),
-                ("tunnel", "③ نفق آمن بدون فتح بورتات", "Tailscale/VPN: ما في ولا بورت مفتوح بالراوتر — الأعلى أماناً، ويعمل حتى مع CGNAT.")]
-        for i, (k, tt, dd) in enumerate(opts):
-            f = QFrame(); f.setObjectName("card"); fv = QVBoxLayout(f)
-            rb = QRadioButton(T(tt)); rb.setStyleSheet("font-weight:900;font-size:13.5px"); fv.addWidget(rb); self.modes[k] = rb
-            dl = QLabel(T(dd)); dl.setWordWrap(True); dl.setStyleSheet("color:#475569;font-size:12px"); fv.addWidget(dl); fv.addStretch()
-            og.addWidget(f, 0, i)
-        self.modes.get(g("ext_mode", "upnp") or "upnp", self.modes["upnp"]).setChecked(True)
-        ocv.addLayout(og); self.v.addWidget(oc)
-        pc, pcv = _card("الحماية للاتصال الخارجي", "تعمل دائماً مع الوصول من الإنترنت")
-        pg = QGridLayout()
-        fixed = ["تشفير TLS (https) بشهادة مثبّتة داخل التطبيق ✔", "بورت التطبيق فقط مفتوح — SQL وباقي البورتات مقفولة للإنترنت ✔",
-                 "حظر تلقائي لأي عنوان يخطئ عدة مرات ✔", "الجوالات المرتبطة بالبرنامج فقط — كل طلب موقّع ✔",
-                 "إشعار لجوال المدير وتيليجرام عند دخول من عنوان جديد ✔"]
-        for i, tx in enumerate(fixed):
-            lb = QLabel(T(tx)); lb.setStyleSheet("color:#047857;font-weight:700"); pg.addWidget(lb, i // 2, i % 2)
-        self.hours = QCheckBox(T("إغلاق الوصول الخارجي تلقائياً خارج ساعات الدوام")); self.hours.setChecked(g("ext_hours_only", "0") == "1")
-        self.hours_t = QLineEdit(g("ext_hours", "06:00-20:00") or "06:00-20:00"); self.hours_t.setLayoutDirection(Qt.LeftToRight); self.hours_t.setMaximumWidth(130)
-        hh = QHBoxLayout(); hh.addWidget(self.hours); hh.addWidget(self.hours_t); hh.addStretch(); pg.addLayout(hh, 3, 0, 1, 2)
-        pcv.addLayout(pg)
-        hr = QHBoxLayout()
-        hr.addWidget(QLabel(T("البورت الخارجي:"))); self.port = QSpinBox(); self.port.setRange(1024, 65535); self.port.setLayoutDirection(Qt.LeftToRight)
-        self.port.setValue(int(float(g("ext_port", "48787") or 48787))); hr.addWidget(self.port)
-        hr.addWidget(QLabel(T("الاسم الثابت (DuckDNS):"))); self.ddns = QLineEdit(g("ext_ddns", "")); self.ddns.setPlaceholderText("aurex-company"); self.ddns.setLayoutDirection(Qt.LeftToRight); hr.addWidget(self.ddns, 1)
-        self.tok = QLineEdit(); self.tok.setEchoMode(QLineEdit.Password); self.tok.setPlaceholderText(T("رمز DuckDNS (اختياري)")); self.tok.setLayoutDirection(Qt.LeftToRight); hr.addWidget(self.tok, 1)
-        hr.addWidget(icon_btn("فحص من الإنترنت", self.test, "refresh", "", ""))
-        hr.addWidget(icon_btn("حفظ وتفعيل", self.save, "check", "", "", perm="automation", primary=True))
-        pcv.addLayout(hr)
-        self.steps = QLabel(""); self.steps.setWordWrap(True); self.steps.setStyleSheet("color:#334155;font-size:12.5px"); pcv.addWidget(self.steps)
-        self.v.addWidget(pc); self.v.addStretch(1)
-
-    def refresh(self):
-        import json
-        on = self.repo.setting("ext_on", "0") == "1"
-        last = json.loads(self.repo.setting("ext_last", "{}") or "{}")
-        txt, fg, bg = ("● يعمل من الخارج", "#047857", "#DCFCE7") if on else ("○ داخل الشركة فقط", "#64748B", "#F1F5F9")
-        self.st_chip.setText(T(txt)); self.st_chip.setStyleSheet("background:%s;color:%s;border-radius:9px;padding:3px 10px;font-weight:800" % (bg, fg))
-        if on:
-            self.info.setText("<b>%s</b> %s &nbsp;·&nbsp; <b>%s</b> %s &nbsp;·&nbsp; <b>%s</b> %s ← %s" % (
-                T("العنوان للجوالات:"), self.repo.setting("mobile_external", ""), T("عنوان الإنترنت:"), last.get("public", "—"),
-                T("البورت الخارجي:"), self.repo.setting("ext_port", ""), int(self.repo.num_setting("mobile_port", 8787))))
-        else:
-            self.info.setText(T("الجوالات تعمل داخل شبكة الشركة فقط. فعّل الوصول من الإنترنت ليعمل التطبيق من أي مكان."))
-
-    def _mode(self):
-        return next(k for k, rb in self.modes.items() if rb.isChecked())
-
-    def save(self):
-        if not self.need("automation"):
-            return
-        r = self.repo
-        r.set_setting("ext_hours_only", "1" if self.hours.isChecked() else "0"); r.set_setting("ext_hours", self.hours_t.text().strip() or "06:00-20:00")
-        if not self.sw.isChecked():
-            extaccess.disable(r); self.log("إيقاف الوصول الخارجي للجوال"); self.refresh(); self.steps.setText(T("تم الإيقاف — البورت أُغلق على الراوتر."))
-            if self.win:
-                self.win.apply_mobile()
-            return
-        if r.setting("mobile_enabled", "0") != "1":
-            return say(self, "فعّل «ربط الجوال» أولاً.", True, "الوصول الخارجي")
-        if self.tok.text().strip():
-            r.set_secret("ddns_token", self.tok.text().strip())
-        mode, port, ddns, tok = self._mode(), self.port.value(), self.ddns.text().strip(), self.tok.text().strip() or r.secret("ddns_token")
-        self.steps.setText(T("جارِ التفعيل…"))
-
-        def done(rep, err):
-            if err:
-                self.steps.setText(T("تعذّر: ") + str(err)); return
-            self.steps.setText("<br>".join("• " + T(s) for s in rep["steps"]))
-            if rep["ok"]:
-                self.log("تفعيل الوصول الخارجي للجوال (%s) %s" % (mode, rep["address"]))
-                if self.win:
-                    self.win.apply_mobile()
-            self.refresh()
-        run_bg(self, lambda: extaccess.enable(r, mode, port, ddns, tok), done)
-
-    def test(self):
-        addr = self.repo.setting("mobile_external", "")
-        if not addr:
-            return say(self, "فعّل الوصول الخارجي أولاً.", True, "الفحص")
-        self.info2.setText(T("جارِ الفحص…"))
-
-        def done(res, err):
-            ok, ms = res if res else (False, None)
-            self.info2.setText(T("✔ وصل خلال %d ms — البورت مفتوح وموجّه للسيرفر") % ms if ok else
-                               T("✖ لم يصل. بعض الراوترات لا تسمح بالفحص من داخل الشبكة — جرّب من بيانات الجوال (بدون واي فاي)."))
-        run_bg(self, lambda: extaccess.test_reach(addr), done)

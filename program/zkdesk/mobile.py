@@ -274,16 +274,25 @@ class State:
     def _save_emp(self, devs):
         self.repo.set_setting("mobile_emp_devices", json.dumps(devs, ensure_ascii=False))
 
+    def _emp_lan_gate(self, ip):
+        """100.25.0: ربط جوال الموظف من داخل الشركة فقط (إلا إذا اختار المدير «داخل + خارج»)."""
+        from . import netlink
+        if netlink.emp_lan_only(self.repo) and not is_private(ip, False):
+            self.shield.log("policy", ip, "محاولة ربط جوال موظف من خارج الشركة", "رُفض", "الربط من داخل الشركة فقط", by="جدار الربط")
+            raise ApiError(403, netlink.LAN_ONLY_MSG)
+
     def emp_pair(self, code, pin, dev, ip):
         """ربط جوال الموظف بسجله مباشرة (بلا موافقة يدوية — الرمز الشخصي الصحيح هو نفسه التفويض)،
         بنفس قفل محاولات الكود الخاطئ (self.fail) المستعمل لباقي نقاط النهاية."""
+        self._emp_lan_gate(ip)
         eid = self.repo.check_employee_pin(code, pin)
         if eid is None:
             self.fail(ip, "pin"); raise ApiError(403, "رقم الموظف أو الرمز الشخصي غير صحيح")
         e = self.repo.employee(eid)
         did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
         devs = self.emp_devices()
-        devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True}
+        devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True,
+                     "pol": dict(DEFAULT_POL)}
         self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
         self.repo.audit("mobile", "ربط جوال حضور للموظف: %s" % e["name"])
         return {"emp_device_id": did, "secret": secret, "name": e["name"]}
@@ -309,6 +318,7 @@ class State:
     def emp_pair_qr(self, token, dev, app_cert, ip, vcode=""):
         """ربط تطبيق حضور الموظف (APK) عبر رمز QR يولَّده المدير — بديل مسار الرمز الشخصي emp_pair()،
         بنفس التحقق من بصمة توقيع التطبيق الرسمي المستعمل بالاقتران العادي (مفتاح التوقيع نفسه لكلا التطبيقين)."""
+        self._emp_lan_gate(ip)
         t = self.now()
         with self.lock:
             for k in [k for k, v in self.emp_qr.items() if v["exp"] < t]:
@@ -1016,11 +1026,23 @@ def do_checkin(repo, eid, data=None):
     from . import workunits                               # 100.18.0: طرق البصمة ونطاق الموقع حسب فرع الموظف
     if not workunits.mobile_allowed(repo, e):
         raise ApiError(403, "بصمة الجوال غير مفعّلة لفرعك — سجّل على جهاز البصمة")
-    ok, why = phonebox.geo_check(repo, (data or {}).get("g"), workunits.geo_for(repo, e))
-    if not ok:
-        raise ApiError(403, "لا يمكن التسجيل: " + why)
-    if why:
-        repo.audit("mobile", "تنبيه موقع: %s — %s" % (e["name"], why))
+    from . import netlink                                 # 100.25.0: الموقع حسب خيار مدير النظام (معطّل/تسجيل/إلزامي) + استثناء موظفين
+    gmode = netlink.gps_mode_for(repo, e); g = (data or {}).get("g")
+    if gmode != "off":
+        if (data or {}).get("mk") and repo.setting("geo_nofake", "1") == "1":
+            repo.audit("mobile", "رفض بصمة بموقع وهمي (Fake GPS): %s" % e["name"])
+            raise ApiError(403, "تم كشف موقع وهمي (Fake GPS) — أوقف برنامج تغيير الموقع وأعد المحاولة")
+        ok, why = phonebox.geo_check(repo, g, workunits.geo_for(repo, e))
+        if not ok:
+            repo.audit("mobile", "رفض بصمة خارج النطاق: %s — %s" % (e["name"], why))
+            raise ApiError(403, ("أنت " + why + " — البصمة مسموحة داخل نطاق الشركة فقط") if "خارج" in why else "لا يمكن التسجيل: " + why + " — فعّل الموقع (GPS) في الجوال")
+        if why:
+            repo.audit("mobile", "تنبيه موقع: %s — %s" % (e["name"], why))
+        if g:
+            try:
+                repo.audit("mobile", "📍 موقع بصمة %s: %.5f, %.5f" % (e["name"], float(g[0]), float(g[1])))
+            except (TypeError, ValueError, IndexError):
+                pass
     t = (data or {}).get("t")
     if t and not appctl.can(repo, eid, "offline"):
         raise ApiError(403, "التسجيل دون اتصال غير مفعّل لحسابك")
@@ -1092,7 +1114,7 @@ def emp_shift(repo, e):
 
 
 # ---------------------------------------------------------------- 100.24.0: جدار حماية لكل جهاز
-DEFAULT_POL = {"lan": True, "ext": True, "hours": False, "grace": 30, "contract": True, "until": ""}
+DEFAULT_POL = {"lan": True, "ext": True, "hours": False, "grace": 30, "contract": True, "until": "", "xok": False, "xuntil": ""}
 
 
 def device_pol(d):
@@ -1107,8 +1129,14 @@ def device_policy_block(repo, d, ip, now=None):
     internal = is_private(ip, False)
     if internal and not pol["lan"]:
         return "هذا الجوال غير مسموح له من داخل الشركة"
-    if not internal and not pol["ext"]:
-        return "هذا الجوال غير مسموح له من خارج الشركة — اتصل بشبكة الشركة"
+    if not internal:
+        from . import netlink                                # 100.25.0: داخل الشركة فقط + استثناء أجهزة محددة
+        if netlink.emp_lan_only(repo):
+            why = netlink.ext_exception_block(d, now)
+            if why:
+                return why
+        elif not pol["ext"]:
+            return "هذا الجوال غير مسموح له من خارج الشركة — اتصل بشبكة الشركة"
     e = repo.employee(d.get("emp_id")) if d.get("emp_id") else None
     end = str(pol.get("until") or "")
     if pol.get("contract", True) and e and str(e.get("contract_end") or "").strip():
@@ -1172,7 +1200,8 @@ def set_device_pol(state, did, pol=None, paused=None):
 def emp_day(repo, e):
     """كل ما تحتاجه شاشة تطبيق الموظف."""
     return {**checkin_status(repo, e["code"]), "state": day_state(repo, e["code"]), "errand": errands.public(errands.latest(repo, e["id"])), "events": day_events(repo, e),
-            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "hours": emp_hours(repo, e), "now": datetime.now().strftime(A.FMT)}
+            **emp_shift(repo, e), "brk": break_info(repo, e), **appctl.payload(repo, e["id"]), "hours": emp_hours(repo, e), "now": datetime.now().strftime(A.FMT),
+            "gps": __import__("zkdesk.netlink", fromlist=["x"]).gps_mode_for(repo, e)}
 
 
 def emp_hours(repo, e):
@@ -1924,6 +1953,9 @@ class Server:
 
     def qr_payload_emp(self, token, mode="auto"):
         """نفس شكل qr_payload() لكن لتطبيق حضور الموظف (مفتاح ec بدل c — رمز تفعيل وليس كود اقتران)."""
+        from . import netlink
+        if netlink.emp_lan_only(self.repo):
+            mode = "lan"                                        # 100.25.0: رمز الموظف يحمل العنوان الداخلي فقط
         d = {"v": 1, **self._hosts(mode), "p": self.port, "ec": token, "f": self.fingerprint}
         if (self.state.emp_qr.get(token) or {}).get("v") and self.repo.setting("pair_vcode", "1") == "1":
             d["vc"] = 1

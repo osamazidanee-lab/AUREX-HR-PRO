@@ -269,5 +269,7 @@ def test_qr_lan_and_external_modes_are_separate():
     repo.set_setting("mobile_external", "203.0.113.7")
     ext = json.loads(srv.qr_payload("12345678", "ext")); assert ext["h"] == "203.0.113.7" and "x" not in ext and ext["c"] == "12345678"
     lan = json.loads(srv.qr_payload("12345678", "lan")); assert lan["h"] == mobile.lan_ip() and "x" not in lan
+    e = json.loads(srv.qr_payload_emp("tok", "ext")); assert e["h"] == mobile.lan_ip() and "x" not in e      # 100.25.0: الموظف داخل الشركة فقط
+    repo.set_setting("emp_net", "all")
     e = json.loads(srv.qr_payload_emp("tok", "ext")); assert e["h"] == "203.0.113.7" and e["ec"] == "tok" and "x" not in e
     both = json.loads(srv.qr_payload("12345678")); assert both["h"] == mobile.lan_ip() and both["x"] == "203.0.113.7"
