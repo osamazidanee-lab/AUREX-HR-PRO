@@ -431,7 +431,7 @@ class NavPopup(QFrame):
     def __init__(self, parent, title, icon, color, items, on_open):
         super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground, True); self.setObjectName("navpopup")
-        from PySide6.QtWidgets import QGridLayout, QLabel, QVBoxLayout, QHBoxLayout
+        from PySide6.QtWidgets import QLabel, QVBoxLayout, QHBoxLayout
         outer = QVBoxLayout(self); outer.setContentsMargins(10, 10, 10, 14)
         card = QFrame(); card.setObjectName("navpopcard"); outer.addWidget(card)
         try:
@@ -439,17 +439,23 @@ class NavPopup(QFrame):
             sh = QGraphicsDropShadowEffect(card); sh.setBlurRadius(40); sh.setOffset(0, 14); sh.setColor(QColor(15, 23, 42, 70)); card.setGraphicsEffect(sh)
         except Exception:
             pass
-        v = QVBoxLayout(card); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
+        v = QVBoxLayout(card); v.setContentsMargins(10, 10, 10, 10); v.setSpacing(2)
         hd = QHBoxLayout(); ic = QLabel(); ic.setPixmap(theme.badge(icon, color, color, 34).pixmap(34, 34)); hd.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0); a = QLabel(title); a.setObjectName("navpoptitle"); tv.addWidget(a)
         b = QLabel(theme_tr("%d أقسام") % len(items)); b.setObjectName("navpopsub"); tv.addWidget(b); hd.addLayout(tv); hd.addStretch()
-        esc = QLabel(theme_tr("Esc للإغلاق")); esc.setObjectName("navpopsub"); hd.addWidget(esc); v.addLayout(hd)
-        cols = 5 if len(items) == 5 else (4 if len(items) > 4 else max(1, len(items)))
-        g = QGridLayout(); g.setSpacing(6); self.tiles = []
-        for i, (key, t, ic_name, c1, c2) in enumerate(items):
-            tile = GlassTile(key, t, ic_name, c1, c2); tile.bare = True; tile.icon_size = 46; tile.setFixedSize(112, 100)
-            tile.clicked.connect(lambda _=False, k=key: (self.close(), on_open(k))); g.addWidget(tile, i // cols, i % cols); self.tiles.append(tile)
-        v.addLayout(g)
+        hd.setContentsMargins(6, 2, 6, 6); v.addLayout(hd)
+        sep = QFrame(); sep.setFixedHeight(1); sep.setStyleSheet("background:#F1ECDD"); v.addWidget(sep)
+        # 100.28.0 — التصميم المعتمد: قائمة صغيرة مختصرة، الأقسام تحت بعضها بأيقونات ناعمة خفيفة (بدل شبكة أيقونات كبيرة)
+        from PySide6.QtWidgets import QPushButton
+        self.tiles = []
+        for key, t, ic_name, c1, c2 in items:
+            row = QPushButton(); row.setObjectName("navlistbtn"); row.setCursor(Qt.PointingHandCursor); row.setMinimumHeight(42); row.setToolTip(t)
+            rl = QHBoxLayout(row); rl.setContentsMargins(8, 4, 10, 4); rl.setSpacing(10)       # الأيقونة دائماً ببداية السطر (يمين بالعربي)
+            il = QLabel(); il.setPixmap(theme.soft(ic_name, 30).pixmap(30, 30)); il.setAttribute(Qt.WA_TransparentForMouseEvents)
+            tl = QLabel(t); tl.setObjectName("navlisttext"); tl.setAttribute(Qt.WA_TransparentForMouseEvents)
+            rl.addWidget(il); rl.addWidget(tl, 1); row.setMinimumWidth(tl.sizeHint().width() + 70)
+            row.key = key; row.clicked.connect(lambda _=False, k=key: (self.close(), on_open(k))); v.addWidget(row); self.tiles.append(row)
+        card.setMinimumWidth(300)
 
     def show_under(self, anchor):
         """تظهر تحت زر المجموعة، محاذاة طرفه (يمين بالعربي) وضمن حدود الشاشة."""

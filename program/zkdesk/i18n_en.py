@@ -2001,3 +2001,65 @@ for _l in _P11.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.28.0 — التصميم المعتمد رقم 1 (شكل D): الرأس، أزرار الحساب، بطاقات الرئيسية، شاشة الدخول الدائرية، تأكيد الإغلاق
+_P28 = """
+تنبيهات ذكية|Smart alerts
+فتح القسم|Open section
+توقّع الغد|Tomorrow's forecast
+تحليل تنبؤي|Predictive
+لا تتوفر بيانات كافية بعد|Not enough data yet
+غداً عطلة حسب سجل الدوام — لا غياب متوقع|Tomorrow is a day off by the attendance record — no absences expected
+يحتاج التوقّع سجل بصمات لأسبوعين على الأقل|The forecast needs at least two weeks of punch history
+غياب متوقع غداً|expected absent tomorrow
++ %d بإجازة معتمدة|+ %d on approved leave
+تقديري من آخر %d أسابيع لنفس اليوم|Estimated from the same weekday over the last %d weeks
+فتح التحليلات التنبؤية|Open predictive analytics
+مناسبات اليوم|Today's occasions
+جديد|New
+لا مناسبات اليوم ولا هذا الأسبوع|No occasions today or this week
+غداً|Tomorrow
+بعد %d أيام|In %d days
+أول يوم عمل|First working day
+ذكرى تعيين (%d سنة)|Work anniversary (%d yrs)
+كل المناسبات|All occasions
+مباشر من البوابات|Live from the gates
+مباشر|Live
+لا حركات بصمة اليوم بعد|No punches today yet
+مهامي اليوم|My tasks today
+✓ لا مهام معلّقة — كل شيء منجز|✓ Nothing pending — all done
+عاجل|Urgent
+نسبة الحضور اليوم|Attendance today
+حضور الأسبوع|This week's attendance
+%d من %d|%d of %d
+أجهزة بصمة لم تُسحب منذ ساعتين: %d|Devices not pulled for 2 hours: %d
+وثائق تنتهي خلال 60 يوماً: %d|Documents expiring within 60 days: %d
+عقود عمل تنتهي خلال 30 يوماً: %d|Contracts ending within 30 days: %d
+الموافقة على طلبات الإجازة|Approve leave requests
+طلبات سلف من الجوال|Loan requests from the phone app
+مستندات بانتظار توقيع الموظفين|Documents awaiting employee signature
+فحص أجهزة البصمة غير المتصلة|Check offline fingerprint devices
+بدون قسم|No department
+صباح الخير ☀|Good morning ☀
+نهارك سعيد|Good afternoon
+مساء الخير 🌙|Good evening 🌙
+ليلة هادئة ✦|Good night ✦
+قفل الشاشة — يرجع بكلمة سرك|Lock the screen — unlock with your password
+إغلاق البرنامج|Close the program
+قفل الشاشة|Lock screen
+تسجيل الخروج|Sign out
+إغلاق البرنامج؟|Close the program?
+سيتم إغلاق AUREX HR PRO على هذا الجهاز|AUREX HR PRO will close on this computer
+تسجيل خروج فقط|Sign out only
+خدمة AUREX تعمل في الخلفية على هذا الجهاز، والسحب التلقائي من أجهزة البصمة وتيليجرام مستمرة.|The AUREX service keeps running in the background on this computer; automatic device pulls and Telegram continue.
+هذا جهاز فرعي — الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.|This is a branch computer — the main server and database keep running as usual.
+بعد الإغلاق يتوقف السحب التلقائي من أجهزة البصمة على هذا الجهاز حتى تفتح البرنامج مرة أخرى (يُحفظ كل شيء).|After closing, automatic device pulls on this computer stop until you open the program again (everything is saved).
+سجّل دخولك باسم المستخدم وكلمة السر|Sign in with your username and password
+أدخل كلمة السر للمتابعة|Enter your password to continue
+إنشاء الحساب|Create account
+أنشئ حساب المدير الأول لإدارة البرنامج|Create the first administrator account
+"""
+for _l in _P28.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b

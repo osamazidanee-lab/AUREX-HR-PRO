@@ -416,6 +416,17 @@ def lux(name, size=44, colors=None):
     return QIcon(pm)
 
 
+def soft(name, size=30, color=None):
+    """100.28.0 — أيقونة «ناعمة» خفيفة للقوائم المنسدلة: دائرة بلون هادئ شفاف ورمز بخط رفيع بنفس اللون."""
+    col = QColor(color or ICON_COLORS.get(name, BLUE)[1]); s = size * 2
+    pm = QPixmap(s, s); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+    bg = QColor(col); bg.setAlpha(34); p.setPen(Qt.NoPen); p.setBrush(bg); p.drawEllipse(QRectF(1, 1, s - 2, s - 2))
+    glyph = _pix(ICONS.get(name, ICONS["list"]), 128, col.name()).scaled(int(s * .56), int(s * .56), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+    p.drawPixmap((s - glyph.width()) // 2, (s - glyph.height()) // 2, glyph); p.end()
+    return QIcon(pm)
+
+
 PAGE_QSS = """
 QScrollArea#pagescroll { background: transparent; border: none; }
 QWidget#page QDateEdit { min-width: 118px; }
@@ -516,9 +527,9 @@ DARK = False
 
 # 100.11.0 — هوية «ملكي ذهبي» (اختيار المستخدم من تصاميم الواجهات): كحلي ملكي بدل الأزرق الكهربائي،
 # وذهبي برونزي بدل البنفسجي في كل البرنامج — في الأنماط العامة وفي الأنماط المضمّنة بكل صفحة معاً.
-ROYAL = (("#2563EB", "#1E3A8A"), ("#2563eb", "#1E3A8A"), ("#1D4ED8", "#172554"), ("#1d4ed8", "#172554"), ("#7C3AED", "#B45309"), ("#7c3aed", "#B45309"),
-         ("#6D28D9", "#92400E"), ("#93C5FD", "#C7D2FE"), ("#BFD3FE", "#C7D2FE"), ("#EFF6FF", "#F5F7FF"), ("#DBEAFE", "#E0E7FF"),
-         ("rgba(37, 99, 235,", "rgba(30, 58, 138,"), ("rgba(37,99,235,", "rgba(30,58,138,"))
+ROYAL = (("#2563EB", "#1B2A5E"), ("#2563eb", "#1B2A5E"), ("#1D4ED8", "#0B1430"), ("#1d4ed8", "#0B1430"), ("#7C3AED", "#B8901F"), ("#7c3aed", "#B8901F"),
+         ("#6D28D9", "#8A6D1F"), ("#93C5FD", "#C7D2FE"), ("#BFD3FE", "#C7D2FE"), ("#EFF6FF", "#F5F7FF"), ("#DBEAFE", "#E0E7FF"),
+         ("rgba(37, 99, 235,", "rgba(27, 42, 94,"), ("rgba(37,99,235,", "rgba(27,42,94,"))
 
 
 def royal(qss):
@@ -529,63 +540,113 @@ def royal(qss):
 
 
 ROYAL_QSS = """
-QMainWindow, QDialog { background: #F7F8FC; }
+QMainWindow, QDialog { background: #EEF0F6; }
 QFrame#navheader { background: rgba(255,255,255,0.82); border: 1px solid #E5E7F0; border-radius: 20px; }
-QFrame#brandstrip { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.45 #1E3A8A, stop:.8 #B45309, stop:1 #F59E0B); border-radius: 3px; }
-QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0F172A, stop:.55 #1E3A8A, stop:1 #B45309); border: none; border-radius: 22px; }
-QFrame#navrow QToolButton#navtab:checked { color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); border-color: #1E3A8A; }
-QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1E3A8A, stop:1 #B45309); color: #FFFFFF; border: 1px solid #1E3A8A; }
-QFrame#homehero { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0F172A, stop:.55 #1E3A8A, stop:1 #B45309); border: none; border-radius: 22px; }
+QFrame#brandstrip { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.45 #1B2A5E, stop:.8 #B8901F, stop:1 #D4AF37); border-radius: 3px; }
+QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #B8901F); border: none; border-radius: 22px; }
+QFrame#navrow QToolButton#navtab:checked { color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.6 #1B2A5E, stop:1 #B8901F); border-color: #1B2A5E; }
+QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1B2A5E, stop:1 #B8901F); color: #FFFFFF; border: 1px solid #1B2A5E; }
+QFrame#homehero { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #B8901F); border: none; border-radius: 22px; }
 QFrame#homehero QLabel { background: transparent; color: #FFFFFF; }
 QFrame#grouppanel { background: rgba(255,255,255,0.86); border: 1px solid #E5E7F0; border-radius: 22px; }
-QFrame#grouppanel QLabel#grouptitle { font-size: 15px; font-weight: 900; color: #0F172A; }
+QFrame#grouppanel QLabel#grouptitle { font-size: 15px; font-weight: 900; color: #0B1430; }
 QLabel#groupcount { background: #FFFFFF; border: 1px solid #E5E7F0; border-radius: 9px; padding: 1px 9px; font-size: 11px; font-weight: 800; }
 QFrame#navfooter { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #E0E7FF, stop:1 #FEF3C7); border-radius: 14px; }
-QFrame#navfooter QLabel { color: #1E3A8A; }
+QFrame#navfooter QLabel { color: #1B2A5E; }
 QDialog#statusdlg QFrame#statushead { border-radius: 16px; }
 QFrame#navheader QFrame#navrow { background: transparent; border: none; border-top: 1px solid #E5E7F0; border-radius: 0; }
 QFrame#navrow QToolButton#navtab { color: #1E293B; background: rgba(255,255,255,0.9); border: 1px solid #E2E8F0; border-radius: 12px; padding: 7px 16px; font-size: 13px; font-weight: 800; }
-QFrame#navrow QToolButton#navtab:hover { background: #FFFFFF; border-color: #C7D2FE; color: #1E3A8A; }
-QFrame#navrow QToolButton#navtab:checked { color: #FFFFFF; border-color: #1E3A8A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); }
+QFrame#navrow QToolButton#navtab:hover { background: #FFFFFF; border-color: #C7D2FE; color: #1B2A5E; }
+QFrame#navrow QToolButton#navtab:checked { color: #FFFFFF; border-color: #1B2A5E; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.6 #1B2A5E, stop:1 #B8901F); }
 QPushButton#homepill { color: #1E293B; background: rgba(255,255,255,0.9); border: 1px solid #E2E8F0; border-radius: 12px; padding: 7px 16px; font-size: 13px; font-weight: 800; }
-QPushButton#homepill:hover { border-color: #C7D2FE; color: #1E3A8A; }
-QPushButton#homepill:disabled { color: #FFFFFF; border-color: #1E3A8A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0F172A, stop:.6 #1E3A8A, stop:1 #B45309); }
+QPushButton#homepill:hover { border-color: #C7D2FE; color: #1B2A5E; }
+QPushButton#homepill:disabled { color: #FFFFFF; border-color: #1B2A5E; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.6 #1B2A5E, stop:1 #B8901F); }
 QFrame#navpopcard { background: #FFFFFF; border: 1px solid #E5E7F0; border-radius: 22px; }
-QLabel#navpoptitle { font-size: 16px; font-weight: 900; color: #0F172A; background: transparent; }
+QLabel#navpoptitle { font-size: 16px; font-weight: 900; color: #0B1430; background: transparent; }
 QLabel#navpopsub { font-size: 12px; font-weight: 700; color: #64748B; background: transparent; }
 QDialog#statusdlg QFrame#statushead QLabel { background: transparent; color: #FFFFFF; }
 /* 100.14.0 — الشريط العلوي (الاسم، محلي، نسخة، البحث، الساعة، المستخدم) بلون التصميم المتفق عليه: كحلي ملكي متدرّج للذهبي */
-QFrame#navheader { background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 #0F172A, stop:.55 #1E3A8A, stop:1 #7C4A10); border: 1px solid rgba(232,199,122,0.55); border-radius: 22px; }
+QFrame#navheader { background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #8A6D1F); border: 1px solid rgba(230,195,92,0.55); border-radius: 22px; }
 QFrame#navheader QLabel#title { color: #FFFFFF; font-weight: 900; }
-QFrame#navheader QLabel#hint { color: #E8C77A; font-weight: 700; }
+QFrame#navheader QLabel#hint { color: #E6C35C; font-weight: 700; }
 QFrame#navheader QLabel#clock { color: #FFFFFF; }
-QFrame#navheader QLabel#date { color: #E8C77A; }
+QFrame#navheader QLabel#date { color: #E6C35C; }
 QFrame#navheader QPushButton#netbtn, QFrame#navheader QPushButton#iconbtn, QFrame#navheader QToolButton, QFrame#navheader QPushButton#menubtn {
-    background: rgba(255,255,255,0.12); color: #FFFFFF; border: 1px solid rgba(232,199,122,0.55); border-radius: 11px; }
+    background: rgba(255,255,255,0.12); color: #FFFFFF; border: 1px solid rgba(230,195,92,0.55); border-radius: 11px; }
 QFrame#navheader QPushButton#netbtn:hover, QFrame#navheader QPushButton#iconbtn:hover, QFrame#navheader QToolButton:hover { background: rgba(255,255,255,0.22); }
-QFrame#navheader QLineEdit { background: rgba(255,255,255,0.95); color: #0F172A; border: 1px solid rgba(232,199,122,0.7); border-radius: 11px; }
-QFrame#navheader QFrame#navrow { border-top: 1px solid rgba(232,199,122,0.35); }
+QFrame#navheader QLineEdit { background: rgba(255,255,255,0.95); color: #0B1430; border: 1px solid rgba(230,195,92,0.7); border-radius: 11px; }
+QFrame#navheader QFrame#navrow { border-top: 1px solid rgba(230,195,92,0.35); }
 QFrame#navrow QToolButton#navtab { color: #FFFFFF; background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); }
-QFrame#navrow QToolButton#navtab:hover { background: rgba(255,255,255,0.20); border-color: #E8C77A; color: #FFFFFF; }
-QFrame#navrow QToolButton#navtab:checked { color: #0F172A; border-color: #E8C77A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
+QFrame#navrow QToolButton#navtab:hover { background: rgba(255,255,255,0.20); border-color: #E6C35C; color: #FFFFFF; }
+QFrame#navrow QToolButton#navtab:checked { color: #0B1430; border-color: #E6C35C; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
 QPushButton#homepill { color: #FFFFFF; background: rgba(255,255,255,0.10); border: 1px solid rgba(255,255,255,0.18); }
-QPushButton#homepill:hover { border-color: #E8C77A; color: #FFFFFF; }
-QPushButton#homepill:disabled { color: #0F172A; border-color: #E8C77A; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
-QPushButton#gearbtn { color: #0F172A; border: 1px solid #E8C77A; border-radius: 11px; padding: 4px 14px; font-weight: 900;
-    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3DFA6, stop:1 #C9973A); }
-QPushButton#gearbtn:hover { background: #F3DFA6; }
+QPushButton#homepill:hover { border-color: #E6C35C; color: #FFFFFF; }
+QPushButton#homepill:disabled { color: #0B1430; border-color: #E6C35C; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QPushButton#gearbtn { color: #0B1430; border: 1px solid #E6C35C; border-radius: 11px; padding: 4px 14px; font-weight: 900;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QPushButton#gearbtn:hover { background: #F6DC8F; }
+/* ===== 100.28.0 — التصميم المعتمد رقم 1 (شكل D): رأس فاتح خفيف + شريط أقسام كحلي عائم في المنتصف ===== */
+QFrame#navheader { background: transparent; border: none; border-radius: 0; }
+QFrame#navheader QLabel#title { color: #0B1430; font-weight: 900; }
+QFrame#navheader QLabel#hint { color: #8A6D1F; font-weight: 700; }
+QFrame#navheader QLabel#greet { color: #0B1430; font-size: 19px; font-weight: 900; }
+QFrame#navheader QLabel#greetsub { color: #7A84A3; font-size: 11px; }
+QFrame#navheader QLabel#clock { color: #0B1430; }
+QFrame#navheader QLabel#date { color: #8A6D1F; }
+QFrame#navheader QPushButton#netbtn, QFrame#navheader QPushButton#iconbtn, QFrame#navheader QToolButton, QFrame#navheader QPushButton#menubtn {
+    background: #FFFFFF; color: #1B2A5E; border: 1px solid #E3E6EF; border-radius: 13px; }
+QFrame#navheader QPushButton#netbtn:hover, QFrame#navheader QPushButton#iconbtn:hover, QFrame#navheader QToolButton:hover { background: #FBF6E8; border-color: #E6C35C; }
+QFrame#navheader QLineEdit { background: #FFFFFF; color: #0B1430; border: 1px solid #E6DCC0; border-radius: 13px; padding: 6px 12px; }
+QFrame#navheader QLineEdit:focus { border-color: #D4AF37; }
+QFrame#navheader QPushButton#hdrpower { background: #FFF5F5; color: #DC2626; border: 1px solid #FECACA; border-radius: 13px; font-size: 16px; font-weight: 900; }
+QFrame#navheader QPushButton#hdrpower:hover { background: #FEE2E2; }
+QFrame#navheader QToolButton#avatar { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:1 #1B2A5E); color: #F3D98B;
+    border: 2px solid #D4AF37; border-radius: 13px; font-size: 15px; font-weight: 900; }
+QFrame#navheader QToolButton#avatar::menu-indicator { image: none; }
+QPushButton#gearbtn { color: #1B2A5E; border: 1px solid #E3E6EF; background: #FFFFFF; }
+QPushButton#gearbtn:hover { background: #FBF6E8; border-color: #E6C35C; }
+QFrame#navrow { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0A1230, stop:1 #16234F); border: 1px solid rgba(212,175,55,0.40); border-radius: 22px; }
+QFrame#navheader QFrame#navrow, QFrame#navrow { border-top: 1px solid rgba(212,175,55,0.40); }
+QFrame#navrow QToolButton#navtab { color: #C3CBE6; background: transparent; border: 1px solid transparent; border-radius: 16px; padding: 9px 16px; font-size: 13px; font-weight: 800; }
+QFrame#navrow QToolButton#navtab:hover { background: rgba(255,255,255,0.10); color: #FFFFFF; border-color: rgba(243,217,139,0.45); }
+QFrame#navrow QToolButton#navtab:checked { color: #0B1430; border-color: #F6DC8F; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QPushButton#homepill { color: #C3CBE6; background: transparent; border: 1px solid transparent; border-radius: 16px; padding: 9px 16px; font-size: 13px; font-weight: 800; }
+QPushButton#homepill:hover { color: #FFFFFF; border-color: rgba(243,217,139,0.45); background: rgba(255,255,255,0.10); }
+QPushButton#homepill:disabled { color: #0B1430; border-color: #F6DC8F; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QFrame#navpopcard { background: #FFFFFF; border: 1px solid #E8E2CF; border-radius: 18px; }
+QPushButton#navlistbtn { background: transparent; border: none; border-radius: 11px; }
+QPushButton#navlistbtn:hover { background: #F6F2E6; }
+QLabel#navlisttext { background: transparent; font-size: 13px; font-weight: 700; color: #26314F; }
+/* بطاقات الرئيسية الجديدة (تنبيهات ذكية، توقّع الغد، مناسبات اليوم، مباشر من البوابات، مهامي اليوم) */
+QFrame#alertstrip { background: qlineargradient(x1:1, y1:0, x2:0, y2:0, stop:0 #FFF8E6, stop:1 #FFFDF7); border: 1px solid #ECD9A2; border-radius: 16px; }
+QFrame#alertstrip QLabel#alerthead { color: #8A6D1F; font-size: 13px; font-weight: 900; }
+QFrame#alertstrip QPushButton { background: #FFFFFF; color: #3B4766; border: 1px solid #F0E6C9; border-radius: 11px; padding: 5px 12px; font-size: 12px; font-weight: 700; }
+QFrame#alertstrip QPushButton:hover { border-color: #D4AF37; color: #0B1430; }
+QFrame#homecard { background: #FFFFFF; border: 1px solid #E3E6EF; border-radius: 20px; }
+QFrame#homecard QLabel#cardtitle { color: #0B1430; font-size: 15px; font-weight: 900; }
+QFrame#homecard QLabel#cardtag { color: #0B1430; font-size: 10px; font-weight: 900; border-radius: 9px; padding: 1px 8px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3D98B, stop:1 #D4AF37); }
+QFrame#homecard QLabel#cardbig { color: #0B1430; font-size: 38px; font-weight: 900; }
+QFrame#homecard QLabel#cardmuted { color: #7A84A3; font-size: 11px; }
+QFrame#homecard QLabel#cardrow { color: #26314F; font-size: 12px; }
+QFrame#homecard QLabel#cardempty { color: #9AA3BD; font-size: 12px; }
+QFrame#homecard QPushButton#cardbtn { background: #0B1430; color: #F3D98B; border: none; border-radius: 11px; padding: 6px 12px; font-size: 12px; font-weight: 800; }
+QFrame#homecard QPushButton#cardbtn:hover { background: #1B2A5E; }
+QFrame#homecard QPushButton#cardlink { background: #FFFFFF; color: #8A6D1F; border: 1px solid #ECD9A2; border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 800; }
+QFrame#footbar2 { background: transparent; border: none; }
+QFrame#footbar2 QLabel { color: #8A93AD; font-size: 11px; background: transparent; }
 """
 
 
 # 100.12.0 — مركز الإعدادات: لوحات ألوان جاهزة (يدوي/تلقائي) + ألوان مخصّصة يختارها الزبون.
 # كل لوحة: (داكن، أساسي، مميِّز، خلفية1، خلفية2، بقعة1، بقعة2، بقعة3) — وتُطبَّق على كل البرنامج والتقارير.
 PALETTES = {
-    "royal": ("ملكي ذهبي", ("#0F172A", "#1E3A8A", "#B45309", "#F5F7FF", "#FFFBEB", "#C7D2FE", "#FDE68A", "#EEF2FF")),
+    "royal": ("ملكي ذهبي", ("#0B1430", "#1B2A5E", "#B8901F", "#EEF0F6", "#FFFBEB", "#C9D1E8", "#F3E6BD", "#F1F3F9")),
     "sky": ("سماوي هادئ", ("#0C4A6E", "#0369A1", "#14B8A6", "#F0F9FF", "#ECFEFF", "#BAE6FD", "#99F6E4", "#E0F2FE")),
     "mint": ("نعناعي", ("#064E3B", "#047857", "#0D9488", "#F0FDF4", "#F0FDFA", "#BBF7D0", "#A5F3FC", "#ECFDF5")),
     "lav": ("لافندر", ("#2E1065", "#5B21B6", "#A855F7", "#F5F3FF", "#FDF4FF", "#DDD6FE", "#FBCFE8", "#F3E8FF")),
     "peach": ("خوخي", ("#431407", "#9A3412", "#D97706", "#FFF7ED", "#FFFBEB", "#FED7AA", "#FDE68A", "#FFEDD5")),
-    "slate": ("رمادي أنيق", ("#0F172A", "#334155", "#0EA5E9", "#F8FAFC", "#F1F5F9", "#E2E8F0", "#DBEAFE", "#F1F5F9")),
+    "slate": ("رمادي أنيق", ("#0B1430", "#334155", "#0EA5E9", "#F8FAFC", "#F1F5F9", "#E2E8F0", "#DBEAFE", "#F1F5F9")),
     "rose": ("وردي", ("#4C0519", "#9F1239", "#E879F9", "#FFF1F2", "#FDF4FF", "#FECDD3", "#F5D0FE", "#FFE4E6")),
 }
 PAL_KEY = "royal"
@@ -622,11 +683,11 @@ def set_palette(key="royal", custom=None):
         ROYAL, ROYAL_QSS = _BASE_ROYAL, _BASE_ROYAL_QSS
         return pal
     c0, c1, c2, b0, b1, l1, l2, l3 = pal
-    extra = (("#0F172A", c0), ("#1E3A8A", c1), ("#B45309", c2), ("#172554", mix(c1, "#000000", 0.3)), ("#92400E", mix(c2, "#000000", 0.25)),
+    extra = (("#0B1430", c0), ("#1B2A5E", c1), ("#B8901F", c2), ("#8A6D1F", mix(c2, "#000000", 0.25)),
              ("#C7D2FE", l1), ("#E0E7FF", l3), ("#F5F7FF", b0))
     ex = dict(extra)
     ROYAL = tuple((a, ex.get(b, b)) for a, b in _BASE_ROYAL) + extra
-    ROYAL_QSS = royal(_BASE_ROYAL_QSS).replace("#FEF3C7", l3).replace("#FFFBEB", b1).replace("#F59E0B", c2).replace("#F7F8FC", b0)
+    ROYAL_QSS = royal(_BASE_ROYAL_QSS).replace("#FEF3C7", l3).replace("#FFFBEB", b1).replace("#D4AF37", c2).replace("#EEF0F6", b0)
     return pal
 
 
@@ -635,7 +696,7 @@ def palette_from_settings(get):
     key = get("ui_palette", "royal") or "royal"
     cust = None
     if key == "custom":
-        cust = (get("ui_primary", "#1E3A8A") or "#1E3A8A", get("ui_accent", "#B45309") or "#B45309", get("ui_bg", "") or None)
+        cust = (get("ui_primary", "#1B2A5E") or "#1B2A5E", get("ui_accent", "#B8901F") or "#B8901F", get("ui_bg", "") or None)
     return key, cust
 
 
@@ -689,6 +750,11 @@ QListWidget::item, QTableWidget::item { color: #F1F5FF; }
 QListWidget::item:selected, QTableWidget::item:selected { background: #2F4B8F; color: #ffffff; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox, QDateEdit, QTimeEdit { color: #F1F5FF; }
 QTextBrowser#paper { background: #ffffff; color: #1E293B; }
+/* 100.28.0: العناصر الذهبية تبقى بنص كحلي داكن بالليلي (وإلا يصير النص فاتحاً فوق الذهبي ولا يُقرأ) */
+QFrame#navrow QToolButton#navtab:checked, QPushButton#homepill:disabled { color: #0B1430; border-color: #F6DC8F;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
+QFrame#homecard QLabel#cardtag { color: #0B1430; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3D98B, stop:1 #D4AF37); }
+QFrame#navheader QToolButton#avatar { color: #F3D98B; }
 """
 
 

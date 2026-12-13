@@ -109,7 +109,7 @@ def test_palettes_and_auto_mode():
     try:
         theme.set_palette("mint"); assert theme.PAL_KEY == "mint" and "#047857" in theme.royal("color:#2563EB")
         theme.set_palette("custom", ("#336699", "#CC8800", None)); assert theme.PAL[1] == "#336699" and theme.PAL[2] == "#CC8800"
-        theme.set_palette("nope"); assert theme.PAL_KEY == "royal" and theme.royal("#2563EB") == "#1E3A8A"
+        theme.set_palette("nope"); assert theme.PAL_KEY == "royal" and theme.royal("#2563EB") == "#1B2A5E"
         s = {"theme_mode": "time", "night_from": "18", "night_to": "6"}
         get = lambda k, d="": s.get(k, d)
         assert theme.want_dark(get, datetime(2026, 1, 1, 22)) and not theme.want_dark(get, datetime(2026, 1, 1, 12))
