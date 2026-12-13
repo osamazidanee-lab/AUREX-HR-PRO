@@ -78,19 +78,26 @@ def snapshot(repo, now=None, period="month", emp_id=None):
     depts = {d["id"]: d["name_ar"] for d in repo.departments()}
     shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x["active"]), None)
     pats = {x["id"]: x for x in repo.patterns()}
-    todayp = {}
-    if live:
-        for p in repo.punches(today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00"):
-            todayp.setdefault(p["code"], []).append(A._parse_ts(p["ts"]))
     ctx = {}                                                                      # 100.29.2: الحسابان يتشاركان القراءات الثابتة
     full = A.month_all(repo, month, emp_id, today=today, ctx=ctx)                # الشهر كاملاً: المطلوب الشهري + حد الشهر
     part = full if (d_from.day == 1 and period != "week") else A.month_all(repo, month, emp_id, today=today, d_from=d_from, d_to=d_to, ctx=ctx)
+    todayp = {}
+    if live:
+        t0, t1 = today.isoformat() + " 00:00:00", (today + timedelta(days=1)).isoformat() + " 00:00:00"
+        # 100.30.1: موظف واحد (شاشة الدوام بتطبيق الموظف) ← بصماته هو فقط اليوم بدل بصمات كل الشركة
+        plist = ([p for x in full for p in repo.punches_of(x["emp"]["code"], t0, t1)] if (emp_id and hasattr(repo, "punches_of"))
+                 else repo.punches(t0, t1))
+        for p in plist:
+            todayp.setdefault(p["code"], []).append(A._parse_ts(p["ts"]))
     by_id = {x["emp"]["id"]: x for x in part}
     out = []
     for x in full:
         e = x["emp"]; px = by_id.get(e["id"], x)
         fn = A.resolver(e, shifts, pats, dflt)
-        hrs = lambda d, fn=fn: shift_hours(fn(d)) if fn(d) is not None else 0.0
+
+        def hrs(d, fn=fn):                                                 # 100.30.1: وردية اليوم تُحسب مرة لا مرتين
+            sh = fn(d)
+            return shift_hours(sh) if sh is not None else 0.0
         # ---- المطلوب: أيام العمل المجدولة له (بلا عطل/راحة/إجازات)
         req_month = req_sofar = 0.0; work_days = present_days = 0; dots = []
         for r in x["rows"]:

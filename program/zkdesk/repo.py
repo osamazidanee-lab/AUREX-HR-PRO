@@ -299,6 +299,13 @@ class Repo:
         rows = sorted((self._dec(r) for r in self._emp_rows(" WHERE active=1" if active_only else "", (), " ORDER BY code")), key=self._code_key)
         return [r for r in rows if r.get("dept_id") in self.scope] if self.scope else rows
 
+    def employee_names(self, active_only=False):
+        """{id: الاسم} بنفس نطاق الأقسام ونفس قاعدة الاسم (العربي ثم الإنجليزي ثم الرقم) كما في employees() — 100.30.1:
+        للصفحات التي تحتاج الأسماء فقط (الإجازات): استعلام أعمدة قليلة بلا الصور وبلا فك تشفير 5000 موظف."""
+        rows = self.db.q("SELECT id, code, name_ar, name_en, dept_id FROM employees" + (" WHERE active=1" if active_only else ""))
+        return {r["id"]: (r.get("name_ar") or r.get("name_en") or r.get("code")) for r in rows
+                if not self.scope or r.get("dept_id") in self.scope}
+
     def employee(self, eid):
         rows = self._emp_rows(" WHERE id=?", (eid,))
         r = rows[0] if rows else None

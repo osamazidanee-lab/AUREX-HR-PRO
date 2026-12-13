@@ -105,7 +105,8 @@ class EndOfServicePage(Page):
         self.emp.setCurrentIndex(max(self.emp.findData(keep), 0)); self.emp.blockSignals(False); self.load_emp()
 
     def _cur_emp(self):
-        return next((e for e in self.repo.employees() if e["id"] == self.emp.currentData()), None)
+        e = self.repo.employee(self.emp.currentData()) if self.emp.currentData() is not None else None   # 100.30.1: سجل واحد لا كل الموظفين
+        return e if e and e.get("active") else None
 
     def load_emp(self, *_):
         e = self._cur_emp()

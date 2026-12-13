@@ -95,12 +95,12 @@ class LeavesPage(Page):
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="leaves")); r.addStretch(); self.v.addLayout(r); self.rows = []; self.refresh()
 
     def export(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(False)}
+        names = self.repo.employee_names(False)
         rows = [(names.get(l["emp_id"], "؟"), KIND_AR.get(l["kind"], l["kind"]), l["start_d"], l["end_d"], l["days"], STATUS_AR.get(l["status"], l["status"]), l["note"]) for l in self.rows]
         export_table(self, "الإجازات", self.HEAD, rows, "leaves")
 
     def refresh(self):
-        eid = self.e.currentData(); names = {e["id"]: e["name"] for e in self.repo.employees(False)}
+        eid = self.e.currentData(); names = self.repo.employee_names(False)
         self.rows = self.repo.leaves(eid)
         fill(self.t, [(names.get(l["emp_id"], "؟"), KIND_AR.get(l["kind"], l["kind"]), l["start_d"], l["end_d"], l["days"], STATUS_AR.get(l["status"], l["status"]), l["note"]) for l in self.rows],
              [STATUS_COL.get(l["status"]) for l in self.rows])
@@ -201,7 +201,7 @@ class LoansPage(Page):
         export_table(self, "السلف والقروض", self.HEAD, self._disp, "loans")
 
     def refresh(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
+        names = self.repo.employee_names(False); self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
         for l in self.rows:
             paid, m = 0.0, l["start_month"]
             while m <= now:
@@ -302,7 +302,7 @@ class AdjustPage(Page):
         export_table(self, "المكافآت والخصومات والإضافي %s" % self.m.currentText(), self.HEAD, self._disp, "adjust_%s" % self.m.currentText())
 
     def refresh(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(False)}; self.rows = self.repo.adjustments(self.m.currentText())
+        names = self.repo.employee_names(False); self.rows = self.repo.adjustments(self.m.currentText())
         self._disp = [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows]
         fill(self.t, self._disp, ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
 

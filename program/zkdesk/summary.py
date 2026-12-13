@@ -57,7 +57,14 @@ def _days_rows(repo, d_from, d_to, today):
     months = sorted({d_from.strftime("%Y-%m"), d_to.strftime("%Y-%m")})
     acc, ctx = {}, {}
     for m in months:
-        for r in A.month_all(repo, m, None, today, ctx=ctx):
+        ma, mb = A.month_range(m)
+        # 100.30.1 (5000 موظف): شهر غير منتهٍ ← أيام الفترة فقط (أيام الحضور نفسها حرفياً) بدل حساب الشهر كاملاً لكل الموظفين.
+        # الشهر المنتهي يبقى كاملاً لأن الموظف المعطَّل يُدرج فيه حسب بصماته بالشهر كله.
+        if mb >= (today or date.today()):
+            res = A.month_all(repo, m, None, today, d_from=max(ma, d_from), d_to=min(mb, d_to), ctx=ctx)
+        else:
+            res = A.month_all(repo, m, None, today, ctx=ctx)
+        for r in res:
             for row in r["rows"]:
                 d = date.fromisoformat(row["date"])
                 if d_from <= d <= d_to:

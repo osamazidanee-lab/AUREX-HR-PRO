@@ -908,7 +908,28 @@ def inbox_decide(repo, kind, rid, approve, by, reply=""):
     return True
 
 
-def now_data(repo, day=None):
+_now_cache = {}
+
+
+def now_data(repo, day=None, ttl=20):
+    """100.30.1: «الآن» لتطبيق المدير تُخزَّن ثوانيَ قليلة (مثل لوحة الدوام live_data) — مع 5000 موظف كان كل مدير يعيد
+    حساب يوم الشركة كلها مع كل تحديث."""
+    if day is not None:
+        return _now_data(repo, day)
+    try:                                     # أي بصمة جديدة (جهاز/جوال) تُبطل الذاكرة فوراً: أكبر رقم بصمة (مفتاح أساسي، فوري)
+        top = (repo.db.one("SELECT MAX(id) AS m FROM punches") or {}).get("m")
+    except Exception:
+        top = time.time()
+    key, t = (id(repo), date.today(), top), time.time()
+    c = _now_cache.get(key)
+    if c and c[2] is repo and t - c[0] < ttl:
+        return {**c[1], "time": datetime.now().strftime("%H:%M")}
+    out = _now_data(repo, None)
+    _now_cache.clear(); _now_cache[key] = (t, out, repo)
+    return out
+
+
+def _now_data(repo, day=None):
     day = day or date.today()
     acc = _days_rows(repo, day)
     out = {"date": day.isoformat(), "time": datetime.now().strftime("%H:%M"), "inside": 0, "left": 0, "late": 0, "absent": 0, "absent_list": [], "late_list": [], "left_list": []}
