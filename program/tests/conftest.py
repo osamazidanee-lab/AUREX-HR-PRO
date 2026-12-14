@@ -20,6 +20,28 @@ def _no_background_autopull(monkeypatch):
     monkeypatch.setattr(automation, "DEFAULT_ON", False)
 
 
+@pytest.fixture(autouse=True)
+def _stop_idle_lock_of_old_windows():
+    """100.32.1: نوافذ البرنامج اللي بتنعمل بالاختبارات بتضل عايشة لآخر الجلسة، ومؤقّت القفل بعد 15 دقيقة خمول
+    كان يشتغل بنص اختبار تاني (بعد ما تطول الجلسة) ويفتح نافذة دخول على نافذة قديمة فيتعطّل Qt. بعد كل اختبار
+    نوقف مؤقّت القفل للنوافذ المتبقية (البرنامج نفسه ما تغيّر)."""
+    yield
+    try:
+        from PySide6.QtWidgets import QApplication
+    except Exception:
+        return
+    app = QApplication.instance()
+    if app is None:
+        return
+    for w in app.topLevelWidgets():
+        t = getattr(w, "_idle_timer", None)
+        if t is not None:
+            try:
+                t.stop()
+            except RuntimeError:
+                pass
+
+
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_sessionfinish(session, exitstatus):
     res = yield                                   # بعد هذا السطر يكون الملخص النهائي قد طُبع
