@@ -197,14 +197,14 @@ class DutyCard(Card):
 # ---------------------------------------------------------------- نسبة الحضور + حضور الأسبوع
 class _Ring(QWidget):
     def __init__(self):
-        super().__init__(); self.pct, self.total = 0, 0; self.setFixedSize(150, 150)
+        super().__init__(); self.pct, self.total = 0, 0; self.setFixedSize(128, 128)
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(10, 10, -10, -10)
         p.setPen(QPen(QColor("#2A375E" if _dark() else "#E8EAF2"), 13)); p.drawEllipse(r)
         p.setPen(QPen(QColor(GOLD), 13, Qt.SolidLine, Qt.RoundCap)); p.drawArc(r, 90 * 16, -int(self.pct * 3.6 * 16))
-        p.setPen(QColor(_ink())); p.setFont(_f(32)); p.drawText(QRectF(r.x(), r.y() + 26, r.width(), 44), Qt.AlignCenter, "%d%%" % self.pct)
-        p.setPen(QColor(_muted())); p.setFont(_f(11, False)); p.drawText(QRectF(r.x(), r.y() + 70, r.width(), 18), Qt.AlignCenter, T("من %d موظف") % self.total)
+        p.setPen(QColor(_ink())); p.setFont(_f(26)); p.drawText(QRectF(r.x(), r.y() + 22, r.width(), 40), Qt.AlignCenter, "%d%%" % self.pct)
+        p.setPen(QColor(_muted())); p.setFont(_f(11, False)); p.drawText(QRectF(r.x(), r.y() + 60, r.width(), 18), Qt.AlignCenter, T("من %d موظف") % self.total)
         p.end()
 
 
@@ -319,7 +319,7 @@ class QuickCard(Card):
         super().__init__("إجراءات سريعة", "grid")
         g = QGridLayout(); g.setSpacing(10); self.body.addLayout(g, 1); self.btns = {}
         for k, (key, text, ic, grad, fg) in enumerate(self.ITEMS):
-            b = QPushButton(); b.setObjectName("quicktile"); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(88)
+            b = QPushButton(); b.setObjectName("quicktile"); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(64)
             v = QVBoxLayout(b); v.setContentsMargins(6, 10, 6, 8); v.setSpacing(6)
             il = QLabel(); il.setPixmap(_grad_tile(ic, 44, grad, fg)); il.setAlignment(Qt.AlignCenter)
             tl = QLabel(T(text)); tl.setObjectName("quicktext"); tl.setAlignment(Qt.AlignCenter)
@@ -404,11 +404,11 @@ class DevicesCard(Card):
         self.count.setText(T("الآن") if left <= 0 else ("%02d:%02d" % (left // 60, left % 60) if left < 3600 else "%d:%02d:%02d" % (left // 3600, left % 3600 // 60, left % 60)))
 
     def fill(self, data):
-        data = data or {}; _clear(self.list)
+        data = data or {}; self._last = data; _clear(self.list)
         iv = int(data.get("interval") or 0)
         self.sub.setText((T("سحب تلقائي كل %d دقيقة") % iv) if iv else T("السحب التلقائي متوقف"))
         devs = data.get("devices") or []
-        for d in devs[:3]:
+        for d in devs[:getattr(self, 'max_rows', 3)]:
             b = QPushButton(); b.setObjectName("devrow"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda: self.open_section.emit("devices"))
             h = QHBoxLayout(b); h.setContentsMargins(4, 4, 4, 4); h.setSpacing(10)
             ic = QLabel(); ic.setPixmap(_grad_tile("finger", 34, ("#0B1430", "#1B2A5E"), "#F3D98B"))
@@ -459,11 +459,12 @@ class MiniCard(Card):
         super().__init__(title, icon, ""); self.color, self.target = color, target
         self.ic.setPixmap(design2.disc(icon, 34, color, QColor(color).lighter(180) if not _dark() else QColor(255, 255, 255, 24), .52))
         self.sub.setText(""); self.title.setStyleSheet("font-size:14px")
-        sv = QLabel(T(sub)); sv.setObjectName("cardmuted"); self.layout().insertWidget(1, sv)
+        sv = QLabel(T(sub)); sv.setObjectName("cardmuted"); self.layout().insertWidget(1, sv); self.subline = sv
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(150)
         self.num = QLabel("0"); self.num.setStyleSheet("color:%s;font-size:26px;font-weight:900" % color); self.head.addWidget(self.num)
         self.rows = QVBoxLayout(); self.rows.setSpacing(5); self.body.addLayout(self.rows); self.body.addStretch()
         self.btns = QHBoxLayout(); self.btns.setSpacing(6); self.body.addLayout(self.btns)
-        self.setMinimumHeight(178)
+        self.setMinimumHeight(120)
 
     def paintEvent(self, e):
         super().paintEvent(e)
@@ -473,7 +474,7 @@ class MiniCard(Card):
 
     def set_rows(self, rows, empty="لا شيء الآن ✓"):
         _clear(self.rows)
-        for text, right, tint in rows[:3]:
+        for text, right, tint in rows[:getattr(self, "max_rows", 3)]:
             f = QFrame(); f.setObjectName("minirow"); h = QHBoxLayout(f); h.setContentsMargins(9, 4, 9, 4); h.setSpacing(6)
             a = QLabel(text); a.setObjectName("cardrow"); b = QLabel(right); b.setObjectName("cardmuted")
             if tint:
@@ -508,7 +509,14 @@ class AlertStrip(QWidget):
             h.addWidget(w, 1); w.open_section.connect(self.open_section.emit)
         h.addWidget(devices, 1); h.addWidget(self.backup, 1); self.backup.open_section.connect(self.open_section.emit)
 
+    def refill(self):
+        if getattr(self, "_last", None):
+            self.fill(*self._last)
+        if getattr(self.devices, "_last", None) is not None:
+            self.devices.fill(self.devices._last)
+
     def fill(self, items, pending, backups, can=lambda k: True):
+        self._last = (items, pending, backups, can)
         miss = [i for i in items if i.get("forgot")]
         self.missing.num.setText(str(len(miss)))
         self.missing.set_rows([(str(i.get("name") or ""), (i["first"].strftime("%H:%M") if i.get("first") else ""), "") for i in miss])
@@ -534,7 +542,14 @@ class DutyShowGrid(DutyGrid):
 
     def __init__(self):
         super().__init__(); self.page, self.paused = 0, False; self.t0 = None
-        self.setMinimumHeight(3 * 108 + 2 * 10)
+        self.setMinimumHeight(104)                                   # 100.31.0: يأخذ مقاس الشاشة تلقائياً بلا تمرير
+
+    def resizeEvent(self, e):
+        """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
+        c = max(2, min(7, int((self.width() + 10) // 230))); r = max(1, min(5, int((self.height() + 10) // 112)))
+        if (c, r) != (self.COLS, self.ROWS):
+            self.COLS, self.ROWS = c, r; self.page = min(self.page, self.pages() - 1); self.page_changed.emit(self.page, self.pages())
+        super().resizeEvent(e)
         self.anim = QTimer(self); self.anim.setInterval(40); self.anim.timeout.connect(self._frame)
 
     def showEvent(self, e):
@@ -720,7 +735,7 @@ class DutyShow(QFrame):
         h = QHBoxLayout(); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
-        s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
+        s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
         lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
         self.tabs = {}
         for key, text in (("in", "على رأس العمل"), ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
@@ -736,7 +751,7 @@ class DutyShow(QFrame):
             b.setObjectName("showctl"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip)); f.addWidget(b)
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addLayout(f)
-        self.grid.page_changed.connect(self._pg); self.setMinimumHeight(470)
+        self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
 
     def _pause(self):
         self.grid.paused = not self.grid.paused; self.b_pause.setText("▶" if self.grid.paused else "❚❚")
@@ -1009,7 +1024,26 @@ class HomeBody2(QWidget):
         self.week, self.pending, self.security = WeekCard(), PendingCard(), SecurityCard()
         for c in (self.strip, self.phones, self.docs):
             c.open_section.connect(self.open_section.emit)
-        self.setMinimumHeight(1000)
+        self.bottom = [self.docs, self.overtime, self.coverage, self.quick]
+        self.setMinimumHeight(0)
+
+    def fit(self, avail):
+        """100.31.0 — الرئيسية على مقاس الشاشة دائماً بلا تمرير: الشاشات القصيرة تُخفي ما يمكن الوصول له من مكان آخر
+        (الصف السفلي ثم نسبة الحضور) وتصغّر أسطر بطاقات التنبيه، والمداومون الآن يأخذون الباقي بعدد صفوف مناسب."""
+        avail = int(avail)
+        rows = 3 if avail >= 900 else (2 if avail >= 760 else 1)
+        for c in (self.strip.missing, self.strip.requests, self.strip.absent, self.strip.backup):
+            c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else 96)
+        self.devices.max_rows = rows; self.devices.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.devices.setMinimumWidth(150)
+        if getattr(self, "_last_fit", None) != rows:
+            self._last_fit = rows; self.strip.refill()
+        for w in self.bottom:
+            w.setVisible(avail >= 700)
+        self.ratio.setVisible(avail >= 560)
+        self.strip.setVisible(avail >= 430)
+        for w in (self.quick,):
+            for b in getattr(w, "btns", {}).values():
+                b.setMinimumHeight(88 if avail >= 960 else 64)
 
     def fill_all(self, feed, items, pending, can=lambda k: True, health=()):
         items = list(items or [])

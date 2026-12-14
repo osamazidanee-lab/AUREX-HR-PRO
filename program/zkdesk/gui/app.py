@@ -1438,6 +1438,7 @@ class MainWindow(QMainWindow):
         hb.devices.pull_now.connect(self._pull_now); hb.quick.action.connect(self._quick_action)
         self._feed_busy = False
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)                 # 100.31.0: على مقاس الشاشة بلا تمرير
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
         self.home_scroll = sc
         return sc
@@ -1449,6 +1450,16 @@ class MainWindow(QMainWindow):
         ck = getattr(self, "clock", None)                         # 100.29.0: بالنوافذ الضيقة يختفي التاريخ من كبسولة الساعة
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
+        self._fit_home()
+
+    def _fit_home(self):
+        """100.31.0: الرئيسية تأخذ مقاس الشاشة تلقائياً — لا تمرير لأعلى أو لأسفل."""
+        hb, sc = getattr(self, "homebody", None), getattr(self, "home_scroll", None)
+        if hb is None or sc is None:
+            return
+        dock = getattr(self, "dock", None)
+        used = (dock.sizeHint().height() + 8) if dock is not None and dock.isVisible() else 0
+        hb.fit(sc.viewport().height() - used)
 
     def _status_data(self):
         """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
@@ -1612,6 +1623,8 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
+        if key == "home":
+            QTimer.singleShot(0, self._fit_home)
         if key not in ("home",) and getattr(self, "_remember_last", False):
             try:
                 self.repo.set_setting("last_page", key)
