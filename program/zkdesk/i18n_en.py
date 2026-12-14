@@ -2139,3 +2139,78 @@ for _l in _P29.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.31.2 — الرئيسية بالتصميم المعتمد (شريط التنبيهات، المداومون الآن، الجوالات)
+_P31 = """
+%d الآن|%d now
+%d جوال مرتبط · كل جهاز له جدار حماية خاص|%d linked phones · each device has its own firewall
+%s ساعة · %d موظف تجاوز الشهر|%s hours · %d employees over the month
+الجوالات المتصلة|Connected phones
+العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ|Working now · pages rotate every 6 seconds
+المداومون الآن|On duty now
+النظام محمي · قاعدة مشفّرة · حظر تلقائي|System protected · encrypted database · auto-ban
+خارج|Outside
+خارج · مشفّر|Outside · encrypted
+داخل|Inside
+داخل · الشبكة|Inside · network
+صفحة %d من %d · %d–%d من %d|Page %d of %d · %d–%d of %d
+قبل %d د|%d min ago
+قبل %d س|%d h ago
+لا توجد نسخة احتياطية بعد|No backup yet
+لا جوالات مرتبطة بعد|No linked phones yet
+لا جوالات مرتبطة بعد — اربط جوال موظف أو مدير من الأزرار بالأسفل.|No linked phones yet — link an employee or manager phone with the buttons below.
+لا دوام مجدول الآن|No shifts scheduled now
+لا وثائق تنتهي قريباً ✓|No documents expiring soon ✓
+محظور اليوم|Blocked today
+مدراء|Managers
+مدير|Manager
+مسموح|Allowed
+موقوف|Stopped
+نجحت|Succeeded
+نقص في %s: %d مطلوبين|Shortage in %s: %d needed
+⚠ إضافي|⚠ Overtime
+✓ أكمل|✓ Done
+بصمات ناقصة|Missing punches
+دخول بلا خروج (نسي البصمة؟)|In without out (forgot to punch?)
+تصحيح|Fix
+الدوام المباشر|Live attendance
+طلبات بانتظار موافقتك|Requests awaiting your approval
+إجازات وسلف ومستندات من الجوال|Leaves, loans and documents from phones
+الإجازات|Leaves
+السلف|Loans
+غياب بدون إذن|Absent without leave
+متوقَّعون اليوم ولم يبصموا|Expected today but not punched in
+عرض|View
+المتابعة|Follow-up
+آخر نسخة احتياطية|Last backup
+تلقائية · مشفّرة|Automatic · encrypted
+نسخ الآن|Back up now
+استعادة|Restore
+وثائق وعقود تنتهي قريباً|Documents and contracts expiring soon
+خلال 30 يوماً|Within 30 days
+تكلفة الإضافي هذا الشهر|Overtime cost this month
+تغطية الأقسام الآن|Department coverage now
+على رأس العمل|On duty
+أكملوا|Completed
+إضافي|Overtime
+الكل|All
+التالي|Next
+إيقاف مؤقت|Pause
+السابق|Previous
+لا شيء الآن ✓|Nothing now ✓
+لا طلبات بانتظارك ✓|No pending requests ✓
+الكل حاضر أو بإذن ✓|Everyone present or on leave ✓
+مباشر|Live
+بعد %d يوم|In %d days
+هوية / إقامة|ID / residency
+جواز سفر|Passport
+عقد|Contract
+موظف|Employee
+ربط جوال موظف|Link employee phone
+ربط جوال مدير|Link manager phone
+جدار الحماية والسجل|Firewall and log
+"""
+for _l in _P31.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
