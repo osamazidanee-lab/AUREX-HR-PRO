@@ -61,6 +61,8 @@ ICONS = {
  'x': '<path d="M6 6l12 12M18 6L6 18"/>',
  'check': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
  'alert': '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+ 'enter': '<path d="M15 3h4v18h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>',
+ 'flag': '<path d="M5 21V4h12l-2.5 4L17 12H5"/>',
 }
 
 _PIX = {}
@@ -291,7 +293,7 @@ class CircleLoader(QDialog):
         bv = QVBoxLayout(box); bv.setContentsMargins(0, 6, 0, 0); bv.setSpacing(3); self.rows = []
         for title, _ in self.steps + [(tr("تجهيز الواجهة"), None)]:
             rw = QWidget(); rw.setStyleSheet("background:transparent"); h = QHBoxLayout(rw); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(8)
-            mk = _Mark(); tl = QLabel(tr(title)); vl = QLabel(""); vl.setStyleSheet("color:%s;font-size:11px;background:transparent" % ("#8F9BBF" if dk else "#6A7598"))
+            mk = _Mark(); tl = QLabel(tr(title)); vl = QLabel(""); vl.setStyleSheet("color:%s;font-size:12px;font-weight:800;background:transparent" % ("#F3D98B" if dk else "#A8781F"))
             tl.setStyleSheet("color:%s;font-size:12px;font-weight:600;background:transparent" % ("#8F9BBF" if dk else "#6A7598"))
             h.addWidget(mk); h.addWidget(tl, 1); h.addWidget(vl); bv.addWidget(rw); self.rows.append((mk, tl, vl))
         v.addWidget(box, 0, Qt.AlignHCenter)
