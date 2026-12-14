@@ -301,6 +301,8 @@ def make_bar(src, title="", like=None):
         b = pages.ActionTile("تصدير وطباعة", "print")
     else:
         b = QPushButton("  " + text + "  ▾"); b.setObjectName((like.objectName() if like is not None else "") or "exportbar")
+        if like is not None and like.styleSheet():
+            b.setStyleSheet(like.styleSheet())
         try:
             from . import theme
             b.setIcon(theme.lux("print", 20)); b.setIconSize(QSize(20, 20))

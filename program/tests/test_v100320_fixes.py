@@ -164,3 +164,32 @@ def test_page_blocks_denied_action(tmp_path, monkeypatch):
     p.v.addWidget(b_del); p.v.addWidget(b_ed); p.apply_perms()
     assert not b_del.isEnabled() and b_ed.isEnabled() and not p.can("employees.delete") and p.can("employees.edit")
     pages.LAST_MSG.clear(); assert not p.need_act("delete") and pages.LAST_MSG
+
+
+def test_day_plan_resolver():
+    from datetime import date
+    from zkdesk import attendance as A
+    e = {"day_hours": "5=08:00-16:00;0=08:00-18:00;3=8:00-13:00", "late_grace": 5}
+    p = A.day_plan(e); assert p[0] == ("08:00", "18:00") and p[3] == ("08:00", "13:00") and 4 not in p
+    assert A.plan_str(p) == "0=08:00-18:00;3=08:00-13:00;5=08:00-16:00"
+    fn = A.resolver(e, {}, {}, None)
+    mon, fri, thu = date(2026, 12, 14), date(2026, 12, 18), date(2026, 12, 17)
+    assert fn(mon)["end_t"] == "18:00" and fn(mon)["grace_min"] == 5 and fn(thu)["end_t"] == "13:00"
+    assert fn(fri) is None                                                                  # اليوم المطفي = راحة
+    assert A.resolver({"day_hours": "bad"}, {}, {}, None)(mon) is not None                  # نص غلط = حسب الوردية
+    over = A.resolver(e, {7: {"id": 7, "start_t": "14:00", "end_t": "22:00"}}, {}, None, {fri.isoformat(): 7})
+    assert over(fri)["start_t"] == "14:00"                                                  # الجدول الذكي يغلب
+
+
+def test_employee_dialog_custom_schedule_saves(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path)); _app()
+    from zkdesk.gui import pages
+    pages.SYNC = True
+    r = _repo(); r.add_shift("صباحي", "08:00", "16:00"); eid = r.add_employee(code="5", name_ar="رنا")
+    d = pages.EmployeeDialog(r, r.employee(eid)); d._m_custom.setChecked(True)
+    d._days[4][0].setChecked(False); d._days[0][2].setTime(pages.QTime(18, 0)); d.save()
+    e = r.employee(eid)
+    assert "0=08:00-18:00" in e["day_hours"] and "4=" not in e["day_hours"] and e["rest_days"] == "4"
+    d = pages.EmployeeDialog(r, e); assert d._m_custom.isChecked() and not d._days[4][0].isChecked()
+    d._m_shift.setChecked(True); d.save(); e = r.employee(eid)
+    assert e["day_hours"] == "" and e["rest_days"] == "4"                                  # أيام راحتها تبقى كما اختارتها

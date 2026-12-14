@@ -238,6 +238,27 @@ def custom_hours(emp):
     return None
 
 
+def day_plan(emp):
+    """«5=08:00-16:00;6=08:00-16:00» → {5: ("08:00","16:00"), …}. فارغ أو غلط = {} (حسب الوردية)."""
+    out = {}
+    for part in str((emp or {}).get("day_hours") or "").split(";"):
+        if "=" not in part:
+            continue
+        k, v = part.split("=", 1)
+        try:
+            a, b = v.split("-", 1); wd = int(k)
+            A_, B_ = [x.strip() for x in (a, b)]
+            if 0 <= wd <= 6 and _m(A_) is not None and _m(B_) is not None:
+                out[wd] = ("%02d:%s" % (int(A_.split(":")[0]), A_.split(":")[1][:2]), "%02d:%s" % (int(B_.split(":")[0]), B_.split(":")[1][:2]))
+        except (ValueError, IndexError):
+            continue
+    return out
+
+
+def plan_str(plan):
+    return ";".join("%d=%s-%s" % (k, a, b) for k, (a, b) in sorted(plan.items()))
+
+
 def resolver(emp, shifts, patterns, dflt, over=None):
     """دالة d→وردية اليوم (None = راحة) حسب نظام التناوب أو الوردية الثابتة، مع وقت الدوام الخاص بالموظف إن وُجد.
     over: {iso: shift_id} من الجدول الذكي (100.22.0) يتقدّم على الكل — 0 = راحة."""
@@ -253,6 +274,22 @@ def resolver(emp, shifts, patterns, dflt, over=None):
             return {**sh, "weekend": ""} if sh else _b(d)
     else:
         base = base0
+    plan = day_plan(emp)
+    if plan:                                            # 100.32.0: دوام خاص لكل يوم يغلب الوردية (إلا يوم محدّد بالجدول الذكي)
+        def by_day(d, _b=base):
+            if over and d.isoformat() in over:
+                return _b(d)
+            hm = plan.get(d.weekday())
+            if not hm:
+                return None                             # يوم راحة لهذا الموظف
+            sh = _b(d) or {}
+            extra = {}
+            if emp.get("late_grace") not in (None, ""):
+                extra["grace_min"] = int(emp.get("late_grace") or 0)
+            if emp.get("break_min") not in (None, ""):
+                extra["break_min"] = int(emp.get("break_min") or 0)
+            return {**DEFAULT_SHIFT, **sh, "start_t": hm[0], "end_t": hm[1], "weekend": "", **extra}
+        return by_day
     ch = custom_hours(emp)
     if not ch:
         return base

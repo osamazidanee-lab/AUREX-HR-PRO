@@ -163,10 +163,15 @@ def section(title, icon, hint=""):
 class Page(QWidget):
     """صفحة تبويب بعمودين من البطاقات (col 0 = اليمين، 1 = اليسار)."""
     def __init__(self):
-        super().__init__(); h = QHBoxLayout(self); h.setContentsMargins(4, 4, 8, 8); h.setSpacing(14)
+        super().__init__(); v = QVBoxLayout(self); v.setContentsMargins(4, 4, 8, 8); v.setSpacing(12)
+        self.top = QVBoxLayout(); self.top.setSpacing(12); v.addLayout(self.top)        # 100.32.0: بطاقة بعرض الصفحة كاملة
+        h = QHBoxLayout(); h.setSpacing(14); v.addLayout(h, 1)
         self.cols = (QVBoxLayout(), QVBoxLayout()); self.n = 0
         for c in self.cols:
             c.setSpacing(12); c.addStretch(); h.addLayout(c, 1)
+
+    def add_full(self, card):
+        self.top.addWidget(card); return card
 
     def add(self, card, col=None):
         c = self.cols[(self.n if col is None else col) % 2]; c.insertWidget(c.count() - 1, card); self.n += 1; return card

@@ -757,8 +757,8 @@ class EmployeeDialog(QDialog):
         self.dept.addItem("— بلا قسم —", None); [self.dept.addItem(d["name_ar"], d["id"]) for d in repo.departments()]
         shs = repo.shifts(); d0 = next((x for x in shs if x.get("active", 1)), None)
         # 100.32.0: «الوردية الافتراضية» صار يُظهر أي وردية فعلاً (أول وردية مفعّلة — نفس ما يحسب عليه الحضور)
-        self.shift.addItem(("— %s: %s (\u200e%s–%s\u200e) —" % (T("الافتراضية"), d0["name"], d0["start_t"], d0["end_t"])) if d0 else "— الوردية الافتراضية (\u200e08:00–16:00\u200e) —", None)
-        [self.shift.addItem("%s  (\u200e%s–%s\u200e)" % (s["name"], s["start_t"], s["end_t"]), s["id"]) for s in shs]
+        self.shift.addItem(("— %s: %s · %s %s %s %s —" % (T("الافتراضية"), d0["name"], T("من"), d0["start_t"], T("لـ"), d0["end_t"])) if d0 else "— الوردية الافتراضية · من 08:00 لـ 16:00 —", None)
+        [self.shift.addItem("%s  ·  %s %s %s %s" % (s["name"], T("من"), s["start_t"], T("لـ"), s["end_t"]), s["id"]) for s in shs]
         for cb, key in ((self.dept, "dept_id"), (self.shift, "shift_id"), (self.pat, "pattern_id")):
             cb.setCurrentIndex(max(cb.findData(e.get(key)), 0))
         if emp is None and d0 is not None:                 # موظف جديد: أول وردية مفعّلة مختارة صراحةً
@@ -953,7 +953,8 @@ class EmployeeDialog(QDialog):
             for k in self._sens:
                 d.pop(k, None)
         if not self.can_hours:
-            d.pop("work_start", None); d.pop("work_end", None)
+            for k_ in ("work_start", "work_end", "day_hours", "rest_days"):
+                d.pop(k_, None)
         elif bool(d.get("work_start")) != bool(d.get("work_end")) or (d.get("work_start") and not A.custom_hours(d)):
             return say(self, "وقت الدوام الخاص: أدخل البداية والنهاية معاً بصيغة HH:MM (مثال 08:30) أو اتركهما فارغين.", True)
         if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
@@ -1347,6 +1348,12 @@ class TimePick(QWidget):
         h.addWidget(self.h); h.addWidget(c); h.addWidget(self.m)
         self.hint = QLabel(); self.hint.setObjectName("hint"); h.addWidget(self.hint); h.addStretch()
         self.timeChanged.connect(self._hint); self.setTime(QTime.fromString(hhmm or "08:00", "HH:mm"))
+
+    def changeEvent(self, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.LayoutDirectionChange and self.layoutDirection() != Qt.LeftToRight:
+            self.setLayoutDirection(Qt.LeftToRight)              # الساعة يسار والدقيقة يمين دائماً (08:30)
+        super().changeEvent(e)
 
     def _hint(self, t):
         hh = t.hour(); part = T("الصبح") if 5 <= hh < 12 else T("الظهر") if 12 <= hh < 15 else T("العصر") if 15 <= hh < 18 else T("المسا") if 18 <= hh < 24 else T("بالليل")
