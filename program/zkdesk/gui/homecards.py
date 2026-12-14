@@ -62,6 +62,17 @@ class Card(QFrame):
         self.head = h; v.addLayout(h)
         self.body = QVBoxLayout(); self.body.setSpacing(6); v.addLayout(self.body, 1)
 
+    def resizeEvent(self, e):
+        """100.31.3: سطر الوصف الصغير بجانب العنوان يختفي إذا لم يتّسع، فلا يُقصّ العنوان (خصوصاً بالإنجليزي والشاشات الأصغر)."""
+        super().resizeEvent(e); self._fit_sub()
+
+    def _fit_sub(self):
+        if self.sub.text():
+            sh = self.sub.sizeHint().width() + self.head.spacing()
+            base = self.head.sizeHint().width() - (sh if self.sub.isVisibleTo(self) else 0)
+            m = self.layout().contentsMargins()
+            self.sub.setVisible(base + sh <= self.width() - m.left() - m.right())
+
 
 # ---------------------------------------------------------------- المناوبون الآن
 class DutyGrid(QWidget):
@@ -250,7 +261,9 @@ class _Line(QWidget):
         g = QLinearGradient(0, y0, 0, y1); g.setColorAt(0, QColor(212, 175, 55, 90)); g.setColorAt(1, QColor(212, 175, 55, 0))
         p.fillPath(area, g); p.setPen(QPen(QColor("#C9A227"), 2.4)); p.setBrush(Qt.NoBrush); p.drawPath(path)
         days = (T("الاثنين"), T("الثلاثاء"), T("الأربعاء"), T("الخميس"), T("الجمعة"), T("السبت"), T("الأحد"))
-        p.setFont(_f(9.5, False))
+        p.setFont(_f(9.5, False)); fm = p.fontMetrics(); step = (pts[1].x() - pts[0].x()) if n > 1 else 60
+        if n > 1 and max(fm.horizontalAdvance(x) for x in days) + 4 > abs(step):     # 100.31.3: أسماء مختصرة إن ضاقت (Tue بدل Tuesday)
+            days = tuple(x[:3] if x.isascii() else x for x in days)
         for k, (pt, (d, v)) in enumerate(zip(pts, self.data)):
             last = k == n - 1
             p.setPen(QPen(QColor("#FFFFFF" if not _dark() else "#16213F"), 2)); p.setBrush(QColor(NAVY if last else "#C9A227")); p.drawEllipse(pt, 5 if last else 4, 5 if last else 4)
@@ -270,7 +283,7 @@ class WeekCard(Card):
     def fill(self, week):
         week = list(week or []); self.line.data = week; self.line.update()
         avg = round(sum(v for _d, v in week) / len(week)) if week else 0
-        self.sub.setText(T("متوسط %d موظف") % avg)
+        self.sub.setText(T("متوسط %d موظف") % avg); self._fit_sub()
 
 
 # ---------------------------------------------------------------- الصف السفلي
@@ -407,7 +420,7 @@ class DevicesCard(Card):
     def fill(self, data):
         data = data or {}; self._last = data; _clear(self.list)
         iv = int(data.get("interval") or 0)
-        self.sub.setText((T("سحب تلقائي كل %d دقيقة") % iv) if iv else T("السحب التلقائي متوقف"))
+        self.sub.setText((T("سحب تلقائي كل %d دقيقة") % iv) if iv else T("السحب التلقائي متوقف")); self._fit_sub()
         devs = data.get("devices") or []
         for d in devs[:getattr(self, 'max_rows', 3)]:
             b = QPushButton(); b.setObjectName("devrow"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda: self.open_section.emit("devices"))
@@ -512,9 +525,8 @@ class AlertStrip(QWidget):
 
     def resizeEvent(self, e):
         """100.31.3: على الشاشات الأضيق (1366 وما شابه) تختفي بطاقة النسخ الاحتياطي (موجودة بقائمة الإدارة) حتى لا تُقصّ
-        عناوين باقي البطاقات، ويختفي وصف «سحب تلقائي كل…» من بطاقة الأجهزة إن ضاقت."""
+        عناوين باقي البطاقات."""
         w = self.width(); self.backup.setVisible(w >= 1480)
-        self.devices.sub.setVisible(self.devices.width() >= 360 if w >= 1480 else w >= 1700)
         super().resizeEvent(e)
 
     def refill(self):
