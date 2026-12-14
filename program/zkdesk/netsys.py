@@ -659,13 +659,25 @@ def _ps_run(cmd, env):
     return out
 
 
+def _powershell_exe():
+    """Windows PowerShell 5.1 بمساره الكامل (لا يُبحث في PATH فلا يُخدع بملف powershell.exe مزروع)."""
+    root = os.environ.get("SystemRoot") or os.environ.get("windir") or r"C:\Windows"
+    p = os.path.join(root, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return p if os.path.isfile(p) else "powershell.exe"
+
+
 def verify_authenticode(path, runner=None):
     """يرجع (موثوق؟، الحالة، الموقّع). على غير ويندوز (بلا runner) يُتخطّى ويرجع (None, "skipped", "")."""
     if runner is None and not is_windows():
         return None, "skipped", ""
     env = dict(os.environ); env["AUREX_SIGPATH"] = os.path.abspath(path)
+    # PowerShell 7 (pwsh) يضع مسارات وحداته في PSModulePath فيرثها powershell.exe 5.1 ويفشل تحميل Get-AuthenticodeSignature
+    # («found in the module ... but the module could not be loaded») — نتركه يحسب مساره الافتراضي.
+    for k in list(env):
+        if k.upper() == "PSMODULEPATH":
+            env.pop(k)
     try:
-        out = (runner or _ps_run)(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SIG_PS], env)
+        out = (runner or _ps_run)([_powershell_exe(), "-NoProfile", "-NonInteractive", "-Command", _SIG_PS], env)
         out = (out or "").replace("\ufeff", "")
         line = next((l.strip() for l in reversed(out.splitlines()) if l.strip().startswith("AUREXSIG|")), "")
         if not line:
