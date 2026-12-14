@@ -2503,3 +2503,99 @@ for _l in _P321.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.33.0
+_P330 = """
+بكرة %s %s|Tomorrow %s %s
+الكل عنده دوام|Everyone is working
+تذكير|Reminder
+%d موظفين ما عندهم دوام بكرة|%d employees are off tomorrow
+الكل عنده دوام بكرة|Everyone is working tomorrow
+الجرس فوق بيضل يضوي لحد ما تضغط «شفته»|The bell at the top keeps glowing until you press "Seen"
+شفته|Seen
+ذكّرني بعد ساعة|Remind me in an hour
+اكتم اليوم|Mute today
+احذف|Delete
+الإشعارات|Notifications
+كل الإشعارات|All notifications
+مين إجازة بكرة؟|Who is off tomorrow?
+علّم الكل مقروء|Mark all as read
+ما في إشعارات.|No notifications.
+جديد|New
+فتح|Open
+إجازة أسبوعية|Weekly day off
+إجازة معتمدة|Approved leave
+عطلة رسمية|Public holiday
+ما في هاي العملية بالقسم|This action doesn't exist in the section
+«يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً|"Visible" off = the section is hidden from the menu
+ابحث عن قسم|Search sections
+بيانات حسّاسة (منفصلة عن الأقسام)|Sensitive data (separate from sections)
+مسموح|Allowed
+مش مسموح|Not allowed
+يشوف الرواتب والأجور|Sees salaries and wages
+بالجداول وبطاقة الموظف|In tables and the employee card
+الهوية والهاتف والعنوان|ID, phone and address
+غيرها بتطلع ••••|Otherwise shown as ••••
+يعدّل وقت دوام موظف|Edits an employee's working hours
+دوام خاص لموظف|Custom schedule for one employee
+بصمة يدوية|Manual punch
+إضافة وتصحيح البصمات|Add and correct punches
+كل شي بدون استثناء|Everything, no exceptions
+موظفين، إجازات، إنذارات، تقارير|Employees, leaves, warnings, reports
+رواتب، سلف، مكافآت، تقارير|Payroll, loans, bonuses, reports
+الدوام والبصمات والأجهزة|Attendance, punches and devices
+بيشوف وما بيعدّل|Can view, can't edit
+إضافة وتعديل بدون حذف ولا رواتب|Add and edit, no delete, no payroll
+بتختار المربعات بإيدك|You pick the boxes yourself
+قالب محفوظ|Saved template
+الدور بيعبّي الجدول تلقائياً، وبعدها بتعدّل أي مربع بإيدك. وبتقدر تحفظ اختيارك كدور جديد باسمك.|The role fills the table automatically; then adjust any box yourself. You can save your choice as a new named role.
+٣ · قيود إضافية|3 · Extra restrictions
+أوقات وأيام بتحددها أنت|Days and times you set
+وردية ثابتة أو تناوب|Fixed shift or rotation
+يوم دوام أو راحة|Work day or day off
+يوم راحة|Day off
+نفس الوقت كل يوم|Same time every day
+بصمات · على الجهاز|fingerprints · on device
+بلا بصمة|No fingerprint
+الموديل|Model
+المستخدمون|Users
+الغرض|Purpose
+آخر سحب|Last pull
+— (اسحب أو اقرأ)|— (pull or read)
+لم يتم بعد|Not yet
+البصمة على الجهاز|Fingerprint on device
+مش موجود على الجهاز|Not on the device
+ما إله بصمة على الجهاز|No fingerprint on the device
+على الجهاز · انسحبت %s|On device · pulled %s
+على الجهاز · انقرت %s|On device · read %s
+جديدة — انسحبت %s|New — pulled %s
+بصمات: %d موظف إلهم بصمة إصبع · %d رمز · %d كارت|Fingerprints: %d employees have a finger · %d PIN · %d card
+%d بصمات جديدة انحفظت|%d new fingerprints saved
+%d موظف ما إلهم ولا طريقة|%d employees have no method
+إشعارات على الشاشة|On-screen notifications
+صوت مع كل إشعار، والجرس فوق بيضل يضوي لحد ما تضغط «شفته».|A sound with every notification, and the bell keeps glowing until you press "Seen".
+صوت الإشعار|Notification sound
+الجرس بيضوي لحد ما أشوفه|Bell glows until I see it
+تذكير يومي: مين ما عنده دوام بكرة|Daily reminder: who's off tomorrow
+ساعات الهدوء (بدون صوت)|Quiet hours (no sound)
+وقت التذكير كل يوم|Daily reminder time
+إذا ما شفته، ذكّرني|If unseen, remind me
+لا تكرّر|Don't repeat
+كل ربع ساعة|Every 15 minutes
+كل نص ساعة|Every 30 minutes
+كل ساعة|Every hour
+كل ساعتين|Every 2 hours
+الهدوء|Quiet
+حفظ الإشعارات|Save notifications
+جرّب الصوت|Test sound
+تم حفظ إعدادات الإشعارات.|Notification settings saved.
+الكل|All
+نشط|Active
+معطّل|Disabled
+استيراد|Import
+استيراد موظفين من Excel|Import employees from Excel
+"""
+for _l in _P330.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """مكوّنات تصميم نافذة الموظف (10.3.1): بطاقات بعمودين، حقول بعنوان فوقها، أزرار تبديل (Toggle)، أزرار اختيار (Seg)،
 ترويسة متدرّجة وشريط جانبي — مطابقة لمخطط التصميم المعتمد."""
-from PySide6.QtCore import QRectF, QSize, Qt
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QVBoxLayout, QWidget)
 
@@ -66,6 +66,8 @@ class Toggle(QCheckBox):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         on, tint = self.isChecked(), QColor(theme.c(self.tint, "bg"))
         r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
+        if not self.isEnabled():
+            p.setOpacity(.45)                         # 100.33.0: المطفي بيبان مطفي
         if not self.flat:
             fill = QColor(tint); fill.setAlpha(28 if on else 0)
             p.setPen(QPen(tint if on else QColor(theme.c("#D5DEF5", "line")), 1.2)); p.setBrush(fill if on else QColor(theme.c("#F8FAFF", "bg")))
@@ -77,6 +79,39 @@ class Toggle(QCheckBox):
         f = self.font(); f.setBold(True); p.setFont(f)
         p.setPen(QColor(theme.c(tint.darker(125).name(), "text")) if on else QColor(theme.c("#94A3B8", "text")))
         p.drawText(QRectF(r.left() + 52, r.top(), r.width() - 62, r.height()), Qt.AlignRight | Qt.AlignVCenter, self.text())
+
+
+class Switch(QCheckBox):
+    """100.33.0: مفتاح تشغيل/إطفاء صغير (أخضر ومعه ✓ لما يكون شغّال) — QCheckBox عادي من جوّا."""
+    def __init__(self, checked=False, tip=""):
+        super().__init__(); self.setChecked(bool(checked)); self.setCursor(Qt.PointingHandCursor); self.setFixedSize(54, 30)
+        if tip:
+            self.setToolTip(tip)
+        self.toggled.connect(lambda *_: self.update())
+
+    def hitButton(self, pos):
+        return self.rect().contains(pos)
+
+    def sizeHint(self):
+        return QSize(54, 30)
+
+    def paintEvent(self, ev):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        on, en = self.isChecked(), self.isEnabled(); r = QRectF(1, 2, 52, 26)
+        p.setPen(Qt.NoPen)
+        if on:
+            from PySide6.QtGui import QLinearGradient
+            g = QLinearGradient(r.topLeft(), r.topRight()); g.setColorAt(0, QColor("#15803D")); g.setColorAt(1, QColor("#22C55E")); p.setBrush(g)
+        else:
+            p.setBrush(QColor(theme.c("#E2E8F0", "line")))
+        if not en:
+            p.setOpacity(.45)
+        p.drawRoundedRect(r, 13, 13)
+        knob = QRectF(r.left() + 3 if on else r.right() - 23, r.top() + 3, 20, 20)
+        p.setBrush(QColor("#FFFFFF")); p.drawEllipse(knob)
+        if on:
+            p.setPen(QPen(QColor("#16A34A"), 2.2, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            c = knob.center(); p.drawPolyline([c + QPointF(-4.5, .5), c + QPointF(-1.2, 3.8), c + QPointF(4.8, -3.6)])
 
 
 class ToggleVal(QFrame):

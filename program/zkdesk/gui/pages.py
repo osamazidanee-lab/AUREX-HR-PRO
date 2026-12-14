@@ -1348,10 +1348,20 @@ class TimePick(QWidget):
         for i in range(60):
             self.m.addItem("%02d" % i, i)
         for cb, tip in ((self.h, T("الساعة")), (self.m, T("الدقيقة"))):
-            cb.setMinimumWidth(74); cb.setToolTip(tip); cb.setMaxVisibleItems(12); cb.currentIndexChanged.connect(lambda *_: self.timeChanged.emit(self.time()))
-        c = QLabel(":"); c.setStyleSheet("font-size:18px;font-weight:900")
-        h.addWidget(self.h); h.addWidget(c); h.addWidget(self.m)
-        self.hint = QLabel(); self.hint.setObjectName("hint"); h.addWidget(self.hint); h.addStretch()
+            cb.setToolTip(tip); cb.setMaxVisibleItems(12); cb.currentIndexChanged.connect(lambda *_: self.timeChanged.emit(self.time()))
+        c = QLabel(":"); c.setStyleSheet("font-size:18px;font-weight:900;background:transparent")
+        # 100.33.0: الوقت بخانة واحدة شكلها «الصبح 08:00» — الساعة يسار والدقيقة يمين مثل أي ساعة، والفترة قبلها
+        self.hint = QLabel(); self.hint.setObjectName("tphint"); self.hint.setMinimumWidth(44)
+        self.box = QFrame(); self.box.setObjectName("tpbox"); self.box.setLayoutDirection(Qt.LeftToRight); bh = QHBoxLayout(self.box); bh.setContentsMargins(10, 2, 4, 2); bh.setSpacing(2)
+        bh.addWidget(self.hint); bh.addWidget(self.h); bh.addWidget(c); bh.addWidget(self.m)
+        self.box.setStyleSheet("QFrame#tpbox{border:1.5px solid #CBD5E1;border-radius:12px;background:palette(base)}"
+                               "QFrame#tpbox:hover{border-color:#C99A2E}"
+                               "QLabel#tphint{color:#64748B;font-size:12px;font-weight:700;background:transparent}"
+                               "QComboBox{border:none;background:transparent;font-size:15px;font-weight:900;padding:2px 4px;min-width:40px}"
+                               "QComboBox::drop-down{width:0;border:none}QComboBox::down-arrow{image:none;width:0}")
+        for cb in (self.h, self.m):
+            cb.setMinimumWidth(46)
+        h.addWidget(self.box); h.addStretch()
         self.timeChanged.connect(self._hint); self.setTime(QTime.fromString(hhmm or "08:00", "HH:mm"))
 
     def changeEvent(self, e):
@@ -1576,47 +1586,50 @@ class DeviceDialog(QDialog):
 class DeviceCard(QFrame):
     """بطاقة جهاز بصمة واحدة: أيقونة ملوّنة حسب نوع الجهاز + الاسم + تفاصيله + حالة الاتصال (نقطة ملوّنة)
     + أزرار إجراء سريعة (فحص/تعديل/حذف) — بديل عن صفّ الجدول القديم، مطابق لتصميم «إدارة متقدمة»."""
-    def __init__(self, dev, on_select, on_test, on_edit, on_del, caps=None):
-        super().__init__(); self.dev = dev; self.setObjectName("devcard")
-        self.setCursor(Qt.PointingHandCursor)
-        h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
+    def __init__(self, dev, on_select, on_test, on_edit, on_del, caps=None, info=None):
+        # 100.33.0: بطاقة عمودية مثل التصميم — الاسم والحالة فوق، الموديل والمستخدمين وآخر سحب، شو بيدعم، وأزرار صغيرة
+        super().__init__(); self.dev = dev; self.setObjectName("devcard"); info = info or {}
+        self.setCursor(Qt.PointingHandCursor); self.setMinimumWidth(250)
+        v = QVBoxLayout(self); v.setContentsMargins(14, 12, 14, 12); v.setSpacing(6)
         from . import theme
+        from .homecards import ElideLabel
         is_hik = (dev.get("brand") or "zkteco") == "hikvision"
         is_door = (dev.get("punch_mode") or "attendance") == "door"
-        icon_lbl = QLabel(); icon_lbl.setFixedSize(52, 52)
+        top = QHBoxLayout(); top.setSpacing(10)
+        icon_lbl = QLabel(); icon_lbl.setFixedSize(46, 46)
+        icon_lbl.setPixmap(theme.lux("lock" if is_door else "device", 46).pixmap(46, 46))
         if is_door:
-            c1, c2 = "#55636F", "#1B3D5C"
-            icon_lbl.setPixmap(theme.lux("lock", 52).pixmap(52, 52))
             icon_lbl.setToolTip(T("جهاز فتح أبواب — بصماته لا تُحتسب حضوراً"))
-        else:
-            c1, c2 = ("#0ea5e9", "#0369a1") if is_hik else ("#2563EB", "#2563EB")
-            icon_lbl.setPixmap(theme.lux("device", 52).pixmap(52, 52))
-        h.addWidget(icon_lbl)
-        meta = QVBoxLayout(); meta.setSpacing(2)
-        nm = QLabel(dev["name"] or T("(بلا اسم)")); nm.setObjectName("devname"); nm.setStyleSheet("font-weight:800; font-size:13px")
-        bits = ["Hikvision" if is_hik else "ZKTeco", "IP: %s" % dev["ip"]]
-        bits.append(T("🔐 فتح أبواب") if is_door else T("👆 حضور وانصراف"))
-        if dev.get("serial"):
-            bits.append(T("سيريال") + ": %s" % dev["serial"])
-        bits.append(T("آخر مزامنة") + ": %s" % (dev["last_sync"] or T("لم تتم بعد")))
-        sub = QLabel("   •   ".join(bits)); sub.setStyleSheet("color:#55636F; font-size:11px"); sub.setWordWrap(True)
-        meta.addWidget(nm); meta.addWidget(sub)
+        meta = QVBoxLayout(); meta.setSpacing(0)
+        nm = ElideLabel(dev["name"] or T("(بلا اسم)")); nm.setObjectName("devname"); nm.setStyleSheet("font-weight:900;font-size:15px")
+        self.pill = QLabel(""); self.pill.setStyleSheet("font-size:12px;font-weight:800")
+        meta.addWidget(nm); meta.addWidget(self.pill)
+        top.addWidget(icon_lbl); top.addLayout(meta, 1); v.addLayout(top)
+        users = info.get("users"); cap = info.get("users_cap")
+        rows = ((T("الموديل"), ("Hikvision" if is_hik else "ZKTeco") + ((" · " + str(dev.get("serial"))) if dev.get("serial") else "")),
+                (T("المستخدمون"), ("%s%s" % (users, (" / %s" % cap) if cap else "")) if users is not None else T("— (اسحب أو اقرأ)")),
+                (T("الغرض"), T("🔐 فتح أبواب") if is_door else T("👆 حضور وانصراف")),
+                (T("آخر سحب"), dev.get("last_sync") or T("لم يتم بعد")))
+        for k_, v_ in rows:
+            r_ = QHBoxLayout(); a_ = QLabel(k_); a_.setStyleSheet("color:#64748B;font-size:12px;font-weight:800")
+            b_ = ElideLabel(str(v_)); b_.setStyleSheet("font-size:12.5px;font-weight:900"); b_.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+            r_.addWidget(a_); r_.addWidget(b_, 1); v.addLayout(r_)
         if caps:                                    # 100.32.0: شو الجهاز بيدعم — أخضر مدعوم، رمادي لا
             ch = QHBoxLayout(); ch.setSpacing(4)
             for k, lab in (("finger", "👆 إصبع"), ("face", "🙂 وجه"), ("pw", "🔢 رمز"), ("card", "💳 كارت")):
-                on = caps.get(k); x = QLabel(T(lab))
-                x.setStyleSheet("border-radius:8px;padding:2px 8px;font-size:11px;font-weight:800;%s" % (
+                on = caps.get(k); x = QLabel(T(lab)); x.setAlignment(Qt.AlignCenter)
+                x.setStyleSheet("border-radius:9px;padding:3px 4px;font-size:11px;font-weight:800;%s" % (
                     "background:#F0FDF4;color:#166534;border:1px solid #BBF7D0" if on else "background:#F8FAFC;color:#94A3B8;border:1px solid #E2E8F0"))
-                ch.addWidget(x)
-            ch.addStretch(); meta.addLayout(ch)
-        h.addLayout(meta, 1)
-        self.pill = QLabel(""); self.pill.setAlignment(Qt.AlignCenter); self.pill.setFixedWidth(62)
-        h.addWidget(self.pill)
+                ch.addWidget(x, 1)
+            v.addLayout(ch)
+        bt = QHBoxLayout(); bt.setSpacing(5)
         for txt, fn, tip in ((T("فحص"), on_test, T("اختبار الاتصال")), (T("تعديل"), on_edit, T("تعديل")), (T("حذف"), on_del, T("حذف"))):
-            b = QPushButton(txt); b.setMinimumSize(64, 34); b.setToolTip(tip); b.setProperty("role", "danger" if fn is on_del else "")
+            b = QPushButton(txt); b.setMinimumHeight(32); b.setToolTip(tip); b.setProperty("role", "danger" if fn is on_del else "")
             b.setProperty("perm", "devices.ops")
             b.clicked.connect(lambda _=False, fn=fn, d=dev: fn(d))
-            h.addWidget(b)
+            bt.addWidget(b, 1)
+        v.addLayout(bt)
+        self._ip = dev.get("ip") or ""
         self._on_select = on_select
         self.set_status(None)
         self.set_selected(False)
@@ -1625,18 +1638,17 @@ class DeviceCard(QFrame):
         self._on_select(self.dev); super().mousePressEvent(e)
 
     def set_status(self, ok):
+        ip = getattr(self, "_ip", "")
         if ok is None:
-            self.pill.setText("⏳"); self.pill.setStyleSheet("color:#55636F; font-size:11px")
+            self.pill.setText("⏳ " + ip); self.pill.setStyleSheet("color:#64748B;font-size:12px;font-weight:800")
         elif ok:
-            self.pill.setText(T("متصل")); self.pill.setStyleSheet("background:rgba(34,197,139,.15); color:#0b7a55; border-radius:9px; font-weight:700; font-size:11px; padding:4px 2px")
+            self.pill.setText("● " + T("متصل") + " · " + ip); self.pill.setStyleSheet("color:#16A34A;font-size:12px;font-weight:900")
         else:
-            self.pill.setText(T("منقطع")); self.pill.setStyleSheet("background:rgba(226,75,107,.15); color:#2563EB; border-radius:9px; font-weight:700; font-size:11px; padding:4px 2px")
-        self.pill.ensurePolished()                       # 100.32.1: «Disconnected» بالإنجليزي كانت تنقص — العرض حسب النص
-        self.pill.setFixedWidth(max(62, self.pill.fontMetrics().horizontalAdvance(self.pill.text()) + 14))
+            self.pill.setText("● " + T("منقطع") + " · " + ip); self.pill.setStyleSheet("color:#DC2626;font-size:12px;font-weight:900")
 
     def set_selected(self, flag):
-        self.setStyleSheet("QFrame#devcard{border:%s; border-radius:14px; background:%s}"
-                            % (("2px solid #2563EB", "rgba(37, 99, 235,.07)") if flag else ("1px solid #F4F6F8", "#ffffff")))
+        self.setStyleSheet("QFrame#devcard{border:%s; border-radius:18px; background:%s}"
+                            % (("2px solid #C99A2E", "#FFFDF5") if flag else ("1px solid #E3E8F2", "#ffffff")))
 
 
 def pull_summary(r):
@@ -1668,7 +1680,7 @@ class DevicesPage(Page):
         # 100.32.0: بطاقات الأجهزة بشبكة، وتحتها «موظفو الجهاز وطرق دخولهم» — أيقونة لكل طريقة (إصبع/وجه/رمز/كارت)،
         # الأخضر مسجّل والرمادي مش مسجّل؛ ضغطة على الأيقونة = تسجيلها مباشرة. التقرير على الجنب.
         from PySide6.QtWidgets import QGridLayout
-        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame); scroll.setMaximumHeight(250)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame); scroll.setMaximumHeight(300); scroll.setMinimumHeight(250)
         self.list_host = QWidget(); self.list_v = QGridLayout(self.list_host); self.list_v.setSpacing(8); self.list_v.setContentsMargins(0, 0, 0, 0)
         scroll.setWidget(self.list_host); self.v.addWidget(scroll)
         body = QHBoxLayout(); body.setSpacing(12)
@@ -1682,7 +1694,7 @@ class DevicesPage(Page):
         leg = _EL(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); mh.addWidget(leg, 1)   # 100.32.1: يختصر بدل ما يعرّض الصفحة
         mv.addLayout(mh)
         self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); self.meth_note.setWordWrap(True); mv.addWidget(self.meth_note)
-        self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("الحالة")])
+        self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("البصمة على الجهاز")])
         self.mt.setSelectionBehavior(QTableWidget.SelectRows); self.mt.verticalHeader().setDefaultSectionSize(40)
         self.mt.cellClicked.connect(self._meth_click); mv.addWidget(self.mt, 1)
         body.addWidget(mcard, 1)
@@ -1713,9 +1725,12 @@ class DevicesPage(Page):
                 w.deleteLater()
         self.cards = []
         for i, d in enumerate(self.rows):
-            c = DeviceCard(d, self._select, self._quick_test, self._quick_edit, self._quick_del, self._caps(d))
+            mc = self._meth_cache(d["id"]); capx = mc.get("caps") or {}
+            c = DeviceCard(d, self._select, self._quick_test, self._quick_edit, self._quick_del, self._caps(d),
+                           {"users": len(mc["users"]) if mc.get("users") is not None else None, "users_cap": capx.get("users_cap")})
             c.set_selected(d["id"] == self.selected_id)
-            self.list_v.addWidget(c, i // 2, i % 2)
+            cols = max(1, min(4, (max(self.width(), 900) - 40) // 290))   # 100.33.0: لحد 4 بطاقات بالسطر حسب عرض الشاشة
+            self.list_v.addWidget(c, i // cols, i % cols)
             self.cards.append(c)
         total = len(self.rows)
         emps = self.repo.employees()
@@ -1804,12 +1819,20 @@ class DevicesPage(Page):
                 it.setBackground(QColor("#DCFCE7" if on else "#F1F5F9" if sup else "#FAFAFA")); it.setForeground(QColor("#166534" if on else "#94A3B8"))
                 it.setToolTip(T("مسجّل — اضغط لإعادة التسجيل") if on else T("الجهاز ما بيدعمها") if not sup else T("مش مسجّل — اضغط لتسجيله"))
                 self.mt.setItem(r, 3 + j, it)
+            tt = str(cache.get("t") or ""); newset = set(cache.get("new") or [])
+            from datetime import date as _d
+            hm = tt[-5:] if tt[:10] == _d.today().isoformat() else tt[5:]     # اليوم: الساعة بس · غير هيك: الشهر-اليوم والساعة
             if not users:
                 s_it = QTableWidgetItem("—"); s_it.setForeground(QColor("#94A3B8"))
+            elif str(e["code"]) not in users:                # ممكن يكون مسجّل على جهاز ثاني — رمادي مش أحمر
+                s_it = QTableWidgetItem("— " + T("مش موجود على الجهاز")); s_it.setForeground(QColor("#94A3B8"))
             elif not any(st.values()):
-                s_it = QTableWidgetItem("⚠ " + T("ما في طريقة دخول!")); s_it.setForeground(QColor("#B91C1C"))
+                s_it = QTableWidgetItem("✕ " + T("ما إله بصمة على الجهاز")); s_it.setForeground(QColor("#B91C1C")); s_it.setBackground(QColor("#FEF2F2"))
+            elif str(e["code"]) in newset:
+                s_it = QTableWidgetItem("⬇ " + T("جديدة — انسحبت %s") % hm); s_it.setForeground(QColor("#1D4ED8")); s_it.setBackground(QColor("#EFF6FF"))
             else:
-                s_it = QTableWidgetItem(T("أي طريقة مسجّلة بتفتح")); s_it.setForeground(QColor("#166534"))
+                s_it = QTableWidgetItem("✓ " + (T("على الجهاز · انسحبت %s") if cache.get("pulled") else T("على الجهاز · انقرت %s")) % hm)
+                s_it.setForeground(QColor("#166534")); s_it.setBackground(QColor("#F0FDF4"))
             self.mt.setItem(r, 7, s_it)
         self._meth_filter()
 
@@ -1831,10 +1854,8 @@ class DevicesPage(Page):
             r = res or {}
             if err or not r.get("ok"):
                 return self.log_box.appendPlainText("❌ تعذّرت القراءة: %s" % (err or r.get("msg")))
-            from datetime import datetime as _dt
-            old = self._meth_cache(d["id"])
-            self._meth_save(d["id"], {"t": _dt.now().strftime("%Y-%m-%d %H:%M"), "users": r["users"], "caps": r.get("caps") or {}, "faces": old.get("faces") or []})
-            self.log_box.appendPlainText("✅ تمت القراءة: %d مستخدم على الجهاز" % len(r["users"])); self.refresh()
+            info = self._store_methods(d["id"], r)
+            self.log_box.appendPlainText("✅ تمت القراءة: %d مستخدم على الجهاز\n   %s" % (len(r["users"]), info)); self.refresh()
         run_bg(self, lambda: zkdevice.read_methods(d, self.factory), done)
 
     def _meth_click(self, row, col):
@@ -1940,11 +1961,59 @@ class DevicesPage(Page):
             if r.get("door"):
                 return "تم: %(count)d بصمة فتح باب (هذا الجهاز مخصَّص لفتح الأبواب — ما احتُسبت حضوراً، سُجِّلت بسجل التدقيق) خلال %(seconds)s ث" % r
             return "تم: %(new)d بصمة جديدة من %(total)d (مستخدمو الجهاز %(users)d، جدد %(new_users)d) خلال %(seconds)s ث" % r + (("\n⚠️ تعذّر %d مستخدم" % len(r["failed"])) if r.get("failed") else "") + (("\n⚠️ %d اسم تالف على الجهاز" % len(r["bad_names"])) if r.get("bad_names") else "") + ("، تجاوز حد الترخيص: %d" % r["skipped"] if r["skipped"] else "")
-        self._go("سحب الحضور", lambda d: zkdevice.collect(self.repo, d, self.lc.limits()[0], self.factory), show)
+        did = (self.cur() or {}).get("id")
+
+        def work(d):                                    # 100.33.0: السحب اليدوي بيحدّث كمان «البصمة على الجهاز» لكل موظف
+            r = zkdevice.collect(self.repo, d, self.lc.limits()[0], self.factory)
+            if not r.get("door") and (d.get("brand") or "zkteco") != "hikvision":
+                try:
+                    r["methods"] = zkdevice.read_methods(d, self.factory)
+                except Exception as ex:
+                    r["methods"] = {"ok": False, "msg": str(ex)}
+            return r
+
+        def show2(r):
+            msg = show(r); m = r.get("methods") or {}
+            if m.get("ok") and did is not None:
+                msg += "\n" + self._store_methods(did, m, pulled=True)
+            return msg
+        self._go("سحب الحضور", work, show2)
 
     def on_pull(self):
-        self._go("سحب المستخدمين", lambda d: zkdevice.pull_users(self.repo, d, False, self.lc.limits()[0], self.factory),
-                 lambda r: pull_summary(r))
+        # 100.33.0: مع سحب المستخدمين منقرا بصماتهم كمان، فكل موظف إلو بصمة بيبيّن «موجودة على الجهاز · انسحبت الساعة …»
+        did = (self.cur() or {}).get("id")
+
+        def work(d):
+            r = zkdevice.pull_users(self.repo, d, False, self.lc.limits()[0], self.factory)
+            try:
+                r["methods"] = zkdevice.read_methods(d, self.factory)
+            except Exception as ex:                     # القراءة إضافية — فشلها ما بيفشّل السحب
+                r["methods"] = {"ok": False, "msg": str(ex)}
+            return r
+
+        def show(r):
+            msg = pull_summary(r); m = r.get("methods") or {}
+            if m.get("ok") and did is not None:
+                msg += "\n" + self._store_methods(did, m, pulled=True)
+            return msg
+        self._go("سحب المستخدمين", work, show)
+
+    def _store_methods(self, did, m, pulled=False):
+        """يحفظ طرق الدخول المقروءة من الجهاز ويعلّم الجديد منها (اللي ما كان بآخر قراءة) — يرجع ملخّص للتقرير."""
+        from datetime import datetime as _dt
+        old = self._meth_cache(did); prev = old.get("users") or {}
+        users = m.get("users") or {}
+        new = sorted(k for k, u in users.items() if int((u or {}).get("fingers") or 0) and not int((prev.get(k) or {}).get("fingers") or 0))
+        self._meth_save(did, {"t": _dt.now().strftime("%Y-%m-%d %H:%M"), "users": users, "caps": m.get("caps") or old.get("caps") or {},
+                              "faces": old.get("faces") or [], "new": new if prev else [], "pulled": bool(pulled)})
+        n_f = sum(1 for u in users.values() if int((u or {}).get("fingers") or 0)); n_p = sum(1 for u in users.values() if (u or {}).get("pw"))
+        n_c = sum(1 for u in users.values() if (u or {}).get("card")); none = sum(1 for u in users.values() if not any((u or {}).values()))
+        s = T("بصمات: %d موظف إلهم بصمة إصبع · %d رمز · %d كارت") % (n_f, n_p, n_c)
+        if prev and new:
+            s += " · " + T("%d بصمات جديدة انحفظت") % len(new)
+        if none:
+            s += " · ⚠ " + T("%d موظف ما إلهم ولا طريقة") % none
+        return s
 
     def on_fix_names(self):
         """إصلاح أسماء ظهرت علامات استفهام (????) أو حروف مشوّهة بدل العربي — سجلات قديمة اتسحبت قبل

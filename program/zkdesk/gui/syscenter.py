@@ -195,7 +195,49 @@ class AlertsPanel(QWidget):
         self.tg = QCheckBox(T("أرسل التنبيهات لتيليجرام المدير (من إعدادات «تقارير آلية»)")); self.tg.setChecked((repo.setting("alert_telegram", "1") or "1") == "1"); f.addRow(self.tg)
         cv.addLayout(f)
         cv.addWidget(icon_btn("حفظ التنبيهات", self.save, "save", "", "", primary=True), 0, Qt.AlignRight)
-        v.addWidget(c); v.addStretch()
+        v.addWidget(c)
+        # 100.33.0: إعدادات الإشعارات (الصوت، الجرس اللي بيضوي، تذكير «بكرة مين إجازة»، التكرار، ساعات الهدوء)
+        from . import notify
+        from .empui import Toggle
+        from PySide6.QtWidgets import QComboBox, QTimeEdit
+        from PySide6.QtCore import QTime
+        n, nv = _card("🔔  " + T("إشعارات على الشاشة"), T("صوت مع كل إشعار، والجرس فوق بيضل يضوي لحد ما تضغط «شفته»."))
+        g = notify.cfg
+        self.n_sound = Toggle(T("صوت الإشعار"), "#16A34A"); self.n_sound.setChecked(g(repo, "notif_sound") == "1")
+        self.n_glow = Toggle(T("الجرس بيضوي لحد ما أشوفه"), "#16A34A"); self.n_glow.setChecked(g(repo, "notif_glow") == "1")
+        self.n_tmr = Toggle(T("تذكير يومي: مين ما عنده دوام بكرة"), "#16A34A"); self.n_tmr.setChecked(g(repo, "notif_tmr") == "1")
+        self.n_at = QTimeEdit(QTime.fromString(g(repo, "notif_tmr_at"), "HH:mm")); self.n_at.setDisplayFormat("HH:mm"); self.n_at.setLayoutDirection(Qt.LeftToRight)
+        self.n_rep = QComboBox()
+        for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نص ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
+            self.n_rep.addItem(T(lab), m)
+        self.n_rep.setCurrentIndex(max(0, self.n_rep.findData(int(g(repo, "notif_repeat") or 0))))
+        self.n_quiet = Toggle(T("ساعات الهدوء (بدون صوت)"), "#64748B"); self.n_quiet.setChecked(g(repo, "notif_quiet") == "1")
+        self.n_q1 = QTimeEdit(QTime.fromString(g(repo, "notif_quiet_from"), "HH:mm")); self.n_q2 = QTimeEdit(QTime.fromString(g(repo, "notif_quiet_to"), "HH:mm"))
+        for te in (self.n_q1, self.n_q2):
+            te.setDisplayFormat("HH:mm"); te.setLayoutDirection(Qt.LeftToRight)
+        nf = rtl_form(QFormLayout())
+        nf.addRow(self.n_sound); nf.addRow(self.n_glow); nf.addRow(self.n_tmr)
+        nf.addRow(T("وقت التذكير كل يوم"), self.n_at); nf.addRow(T("إذا ما شفته، ذكّرني"), self.n_rep)
+        qh = QHBoxLayout(); qh.addWidget(QLabel(T("من"))); qh.addWidget(self.n_q1); qh.addWidget(QLabel(T("لـ"))); qh.addWidget(self.n_q2); qh.addStretch()
+        nf.addRow(self.n_quiet); nf.addRow(T("الهدوء"), qh)
+        nv.addLayout(nf)
+        tb = QHBoxLayout()
+        tb.addWidget(icon_btn("حفظ الإشعارات", self.save_notif, "save", "", "", primary=True))
+        tb.addWidget(icon_btn("جرّب الصوت", lambda: notify.play_sound(self.repo) or None, "check", "", "")); tb.addStretch()
+        nv.addLayout(tb)
+        v.addWidget(n); v.addStretch()
+
+    def save_notif(self):
+        st = self.repo.set_setting
+        st("notif_sound", "1" if self.n_sound.isChecked() else "0"); st("notif_glow", "1" if self.n_glow.isChecked() else "0")
+        st("notif_tmr", "1" if self.n_tmr.isChecked() else "0"); st("notif_tmr_at", self.n_at.time().toString("HH:mm"))
+        st("notif_repeat", str(self.n_rep.currentData() or 0)); st("notif_quiet", "1" if self.n_quiet.isChecked() else "0")
+        st("notif_quiet_from", self.n_q1.time().toString("HH:mm")); st("notif_quiet_to", self.n_q2.time().toString("HH:mm"))
+        w = self.window().parent() if self.window() else None
+        for cand in (w, self.window()):
+            if cand is not None and hasattr(cand, "notify"):
+                cand._bell_update(cand.notify.count())
+        say(self, "تم حفظ إعدادات الإشعارات.", False, "الإشعارات")
 
     def save(self):
         for k, sp in self.w.items():
