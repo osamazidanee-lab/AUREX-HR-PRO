@@ -321,7 +321,8 @@ class QuickCard(Card):
         for k, (key, text, ic, grad, fg) in enumerate(self.ITEMS):
             b = QPushButton(); b.setObjectName("quicktile"); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(64)
             v = QVBoxLayout(b); v.setContentsMargins(6, 10, 6, 8); v.setSpacing(6)
-            il = QLabel(); il.setPixmap(_grad_tile(ic, 44, grad, fg)); il.setAlignment(Qt.AlignCenter)
+            il = QLabel(); il.setPixmap(_grad_tile(ic, 44, grad, fg)); il.setAlignment(Qt.AlignCenter); il._spec = (ic, grad, fg)
+            self.icons = getattr(self, "icons", []) + [il]
             tl = QLabel(T(text)); tl.setObjectName("quicktext"); tl.setAlignment(Qt.AlignCenter)
             for w in (il, tl):
                 w.setAttribute(Qt.WA_TransparentForMouseEvents)
@@ -546,7 +547,7 @@ class DutyShowGrid(DutyGrid):
 
     def resizeEvent(self, e):
         """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
-        c = max(2, min(7, int((self.width() + 10) // 230))); r = max(1, min(5, int((self.height() + 10) // 112)))
+        c = 5 if self.width() >= 1000 else max(2, int((self.width() + 10) // 200)); r = max(1, min(3, int((self.height() + 10) // 106)))
         if (c, r) != (self.COLS, self.ROWS) and hasattr(self, "page"):
             self.COLS, self.ROWS = c, r; self.page = min(self.page, self.pages() - 1); self.page_changed.emit(self.page, self.pages())
         super().resizeEvent(e)
@@ -630,7 +631,14 @@ class DutyShowGrid(DutyGrid):
             f, pg = self._flip(k); idx = pg * self.per() + k
             if idx >= len(self.items):
                 continue
-            i = self.items[idx]; over, done, brk = i.get("month_over"), i.get("day_done"), i.get("state") == "left"
+            try:
+                self._card(p, k, r, self.items[idx], f, now, rtl, L)
+            except Exception:                                            # 100.31.2: بطاقة ببيانات ناقصة لا تُخفي باقي البطاقات
+                p.restore() if p.isActive() else None
+        p.end()
+
+    def _card(self, p, k, r, i, f, now, rtl, L):
+            over, done, brk = i.get("month_over"), i.get("day_done"), i.get("state") == "left"
             sy = max(.02, 1 - f)
             p.save(); p.translate(r.center()); p.scale(1, sy); p.translate(-r.center())
             p.setOpacity(1 - f * .6)
@@ -662,9 +670,7 @@ class DutyShowGrid(DutyGrid):
             p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 2))
             dot = QPointF(ar.left() + 5, ar.bottom() - 5); p.drawEllipse(dot, 5, 5)
             al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
-            tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0)
-            if rtl:
-                tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0)
+            tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0) if rtl else QRectF(r.left() + pad + av + 8, 0, r.width() - 2 * pad - av - 8, 0)
             p.setPen(QColor("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(str(i.get("name") or ""), Qt.ElideRight, int(tx.width()))
             p.drawText(QRectF(tx.x(), ay + 2, tx.width(), 18), al, nm)
             p.setPen(QColor("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
@@ -672,7 +678,7 @@ class DutyShowGrid(DutyGrid):
             if tag:
                 p.setFont(_f(9.5)); tw = p.fontMetrics().horizontalAdvance(tag) + 12; trr = QRectF(r.left() + 8 if rtl else r.right() - 8 - tw, r.top() + 8, tw, 17)
                 p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(trr, 7, 7); p.setPen(QColor("#FFFFFF" if over else NAVY)); p.drawText(trr, Qt.AlignCenter, tag)
-            sec = max(0, int(L.live_seconds(i, now))); yb = r.bottom() - 34
+            sec = max(0, int(L.live_seconds(i, now) or 0)); yb = r.bottom() - 34
             big = "%02d:%02d" % (sec // 3600, sec % 3600 // 60); small = ":%02d" % (sec % 60)
             col = QColor("#FF9AA5" if over else ("#7DFFB5" if done else ("#FFD27A" if brk else "#FFFFFF")))
             p.setFont(_f(21)); fm = p.fontMetrics(); wb = fm.horizontalAdvance(big); p.setFont(_f(12)); ws = p.fontMetrics().horizontalAdvance(small)
@@ -682,14 +688,13 @@ class DutyShowGrid(DutyGrid):
             c2 = QColor(col); c2.setAlpha(150); p.setPen(c2); p.setFont(_f(12)); p.drawText(QRectF(x0 + wb, yb - 1, ws + 2, 24), Qt.AlignLeft | Qt.AlignVCenter, small)
             p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
             mo = "%s/%s" % (fmt_hm(i.get("month_hours")), fmt_hm(i.get("limit"))) if i.get("limit") else fmt_hm(i.get("month_hours"))
-            p.setPen(QColor("#9FB0D4")); p.setFont(_f(9.5)); mrect = QRectF(r.left() + pad, yb - 2, r.width() - 2 * pad - wb - ws - 6, 22)
+            p.setPen(QColor("#9FB0D4")); p.setFont(_f(9.5)); mrect = QRectF(r.left() + pad, yb - 2, r.width() - 2 * pad - wb - ws - 6, 22) if rtl else QRectF(r.left() + pad + wb + ws + 6, yb - 2, r.width() - 2 * pad - wb - ws - 6, 22)
             p.drawText(mrect, (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, mo + " " + T("س"))
             br = QRectF(r.left() + pad, r.bottom() - 9, r.width() - 2 * pad, 3.5)
             p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 22)); p.drawRoundedRect(br, 1.7, 1.7)
             mp = max(0.0, min(1.0, float(i.get("month_pct") or 0) / 100.0)); fw = br.width() * mp
             p.setBrush(k_); p.drawRoundedRect(QRectF(br.right() - fw, br.top(), fw, 3.5) if rtl else QRectF(br.left(), br.top(), fw, 3.5), 1.7, 1.7)
             p.restore()
-        p.end()
 
 
 SHOW_QSS = """
@@ -1019,9 +1024,9 @@ class HomeBody2(QWidget):
         self.devices = DevicesCard(); self.strip = AlertStrip(self.devices); v.addWidget(self.strip)
         mid = QHBoxLayout(); mid.setSpacing(14)
         self.duty = DutyShow(); mid.addWidget(self.duty, 1)
-        col = QVBoxLayout(); col.setSpacing(14); self.ratio = RatioCard(); self.phones = PhonesCard(logo)
-        col.addWidget(self.ratio, 0); col.addWidget(self.phones, 1)
-        side = QWidget(); side.setLayout(col); side.setMinimumWidth(320); side.setMaximumWidth(400); mid.addWidget(side, 0)
+        col = QVBoxLayout(); col.setSpacing(14); self.ratio = RatioCard(); self.week = WeekCard(); self.phones = PhonesCard(logo)
+        col.addWidget(self.ratio, 0); col.addWidget(self.week, 1)                # 100.31.2: مطابق للصورة المعتمدة (حضور الأسبوع)
+        side = self.side = QWidget(); side.setLayout(col); side.setMinimumWidth(320); side.setMaximumWidth(400); mid.addWidget(side, 0)
         v.addLayout(mid, 1)
         bot = QHBoxLayout(); bot.setSpacing(14)
         self.docs = DocsCard(); self.overtime = OvertimeCard(); self.coverage = CoverageCard(); self.quick = QuickCard()
@@ -1030,8 +1035,8 @@ class HomeBody2(QWidget):
             bot.addWidget(w, 1)
         v.addLayout(bot)
         # بطاقات قديمة تبقى بلا عرض (تُغذّى للتوافق؛ محتواها صار بالبطاقات الجديدة)
-        self.week, self.pending, self.security = WeekCard(), PendingCard(), SecurityCard()
-        for c in (self.strip, self.phones, self.docs):
+        self.pending, self.security = PendingCard(), SecurityCard()
+        for c in (self.strip, self.docs):
             c.open_section.connect(self.open_section.emit)
         self.bottom = [self.docs, self.overtime, self.coverage, self.quick]
         self.setMinimumHeight(0)
@@ -1046,14 +1051,18 @@ class HomeBody2(QWidget):
         self.devices.max_rows = rows; self.devices.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.devices.setMinimumWidth(150)
         if getattr(self, "_last_fit", None) != rows:
             self._last_fit = rows; self.strip.refill()
-        for w in self.bottom:
-            w.setVisible(avail >= 840)                                  # 100.31.1: كان يُقصّ على شاشات 1920×1080
+        for w in self.bottom:                                          # 100.31.2: يظهر على 1920×1080 بارتفاع محدود (كان يُقصّ أو يختفي)
+            w.setVisible(avail >= 730); w.setMaximumHeight(16777215 if avail >= 1000 else 205)
+        self.week.setVisible(avail >= 620)
+        self.side.setVisible(avail >= 420)
         self.secline.setVisible(avail >= 1000)
-        self.ratio.setVisible(avail >= 560)
+        self.ratio.setVisible(avail >= 420)
         self.strip.setVisible(avail >= 430)
-        for w in (self.quick,):
-            for b in getattr(w, "btns", {}).values():
-                b.setMinimumHeight(88 if avail >= 960 else 64)
+        big = avail >= 1000
+        for b in self.quick.btns.values():
+            b.setMinimumHeight(88 if big else 58); b.layout().setContentsMargins(6, 10 if big else 4, 6, 8 if big else 4); b.layout().setSpacing(6 if big else 2)
+        for il in getattr(self.quick, "icons", []):
+            il.setPixmap(_grad_tile(il._spec[0], 44 if big else 28, il._spec[1], il._spec[2]))
 
     def fill_all(self, feed, items, pending, can=lambda k: True, health=()):
         items = list(items or [])
