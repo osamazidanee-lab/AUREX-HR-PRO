@@ -2496,12 +2496,59 @@ class BankFileDialog(QDialog):
         say(self, "✅ حُفظ ملف البنك: %d موظف بإجمالي %.2f" % (len(rows), self.bf.total(rows)), False, "ملف البنك"); self.accept()
 
 
+class GroupHeader(QHeaderView):
+    """100.33.0: رأس جدول بطابقين — فوق اسم المجموعة بلونها (الحضور/المستحقات/الخصومات/الصافي) وتحت اسم العمود."""
+    def __init__(self, table, groups):
+        super().__init__(Qt.Horizontal, table); self.groups = groups
+        self.setSectionsClickable(True); self.setHighlightSections(False); self.setDefaultAlignment(Qt.AlignCenter)
+        self.setMinimumHeight(68)
+
+    def sizeHint(self):
+        s = super().sizeHint(); s.setHeight(max(68, s.height() + 30)); return s
+
+    def _grp(self, idx):
+        return next((x for x in self.groups if x[1] <= idx < x[2]), None)
+
+    def paintSection(self, p, rect, idx):
+        from PySide6.QtCore import QRect
+        g = self._grp(idx); net = bool(g and g[1] == 16)
+        top = QRect(rect.left(), rect.top(), rect.width(), 30); low = QRect(rect.left(), rect.top() + 30, rect.width(), rect.height() - 30)
+        p.save()
+        p.fillRect(top, QColor(g[3]) if g and g[3] else QColor("#F1F4FA"))
+        p.fillRect(low, QColor("#8A6A1E") if net else QColor("#F1F4FA"))
+        p.setPen(QColor("#E3E8F2")); p.drawLine(low.topLeft(), low.topRight())
+        f = p.font(); f.setBold(True); p.setFont(f); p.setPen(QColor("#FFFFFF") if net else QColor("#1E3A8A"))
+        txt = self.model().headerData(idx, Qt.Horizontal) if self.model() else ""
+        p.drawText(low.adjusted(4, 0, -4, 0), Qt.AlignCenter | Qt.TextWordWrap, str(txt or ""))
+        p.restore()
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        from PySide6.QtCore import QRect
+        p = QPainter(self.viewport()); f = p.font(); f.setBold(True); p.setFont(f); p.setPen(QColor("#FFFFFF"))
+        for name, a, b, col in self.groups:
+            if not col or not name:
+                continue
+            xs = [self.sectionViewportPosition(k) for k in range(a, b) if not self.isSectionHidden(k)]
+            if not xs:
+                continue
+            x0 = min(xs); x1 = max(self.sectionViewportPosition(k) + self.sectionSize(k) for k in range(a, b) if not self.isSectionHidden(k))
+            span = QRect(x0, 0, x1 - x0, 30)
+            p.fillRect(span.adjusted(0, 0, 0, 0), QColor(col)); p.drawText(span, Qt.AlignCenter, T(name))
+        p.end()
+
+
 class PayrollPage(Page):
     _own_sel = True
-    HEAD = ["الرقم", "الموظف", "النوع", "الساعات", "إضافي آلي (س)", "غياب+بدون راتب", "الأساسي", "خصم الغياب", "أجر الإضافي", "إضافي يدوي", "بدلات", "مكافآت", "خصومات", "قسط السلفة", "تأمين", "ضريبة", "الصافي"]
+    # 100.33.0: الأعمدة مرتّبة مجموعات (التصميم ٩): الموظف · الحضور · المستحقات · الخصومات · الصافي
+    HEAD = ["الرقم", "الموظف", "النوع", "الساعات", "غياب+بدون راتب", "إضافي آلي (س)", "الأساسي", "أجر الإضافي", "إضافي يدوي", "بدلات", "مكافآت",
+            "خصم الغياب", "خصومات", "قسط السلفة", "تأمين", "ضريبة", "الصافي"]
+    GROUPS = (("", 0, 3, None), ("⏱  الحضور", 3, 6, "#1E3A8A"), ("➕  المستحقات", 6, 11, "#047857"), ("➖  الخصومات", 11, 16, "#B91C1C"), ("💵  الصافي", 16, 17, "#8A6A1E"))
+    _eb_split = True
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
+        self.c_n = hero_stat(self, "موظفين"); self.c_gross = hero_stat(self, "المستحقات"); self.c_ded = hero_stat(self, "الخصومات"); self.c_net = hero_stat(self, "إجمالي الصافي")
         top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
         from . import hrplus
@@ -2524,7 +2571,13 @@ class PayrollPage(Page):
         acts.addWidget(icon_btn("تقرير الموظف الكامل", self.emp_report, "emp", "", ""))
         acts.addWidget(icon_btn("ملف تحويل البنك", self.bank_file, "money", "#059669", "#047857", perm="payroll_approve"))
         acts.addStretch(); self.v.addLayout(acts)
-        self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260); self.v.addWidget(self.t, 1)
+        self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260)
+        self.t.setHorizontalHeader(GroupHeader(self.t, self.GROUPS)); self.t.setHorizontalHeaderLabels([T(h) for h in self.HEAD])
+        self.t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.t.verticalHeader().setDefaultSectionSize(40)
+        self.v.addWidget(self.t, 1)
+        self.foot = QLabel(); self.foot.setProperty("royal_fixed", True)
+        self.foot.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0B1430,stop:1 #1A2A66);color:#FFFFFF;border-radius:12px;padding:10px 16px;font-weight:900;font-size:14px")
+        self.v.addWidget(self.foot)
         self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellClicked.connect(self._clicked); self.t.itemSelectionChanged.connect(self._sel_count)
         self.v.addWidget(QLabel(T("انقر اسم الموظف لفتح تقريره الكامل (حضور، غياب، راتب، خصومات) — حدّد عدة صفوف بـ Ctrl/Shift أو ابحث/اختر قسماً ثم اطبع المحدد.")))
         self.data = []; self.res = []; self.loading = Loading(self)        # 100.11.1: لافتة القسم ظاهرة (التصميم المتفق عليه: لافتة بكل قسم)
@@ -2545,10 +2598,17 @@ class PayrollPage(Page):
             if err:
                 self.total.setText(""); return say(self, "تعذّر حساب الرواتب: %s" % err, True)
             self.res = res
-            self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["ot"], x["s"]["absent"] + x["s"]["unpaid_days"],
-                          x["pay"]["gross"], x["pay"]["deduct"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"], x["pay"]["other_deduct"],
-                          x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
-            fill(self.t, self.data); self.total.setText("<b>إجمالي الصافي: %.2f</b>" % sum(r[-1] for r in self.data)); self._filter()
+            self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["absent"] + x["s"]["unpaid_days"], x["s"]["ot"],
+                          x["pay"]["gross"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"],
+                          x["pay"]["deduct"], x["pay"]["other_deduct"], x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
+            fill(self.t, self.data); self._paint_cols()
+            lock = ""
+            try:
+                st = self.repo.payroll_state(month)["status"] if hasattr(self.repo, "payroll_state") else "open"
+                lock = {"closed": "🔒 " + T("الشهر مقفل") + " · ", "paid": "💳 " + T("مدفوع") + " · ", "approved": "✍️ " + T("معتمد") + " · "}.get(st, "")
+            except Exception:
+                pass
+            self.total.setText("<b>%s%s %.2f</b>" % (lock, T("إجمالي الصافي:"), sum(r[-1] for r in self.data))); self._filter()
         rg = self.rng.get()
         run_bg(self, lambda: A.month_all(self.repo, month, d_from=rg[0] if rg else None, d_to=rg[1] if rg else None), done)
 
@@ -2577,6 +2637,39 @@ class PayrollPage(Page):
 
     def _sel_count(self):
         n = len({i.row() for i in self.t.selectedIndexes()}); self.sel_lbl.setText(T("محدد: %d") % n if n else "")
+        self._totals()
+
+    def _paint_cols(self):
+        """ألوان المجموعات: المستحقات أخضر، الخصومات أحمر، والصافي ذهبي عريض."""
+        f = QFont(); f.setBold(True)
+        for r in range(self.t.rowCount()):
+            for c in range(self.t.columnCount()):
+                it = self.t.item(r, c)
+                if it is None:
+                    continue
+                if 7 <= c <= 10 and str(it.text()).strip() not in ("", "0", "0.0", "0.00"):
+                    it.setForeground(QColor("#047857"))
+                elif 11 <= c <= 15 and str(it.text()).strip() not in ("", "0", "0.0", "0.00"):
+                    it.setForeground(QColor("#B91C1C"))
+                elif c == 16:
+                    it.setForeground(QColor("#8A6A1E")); it.setBackground(QColor("#FFFBEB")); it.setFont(f)
+                elif c == 1:
+                    it.setFont(f)
+
+    def _totals(self):
+        """الأرقام فوق والسطر الكحلي تحت — للظاهر (أو المحدد)."""
+        if not hasattr(self, "foot"):
+            return
+        sel = sorted({i.row() for i in self.t.selectedIndexes()})
+        idx = sel if len(sel) >= 2 else [i for i in range(len(self.data)) if not self.t.isRowHidden(i)]
+        rows = [self.data[i] for i in idx if i < len(self.data)]
+        sm = lambda a, b: sum(float(r[k] or 0) for r in rows for k in range(a, b))
+        earn = sm(6, 11); ded = sm(11, 16); net = sm(16, 17)
+        self.c_n.big.setText(str(len(rows))); self.c_gross.big.setText("{:,.2f}".format(earn)); self.c_ded.big.setText("{:,.2f}".format(ded))
+        self.c_net.big.setText("{:,.2f}".format(net))
+        self.foot.setText("%s %d   ·   %s %s   ·   %s %s   ·   %s %s   ·   💵 %s  %s" % (
+            T("المجموع لـ"), len(rows), T("الساعات"), "{:,.1f}".format(sm(3, 4)), T("المستحقات"), "{:,.2f}".format(earn),
+            T("الخصومات"), "{:,.2f}".format(ded), T("الصافي"), "{:,.2f}".format(net)))
 
     def _clicked(self, row, col):
         from PySide6.QtWidgets import QApplication
