@@ -2799,3 +2799,142 @@ for _l in _P340.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.35.0: القوائم الملكية ومركز الإعدادات الجديد
+_P350 = """
+مطفي|Off
+مفعّل|On
+بدون قفل|No lock
+جرّب|Test
+كل إعداد بمفتاح تشغيل وإطفاء واضح · الأخضر ✓ = مفعّل|Every setting has a clear on/off switch · green ✓ = on
+ابحث عن إعداد… مثلاً «قفل» أو «صوت»|Search settings… e.g. "lock" or "sound"
+تراجع|Undo
+حفظ التغييرات|Save changes
+لا تملك صلاحية لهذا القسم|You don't have permission for this section
+عندك %d تغييرات مش محفوظة|You have %d unsaved changes
+%d أجهزة|%d devices
+جهاز واحد|1 device
+ما في نسخة|No backup
+قبل %d يوم|%d days ago
+اليوم|Today
+غير متصل|Offline
+قاعدة البيانات|Database
+أجهزة البصمة|Fingerprint devices
+آخر نسخة احتياطية|Last backup
+الإصدار|Version
+رقم هذا الجهاز|This machine's ID
+تطوير|Developed by
+SQLite (مدمجة)|SQLite (built-in)
+عندك تغييرات مش محفوظة بالتفضيلات. تسكّر بدون حفظ؟|You have unsaved preference changes. Close without saving?
+المظهر والألوان|Appearance & colors
+نهاري، ليلي، التصاميم|Light, dark, themes
+تفضيلات البرنامج|Program preferences
+الخط، القفل، الصفحة الأولى|Font, lock, start page
+الإشعارات والتنبيهات|Notifications & alerts
+الصوت، التذكير، التأخير|Sound, reminders, delays
+الشركة والتقارير|Company & reports
+الشعار، الترويسة، الطابعة|Logo, letterhead, printer
+الرواتب|Payroll
+القواعد، الإقفال، الزيادات|Rules, closing, raises
+SQL Server، النسخ|SQL Server, backups
+الفحص والصيانة|Checks & maintenance
+فحص الشبكة والسرعة وإصلاح|Network, speed checks and repair
+المستخدمون والأمان|Users & security
+الصلاحيات، السجل، الترخيص|Permissions, audit, license
+الأجهزة والربط|Devices & integrations
+السحب، الجوال، تيليجرام|Pulling, mobile, Telegram
+عن البرنامج|About
+الإصدار والتحديث|Version & updates
+الأمان والإغلاق|Security & closing
+قفل تلقائي|Auto lock
+بيقفل البرنامج إذا ما في حركة|Locks the program when idle
+اسأل قبل الإغلاق|Ask before closing
+رسالة تأكيد لما تسكّر البرنامج|Confirmation when you close the program
+نسخة احتياطية عند الإغلاق|Backup on close
+بتنحفظ نسخة تلقائياً كل ما تسكّر|A backup is saved every time you close
+يشتغل مع ويندوز وبالخلفية|Run with Windows in the background
+مهم للسيرفر: السحب والجوال وتيليجرام بيضلوا شغّالين|Important for the server: pulling, mobile and Telegram keep running
+الواجهة|Interface
+حركات الواجهة|Interface animations
+أطفيها إذا الجهاز بطيء (وضع الأداء)|Turn off on slow machines (performance mode)
+ساعة 12 ساعة|12-hour clock
+ص / م بدل 24 ساعة|AM / PM instead of 24 hours
+الصفحة الأولى|Start page
+بتفتح أول ما تدخل البرنامج|Opens first when you sign in
+حجم الخط والواجهة|Font & interface size
+بيتطبّق بعد إعادة التشغيل|Applies after restart
+التشغيل|Operation
+فحص النظام عند الفتح|System check on start
+بيفحص الشبكة والقاعدة والأجهزة تلقائياً|Checks network, database and devices automatically
+رمز العملة|Currency symbol
+بيظهر جنب المبالغ بالكشوفات|Shown next to amounts in sheets
+الإشعارات على الشاشة|On-screen notifications
+صوت الإشعار|Notification sound
+صوت مع كل إشعار جديد (إلا بساعات الهدوء)|A sound with every new notification (except quiet hours)
+الجرس بيضوي|Glowing bell
+الجرس فوق بيضل يضوي لحد ما تضغط «شفته»|The bell keeps glowing until you press "Seen"
+مين ما عنده دوام بكرة|Who's off tomorrow
+تذكير يومي بالإجازات والراحات|Daily reminder of leaves and rest days
+إذا ما شفته، ذكّرني|If I miss it, remind me
+تكرار الإشعار لحد ما تشوفه|Repeat the notification until you see it
+ساعات الهدوء|Quiet hours
+الإشعار بيوصل بدون صوت|Notifications arrive silently
+التنبيهات التلقائية (فحص النظام كل نص ساعة)|Automatic alerts (system check every 30 minutes)
+بطء الاتصال بالقاعدة|Slow database connection
+نبّهني إذا الاتصال أبطأ من|Alert me if the connection is slower than
+امتلاء قاعدة البيانات|Database almost full
+نبّهني إذا امتلأت أكثر من|Alert me if it is fuller than
+تأخّر النسخة الاحتياطية|Overdue backup
+نبّهني إذا مرّ على آخر نسخة|Alert me if the last backup is older than
+حجم سجل التدقيق|Audit log size
+نبّهني إذا تجاوز|Alert me if it exceeds
+توقف جهاز بصمة|Fingerprint device down
+نبّهني إذا جهاز ما ردّ|Alert me if a device stops responding
+إرسال لتيليجرام المدير|Send to the manager's Telegram
+من إعدادات «تقارير آلية»|From the "Automatic reports" settings
+لا تكرّر|Don't repeat
+كل ربع ساعة|Every 15 minutes
+كل نص ساعة|Every 30 minutes
+كل ساعة|Every hour
+كل ساعتين|Every 2 hours
+من|From
+لـ|to
+ابحث عن صفحة…|Search pages…
+الشهر الحالي|This month
+مباشر الآن|Live now
+كشف الشهر|Month sheet
+الحالة|Status
+موظفين|Employees
+مفتوح|Open
+مراجعة|Reviewed
+معتمد|Approved
+مدفوع|Paid
+مقفل|Closed
+اضغط لفتح كشف الرواتب|Click to open the payroll sheet
+حاضر|Present
+إجازة / راحة|Leave / rest
+ما بصم|Not punched
+من %d|of %d
+عدّاد حي · بيتحدّث كل ما تفتح القائمة|Live counter · refreshes every time you open the menu
+المفضلة|Favorites
+آخر نشاط|Recent activity
+ما في نشاط بعد|No activity yet
+بكرة|Tomorrow
+%d موظفين ما عندهم دوام|%d employees are off
+الكل عنده دوام بكرة|Everyone works tomorrow
+إضافة موظف|Add employee
+استيراد من Excel|Import from Excel
+حضور اليوم|Today's attendance
+مين إجازة بكرة؟|Who's off tomorrow?
+إقفال رواتب الشهر|Close the month's payroll
+كشف حساب الموظفين|Employee statements
+بحث سريع|Quick search
+للإغلاق|to close
+للمجموعات|for groups
+للفتح|to open
+جديد|New
+"""
+for _l in _P350.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

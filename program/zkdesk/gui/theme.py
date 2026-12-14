@@ -803,7 +803,7 @@ def _restyle(w):
     if orig is None or cur != w.property("_applied"):
         orig = cur
     top = w.window()
-    if (top and top.objectName() == "loginwin") or w.property("royal_fixed"):
+    if (top and (top.objectName() == "loginwin" or top.property("royal_fixed"))) or w.property("royal_fixed"):
         new = orig                                     # 100.31.0: الدائرة الملكية ولوحة المداومين مصمّمة للوضعين — بلا تحويل ألوان
     else:
         new = darkmap.convert(orig) if DARK and not (top and top.objectName() == "authwin") else royal(orig)

@@ -179,8 +179,8 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     assert not w.nav_tabs[w.nav_group_of["employees"]][0].isChecked()
     assert all(h.isHidden() for _, h in w.nav_tabs)
     w._drop_group(w.nav_group_of["employees"]); pop = w._popup
-    assert [t.key for t in pop.tiles][:2] == ["liveboard", "employees"]        # 100.16.0: لوحة الدوام المباشرة أول المجموعة
-    pop.tiles[1].click(); assert w.cur == "employees" and w.nav_tabs[w.nav_group_of["employees"]][0].isChecked()
+    assert pop.hero_key == "liveboard" and pop.tiles[0].key == "employees"   # 100.35.0: لوحة الدوام المباشرة هي البطاقة الكبيرة أول المجموعة
+    pop.tiles[0].click(); assert w.cur == "employees" and w.nav_tabs[w.nav_group_of["employees"]][0].isChecked()
     w.open("home")
     for pg_key in ("employees", "departments", "devices", "charts", "eos", "files", "letters", "schedule"):
         w.open(pg_key); assert not w.page(pg_key).grab().isNull()
