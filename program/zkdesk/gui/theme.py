@@ -843,10 +843,14 @@ def apply(app, dark=False):
     if not _FILTER:
         _FILTER.append(_Restyler()); app.installEventFilter(_FILTER[0])
     base = royal(QSS + PAGE_QSS.replace("@TICK@", '"%s"' % _TICK[0]) + LIGHT_QSS) + ROYAL_QSS
-    app.setPalette(_palette(app, DARK))
     from . import scrollfx                      # 100.32.0: شريط تمرير ذهبي + «↑ للأعلى» بكل الصفحات الطويلة
     scrollfx.install(app)
-    app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK))
+    qss = (darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK)
+    if qss == app.styleSheet() and app.property("_aurex_dark") == DARK:
+        return                                  # 100.35.2: نفس الثيم مطبّق — ما في داعي نعيد تلوين كل الشاشات
+    app.setProperty("_aurex_dark", DARK)
+    app.setPalette(_palette(app, DARK))
+    app.setStyleSheet(qss)
     for w in app.allWidgets():
         _restyle(w); QWidget.update(w)
 
