@@ -1047,7 +1047,8 @@ class HomeBody2(QWidget):
         if getattr(self, "_last_fit", None) != rows:
             self._last_fit = rows; self.strip.refill()
         for w in self.bottom:
-            w.setVisible(avail >= 700)
+            w.setVisible(avail >= 840)                                  # 100.31.1: كان يُقصّ على شاشات 1920×1080
+        self.secline.setVisible(avail >= 1000)
         self.ratio.setVisible(avail >= 560)
         self.strip.setVisible(avail >= 430)
         for w in (self.quick,):
