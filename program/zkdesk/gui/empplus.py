@@ -132,7 +132,7 @@ def tab_basic(dlg, e, pg):
     s4.form.addRow("", R.check("notify_wa", "استلام إشعارات واتساب", 1, "#16A34A")); s4.form.addRow("", R.check("notify_mail", "استلام كشف الراتب بالبريد", 1))
     s5 = section("التعيين والقسم", "dept")
     dlg.lbl_service = ro()
-    for lbl, w in (("القسم", dlg.dept), ("المسمى الوظيفي", dlg.job), ("الوردية الثابتة", dlg.shift), ("نظام التناوب", dlg.pat), ("بداية دورة التناوب", dlg.pat_start),
+    for lbl, w in (("القسم", dlg.dept), ("المسمى الوظيفي", dlg.job),          # 100.32.0: الوردية والتناوب انتقلوا لصفحة «الدوام وأيام الراحة»
                    ("تاريخ التعيين", dlg.hire), ("مدة الخدمة", dlg.lbl_service)):
         s5.form.addRow(_T(lbl), w)
     s6 = section("الحالة والملاحظات", "check")
@@ -173,23 +173,75 @@ def tab_address(dlg, e, pg):
 
 
 # ---------------------------------------------------------------- الدوام والعمل
+DAY_ORDER = (5, 6, 0, 1, 2, 3, 4)          # السبت أولاً (رقم اليوم = weekday: 0 الاثنين … 6 الأحد)
+BULB_QSS = ("QPushButton{border-radius:12px;padding:6px 10px;font-weight:900;font-size:13px;border:1.5px solid #E2E8F0;background:#F8FAFC;color:#94A3B8}"
+            "QPushButton:checked{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #FFF3C4,stop:1 #FFF8E6);border:1.5px solid #E9C46A;color:#8A6A1E}")
+
+
 def tab_work(dlg, e, pg):
+    """100.32.0: «نظام الدوام» — دوام خاص لهذا الموظف (كل يوم بيضوّي أو بيطفي ولكل يوم وقته) أو حسب الورديات."""
+    from .. import attendance as A
+    from .pages import TimePick
     R = dlg.rx
-    s1 = section("طبيعة العمل وأيام الراحة", "shift")
+    s1 = section("نظام الدوام وأيام الراحة", "shift")
     s1.form.addRow(_T("طبيعة العمل"), wide(Seg(dlg.work_nature, "blue")))
-    s1.form.addRow(_T("مكان العمل"), dlg.work_loc); s1.form.addRow(_T("ساعات العمل يومياً"), R.float("daily_hours", 8, 0, 24, dec=1))
-    hw = QWidget(); hh = QHBoxLayout(hw); hh.setContentsMargins(0, 0, 0, 0); hh.setSpacing(8)
-    ws, we = R.hhmm("work_start"), R.hhmm("work_end")
-    for lb_, w_ in ((_T("من"), ws), (_T("إلى"), we)):
-        hh.addWidget(QLabel(lb_)); hh.addWidget(w_)
-    hh.addStretch(1)
-    if not getattr(dlg, "can_hours", True):
-        ws.setEnabled(False); we.setEnabled(False); ws.setToolTip(_T("ليس لديك صلاحية تعديل وقت الدوام"))
-    s1.form.addRow(_T("وقت دوام خاص بهذا الموظف (فارغ = حسب الوردية)"), wide(hw))
+    s1.form.addRow(_T("مكان العمل"), dlg.work_loc)
+    mode = QWidget(); mh = QHBoxLayout(mode); mh.setContentsMargins(0, 0, 0, 0); mh.setSpacing(6)
+    dlg._m_custom, dlg._m_shift = QPushButton("🗓  " + _T("دوام خاص لهذا الموظف")), QPushButton("🔄  " + _T("حسب الورديات"))
+    for b_ in (dlg._m_custom, dlg._m_shift):
+        b_.setCheckable(True); b_.setAutoExclusive(True); b_.setMinimumHeight(40); b_.setCursor(Qt.PointingHandCursor); b_.setObjectName("seg"); mh.addWidget(b_, 1)
+    s1.form.addRow(wide(mode))
+    # --- لوحة الدوام الخاص: سطر لكل يوم
+    cust = QWidget(); cv = QVBoxLayout(cust); cv.setContentsMargins(0, 0, 0, 0); cv.setSpacing(5)
+    quick = QHBoxLayout(); quick.setSpacing(5); ql = QLabel(_T("سريع:")); ql.setStyleSheet("font-weight:800;color:#64748B"); quick.addWidget(ql)
+    plan = A.day_plan(e)
+    ws, we = str(e.get("work_start") or ""), str(e.get("work_end") or "")
+    if not plan and ws and we:                       # من النسخة القديمة: وقت خاص واحد لكل أيام الدوام
+        off = set(str(e.get("rest_days") or "4").split(","))
+        plan = {d: (ws, we) for d in range(7) if str(d) not in off}
+    dlg._days = {}
+    for d in DAY_ORDER:
+        row = QHBoxLayout(); row.setSpacing(6)
+        bulb = QPushButton(); bulb.setCheckable(True); bulb.setFixedWidth(112); bulb.setStyleSheet(BULB_QSS); bulb.setCursor(Qt.PointingHandCursor)
+        hm = plan.get(d) or ("08:00", "16:00")
+        a, b = TimePick(hm[0]), TimePick(hm[1]); hrs = QLabel(); hrs.setMinimumWidth(86); hrs.setAlignment(Qt.AlignCenter)
+        bulb.setChecked(d in plan if plan else d not in (4,))
+        row.addWidget(bulb); fr = QLabel(_T("من")); row.addWidget(fr); row.addWidget(a); to = QLabel(_T("لـ")); row.addWidget(to); row.addWidget(b); row.addStretch(); row.addWidget(hrs)
+        cv.addLayout(row); dlg._days[d] = (bulb, a, b, hrs)
+        for sig in (bulb.toggled, a.timeChanged, b.timeChanged):
+            sig.connect(lambda *_: _work_refresh(dlg))
+    for text, hours in (("8 ساعات", 8), ("10 ساعات", 10), ("12 ساعة", 12)):
+        qb = QPushButton(_T(text)); qb.setCursor(Qt.PointingHandCursor); qb.clicked.connect(lambda _=False, h=hours: _work_quick(dlg, h)); quick.addWidget(qb)
+    cp = QPushButton(_T("نسخ أول يوم دوام لكل الأيام")); cp.setCursor(Qt.PointingHandCursor); cp.clicked.connect(lambda: _work_quick(dlg, None)); quick.addWidget(cp); quick.addStretch()
+    cv.insertLayout(0, quick)
+    dlg._custom_box = wide(cust); s1.form.addRow(dlg._custom_box)
+    # --- لوحة الورديات: الوردية/التناوب + أيام الراحة (بتضوّي = دوام، مطفية = راحة)
+    shw = QWidget(); sv = rtl_form_layout(shw)
+    sv.addRow(_T("الوردية"), dlg.shift); sv.addRow(_T("نظام التناوب"), dlg.pat); sv.addRow(_T("بداية دورة التناوب"), dlg.pat_start)
     days = QWidget(); dh = QHBoxLayout(days); dh.setContentsMargins(0, 0, 0, 0); dh.setSpacing(6)
-    for c in dlg.rest:
-        dh.addWidget(c, 1)
-    s1.form.addRow(_T("أيام الراحة الأسبوعية (فارغ = حسب الوردية)"), wide(days))
+    for d in DAY_ORDER:
+        c = dlg.rest[d]; c.setStyleSheet(BULB_QSS); dh.addWidget(c, 1); c.toggled.connect(lambda *_: _work_refresh(dlg))
+    sv.addRow(_T("أيام الدوام (المضوّي = دوام · المطفي = راحة)"), days)
+    dlg._shift_box = wide(shw); s1.form.addRow(dlg._shift_box)
+    # rest buttons قديماً «مضغوط = راحة» → هون «مضوّي = دوام»: نعكس الحالة بالعرض ونرجعها عند الحفظ
+    for d in range(7):
+        dlg.rest[d].setChecked(not dlg.rest[d].isChecked())
+    if not str(e.get("rest_days") or "").strip():
+        sh = next((x for x in dlg.repo.shifts() if x["id"] == e.get("shift_id")), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+        off = set(str((sh or {}).get("weekend") or "4,5").split(","))
+        for d in range(7):
+            dlg.rest[d].setChecked(str(d) not in off)
+    dlg.work_sum = QLabel(); dlg.work_sum.setWordWrap(True)
+    dlg.work_sum.setStyleSheet("background:#F0FDF4;color:#166534;border:1px solid #BBF7D0;border-radius:12px;padding:8px 10px;font-weight:800")
+    s1.form.addRow(wide(dlg.work_sum))
+    dlg._m_custom.toggled.connect(lambda *_: _work_refresh(dlg)); dlg._m_shift.toggled.connect(lambda *_: _work_refresh(dlg))
+    dlg.shift.currentIndexChanged.connect(lambda *_: _work_refresh(dlg)); dlg.pat.currentIndexChanged.connect(lambda *_: _work_refresh(dlg))
+    (dlg._m_custom if plan else dlg._m_shift).setChecked(True)
+    if not getattr(dlg, "can_hours", True):
+        for w_ in (dlg._m_custom, dlg._m_shift, cust):
+            w_.setEnabled(False)
+        dlg._m_custom.setToolTip(_T("ليس لديك صلاحية تعديل وقت الدوام"))
+    _work_refresh(dlg)
     s2 = section("التأخير والاستراحة والسماحيات", "shift")
     for lbl, w in (("سماح التأخير (دقيقة)", R.int("late_grace", 10, 0, 240)), ("سماح الخروج المبكر (دقيقة)", R.int("early_grace", 5, 0, 240)),
                    ("مدة الاستراحة (دقيقة)", R.int("break_min", 0, 0, 480)), ("حد الغياب بلا عذر بالشهر (أيام)", R.int("absent_limit", 3, 0, 31))):
@@ -206,7 +258,79 @@ def tab_work(dlg, e, pg):
     s4.box.addWidget(_hint("هذه القيم تُحفظ مع ملف الموظف لتكون مرجعاً للإدارة عند الاحتساب والمراجعة."))
     s5 = section("الورديات البديلة", "shift")
     s5.form.addRow(_T("أسماء الورديات"), wide(R.line("alt_shifts", "مثال: مسائية، رمضان")))
-    pg.add(s1, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1)
+    pg.add_full(s1); pg.add(s2, 0); pg.add(s3, 1); pg.add(s4, 1); pg.add(s5, 0)
+
+
+def rtl_form_layout(w):
+    from PySide6.QtWidgets import QFormLayout
+    f = QFormLayout(w); f.setContentsMargins(0, 0, 0, 0); f.setLabelAlignment(Qt.AlignLeading | Qt.AlignVCenter); return f
+
+
+def _mins(a, b):
+    from .. import attendance as A
+    return (A._m(b) - A._m(a)) % 1440 or 1440
+
+
+def _hm(mins):
+    return ("%d %s" % (mins // 60, _T("ساعات"))) if mins % 60 == 0 else "%d:%02d %s" % (mins // 60, mins % 60, _T("ساعة"))
+
+
+def _work_quick(dlg, hours):
+    on = [d for d in DAY_ORDER if dlg._days[d][0].isChecked()] or list(DAY_ORDER)
+    first = dlg._days[on[0]]
+    from PySide6.QtCore import QTime
+    for d in DAY_ORDER:
+        bulb, a, b, _ = dlg._days[d]
+        if not bulb.isChecked():
+            continue
+        if hours is None:
+            a.setTime(first[1].time()); b.setTime(first[2].time())
+        else:
+            st = a.time(); b.setTime(QTime(st.hour(), st.minute()).addSecs(int(hours * 3600)))
+    _work_refresh(dlg)
+
+
+def work_plan(dlg):
+    """{يوم: (من، إلى)} للأيام المضوّية بالدوام الخاص."""
+    return {d: (a.time().toString("HH:mm"), b.time().toString("HH:mm")) for d, (bulb, a, b, _) in dlg._days.items() if bulb.isChecked()}
+
+
+def _work_refresh(dlg):
+    if not hasattr(dlg, "work_sum") or not hasattr(dlg, "_days"):
+        return
+    from .. import attendance as A
+    custom = dlg._m_custom.isChecked()
+    dlg._custom_box.setVisible(custom); dlg._shift_box.setVisible(not custom)
+    names = A.DAYS_AR
+    if custom:
+        tot = 0
+        for d, (bulb, a, b, hrs) in dlg._days.items():
+            on = bulb.isChecked(); bulb.setText(("💡  " if on else "💤  ") + _T(names[d]))
+            for w_ in (a, b):
+                w_.setEnabled(on)
+            if on:
+                m = _mins(a.time().toString("HH:mm"), b.time().toString("HH:mm")); tot += m
+                hrs.setText(_hm(m)); hrs.setStyleSheet("background:#ECFDF5;color:#166534;border-radius:9px;padding:3px 8px;font-weight:900")
+            else:
+                hrs.setText(_T("راحة")); hrs.setStyleSheet("color:#94A3B8;font-weight:800")
+        on = [d for d in DAY_ORDER if dlg._days[d][0].isChecked()]
+        off = [_T(names[d]) for d in DAY_ORDER if d not in on]
+        dlg.work_sum.setText("⏱  %s %s · %d %s%s" % (_hm(tot), _T("بالأسبوع"), len(on), _T("أيام دوام"),
+                                                     (" · " + _T("راحة:") + " " + "، ".join(off)) if off else ""))
+    else:
+        for d in range(7):
+            c = dlg.rest[d]; c.setText(("💡 " if c.isChecked() else "💤 ") + _T(names[d]))
+        sid = dlg.shift.currentData()
+        sh = next((x for x in dlg.repo.shifts() if x["id"] == sid), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+        on = [d for d in DAY_ORDER if dlg.rest[d].isChecked()]
+        if dlg.pat.currentData():
+            dlg.work_sum.setText("🔄  " + _T("على نظام تناوب «%s» — الأيام والأوقات حسب دورة التناوب.") % dlg.pat.currentText())
+        elif sh:
+            m = _mins(sh["start_t"], sh["end_t"])
+            dlg.work_sum.setText("📋  %s «%s»: %s %s %s %s  ·  %s  ·  %d %s  ·  %s %s" % (
+                _T("على وردية"), sh["name"], _T("من"), sh["start_t"], _T("لـ"), sh["end_t"], _hm(m), len(on), _T("أيام دوام"), _hm(m * len(on)), _T("بالأسبوع")))
+        else:
+            dlg.work_sum.setText(_T("ما في ورديات معرّفة — الدوام الافتراضي 08:00–16:00."))
 
 
 # ---------------------------------------------------------------- وظيفية إضافية
@@ -662,6 +786,19 @@ SALARY_KEYS = ("pay_cycle", "pay_day", "pay_method", "salary_from", "month_days"
 
 def collect(dlg):
     d = dlg.rx.collect()
+    if hasattr(dlg, "_days"):                        # 100.32.0: نظام الدوام
+        from .. import attendance as A
+        if dlg._m_custom.isChecked():
+            plan = work_plan(dlg)
+            d["day_hours"] = A.plan_str(plan); d["work_start"] = d["work_end"] = ""
+            d["rest_days"] = ",".join(str(x) for x in range(7) if x not in plan)
+        else:
+            d["day_hours"] = ""; d["work_start"] = d["work_end"] = ""
+            off = ",".join(str(x) for x in range(7) if not dlg.rest[x].isChecked())
+            sid = dlg.shift.currentData()
+            sh = next((x for x in dlg.repo.shifts() if x["id"] == sid), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+            same = set(off.split(",")) - {""} == set(str((sh or {}).get("weekend") or "4,5").split(",")) - {""}
+            d["rest_days"] = "" if same else off            # نفس عطلة الوردية = يتبع الوردية لو تغيّرت لاحقاً
     d["device_priv"] = int(d.get("device_priv") or 0)
     d["fp_fingers"] = ",".join(str(i) for i, b in enumerate(dlg._fing) if b.isChecked())
     d["fp_color"] = dlg._fpcol

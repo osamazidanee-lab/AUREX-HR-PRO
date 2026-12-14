@@ -174,7 +174,9 @@ EMP_NEW7 = [("rest_days", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEF
             ("work_nature", "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
 EMP_NEW9 = [("work_start", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),      # وقت دوام خاص بالموظف (فارغ = حسب الوردية)
-            ("work_end", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+            ("work_end", "NVARCHAR(5) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+            # 100.32.0: دوام خاص لكل يوم «يوم=HH:MM-HH:MM;…» (رقم اليوم: 0 الاثنين … 6 الأحد؛ اليوم الغائب = راحة)
+            ("day_hours", "NVARCHAR(200) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 EMP_NEW8 = [
     ('nickname', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
     ('mother_name', "NVARCHAR(60) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),

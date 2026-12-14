@@ -558,7 +558,7 @@ class LettersPage(Page):
         if not self.html or not self.need("export"):
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-        pr = QPrinter(QPrinter.HighResolution); dlg = QPrintDialog(pr, self)
+        pr = QPrinter(QPrinter.HighResolution); pages.pick_printer(pr); dlg = QPrintDialog(pr, self)
         if dlg.exec() == QPrintDialog.Accepted:
             pdf.print_doc(self._doc(), pr); self.log("طباعة خطاب")
 

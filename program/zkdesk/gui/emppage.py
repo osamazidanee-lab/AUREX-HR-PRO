@@ -71,6 +71,11 @@ BTN_QSS = {
               "QPushButton:hover{background:#EEF4FF;border-color:#93C5FD;color:#1D4ED8}QPushButton:disabled{background:#F1F5F9;color:#94A3B8;border-color:#E2E8F0}",
     "file": "QPushButton{background:#F0FDF4;color:#047857;border:1px solid #A7F3D0;border-radius:11px;padding:0 12px;font-weight:700}"
             "QPushButton:hover{background:#059669;color:#fff;border-color:#059669}QPushButton:disabled{background:#F1F5F9;color:#94A3B8;border-color:#E2E8F0}",
+    "hero": "QPushButton{background:rgba(255,255,255,22);color:#FFFFFF;border:1px solid rgba(233,196,106,120);border-radius:11px;padding:0 12px;font-weight:800}"
+            "QPushButton:hover{background:rgba(233,196,106,70)}QPushButton:disabled{color:rgba(255,255,255,90);border-color:rgba(255,255,255,40)}"
+            "QPushButton::menu-indicator{width:0}",
+    "herogold": "QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none;border-radius:11px;padding:0 14px;font-weight:900}"
+                "QPushButton:hover{background:#F3D98B}QPushButton:disabled{background:rgba(255,255,255,40);color:rgba(255,255,255,120)}",
 }
 
 
@@ -250,6 +255,59 @@ class DeleteEmployeesDialog(QDialog):
         row.addWidget(cancel); row.addWidget(self.go); body.addLayout(row)
 
 
+class RowActions(QFrame):
+    """100.32.0: أيقونات صغيرة جنب اسم الموظف بالسطر اللي تحت الماوس — 🪪 بطاقة · ✎ تعديل · 🗑 حذف."""
+    QSS = ("QFrame#rowact{background:transparent;border:none}"
+           "QPushButton{border-radius:8px;font-size:14px;font-weight:900;padding:0}"
+           "QPushButton#ra_card{background:#EFF6FF;border:1px solid #BFDBFE;color:#1D4ED8}"
+           "QPushButton#ra_edit{background:#FFFBEB;border:1px solid #FDE68A;color:#B45309}"
+           "QPushButton#ra_del{background:#FEF2F2;border:1px solid #FECACA;color:#DC2626}"
+           "QPushButton:hover{border-width:2px}QPushButton:disabled{background:#F1F5F9;border-color:#E2E8F0;color:#CBD5E1}")
+
+    def __init__(self, page):
+        t = page.t; super().__init__(t.viewport()); self.page, self.t, self.row = page, t, -1
+        self.setObjectName("rowact"); self.setProperty("royal_fixed", True); self.setStyleSheet(self.QSS)
+        h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4); self.btns = {}
+        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
+            b = QPushButton(ic); b.setObjectName("ra_" + key); b.setFixedSize(28, 28); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip))
+            b.clicked.connect(lambda _=False, f=fn: self._go(f)); h.addWidget(b); self.btns[key] = b
+        self.adjustSize(); self.hide()
+        t.setMouseTracking(True); t.viewport().setMouseTracking(True); t.viewport().installEventFilter(self)
+        t.verticalScrollBar().valueChanged.connect(lambda *_: self.place(self.row))
+
+    def eventFilter(self, o, e):
+        from PySide6.QtCore import QEvent
+        if e.type() == QEvent.MouseMove:
+            self.place(self.t.rowAt(e.position().toPoint().y()))
+        elif e.type() == QEvent.Leave:
+            from PySide6.QtGui import QCursor
+            if not self.geometry().contains(self.t.viewport().mapFromGlobal(QCursor.pos())):
+                self.place(-1)
+        return False
+
+    def place(self, row):
+        self.row = row
+        if row < 0 or row >= self.t.rowCount() or self.t.isRowHidden(row):
+            return self.hide()
+        r = self.t.visualRect(self.t.model().index(row, 1))
+        if not r.isValid() or r.height() <= 0:
+            return self.hide()
+        pg = self.page
+        self.btns["edit"].setEnabled(bool(pg.can("employees.edit")) and pg.can_act("edit"))
+        self.btns["del"].setEnabled(bool(pg.can("employees.delete")) and pg.can_act("delete"))
+        rtl = self.t.layoutDirection() == Qt.RightToLeft
+        x = r.left() + 6 if rtl else r.right() - self.width() - 6
+        self.move(x, r.top() + (r.height() - self.height()) // 2); self.show(); self.raise_()
+
+    def _go(self, fn):
+        row = self.row
+        if 0 <= row < self.t.rowCount():
+            if row not in {i.row() for i in self.t.selectionModel().selectedRows()}:
+                self.t.selectRow(row)
+            self.t.setCurrentCell(row, 1)
+        fn()
+
+
 class EmployeesPage(Page):
     # رقم البصمة ظاهر دائماً (طلب سابق: "رقم الموظف واسمه ورقم البصمة يكون موجود بأي مكان").
     # الاسم الإنجليزي انتقل للوحة التفاصيل لتخفيف الجدول.
@@ -276,7 +334,9 @@ class EmployeesPage(Page):
         tv.addWidget(self.t, 1)
         body.addWidget(tcard, 1)
         self.detail = EmpDetail(self); body.addWidget(self.detail)
+        self.detail.hide()                         # 100.32.0: الجدول ياخد الشاشة؛ التفاصيل من «بطاقة الموظف» جنب الاسم
         self.v.addLayout(body, 1)
+        self.rowact = RowActions(self)
         QShortcut(QKeySequence.Delete, self.t, activated=self.on_del)
         self.detail.show_none()
         self.refresh()
@@ -287,10 +347,10 @@ class EmployeesPage(Page):
         hero.setStyleSheet("QFrame#emphero{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border-radius:22px}")
         from .bg import BannerFX
         hero._fx = BannerFX(hero)                     # 100.11.0: حركة أشكال على لافتة الموظفين
-        h = QHBoxLayout(hero); h.setContentsMargins(18, 14, 18, 14); h.setSpacing(14)
-        il = QLabel(); il.setPixmap(theme.lux("emp", 54).pixmap(54, 54)); il.setStyleSheet("background:transparent"); h.addWidget(il)
+        h = QHBoxLayout(hero); h.setContentsMargins(16, 8, 16, 8); h.setSpacing(10)
+        il = QLabel(); il.setPixmap(theme.lux("emp", 42).pixmap(42, 42)); il.setStyleSheet("background:transparent"); h.addWidget(il)
         tv = QVBoxLayout(); tv.setSpacing(2)
-        t = QLabel(T("الموظفون")); t.setStyleSheet("color:#FFFFFF;font-size:24px;font-weight:900;background:transparent"); tv.addWidget(t)
+        t = QLabel(T("الموظفون")); t.setStyleSheet("color:#FFFFFF;font-size:21px;font-weight:900;background:transparent"); tv.addWidget(t)
         s = QLabel("🔒 " + T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
         tv.addWidget(s); h.addLayout(tv); h.addStretch()
         self.stat = [StatTile("إجمالي الموظفين", "emp", "#60A5FA", lambda: self._set_status("all")),
@@ -299,44 +359,51 @@ class EmployeesPage(Page):
                      StatTile("الأقسام", "dept", "#A78BFA"),
                      StatTile("بصموا اليوم", "finger", "#FBBF24")]
         for c in self.stat:
-            c.setMinimumWidth(128); h.addWidget(c)
+            c.setMinimumWidth(104); h.addWidget(c)
+        h.addSpacing(8)
+        # 100.32.0: أزرار الصفحة فوق بالشريط (والتعديل/الحذف/البطاقة جنب كل اسم بالجدول)
+        hb = lambda text, fn, ic, perm, kind="hero", tip="": tool_btn(text, fn, ic, perm, kind, tip, 40)
+        self.add_btn = hb("إضافة موظف", self.on_add, "new", "employees.add", "herogold"); h.addWidget(self.add_btn)
+        h.addWidget(hb("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit"))
+        h.addWidget(hb("تصدير", self.on_export, "download", "export", "hero", "تصدير الجدول كما يظهر"))
+        more = QPushButton("⋯"); more.setFixedSize(40, 40); more.setStyleSheet(BTN_QSS["hero"]); more.setCursor(Qt.PointingHandCursor); more.setToolTip(T("المزيد"))
+        from PySide6.QtWidgets import QMenu
+        m = QMenu(more)
+        m.addAction(theme.lux("download", 18), T("تصدير كامل Excel (للاستيراد)"), self.on_export_full)
+        m.addAction(theme.lux("upload", 18), T("استيراد Excel"), self.on_import_xlsx)
+        more.setMenu(m); h.addWidget(more)
         return hero
 
     def _build_tools(self):
+        """100.32.0: سطر واحد صغير — بحث صغير، القسم، الحالة، أجهزة البصمة، والعدد."""
         card = QFrame(); card.setObjectName("emptools")
-        card.setStyleSheet("QFrame#emptools{background:#FFFFFF;border:1px solid #DBE4F5;border-radius:18px}")
-        v = QVBoxLayout(card); v.setContentsMargins(14, 12, 14, 12); v.setSpacing(10)
-        r1 = QHBoxLayout(); r1.setSpacing(8)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎  ابحث بالاسم، رقم الموظف، رقم البصمة، الهاتف أو المسمى..."))
-        self.q.setClearButtonEnabled(True); self.q.setFixedHeight(40)
-        self.q.setStyleSheet("QLineEdit{background:#F8FAFC;border:1px solid #D5DEF5;border-radius:12px;padding:0 12px;font-size:13px}QLineEdit:focus{border:2px solid #3B82F6;background:#FFFFFF}")
-        # فلترة البحث/القسم/الحالة تتم بالذاكرة فقط (بلا استعلامات) + تأخير قصير أثناء الكتابة — انظر refresh()
+        card.setStyleSheet("QFrame#emptools{background:#FFFFFF;border:1px solid #DBE4F5;border-radius:14px}")
+        v = QVBoxLayout(card); v.setContentsMargins(10, 6, 10, 6); v.setSpacing(0)
+        r1 = QHBoxLayout(); r1.setSpacing(6)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎  بحث…"))
+        self.q.setToolTip(T("ابحث بالاسم، رقم الموظف، رقم البصمة، الهاتف أو المسمى"))
+        self.q.setClearButtonEnabled(True); self.q.setFixedHeight(34); self.q.setFixedWidth(230)
+        self.q.setStyleSheet("QLineEdit{background:#F8FAFC;border:1px solid #D5DEF5;border-radius:10px;padding:0 10px;font-size:13px}QLineEdit:focus{border:2px solid #C99A2E;background:#FFFFFF}")
         self._search_timer = QTimer(self); self._search_timer.setSingleShot(True); self._search_timer.setInterval(250)
         self._search_timer.timeout.connect(self._apply_filter); self.q.textChanged.connect(lambda: self._search_timer.start())
-        r1.addWidget(self.q, 1)
-        self.dept = QComboBox(); self.dept.setFixedHeight(40); self.dept.setMinimumWidth(170); self.dept.currentIndexChanged.connect(self._apply_filter); r1.addWidget(self.dept)
+        r1.addWidget(self.q)
+        self.dept = QComboBox(); self.dept.setFixedHeight(34); self.dept.setMinimumWidth(150); self.dept.currentIndexChanged.connect(self._apply_filter); r1.addWidget(self.dept)
         self._seg = {}
-        for key, text in (("all", "الكل"), ("active", "النشطون"), ("inactive", "المعطَّلون")):
-            b = QPushButton(T(text)); b.setObjectName("seg"); b.setCheckable(True); b.setFixedHeight(40); b.setCursor(Qt.PointingHandCursor)
+        for key, text in (("active", "النشطون"), ("inactive", "المعطَّلون"), ("all", "الكل")):
+            b = QPushButton(T(text)); b.setObjectName("seg"); b.setCheckable(True); b.setFixedHeight(34); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self._set_status(k)); self._seg[key] = b; r1.addWidget(b)
         self._seg[self._status].setChecked(True)
-        v.addLayout(r1)
-        r2 = QHBoxLayout(); r2.setSpacing(6)
-        r2.addWidget(tool_btn("إضافة موظف", self.on_add, "new", "employees.add", "primary"))
-        r2.addWidget(tool_btn("تعديل", self.on_edit, "edit", "employees.edit"))
-        self.del_btn = tool_btn("حذف", self.on_del, "trash", "employees.delete", "danger", "حذف المحدَّد نهائياً من كل البرنامج (زر Delete)")
-        r2.addWidget(self.del_btn)
-        r2.addWidget(tool_btn("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit"))
-        r2.addWidget(tool_btn("بطاقة الموظف", self.on_card, "print", None))
-        r2.addWidget(vline())
-        r2.addWidget(tool_btn("تصدير", self.on_export, "download", "export", "file", "تصدير الجدول كما يظهر"))
-        r2.addWidget(tool_btn("تصدير كامل Excel", self.on_export_full, "download", "export", "file", "كل بيانات كل الموظفين — تصلح للاستيراد"))
-        r2.addWidget(tool_btn("استيراد Excel", self.on_import_xlsx, "upload", "employees.edit", "file"))
-        r2.addStretch()
-        self.count = QLabel(""); self.count.setStyleSheet("color:#475569;font-weight:800"); r2.addWidget(self.count)
-        v.addLayout(r2)
+        r1.addWidget(vline())
         # شريط أجهزة البصمة بألوانها: ضغطة على جهاز = عرض موظفيه فقط، وضغطة ثانية تلغي
-        self.legend = QHBoxLayout(); self.legend.setSpacing(6); v.addLayout(self.legend)
+        self.legend = QHBoxLayout(); self.legend.setSpacing(5); r1.addLayout(self.legend, 1)
+        self.count = QLabel(""); self.count.setStyleSheet("color:#475569;font-weight:800;font-size:12px"); r1.addWidget(self.count)
+        v.addLayout(r1)
+        # أزرار التعديل/الحذف/البطاقة الأصلية (مخفية) — تبقى للصلاحيات والاختصارات؛ الواجهة صارت أيقونات جنب الاسم
+        self.edit_btn = tool_btn("تعديل", self.on_edit, "edit", "employees.edit")
+        self.del_btn = tool_btn("حذف", self.on_del, "trash", "employees.delete", "danger", "حذف المحدَّد نهائياً من كل البرنامج (زر Delete)")
+        self.card_btn = tool_btn("بطاقة الموظف", self.on_card, "print", None)
+        for b_ in (self.edit_btn, self.del_btn, self.card_btn):
+            b_.setParent(card); b_.hide()
         return card
 
     # ------------------------------------------------------------------ التحميل والفلترة
@@ -462,6 +529,8 @@ class EmployeesPage(Page):
     def _on_select(self):
         sel = self.selected()
         self.del_btn.setText(T("حذف (%d)") % len(sel) if len(sel) > 1 else T("حذف"))
+        if not self.detail.isVisible():
+            return
         if not sel:
             return self.detail.show_none()
         if len(sel) > 1:
