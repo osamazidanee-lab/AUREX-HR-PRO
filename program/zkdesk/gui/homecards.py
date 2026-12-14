@@ -282,7 +282,7 @@ class RatioCard(Card):
         lv = QVBoxLayout(); lv.setSpacing(4); self.vals = {}
         for k, t, c in self.LEG:
             row = QHBoxLayout(); dot = QLabel(); dot.setFixedSize(10, 10); dot.setStyleSheet("background:%s;border-radius:3px" % c)
-            lb = QLabel(T(t)); lb.setObjectName("cardrow"); n = QLabel("0"); n.setObjectName("cardnum")
+            lb = ElideLabel(T(t)); lb.setObjectName("cardrow"); n = QLabel("0"); n.setObjectName("cardnum")
             row.addWidget(dot); row.addWidget(lb, 1); row.addWidget(n); lv.addLayout(row); self.vals[k] = n
         lv.addStretch(); self.ring = _Ring(); h.addLayout(lv, 1); h.addWidget(self.ring, 0, Qt.AlignVCenter)
 
@@ -371,7 +371,7 @@ class PendingCard(Card):
                 w.setAttribute(Qt.WA_TransparentForMouseEvents)
             h.addWidget(ic); h.addLayout(tv, 1); h.addWidget(v); self.body.addWidget(b); shown += 1
         if not shown:
-            e = QLabel(T("لا شيء بانتظارك الآن ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.body.addWidget(e)
+            e = ElideLabel(T("لا شيء بانتظارك الآن ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.body.addWidget(e)
         self.body.addStretch()
 
 
@@ -416,7 +416,7 @@ class SecurityCard(Card):
         self.rows = {}
         for key, text, target in (("attempts", "محاولات اختراق محظورة اليوم", "shield"), ("banned", "عناوين IP محظورة تلقائياً", "shield"), ("phones", "جوالات مرتبطة من الخارج", "emplink")):
             b = QPushButton(); b.setObjectName("secrow"); b.setCursor(Qt.PointingHandCursor); h = QHBoxLayout(b); h.setContentsMargins(4, 8, 4, 8)
-            t = QLabel(T(text)); t.setObjectName("cardrow"); n = QLabel("0"); n.setObjectName("secnum")
+            t = ElideLabel(T(text)); t.setObjectName("cardrow"); n = QLabel("0"); n.setObjectName("secnum")
             for w in (t, n):
                 w.setAttribute(Qt.WA_TransparentForMouseEvents)
             h.addWidget(t, 1); h.addWidget(n); b.clicked.connect(lambda _=False, k=target: self.open_section.emit(k))
@@ -487,7 +487,7 @@ class DevicesCard(Card):
                 w.setAttribute(Qt.WA_TransparentForMouseEvents)
             h.addWidget(ic); h.addLayout(tv, 1); h.addWidget(st); h.addWidget(n); self.list.addWidget(b)
         if not devs:
-            e = QLabel(T("لا توجد أجهزة بصمة بعد")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
+            e = ElideLabel(T("لا توجد أجهزة بصمة بعد")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
         try:
             self.next_at = datetime.strptime(data.get("next") or "", "%Y-%m-%d %H:%M:%S")
         except ValueError:
@@ -547,7 +547,7 @@ class MiniCard(Card):
                 b.setStyleSheet("color:%s;font-weight:800" % tint)
             h.addWidget(a, 1); h.addWidget(b); self.rows.addWidget(f)
         if not rows:
-            e = QLabel(T(empty)); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.rows.addWidget(e)
+            e = ElideLabel(T(empty)); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.rows.addWidget(e)
 
     def add_btn(self, text, target, solid=True):
         b = ElideButton(T(text)); b.setObjectName("cardbtn" if solid else "cardlink"); b.setCursor(Qt.PointingHandCursor)
@@ -1028,19 +1028,19 @@ class DocsCard(Card):
         _clear(self.list)
         for d in (docs or [])[:3]:
             f = QFrame(); f.setObjectName("minirow"); h = QHBoxLayout(f); h.setContentsMargins(9, 5, 9, 5)
-            a = QLabel("%s · %s" % (T(d["kind"]), d["name"])); a.setObjectName("cardrow")
+            a = ElideLabel("%s · %s" % (T(d["kind"]), d["name"])); a.setObjectName("cardrow")
             col = "#D92C40" if d["days"] <= 7 else ("#C8740D" if d["days"] <= 14 else "#3A6EE8")
             b = QLabel(T("بعد %d يوم") % d["days"] if d["days"] else T("اليوم")); b.setStyleSheet("color:%s;font-weight:900;font-size:11px" % col)
             h.addWidget(a, 1); h.addWidget(b); self.list.addWidget(f)
         if not docs:
-            e = QLabel(T("لا وثائق تنتهي قريباً ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
+            e = ElideLabel(T("لا وثائق تنتهي قريباً ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
 
 
 class OvertimeCard(Card):
     def __init__(self):
         super().__init__("تكلفة الإضافي هذا الشهر", "timer")
         self.big = QLabel("0"); self.big.setObjectName("cardbig"); self.big.setStyleSheet("font-size:30px"); self.body.addWidget(self.big)
-        self.sub2 = QLabel(""); self.sub2.setObjectName("cardmuted"); self.body.addWidget(self.sub2); self.body.addStretch()
+        self.sub2 = ElideLabel(""); self.sub2.setObjectName("cardmuted"); self.body.addWidget(self.sub2); self.body.addStretch()
 
     def fill(self, items):
         over = [i for i in items if i.get("month_over")]
@@ -1069,13 +1069,13 @@ class CoverageCard(Card):
             pct = a / max(1, n); col = "#22C46E" if pct >= .85 else ("#F5A524" if pct >= .6 else "#F0384B")
             if pct < .6 and worst is None:
                 worst = (name, n - a)
-            h = QHBoxLayout(); h.setSpacing(8); l = QLabel(name); l.setObjectName("cardrow"); l.setFixedWidth(86)
+            h = QHBoxLayout(); h.setSpacing(8); l = ElideLabel(name); l.setObjectName("cardrow"); l.setFixedWidth(86)
             bar = QFrame(); bar.setFixedHeight(7); bar.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 %s,stop:%.3f %s,stop:%.3f %s,stop:1 %s);border-radius:3px"
                                                                      % (col, pct, col, min(1, pct + .001), "#2A375E" if _dark() else "#EEF0F6", "#2A375E" if _dark() else "#EEF0F6"))
             n_ = QLabel("%d/%d" % (a, n)); n_.setObjectName("cardmuted")
             h.addWidget(l); h.addWidget(bar, 1); h.addWidget(n_); self.list.addLayout(h)
         if not rows:
-            e = QLabel(T("لا دوام مجدول الآن")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
+            e = ElideLabel(T("لا دوام مجدول الآن")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
         self.warn.setText(("⚠ " + T("نقص في %s: %d مطلوبين") % worst) if worst else "")
 
 

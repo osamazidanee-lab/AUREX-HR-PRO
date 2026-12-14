@@ -78,14 +78,14 @@ def test_long_text_elides_instead_of_cutting():
     b.show(); b.resize(400, 30); app.processEvents(); assert b.text() == "Pull now from all devices"
 
 
-def test_strip_text_never_cut_mid_word():
-    """أي نص سطر واحد بشريط التنبيهات إما يتسع كاملاً أو يُختصر بـ«…» مع النص الكامل بالتلميح (عرض الخط يختلف بين الأجهزة)."""
+def test_home_text_never_cut_mid_word():
+    """أي نص سطر واحد بالرئيسية (عدا لوحة المداومين المرسومة) إما يتسع كاملاً أو يُختصر بـ«…» مع النص الكامل بالتلميح (عرض الخط يختلف بين الأجهزة)."""
     try:
         for lang, w, h in (("en", 1860, 880), ("en", 1306, 630), ("ar", 1306, 630)):
             sc, hb = _body(lang, w, h)
             bad = []
-            for lb in hb.strip.findChildren(QLabel):
-                if not lb.isVisibleTo(hb) or not lb.text() or lb.wordWrap() or "<" in lb.text():
+            for lb in hb.findChildren(QLabel):
+                if not lb.isVisibleTo(hb) or not lb.text() or lb.wordWrap() or "<" in lb.text() or lb.width() <= 0:
                     continue
                 if lb.fontMetrics().horizontalAdvance(lb.text()) > lb.width() + 2:
                     if not isinstance(lb, homecards.ElideLabel) or lb.toolTip() != lb.text():
