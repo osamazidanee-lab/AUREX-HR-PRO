@@ -196,8 +196,14 @@ def tab_work(dlg, e, pg):
     quick = QHBoxLayout(); quick.setSpacing(5); ql = QLabel(_T("سريع:")); ql.setStyleSheet("font-weight:800;color:#64748B"); quick.addWidget(ql)
     plan = A.day_plan(e)
     ws, we = str(e.get("work_start") or ""), str(e.get("work_end") or "")
-    if not plan and ws and we:                       # من النسخة القديمة: وقت خاص واحد لكل أيام الدوام
-        off = set(str(e.get("rest_days") or "4").split(","))
+    dlg._legacy_hours = (ws, we)
+    if not plan and ws and we and not e.get("pattern_id"):   # من النسخة القديمة: وقت خاص واحد لكل أيام الدوام
+        # 100.32.1: أيام الراحة من ملف الموظف، وإذا فاضية فمن عطلة ورديته (مثل ما كان البرنامج يحسبها) — مش الجمعة بس
+        rd = str(e.get("rest_days") or "").strip()
+        if not rd:
+            sh0 = next((x for x in dlg.repo.shifts() if x["id"] == e.get("shift_id")), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+            rd = str((sh0 or {}).get("weekend") or "4,5")
+        off = set(x.strip() for x in rd.split(","))
         plan = {d: (ws, we) for d in range(7) if str(d) not in off}
     dlg._days = {}
     for d in DAY_ORDER:
@@ -794,6 +800,8 @@ def collect(dlg):
             d["rest_days"] = ",".join(str(x) for x in range(7) if x not in plan)
         else:
             d["day_hours"] = ""; d["work_start"] = d["work_end"] = ""
+            if dlg.pat.currentData() and any(getattr(dlg, "_legacy_hours", ("", ""))):
+                d["work_start"], d["work_end"] = dlg._legacy_hours     # 100.32.1: موظف تناوب بوقت خاص قديم: ما ينمسح وقته
             off = ",".join(str(x) for x in range(7) if not dlg.rest[x].isChecked())
             sid = dlg.shift.currentData()
             sh = next((x for x in dlg.repo.shifts() if x["id"] == sid), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)

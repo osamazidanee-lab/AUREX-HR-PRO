@@ -95,11 +95,12 @@ class StatTile(QFrame):
         super().__init__(); self.setObjectName("empstat"); self.on_click = on_click
         self.setStyleSheet("QFrame#empstat{background:rgba(255,255,255,30);border:1px solid rgba(255,255,255,60);border-radius:14px}"
                            "QFrame#empstat:hover{background:rgba(255,255,255,52)}")
-        h = QHBoxLayout(self); h.setContentsMargins(12, 8, 12, 8); h.setSpacing(10)
-        il = QLabel(); il.setPixmap(theme.lux(ic, 34, (color, color)).pixmap(34, 34)); il.setStyleSheet("background:transparent;border:none"); h.addWidget(il)
+        h = QHBoxLayout(self); h.setContentsMargins(10, 8, 10, 8); h.setSpacing(7)          # 100.32.1: مساحة أكبر للعنوان
+        il = QLabel(); il.setPixmap(theme.lux(ic, 30, (color, color)).pixmap(30, 30)); il.setStyleSheet("background:transparent;border:none"); h.addWidget(il)
         v = QVBoxLayout(); v.setSpacing(0)
         self.big = QLabel("0"); self.big.setStyleSheet("color:#FFFFFF;font-size:22px;font-weight:900;background:transparent;border:none"); v.addWidget(self.big)
-        c = QLabel(T(cap)); c.setStyleSheet("color:rgba(255,255,255,215);font-size:11px;font-weight:700;background:transparent;border:none"); v.addWidget(c)
+        from .homecards import ElideLabel
+        c = ElideLabel(T(cap)); c.setStyleSheet("color:rgba(255,255,255,215);font-size:11px;font-weight:700;background:transparent;border:none"); v.addWidget(c)
         h.addLayout(v); h.addStretch()
         if on_click:
             self.setCursor(Qt.PointingHandCursor); self.setToolTip(T("اضغط للتصفية"))
@@ -351,8 +352,9 @@ class EmployeesPage(Page):
         il = QLabel(); il.setPixmap(theme.lux("emp", 42).pixmap(42, 42)); il.setStyleSheet("background:transparent"); h.addWidget(il)
         tv = QVBoxLayout(); tv.setSpacing(2)
         t = QLabel(T("الموظفون")); t.setStyleSheet("color:#FFFFFF;font-size:21px;font-weight:900;background:transparent"); tv.addWidget(t)
-        s = QLabel("🔒 " + T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
-        tv.addWidget(s); h.addLayout(tv); h.addStretch()
+        from .homecards import ElideLabel
+        s = ElideLabel("🔒 " + T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
+        tv.addWidget(s); h.addLayout(tv, 1)
         self.stat = [StatTile("إجمالي الموظفين", "emp", "#60A5FA", lambda: self._set_status("all")),
                      StatTile("النشطون", "check", "#34D399", lambda: self._set_status("active")),
                      StatTile("المعطَّلون", "ban", "#FB7185", lambda: self._set_status("inactive")),
@@ -395,8 +397,16 @@ class EmployeesPage(Page):
         self._seg[self._status].setChecked(True)
         r1.addWidget(vline())
         # شريط أجهزة البصمة بألوانها: ضغطة على جهاز = عرض موظفيه فقط، وضغطة ثانية تلغي
-        self.legend = QHBoxLayout(); self.legend.setSpacing(5); r1.addLayout(self.legend, 1)
-        self.count = QLabel(""); self.count.setStyleSheet("color:#475569;font-weight:800;font-size:12px"); r1.addWidget(self.count)
+        # 100.32.1: شريط الأجهزة داخل منطقة تمرير أفقية — كثرة الأجهزة أو طول أسمائها ما بتعرّض الصفحة على الشاشات الصغيرة
+        from PySide6.QtWidgets import QScrollArea
+        leg_host = QWidget(); leg_host.setStyleSheet("background:transparent")
+        self.legend = QHBoxLayout(leg_host); self.legend.setSpacing(5); self.legend.setContentsMargins(0, 0, 0, 0)
+        leg_sc = QScrollArea(); leg_sc.setWidgetResizable(True); leg_sc.setFrameShape(QFrame.NoFrame); leg_sc.setWidget(leg_host)
+        leg_sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); leg_sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        leg_sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); leg_sc.setMinimumWidth(120); leg_sc.setFixedHeight(44)
+        r1.addWidget(leg_sc, 1)
+        from .homecards import ElideLabel
+        self.count = ElideLabel(""); self.count.setStyleSheet("color:#475569;font-weight:800;font-size:12px"); r1.addWidget(self.count)
         v.addLayout(r1)
         # أزرار التعديل/الحذف/البطاقة الأصلية (مخفية) — تبقى للصلاحيات والاختصارات؛ الواجهة صارت أيقونات جنب الاسم
         self.edit_btn = tool_btn("تعديل", self.on_edit, "edit", "employees.edit")

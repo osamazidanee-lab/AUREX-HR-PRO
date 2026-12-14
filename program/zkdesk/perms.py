@@ -198,11 +198,15 @@ _TXT = (("delete", ("حذف", "Delete")), ("approve", ("اعتماد", "مواف
 
 
 def action_of_text(text):
-    """نص زر → نوع العملية (حذف قبل الإضافة: «حذف المحدد» لا تُعدّ إضافة)."""
-    t = str(text or "")
+    """نص زر → نوع العملية (حذف قبل الإضافة: «حذف المحدد» لا تُعدّ إضافة).
+    100.32.1: ما بين القوسين وصف مش عملية («إصلاح (بدون حذف بيانات)» مش حذف)، و«تجديد» مش «جديد»،
+    والكلمات الإنجليزية كاملة فقط (Address مش Add، Renew مش New)."""
+    import re
+    t = re.sub(r"\([^)]*\)", " ", str(text or "")).replace("تجديد", " ")
     for a, words in _TXT:
-        if any(w in t for w in words):
-            return a
+        for w in words:
+            if (re.search(r"\b%s\b" % w, t) if w.isascii() else w in t):
+                return a
     return None
 
 
