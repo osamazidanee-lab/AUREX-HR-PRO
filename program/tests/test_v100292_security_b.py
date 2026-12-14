@@ -240,7 +240,8 @@ def test_install_script_deletes_itself_and_workdir_random(tmp_path, monkeypatch)
     monkeypatch.setattr(netsys, "download", lambda url, path, progress=None: calls.append(path) or open(path, "wb").close())
     monkeypatch.setattr(netsys.tempfile, "gettempdir", lambda: str(tmp_path))
     monkeypatch.setattr(netsys.tempfile, "tempdir", str(tmp_path))
-    ps1, status, sa = netsys.prepare_install(True, True)
+    ms = "CN=Microsoft Corporation, O=Microsoft Corporation"
+    ps1, status, sa = netsys.prepare_install(True, True, sig_runner=lambda c, e: "AUREXSIG|Valid|" + ms)
     d = os.path.dirname(ps1)
     assert os.path.basename(d).startswith("aurex_sql_") and not os.path.basename(d)[10:].isdigit()
 
