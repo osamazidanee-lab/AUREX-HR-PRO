@@ -15,7 +15,7 @@ def mk():
 def pair(st, ip="192.168.1.5"):
     code = st.new_code()
     out = json.loads(mobile.handle(st, "POST", "/api/v1/pair", json.dumps({"code": code, "vcode": st.vcode, "name": "جوالي", "dev": "abc", "cert": mobile.CERT_APP_SHA256}).encode(), {}, ip)[2])
-    assert st.pending_list() and st.decide(out["pair_id"], True)
+    assert st.pending_list() and st.decide(out["pair_id"], True, [k for k, _ in mobile.MGR_PERMS])
     r = json.loads(mobile.handle(st, "POST", "/api/v1/pair/status", json.dumps(out).encode(), {}, ip)[2])
     assert r["status"] == "approved"
     return r["device_id"], r["secret"]

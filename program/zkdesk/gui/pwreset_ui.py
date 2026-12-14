@@ -26,11 +26,11 @@ class ForgotDialog(QDialog):
         self.tabs = QTabWidget(); outer.addWidget(self.tabs)                 # 100.17.3: تبويبان — النافذة تتسع لشاشات 768
         pu = QWidget(); v = QVBoxLayout(pu); v.setSpacing(8); v.setContentsMargins(10, 10, 10, 10)
         self.tabs.addTab(pu, T("موظف — كود من المدير"))
-        h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير» — يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 6 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة السر الجديدة هنا."))
+        h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير» — يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 8 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة السر الجديدة هنا."))
         h.setWordWrap(True); h.setObjectName("hint"); v.addWidget(h)
         self.u = QLineEdit(username); self.u.setPlaceholderText(T("اسم المستخدم")); v.addWidget(self.u)
         b1 = QPushButton(T("إرسال الطلب للمدير")); b1.setObjectName("primary"); b1.clicked.connect(self.ask); v.addWidget(b1)
-        self.code = QLineEdit(); self.code.setPlaceholderText(T("كود الاسترجاع (6 أرقام)")); self.code.setMaxLength(8); self.code.setAlignment(Qt.AlignCenter)
+        self.code = QLineEdit(); self.code.setPlaceholderText(T("كود الاسترجاع (8 أرقام)")); self.code.setMaxLength(10); self.code.setAlignment(Qt.AlignCenter)
         self.code.setStyleSheet("font-size:20px;font-weight:800;letter-spacing:4px"); v.addWidget(self.code)
         self.p1, self.p2 = QLineEdit(), QLineEdit()
         for w, ph in ((self.p1, "كلمة السر الجديدة"), (self.p2, "تأكيد كلمة السر الجديدة")):
@@ -219,7 +219,7 @@ class ForgotDialog(QDialog):
 
 def show_code(parent, username, code):
     QMessageBox.information(parent, T("كود استرجاع كلمة السر"), "%s: %s\n\n%s\n\n        %s  %s\n\n%s" % (
-        T("المستخدم"), username, T("أعطِ المستخدم هذا الكود ليكتبه في «نسيت كلمة السر؟» بشاشة الدخول:"), code[:3], code[3:],
+        T("المستخدم"), username, T("أعطِ المستخدم هذا الكود ليكتبه في «نسيت كلمة السر؟» بشاشة الدخول:"), code[:len(code) // 2], code[len(code) // 2:],
         T("صالح 15 دقيقة ولمرة واحدة. لا تعطه إلا لصاحب الحساب نفسه بعد التأكد من هويته.")))
 
 

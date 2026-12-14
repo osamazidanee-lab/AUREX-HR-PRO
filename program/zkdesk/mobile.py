@@ -15,6 +15,7 @@ from urllib.parse import parse_qs, urlparse
 from . import attendance as A
 from . import appctl, errands, phonebox, shield as SH, summary
 from . import punchkinds as PK
+from . import perms as _perms
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
@@ -43,6 +44,7 @@ def unscoped(repo, scope=None):
     return r
 
 
+RESET_DIGITS = 8                                            # 100.30.1 (R7): كود استرجاع كلمة سر تطبيق المدير
 VC_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"              # 100.24.0: بدون O/0 و I/1 لتجنّب الخلط
 VC_MAX = 3
 
@@ -282,11 +284,12 @@ class State:
             return [{"did": k, "name": devs.get(k, {}).get("name", k)} for k, v in self.resets.items() if v.get("asked") and not v.get("code")]
 
     def reset_code(self, did):
-        """المدير يصدر كوداً من 6 أرقام لهذا الجوال: صالح 10 دقائق ولمرة واحدة. يُعطى لصاحب الجوال هاتفياً/وجهاً لوجه."""
+        """المدير يصدر كوداً من 8 أرقام لهذا الجوال (100.30.1: كان 6): صالح 10 دقائق ولمرة واحدة. يُعطى لصاحب الجوال
+        هاتفياً/وجهاً لوجه. أرقام فقط ليسهل نطقه، وخانة الكود بتطبيق المدير رقمية بلا حد للطول فتقبل الثمانية."""
         devs = self.devices()
         if did not in devs or not devs[did].get("active"):
             return ""
-        code = "%06d" % secrets.randbelow(10 ** 6)
+        code = "%0*d" % (RESET_DIGITS, secrets.randbelow(10 ** RESET_DIGITS))
         with self.lock:
             self.resets[did] = {"asked": 0, "code": code, "exp": self.now() + 600, "bad": 0}
         self.repo.audit("mobile", "إصدار كود استرجاع كلمة سر لجوال: %s" % devs[did]["name"])
@@ -298,7 +301,7 @@ class State:
             r = self.resets.get(did)
             if not r or not r.get("code") or t > r["exp"]:
                 raise ApiError(403, "لا يوجد كود استرجاع صالح — اطلب كوداً جديداً من مدير النظام")
-            if not hmac.compare_digest(str(code or "").strip(), r["code"]):
+            if not hmac.compare_digest("".join(str(code or "").split()).replace("-", ""), r["code"]):     # «1234 5678» كما يُقرأ
                 r["bad"] += 1
                 if r["bad"] >= 5:
                     self.resets.pop(did, None); raise ApiError(403, "محاولات كثيرة خاطئة — اطلب كوداً جديداً")
@@ -541,7 +544,8 @@ class State:
             self.code, self.vcode = "", ""                           # لمرة واحدة
             pid, poll = secrets.token_hex(8), secrets.token_urlsafe(24)
             self.pending[pid] = {"name": (name or "جوال")[:40], "dev": (dev or "")[:64], "ip": ip, "exp": t + PAIR_TTL, "poll": poll, "status": "pending",
-                                 "user": (acct or {}).get("username", ""), "user_name": (acct or {}).get("full_name", ""), "vc": True}
+                                 "user": (acct or {}).get("username", ""), "user_name": (acct or {}).get("full_name", ""), "vc": True,
+                                 "for_user": str(self.code_user or "").strip().lower()}      # 100.30.1: الحساب المحدد للكود (إن وُجد)
         self.repo.audit("mobile", "طلب ربط جوال: %s من %s" % (self.pending[pid]["name"], ip))
         _notify(self.repo, "security", "طلب ربط جوال جديد", "%s من %s — وافق أو ارفض من البرنامج" % (self.pending[pid]["name"], ip))
         return {"pair_id": pid, "poll": poll}
@@ -572,16 +576,45 @@ class State:
             return [{"pair_id": k, "name": v["name"], "ip": v["ip"], "user": v.get("user", ""), "user_name": v.get("user_name", ""), "dev": v.get("dev", "")}
                     for k, v in self.pending.items() if v["status"] == "pending"]
 
-    def decide(self, pid, ok):
+    def pair_defaults(self, pid):
+        """100.30.1 (F16): الصلاحيات ونطاق الأقسام التي يبدأ بها جوال هذا الطلب عند الموافقة:
+        مرتبط بحساب ← صلاحيات ذلك الحساب في البرنامج نفسها (بلا زيادة) ونطاق أقسامه. بلا حساب ← المجموعة الآمنة.
+        يرجع {"perms": [...], "depts": [...] أو None، "account": اسم الحساب أو ""، "cap": هل الصلاحيات سقف لا يُتجاوز}."""
+        with self.lock:
+            p = dict(self.pending.get(pid) or {})
+        u = p.get("user") or p.get("for_user") or ""
+        if not u:
+            return {"perms": list(SAFE_MGR_PERMS), "depts": None, "account": "", "cap": False}
+        try:
+            r = self.repo.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
+        except Exception:
+            r = None
+        if not r:                                                      # الحساب حُذف/عُطّل بين الطلب والموافقة: لا شيء
+            return {"perms": [], "depts": None, "account": u, "cap": True}
+        r = dict(r); sc = _perms.scope(r)
+        return {"perms": account_mgr_perms(r), "depts": sorted(sc) if sc else None, "account": u, "cap": True}
+
+    def decide(self, pid, ok, perms=None):
+        """موافقة/رفض طلب ربط. perms: ما اختاره المالك على الشاشة (اختياري). 100.30.1 (F16): الجوال الجديد يبدأ
+        بصلاحيات الحساب المرتبط ونطاق أقسامه — ما يختاره المالك يُقصّ على صلاحيات الحساب (يستطيع التوسيع لاحقاً صراحةً
+        من زر «الصلاحيات»). بلا حساب: ما اختاره المالك، وإلا المجموعة الآمنة SAFE_MGR_PERMS."""
+        dflt = self.pair_defaults(pid) if ok else None
         with self.lock:
             p = self.pending.get(pid)
             if not p or p["status"] != "pending":
                 return False
             if not ok:
                 p["status"] = "rejected"; return True
+            if perms is None:
+                use = dflt["perms"]
+            else:
+                use = [k for k in _MGR_KEYS if k in perms and (not dflt["cap"] or k in dflt["perms"])]
             did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
             devs = self.devices(); devs[did] = {"name": p["name"], "dev": p["dev"], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": p["ip"], "active": True,
-                                                "user": p.get("user", ""), "user_name": p.get("user_name", ""), "how": "QR + كود 8 أحرف + كلمة سر الحساب" if p.get("user") else "QR + كود"}
+                                                "user": p.get("user", ""), "user_name": p.get("user_name", ""), "how": "QR + كود 8 أحرف + كلمة سر الحساب" if p.get("user") else "QR + كود",
+                                                "perms": use, "account": dflt["account"]}
+            if dflt["depts"]:
+                devs[did]["depts"] = dflt["depts"]
             self._save(devs); self.repo.set_secret("mdev_" + did, secret)
             p.update(status="approved", device_id=did, secret=secret)
         self.repo.audit("mobile", "تمت الموافقة على ربط جوال: %s" % p["name"])
@@ -668,6 +701,28 @@ MGR_PERMS = (("live", "لوحة الدوام المباشرة"), ("employees", "
              ("server", "حالة السيرفر والشبكة وإشعاراتها"), ("security", "تنبيهات الحماية والاختراق"), ("devices", "أجهزة البصمة وسحب البصمات الآن"),
              ("punch", "إضافة بصمة يدوية لموظف"), ("backup", "نسخة احتياطية الآن"))
 _MGR_KEYS = tuple(k for k, _ in MGR_PERMS)
+
+
+# 100.30.1 (F16): صلاحية جوال المدير ← صلاحية البرنامج المقابلة لها (أي واحدة تكفي). الجوال الجديد المرتبط بحساب
+# يبدأ بما يقابل صلاحيات ذلك الحساب فقط.
+MGR_FROM_ACCOUNT = {"live": ("reports",), "employees": ("employees",), "requests": ("leaves.approve",), "reports": ("reports",),
+                    "payroll": ("payroll", "employees.salary"), "announce": ("automation",), "limits": ("employees.hours",),
+                    "server": ("dbsettings",), "security": ("automation",), "devices": ("devices.ops",), "punch": ("punch.manual",), "backup": ("backup",)}
+# جوال بلا حساب مرتبط (طبقة كلمة سر الحساب مطفأة ولا حساب محدد للكود): عرض الدوام واستقبال الطلبات والبت فيها فقط —
+# بلا مبالغ ولا عمليات نظام. المالك يضيف غيرها صراحةً قبل الموافقة أو بعدها.
+SAFE_MGR_PERMS = ("live", "requests")
+
+
+def account_mgr_perms(user):
+    """صلاحيات جوال المدير المقابلة لصلاحيات حساب البرنامج (المدير العام = الكل)."""
+    g = _perms.parse(user)
+    return [k for k in _MGR_KEYS if any(_perms.can(g, x) for x in MGR_FROM_ACCOUNT.get(k, ()))]
+
+
+def dev_scope(dev):
+    """100.30.1 (F16): نطاق أقسام جوال المدير (مجموعة أرقام) أو None = كل الأقسام (كل الأجهزة المرتبطة قبل هذا الإصدار)."""
+    ids = {int(x) for x in ((dev or {}).get("depts") or []) if str(x).isdigit()}
+    return ids or None
 
 
 def dev_perms(dev):
@@ -824,16 +879,28 @@ def _live_item(i, money=True):
 _live_cache = {}
 
 
+def _ckey(repo):
+    """100.30.1: مفتاح الذاكرة المؤقتة = القاعدة + نطاق الأقسام (جوال مقيّد بقسم لا يرى ما خُزّن لجوال يرى الكل والعكس).
+    قبل هذا كان المفتاح id(repo) — ومع نسخ المستودع المقيّدة لكل طلب قد يُعاد استعمال الرقم نفسه لنسخة بنطاق آخر."""
+    sc = getattr(repo, "scope", None)
+    return (id(getattr(repo, "db", repo)), tuple(sorted(sc)) if sc else None)
+
+
+def _same_db(c, repo):
+    """العنصر المخزَّن يحفظ مرجعاً لمستودعه، فلا يُعاد استعمال رقم قاعدته لقاعدة أخرى ما دام مخزَّناً."""
+    return len(c) < 3 or getattr(c[2], "db", c[2]) is getattr(repo, "db", repo)
+
+
 def live_data(repo, period="month", money=True, now=None, ttl=20):
     """لوحة الدوام المباشرة للجوال (نفس حساب البرنامج). تُخزَّن ثوانيَ قليلة حتى لا يُعاد الحساب مع كل جوال."""
     from . import liveboard
     if period not in ("month", "week", "prev"):
         period = "month"
-    key = (id(repo), period); t = time.time(); c = _live_cache.get(key)
-    if now is None and c and t - c[0] < ttl:
+    key = (_ckey(repo), period); t = time.time(); c = _live_cache.get(key)
+    if now is None and c and t - c[0] < ttl and _same_db(c, repo):
         items = c[1]
     else:
-        items = liveboard.snapshot(repo, now, period); _live_cache[key] = (t, items)
+        items = liveboard.snapshot(repo, now, period); _live_cache[key] = (t, items, repo)
     n = now or datetime.now(); tot = liveboard.totals(items, n)
     if not money:
         tot["over_cost"] = 0
@@ -846,10 +913,11 @@ def alerts_data(repo, now=None):
     """تنبيهات اللوحة بمفاتيح ثابتة — الجوال يُشعِر مرة واحدة لكل مفتاح."""
     from . import liveboard
     n = now or datetime.now(); day, month = n.date().isoformat(), n.strftime("%Y-%m"); out = []
-    key = (id(repo), "month"); c = _live_cache.get(key)
-    items = c[1] if (now is None and c and time.time() - c[0] < 60) else liveboard.snapshot(repo, now)
+    key = (_ckey(repo), "month"); c = _live_cache.get(key)
+    fresh = bool(c and time.time() - c[0] < 60 and _same_db(c, repo))
+    items = c[1] if (now is None and fresh) else liveboard.snapshot(repo, now)
     if now is None:
-        _live_cache[key] = (time.time(), items) if not (c and time.time() - c[0] < 60) else c
+        _live_cache[key] = (time.time(), items, repo) if not fresh else c
     for i in items:
         if i["month_over"]:
             out.append({"key": "over:%d:%s" % (i["id"], month), "kind": "month_over", "name": i["name"], "text": "تجاوز ساعات الشهر (%g من %g س)" % (i["month_hours"], i["limit"])})
@@ -868,14 +936,29 @@ def inbox_data(repo, money=True):
     names = {e["id"]: e["name"] for e in repo.employees(False)}
     er = errands.board(repo)
     loans = []
-    for r in hrx.loan_requests(repo):
+    sc = getattr(repo, "scope", None)                   # 100.30.1 (F16): نطاق أقسام الجوال
+    mine = (lambda rows: [x for x in rows if x.get("emp_id") in names]) if sc else (lambda rows: rows)
+    for r in mine(hrx.loan_requests(repo)):
         loans.append({"id": r["id"], "emp": names.get(r["emp_id"], "؟"), "amount": r.get("amount", 0) if money else None, "months": r.get("months", 0), "note": r.get("note", "")})
     pick = lambda rows, *ks: [{"id": x["id"], "emp": x.get("name", ""), "created": x.get("created", ""), **{k: x.get(k, "") for k in ks}} for x in rows]
     out = {"leaves": requests_data(repo), "errands": er["pending"], "out": er["out"], "loans": loans,
-           "fixes": pick(phonebox.fixes(repo, "pending"), "day", "t", "kind", "reason"), "swaps": pick(phonebox.swaps(repo, "pending"), "with", "day", "note"),
-           "asks": [{**x, "kind_label": phonebox.ASK_KINDS.get(x.get("kind"), x.get("kind", ""))} for x in pick(phonebox.asks(repo, "pending"), "kind", "subject", "body")]}
+           "fixes": pick(mine(phonebox.fixes(repo, "pending")), "day", "t", "kind", "reason"), "swaps": pick(mine(phonebox.swaps(repo, "pending")), "with", "day", "note"),
+           "asks": [{**x, "kind_label": phonebox.ASK_KINDS.get(x.get("kind"), x.get("kind", ""))} for x in pick(mine(phonebox.asks(repo, "pending")), "kind", "subject", "body")]}
     out["count"] = sum(len(out[k]) for k in ("leaves", "errands", "loans", "fixes", "swaps", "asks"))
     return out
+
+
+def _scope_need(repo, emp_id):
+    if not _in_scope(repo, emp_id):
+        raise ApiError(403, "هذا الطلب لموظف خارج أقسام هذا الجوال")
+
+
+def _errand_emp(repo, rid):
+    """رقم موظف المشوار (None إن لم يوجد — errands.decide يتولى الرد عندها)."""
+    if not getattr(repo, "scope", None):
+        return None
+    r = repo.db.one("SELECT emp_id FROM errands WHERE id=?", (rid,))
+    return r["emp_id"] if r else None
 
 
 def inbox_decide(repo, kind, rid, approve, by, reply=""):
@@ -889,18 +972,25 @@ def inbox_decide(repo, kind, rid, approve, by, reply=""):
             l = next((x for x in repo.leaves() if x["id"] == rid), None)
             if not l or l["status"] != "pending":
                 return False
+            _scope_need(repo, l["emp_id"])
             repo.set_leave_status(rid, "approved" if approve else "rejected", by)
         elif kind == "errands":
+            if _errand_emp(repo, rid) is not None:
+                _scope_need(repo, _errand_emp(repo, rid))
             if not errands.decide(repo, rid, approve, by):
                 return False
         elif kind == "loans":
-            if not any(x["id"] == rid for x in hrx.loan_requests(repo)):
+            x = next((x for x in hrx.loan_requests(repo) if x["id"] == rid), None)
+            if not x:
                 return False
+            _scope_need(repo, x["emp_id"])
             hrx.decide_loan_request(repo, rid, approve, by)
         else:
             lst, fn = {"fixes": (phonebox.fixes, phonebox.decide_fix), "swaps": (phonebox.swaps, phonebox.decide_swap), "asks": (phonebox.asks, phonebox.decide_ask)}[kind]
-            if not any(x["id"] == rid for x in lst(repo, "pending")):
+            x = next((x for x in lst(repo, "pending") if x["id"] == rid), None)
+            if not x:
                 return False
+            _scope_need(repo, x.get("emp_id"))
             fn(repo, rid, approve, by, str(reply or "")[:300]) if kind == "asks" else fn(repo, rid, approve, by)
     except ValueError as ex:
         raise ApiError(400, str(ex))
@@ -920,13 +1010,29 @@ def now_data(repo, day=None, ttl=20):
         top = (repo.db.one("SELECT MAX(id) AS m FROM punches") or {}).get("m")
     except Exception:
         top = time.time()
-    key, t = (id(repo), date.today(), top), time.time()
+    key, t = (_ckey(repo), date.today(), top), time.time()
     c = _now_cache.get(key)
-    if c and c[2] is repo and t - c[0] < ttl:
+    if c and _same_db(c, repo) and t - c[0] < ttl:
         return {**c[1], "time": datetime.now().strftime("%H:%M")}
     out = _now_data(repo, None)
-    _now_cache.clear(); _now_cache[key] = (t, out, repo)
+    for k in [k for k, v in _now_cache.items() if k[1:] != key[1:] or t - v[0] >= ttl]:      # يوم/بصمة أقدم أو منتهي
+        _now_cache.pop(k, None)
+    _now_cache[key] = (t, out, repo)
     return out
+
+
+NOW_PERMS = ("live", "employees")          # 100.30.1 (F17): من يرى «الآن» (من حضر/غاب/تأخر/انصرف بالأسماء)
+
+
+def now_for(repo, dev):
+    """100.30.1 (F17): «الآن» بحسب صلاحيات الجوال. قبل هذا كان أي جوال مدير مرتبط يرى من حضر ومن غاب ومن تأخر بالأسماء
+    حتى لو سُحبت منه «لوحة الدوام» و«الموظفون». الآن: بلا إحداهما = نفس شكل الرد (التاريخ والوقت والمفاتيح كلها) بأعداد
+    صفرية وقوائم فارغة، فتطبيق المدير القديم (الشاشة الرئيسية وفحص الإشعارات Notify.kt) يعمل دون أخطاء ولا يُشعر بأحد."""
+    if any(k in dev_perms(dev) for k in NOW_PERMS):
+        return now_data(repo)
+    n = datetime.now()
+    return {"date": n.date().isoformat(), "time": n.strftime("%H:%M"), "inside": 0, "left": 0, "late": 0, "absent": 0,
+            "absent_list": [], "late_list": [], "left_list": [], "restricted": True}
 
 
 def _now_data(repo, day=None):
@@ -980,8 +1086,19 @@ def report_data(repo, month):
 
 def requests_data(repo):
     names = {e["id"]: e["name"] for e in repo.employees(False)}
+    sc = getattr(repo, "scope", None)                   # 100.30.1 (F16): جوال مقيّد بأقسام يرى طلبات موظفي أقسامه فقط
     return [{"id": l["id"], "kind": repo.LEAVE_KINDS.get(l["kind"], (l["kind"], 0))[0], "emp": names.get(l["emp_id"], "؟"), "start": l["start_d"], "end": l["end_d"], "days": l["days"], "note": l["note"]}
-            for l in repo.leaves() if l["status"] == "pending"]
+            for l in repo.leaves() if l["status"] == "pending" and (not sc or l["emp_id"] in names)]
+
+
+def _in_scope(repo, emp_id):
+    """100.30.1 (F16): هل الموظف ضمن نطاق أقسام هذا الجوال؟ (بلا نطاق = نعم دائماً)."""
+    if not getattr(repo, "scope", None):
+        return True
+    try:
+        return repo.employee(int(emp_id)) is not None
+    except (TypeError, ValueError):
+        return False
 
 
 def apk_path():
@@ -1100,6 +1217,9 @@ def do_break(repo, eid, action, data=None):
     e = repo.employee(eid)
     if not e or not e["active"]:
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    from . import netlink                                 # 100.30.1 (F22): علامة الموقع الوهمي تُحترم في الاستراحة كالبصمة
+    if netlink.gps_mode_for(repo, e) != "off":
+        _refuse_fake_gps(repo, e, data, "استراحة")
     t = (data or {}).get("t")
     when = event_time(t) if t else datetime.now()
     if t and not appctl.can(repo, eid, "offline"):
@@ -1142,6 +1262,13 @@ def _once_a_day(repo, code, day, when):
         raise ApiError(409, "تم تسجيل الدخول للتو — انتظر دقيقة قبل تسجيل الخروج")
 
 
+def _refuse_fake_gps(repo, e, data, what):
+    """علامة «موقع وهمي» (mk) التي يرسلها تطبيق الحضور: تُرفض حسب إعداد «رفض الموقع الوهمي» (geo_nofake، مفعّل افتراضياً)."""
+    if (data or {}).get("mk") and repo.setting("geo_nofake", "1") == "1":
+        repo.audit("mobile", "رفض %s بموقع وهمي (Fake GPS): %s" % (what, e["name"]))
+        raise ApiError(403, "تم كشف موقع وهمي (Fake GPS) — أوقف برنامج تغيير الموقع وأعد المحاولة")
+
+
 def do_checkin(repo, eid, data=None):
     """بصمة من جوال الموظف. مع المفتاح t = تسجيل محفوظ دون اتصال (وقت الضغط من الجوال، مصدره mobile-offline
     ويظهر للمدير بعلامة مراجعة). التكرار آمن: نفس (الموظف، الوقت) لا يُسجَّل مرتين."""
@@ -1154,9 +1281,7 @@ def do_checkin(repo, eid, data=None):
     from . import netlink                                 # 100.25.0: الموقع حسب خيار مدير النظام (معطّل/تسجيل/إلزامي) + استثناء موظفين
     gmode = netlink.gps_mode_for(repo, e); g = (data or {}).get("g")
     if gmode != "off":
-        if (data or {}).get("mk") and repo.setting("geo_nofake", "1") == "1":
-            repo.audit("mobile", "رفض بصمة بموقع وهمي (Fake GPS): %s" % e["name"])
-            raise ApiError(403, "تم كشف موقع وهمي (Fake GPS) — أوقف برنامج تغيير الموقع وأعد المحاولة")
+        _refuse_fake_gps(repo, e, data, "بصمة")
         ok, why = phonebox.geo_check(repo, g, workunits.geo_for(repo, e))
         if not ok:
             repo.audit("mobile", "رفض بصمة خارج النطاق: %s — %s" % (e["name"], why))
@@ -1429,7 +1554,7 @@ def do_phone_request(repo, eid, what, data):
         raise ApiError(404, "الموظف غير موجود أو معطَّل")
     try:
         if what == "ack":
-            phonebox.ack(repo, eid, data.get("id"))
+            phonebox.ack(repo, eid, data.get("id"), e)
         elif what == "fix":
             phonebox.add_fix(repo, e, data.get("day"), data.get("t"), data.get("kind"), data.get("reason"))
             repo.audit("mobile", "طلب تصحيح بصمة من جوال الموظف: %s" % e["name"])
@@ -1906,7 +2031,7 @@ def handle(st, method, raw_path, body, headers, ip):
             raise ApiError(404, "لا يوجد تحديث منشور")
         return 200, "application/vnd.android.package-archive", open(p, "rb").read()
     did, dev = st.verify(method, raw_path, headers, body, ip)
-    repo = st.repo
+    repo = unscoped(st.repo, dev_scope(dev))                              # 100.30.1 (F16): جوال مقيّد بأقسام حسابه
     money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
     if method == "POST" and path == API + "/pin-reset/request":
         st.reset_request(did); return J({"ok": True})
@@ -1960,6 +2085,8 @@ def handle(st, method, raw_path, body, headers, ip):
     if method == "POST" and path == API + "/announce":
         dev_need(dev, "announce")
         scope = data.get("scope") or "all"
+        if dev_scope(dev) and not (scope == "dept" and str(data.get("target", "")).isdigit() and int(data.get("target")) in dev_scope(dev)):
+            raise ApiError(403, "هذا الجوال مقيّد بأقسام — اختر قسماً من أقسامه للتعميم")          # 100.30.1 (F16)
         try:
             b = phonebox.send_broadcast(repo, data.get("text"), "both", scope if scope in ("all", "dept") else "all", data.get("target", ""), bool(data.get("sound", True)), by)
         except ValueError as ex:
@@ -1979,7 +2106,7 @@ def handle(st, method, raw_path, body, headers, ip):
         repo.audit("mobile", "حد ساعات الشهر للموظف %s = %s من %s" % (e["name"], ("%g س" % hours) if hours else "تلقائي", by))
         return J({"ok": True})
     if method == "GET" and path == API + "/now":
-        return J(now_data(repo))
+        return J(now_for(repo, dev))
     if method == "GET" and path == API + "/employees":
         dev_need(dev, "employees"); return J(employees_data(repo))
     if method == "GET" and path.startswith(API + "/employees/"):
@@ -2020,6 +2147,8 @@ def handle(st, method, raw_path, body, headers, ip):
         act = data.get("action")
         if act not in ("approve", "reject"):
             raise ApiError(400, "إجراء غير معروف")
+        if getattr(repo, "scope", None) and _errand_emp(repo, rid) is not None:
+            _scope_need(repo, _errand_emp(repo, rid))
         if not errands.decide(repo, rid, act == "approve", "mobile:" + dev["name"]):
             return J({"ok": True, "already": True})
         repo.audit("mobile", "%s مشوار #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", rid, dev["name"]))
@@ -2037,6 +2166,7 @@ def handle(st, method, raw_path, body, headers, ip):
         l = next((x for x in repo.leaves() if x["id"] == lid), None)
         if not l or l["status"] != "pending":
             return J({"ok": True, "already": True})               # idempotent: مُعالج سابقاً
+        _scope_need(repo, l["emp_id"])
         repo.set_leave_status(lid, "approved" if act == "approve" else "rejected", "mobile:" + dev["name"])
         repo.audit("mobile", "%s طلب إجازة #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", lid, dev["name"]))
         return J({"ok": True})

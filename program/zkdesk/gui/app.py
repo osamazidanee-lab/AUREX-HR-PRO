@@ -5,7 +5,7 @@ from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPixmap, QCo
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
-from .. import backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
+from .. import auditchain, backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
 from .. import i18n
 from ..i18n import T
 from ..licensing import Licensing
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.30.0"
+VERSION = "100.30.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -255,8 +255,8 @@ class BackupPwDialog(QDialog):
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok)); bb.accepted.connect(self.go); v.addWidget(bb)
 
     def go(self):
-        if len(self.a.text()) < 4 or self.a.text() != self.b.text():
-            return msg(self, "خطأ", "كلمتا السر غير متطابقتين أو أقل من 4 أحرف", True)
+        if len(self.a.text()) < backup.MIN_PW or self.a.text() != self.b.text():     # 100.30.1 (R3): 8 أحرف للجديدة
+            return msg(self, "خطأ", "كلمتا السر غير متطابقتين أو أقل من %d أحرف" % backup.MIN_PW, True)
         self.accept()
 
     def reject(self):                       # لا يمكن تجاوزها
@@ -297,12 +297,12 @@ class LoginDialog(QDialog):
         self._capst = QTimer(self); self._capst.timeout.connect(lambda: self.caps.setVisible(loginfx.caps_on())); self._capst.start(400)
         self.remember = QCheckBox(T("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز"))
         if vault.supported() and not first:
-            # افتراضياً مفعّلة لنفس السبب: الجهاز شخصي غالباً، فتذكّر بيانات الدخول أنسب لمعظم المستخدمين،
-            # ويقدر أي مستخدم يلغي تفعيلها.
-            self.remember.setChecked(True)
+            # 100.30.1 (R2): غير مفعّلة افتراضياً — أي شخص يجلس على حساب ويندوز مفتوح كان يدخل البرنامج بلا كلمة سر.
+            # من فعّلها سابقاً (بيانات محفوظة على هذا الجهاز) تبقى مفعّلة له كما هي.
+            su, sp = vault.recall("login_user"), vault.recall("login_pass")
+            self.remember.setChecked(bool(su))
             v.addWidget(self.remember)
             self.remember.setToolTip(T("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."))   # 100.29.0: تلميح بدل سطر داخل الدائرة
-            su, sp = vault.recall("login_user"), vault.recall("login_pass")
             if su and (not lock_user or lock_user == su):
                 if not lock_user:
                     self.u.setText(su)
@@ -361,7 +361,7 @@ class LoginDialog(QDialog):
                 except Exception:
                     pass
             try:
-                self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": u, "what": "محاولة دخول فاشلة"})
+                auditchain.write(self.db, u, "محاولة دخول فاشلة")
             except Exception:
                 pass
             if self.fails >= self.MAX_FAILS:
@@ -369,7 +369,7 @@ class LoginDialog(QDialog):
             return msg(self, "خطأ", "بيانات الدخول غير صحيحة (المحاولة %d من %d)" % (self.fails, self.MAX_FAILS), True)
         if not perms.hours_ok(r.get("login_hours")):
             try:
-                self.db.insert("audit", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": u, "what": "محاولة دخول خارج ساعات المسموح"})
+                auditchain.write(self.db, u, "محاولة دخول خارج ساعات المسموح")
             except Exception:
                 pass
             return msg(self, "خارج ساعات الدخول", "حسابك مسموح له بالدخول فقط بين %s." % str(r.get("login_hours")).replace("-", " و "), True)
@@ -380,7 +380,7 @@ class LoginDialog(QDialog):
             pass
         try:
             now = datetime.now().strftime("%Y-%m-%d %H:%M")
-            self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, r["id"])); self.db.insert("audit", {"ts": now + ":00", "usr": u, "what": "تسجيل دخول"})
+            self.db.x("UPDATE users SET last_login=? WHERE id=?", (now, r["id"])); auditchain.write(self.db, u, "تسجيل دخول", now + ":00")
         except Exception:
             pass
         if vault.supported() and not self.first:
@@ -2273,6 +2273,7 @@ def main():
     if not got:
         return 1
     db, key = got
+    auditchain.attach(db, key)                                  # 100.30.1: سجل التدقيق موقّع (شاشة الدخول تكتب قبل Repo)
     splash.show(); splash.show_status("جارِ تحضير قاعدة البيانات...")
     schema.create(db)
     get = theme.db_getter(db)                                   # 100.12.0: لوحة الألوان + الوضع (يدوي/تلقائي)
@@ -2301,6 +2302,12 @@ def main():
     if bg_user is None:
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     repo = Repo(db, key); repo.master_key = key
+    try:                                            # 100.30.1 (F15): كلمة سر المايكروتك من القاعدة المشتركة ← تخزين محلي محمي
+        if netsys.role(CONN_FILE) != "branch":
+            from .. import shield as _sh
+            _sh.mt_migrate(repo)
+    except Exception:
+        pass
     if not repo.backup_pw() and bg_user is None:     # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
         splash.hide()
         bd = BackupPwDialog()

@@ -278,6 +278,8 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     if sizes.get("audit", 0) > th["alert_audit_rows"]:
         res.append(_item("audit_rows", "قاعدة البيانات", "سجل التدقيق كبير", WARN,
                          "{:,} سجل — يمكن أرشفة ما هو أقدم من سنتين".format(sizes["audit"]), "trim_audit"))
+    for it in audit_chain_items(db):
+        res.append(it)
     age = last_backup_age_days()
     if age is None:
         res.append(_item("backup", "قاعدة البيانات", "النسخ الاحتياطي", WARN, "لا توجد أي نسخة احتياطية بعد — خذ نسخة الآن", "backup"))
@@ -378,9 +380,30 @@ def defrag(db):
     return n
 
 
+def audit_chain_items(db, limit=5000):
+    """100.30.1 (R4): فحص سلسلة سجل التدقيق المفتاحية لآخر `limit` سطر — أي تعديل/حذف/إضافة بالقاعدة مباشرة يظهر هنا."""
+    try:
+        from . import auditchain
+        r = auditchain.verify(db, limit=limit)
+    except Exception as e:
+        return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", WARN, "تعذّر الفحص: %s" % str(e)[:120])]
+    if not r.get("keyed") or not (r["checked"] or r["unsigned"] or r["broken"]):
+        return []
+    if r["broken"]:
+        return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", BAD,
+                      "السلسلة مكسورة في %d سطر (أولها رقم %s: %s) — عُدّل أو حُذف سجل تدقيق مباشرة بالقاعدة خارج البرنامج"
+                      % (len(r["broken"]), r["broken"][0][0], r["broken"][0][1]))]
+    if r["unsigned"]:
+        return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", WARN,
+                      "%d سطر غير موقّع بعد بدء التوقيع — من أجهزة بنسخة أقدم (حدّثها) أو أُدخل مباشرة بالقاعدة" % r["unsigned"])]
+    return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", OK, "%d سطر موقّع وسليم" % r["checked"])]
+
+
 def trim_audit(db, years=2):
     cut = (datetime.now() - timedelta(days=365 * years)).strftime("%Y-%m-%d %H:%M:%S")
     try:
+        from . import auditchain                    # 100.30.1: مرساة موقّعة حتى لا يُعدّ أول سطر باقٍ كسراً بالسلسلة
+        auditchain.record_trim(db, cut)
         return db.x("DELETE FROM audit WHERE ts<?", (cut,)) or 0
     except Exception:
         return 0

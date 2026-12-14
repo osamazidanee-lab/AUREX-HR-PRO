@@ -190,9 +190,12 @@ class BackupPage(Page):
             return
         if cur != self.repo.backup_pw():
             return say(self, "كلمة السر الحالية غير صحيحة.", True, "نسخ")
-        new = ask_password(self, "كلمة سر النسخ", "كلمة السر الجديدة (4 أحرف على الأقل). النسخ القديمة تبقى بكلمتها القديمة:")
-        if not new or len(new) < 4:
+        from .. import backup as _bk
+        new = ask_password(self, "كلمة سر النسخ", "كلمة السر الجديدة (%d أحرف على الأقل). النسخ القديمة تبقى بكلمتها القديمة:" % _bk.MIN_PW)
+        if not new:
             return
+        if _bk.pw_error(new):                                  # 100.30.1 (R3): كانت ترجع بصمت عند كلمة قصيرة
+            return say(self, _bk.pw_error(new), True, "نسخ")
         self.repo.set_backup_pw(new); self.log("تغيير كلمة سر النسخ الاحتياطي"); say(self, "تم التغيير.", False, "نسخ")
 
     def change_db(self):
@@ -923,7 +926,7 @@ class UpdatePage(Page):
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
         v.addWidget(QLabel("النسخة الحالية: <b>%s</b> · <span style='color:#7C3AED'><b>IT-OSAMA ZIDAN</b></span>" % version))
         self.status = QLabel("اضغط «فحص التحديثات» للتأكد من وجود نسخة أحدث."); self.status.setWordWrap(True); self.status.setObjectName("hint")
-        self.notes = QLabel(""); self.notes.setWordWrap(True)
+        self.notes = QLabel(""); self.notes.setWordWrap(True); self.notes.setTextFormat(Qt.PlainText)     # 100.30.1: ملاحظات غير موقّعة = نص صريح
         self.bar = pages.QProgressBar() if hasattr(pages, "QProgressBar") else None
         v.addWidget(self.status); v.addWidget(self.notes)
         row = QHBoxLayout()

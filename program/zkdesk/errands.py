@@ -88,7 +88,8 @@ def board(repo, now=None):
     """لتطبيق المدير: المعلّقة، ومن هم في مشوار الآن."""
     names = {e["id"]: e["name"] for e in repo.employees(False)}
     rows = repo.db.q("SELECT * FROM errands WHERE day=? AND status IN ('pending','out') ORDER BY id", (_day(now),))
-    pick = lambda st: [{**public(r), "emp": names.get(r["emp_id"], "؟")} for r in rows if r["status"] == st]
+    sc = getattr(repo, "scope", None)                   # 100.30.1: جوال مدير مقيّد بأقسام يرى مشاوير موظفي أقسامه فقط
+    pick = lambda st: [{**public(r), "emp": names.get(r["emp_id"], "؟")} for r in rows if r["status"] == st and (not sc or r["emp_id"] in names)]
     return {"pending": pick("pending"), "out": pick("out")}
 
 

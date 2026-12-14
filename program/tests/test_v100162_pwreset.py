@@ -30,7 +30,7 @@ def test_request_issue_redeem():
     assert pwreset.request(db, " SARA ", "BRANCH-2", NOW) is True
     p = pwreset.pending(db, NOW); assert len(p) == 1 and p[0]["username"] == "sara" and p[0]["pc"] == "BRANCH-2" and not p[0]["admin"]
     code = pwreset.issue(db, "sara", "admin", NOW)
-    assert len(code) == 6 and code.isdigit() and pwreset.pending(db, NOW) == [] and code not in db.one("SELECT v FROM meta WHERE k=?", (pwreset.KEY,))["v"]
+    assert len(code) == 8 and code.isdigit() and pwreset.pending(db, NOW) == [] and code not in db.one("SELECT v FROM meta WHERE k=?", (pwreset.KEY,))["v"]
     with pytest.raises(ValueError, match="غير صحيح"):
         pwreset.redeem(db, "sara", "000000" if code != "000000" else "111111", "New-Passw0rd!9", NOW)
     with pytest.raises(ValueError):
@@ -81,7 +81,7 @@ def test_login_forgot_dialog_and_admin_requests(monkeypatch):
     d = pwreset_ui.ForgotDialog(ld, r.db, "sara"); d.ask()
     assert [p["username"] for p in pwreset.pending(r.db)] == ["sara"]
     rq = pwreset_ui.RequestsDialog(None, r, "admin"); assert rq.lst.count() == 1 and rq._cur() == "sara"
-    rq.issue(); code = "".join(ch for ch in shown[-1].split("\n\n")[2] if ch.isdigit()); assert len(code) == 6 and rq._cur() is None
+    rq.issue(); code = "".join(ch for ch in shown[-1].split("\n\n")[2] if ch.isdigit()); assert len(code) == 8 and rq._cur() is None
     d.code.setText(code); d.p1.setText("New-Passw0rd!9"); d.p2.setText("nope"); d.change(); assert d.done_user is None
     d.p2.setText("New-Passw0rd!9"); d.change(); assert d.done_user == "sara" and _ok(r, "sara", "New-Passw0rd!9")
     ld.u.setText("sara"); ld.p.setText("New-Passw0rd!9"); ld.go(); assert ld.user and ld.user["username"] == "sara"

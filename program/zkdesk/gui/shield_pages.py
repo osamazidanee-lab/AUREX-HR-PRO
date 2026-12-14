@@ -1044,7 +1044,14 @@ class MgrLinkPage(_Base):
         else:
             set_chip(self.timer_chip, "—", "gray")
         pend = st.pending_list() if s else []
+        psel = sel_data(self.pend)
         put_rows(self.pend, [("📱 " + p["name"], p.get("user_name") or p.get("user") or "—", p["ip"], p.get("dev", "")) for p in pend], [p["pair_id"] for p in pend])
+        ids_p = [p["pair_id"] for p in pend]
+        if psel in ids_p:
+            self.pend.selectRow(ids_p.index(psel))
+        elif len(ids_p) == 1:
+            self.pend.selectRow(0)
+        self._pair_defaults(st, sel_data(self.pend) if pend else None)
         if pend:
             self.steps.set(4); [set_chip(self.layer[i], "✓", "ok") for i in range(3)]; set_chip(self.layer[3], "بانتظارك", "warn")
         devs = st.devices(); rows, ids = [], []
@@ -1055,17 +1062,30 @@ class MgrLinkPage(_Base):
         if cur in ids:
             self.devs.selectRow(ids.index(cur))
 
+    def _pair_defaults(self, st, pid):
+        """100.30.1 (F16): عند اختيار طلب ربط تُعلَّم صلاحيات حسابه المرتبط فقط (لا الكل كما كان)؛ بلا حساب: المجموعة الآمنة.
+        المالك يستطيع إلغاء ما يشاء قبل الموافقة؛ وما يزيد على صلاحيات الحساب يُضاف لاحقاً من زر «الصلاحيات»."""
+        if pid == getattr(self, "_pd_for", None):
+            return
+        self._pd_for = pid
+        if not pid:
+            return
+        d = st.pair_defaults(pid)
+        for k, c in self.perm.items():
+            c.setChecked(k in d["perms"]); c.setEnabled(not d["cap"] or k in d["perms"])
+
     def decide(self, ok, ban=False):
         s = self.srv(); pid = sel_data(self.pend)
         if not (s and pid):
             return say(self, "اختر طلباً من القائمة.", False)
         p = s.state.pending.get(pid, {})
-        s.state.decide(pid, ok)
+        self._pair_defaults(s.state, pid)
+        s.state.decide(pid, ok, [k for k, c in self.perm.items() if c.isChecked()] if ok else None)     # 100.30.1: تُحفظ مع الربط نفسه
         by = getattr(self.win, "user_name", "") or "المالك"
         if ok:
-            did = next((k for k, d in s.state.devices().items() if d.get("active") and d.get("ip") == p.get("ip") and d.get("name") == p.get("name")), None)
-            if did:
-                s.state.set_perms(did, [k for k, c in self.perm.items() if c.isChecked()])
+            self._pd_for = None
+            for c in self.perm.values():
+                c.setEnabled(True)
             self.steps.set(5); set_chip(self.layer[3], "✓", "ok"); self.code.set(""); self.qr.clear()
         else:
             s.state.shield.log("link", p.get("ip", ""), "رفض ربط جوال مدير %s" % p.get("name", ""), "رُفض" + (" وحُظر" if ban else ""), "بقرار المالك", by=by)
@@ -1092,7 +1112,7 @@ class MgrLinkPage(_Base):
             return say(self, "اختر جوالاً (والخادم يعمل).", False)
         code = s.state.reset_code(did)
         if code:
-            say(self, "كود استرجاع كلمة سر التطبيق (صالح 10 دقائق، لمرة واحدة):\n\n        %s  %s\n\nأعطه لصاحب الجوال فقط بعد التأكد من هويته." % (code[:3], code[3:]), False, "كود الاسترجاع")
+            say(self, "كود استرجاع كلمة سر التطبيق (صالح 10 دقائق، لمرة واحدة):\n\n        %s  %s\n\nأعطه لصاحب الجوال فقط بعد التأكد من هويته." % (code[:len(code) // 2], code[len(code) // 2:]), False, "كود الاسترجاع")
 
     def unlink(self):
         did = sel_data(self.devs); st = self.state(); d = st.devices().get(did)
@@ -1137,7 +1157,10 @@ class MgrLinkPage(_Base):
         v2.addLayout(g2)
         b2 = QHBoxLayout()
         b2.addWidget(icon_btn("🔍 اكتشاف المايكروتك", self.mt_discover, "refresh", "", "")); b2.addWidget(icon_btn("🔌 اختبار الدخول", self.mt_test, "check", "", ""))
-        b2.addWidget(icon_btn("📋 نسخ الأوامر", self.mt_copy, "list", "", "")); b2.addStretch(); v2.addLayout(b2)
+        b2.addWidget(icon_btn("📋 نسخ الأوامر", self.mt_copy, "list", "", ""))
+        b2.addWidget(icon_btn("🔐 إعادة ضبط تثبيت الشهادة", self.mt_reset_pin, "refresh", "", "", perm="automation")); b2.addStretch(); v2.addLayout(b2)
+        # 100.30.1: كلمة السر محلية على هذا الجهاز فقط، وبصمة شهادة الراوتر مثبّتة بعد أول دخول ناجح
+        self.mt_pin_lbl = QLabel(""); self.mt_pin_lbl.setWordWrap(True); self.mt_pin_lbl.setStyleSheet("color:#5F6577;font-size:11px"); v2.addWidget(self.mt_pin_lbl)
         go = icon_btn("⚡ تطبيق طريقة الاتصال المختارة", self.apply_mode, "power", "", "", perm="automation", primary=True)
         go.setMinimumHeight(44); v2.addWidget(go)
         v2.addWidget(QLabel("<b>%s</b>" % T("🔁 التحديث التلقائي")))
@@ -1178,6 +1201,7 @@ class MgrLinkPage(_Base):
         for t, d in ((self.t_ipw, "1"), (self.t_heal, "1"), (self.t_nnote, "1")):
             t.blockSignals(True); t.setChecked(r.setting(t._key, d) == "1"); t.blockSignals(False)
         set_chip(self.mt_chip, ("📶 " + r.setting("mt_host", "")) if netlink.mt_on(r) else "المايكروتك غير مربوط", "ok" if netlink.mt_on(r) else "gray")
+        self._pin_refresh()
         self._conn_status()
         if not getattr(self, "_checked", False) and self.srv():
             self._checked = True; QTimer.singleShot(300, self.run_check)          # فحص تلقائي أول مرة تُفتح الشاشة
@@ -1195,7 +1219,25 @@ class MgrLinkPage(_Base):
         r = self.repo
         r.set_setting("mt_host", self.mt_host.text().strip()); r.set_setting("mt_user", self.mt_user.text().strip()); r.set_setting("mt_port", self.mt_api.value())
         if self.mt_pass.text():
-            r.set_secret("mt_pass", self.mt_pass.text()); self.mt_pass.clear()
+            SH.set_mt_password(r, self.mt_pass.text()); self.mt_pass.clear()     # 100.30.1: محلياً (DPAPI)، لا في القاعدة المشتركة
+
+    def _pin_refresh(self):
+        pin = SH.mt_pin_info()
+        self.mt_pin_lbl.setText(T("🔐 شهادة الراوتر المثبّتة: %s:%s — %s") % (pin.get("host", ""), pin.get("port", ""), SH.fp_text(pin.get("fp", ""))[:47] + "…")
+                                if pin else T("🔐 لم تُثبَّت شهادة الراوتر بعد — تُثبَّت تلقائياً عند أول دخول ناجح. كلمة السر محفوظة على هذا الجهاز فقط."))
+
+    def mt_reset_pin(self):
+        pin = SH.mt_pin_info()
+        if not pin:
+            return say(self, "لا توجد شهادة مثبّتة — ستُثبَّت عند أول دخول ناجح.", False, "المايكروتك")
+        if not ask(self, "إعادة ضبط تثبيت شهادة الراوتر؟\nافعل هذا فقط إن غيّرت الراوتر أو عنوانه أو شهادته بنفسك.\n"
+                         "الاتصال التالي سيثق بالشهادة التي يقدّمها الراوتر وقتها."):
+            return
+        SH.mt_pin_reset(); self._pin_refresh()
+        try:
+            self.repo.audit(self._by(), "إعادة ضبط تثبيت شهادة المايكروتك")
+        except Exception:
+            pass
 
     def _by(self):
         return getattr(self.win, "user_name", "") or "المدير"
@@ -1256,6 +1298,7 @@ class MgrLinkPage(_Base):
             if err:
                 set_chip(self.mt_chip, "فشل الدخول", "bad"); self.conn_msg.setText("❌ " + T(str(err))); return
             set_chip(self.mt_chip, "🔌 متصل · RouterOS %s" % res["version"], "ok"); self.conn_msg.setText("✅ %s · %s · %s" % (T("الدخول ناجح"), res.get("board", ""), res.get("uptime", "")))
+            self._pin_refresh()
         run_bg(self, lambda: SH.MikroTik.from_repo(r).test(), done)
 
     def mt_copy(self):

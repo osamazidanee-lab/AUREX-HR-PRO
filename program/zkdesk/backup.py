@@ -6,7 +6,10 @@ from datetime import datetime
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
-MAGIC = b"ZKBK2"
+MAGIC = b"ZKBK2"                    # الصيغة القديمة: scrypt n=2^15 ثابت — تُقرأ دائماً
+MAGIC3 = b"ZKBK3"                   # 100.30.1 (R3): بايت بعد المقدمة = log2(n) لـ scrypt، فتُرفع القوة لاحقاً دون كسر القديم
+LOGN_NEW = 17                       # 2^17 (128MB ذاكرة، توصية OWASP) للنسخ الجديدة
+MIN_PW = 8                          # الحد الأدنى لكلمة سر نسخ جديدة (القديمة بأي طول تبقى تفتح نسخها)
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
 TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts"]
 # اسم الحقل المشفّر لكل عمود (AAD)
@@ -25,8 +28,19 @@ class BackupError(Exception):
     pass
 
 
-def _key(pw, salt):
-    return hashlib.scrypt(pw.encode("utf-8"), salt=salt, n=2 ** 15, r=8, p=1, dklen=32, maxmem=2 ** 27)
+def _key(pw, salt, logn=15):
+    if not 14 <= int(logn) <= 20:
+        raise BackupError("هذا ليس ملف نسخة احتياطية صالح")
+    return hashlib.scrypt(pw.encode("utf-8"), salt=salt, n=2 ** int(logn), r=8, p=1, dklen=32, maxmem=2 ** (int(logn) + 11))
+
+
+def pw_error(pw):
+    """رسالة خطأ لكلمة سر نسخ جديدة ضعيفة، أو "" إن كانت مقبولة."""
+    return "" if len(pw or "") >= MIN_PW else "كلمة سر النسخ الاحتياطي %d أحرف على الأقل" % MIN_PW
+
+
+def is_backup_blob(head):
+    return bytes(head[:5]) in (MAGIC, MAGIC3)
 
 
 def dump(repo, tables=None):
@@ -40,6 +54,8 @@ def dump(repo, tables=None):
             for k, v in list(r.items()):
                 if isinstance(v, bool):
                     r[k] = int(v)
+            if t == "audit":                 # 100.30.1: توقيع السلسلة مرتبط بمفتاح هذه القاعدة — لا يُنقل (والنسخ تبقى تُسترجع بالنسخ الأقدم)
+                r.pop("prev", None); r.pop("mac", None)
         out[t] = rows
     cfg = db.q("SELECT k,v FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
     return {"v": 2, "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "tables": out, "cfg": cfg}
@@ -50,15 +66,21 @@ def seal(data, pw):
         raise BackupError("كلمة سر النسخة الاحتياطية مطلوبة")
     salt, nonce = os.urandom(16), os.urandom(12)
     raw = gzip.compress(json.dumps(data, ensure_ascii=False).encode("utf-8"))
-    return MAGIC + salt + nonce + AESGCM(_key(pw, salt)).encrypt(nonce, raw, MAGIC)
+    head = MAGIC3 + bytes([LOGN_NEW])
+    return head + salt + nonce + AESGCM(_key(pw, salt, LOGN_NEW)).encrypt(nonce, raw, head)
 
 
 def open_blob(blob, pw):
-    if not blob.startswith(MAGIC) or len(blob) < 45:
+    if blob.startswith(MAGIC3) and len(blob) >= 46:                # 100.30.1: المعاملات محفوظة داخل الملف
+        head, logn = blob[:6], blob[5]
+        salt, nonce, body = blob[6:22], blob[22:34], blob[34:]
+    elif blob.startswith(MAGIC) and len(blob) >= 45:                 # نسخ ما قبل 100.30.1
+        head, logn = MAGIC, 15
+        salt, nonce, body = blob[5:21], blob[21:33], blob[33:]
+    else:
         raise BackupError("هذا ليس ملف نسخة احتياطية صالح")
-    salt, nonce, body = blob[5:21], blob[21:33], blob[33:]
     try:
-        raw = AESGCM(_key(pw, salt)).decrypt(nonce, body, MAGIC)
+        raw = AESGCM(_key(pw, salt, logn)).decrypt(nonce, body, head)
     except InvalidTag:
         raise BackupError("كلمة سر النسخة الاحتياطية غير صحيحة أو الملف تالف")
     return json.loads(gzip.decompress(raw).decode("utf-8"))
