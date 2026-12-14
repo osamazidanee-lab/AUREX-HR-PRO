@@ -547,17 +547,22 @@ class DutyShowGrid(DutyGrid):
     def resizeEvent(self, e):
         """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
         c = max(2, min(7, int((self.width() + 10) // 230))); r = max(1, min(5, int((self.height() + 10) // 112)))
-        if (c, r) != (self.COLS, self.ROWS):
+        if (c, r) != (self.COLS, self.ROWS) and hasattr(self, "page"):
             self.COLS, self.ROWS = c, r; self.page = min(self.page, self.pages() - 1); self.page_changed.emit(self.page, self.pages())
         super().resizeEvent(e)
         self.anim = QTimer(self); self.anim.setInterval(40); self.anim.timeout.connect(self._frame)
 
     def showEvent(self, e):
         import time
-        self.t0 = time.monotonic(); self.anim.start(); super().showEvent(e)
+        self.t0 = time.monotonic()
+        if getattr(self, "anim", None) is not None:
+            self.anim.start()
+        super().showEvent(e)
 
     def hideEvent(self, e):
-        self.anim.stop(); super().hideEvent(e)
+        if getattr(self, "anim", None) is not None:                     # قد يصل الحدث أثناء البناء على ويندوز
+            self.anim.stop()
+        super().hideEvent(e)
 
     def per(self):
         return self.COLS * self.ROWS
@@ -795,10 +800,14 @@ class _Radar(QWidget):
         self.t0 = time.monotonic(); self.anim = QTimer(self); self.anim.setInterval(50); self.anim.timeout.connect(self.update)
 
     def showEvent(self, e):
-        self.anim.start(); super().showEvent(e)
+        if getattr(self, "anim", None) is not None:
+            self.anim.start()
+        super().showEvent(e)
 
     def hideEvent(self, e):
-        self.anim.stop(); super().hideEvent(e)
+        if getattr(self, "anim", None) is not None:
+            self.anim.stop()
+        super().hideEvent(e)
 
     def paintEvent(self, _):
         import math
