@@ -66,8 +66,9 @@ def test_one_in_and_one_out_per_day():
     mobile.do_checkin(repo, eid, {"t": stamp(120)})
     with pytest.raises(mobile.ApiError):                          # الخروج خلال أقل من دقيقة
         mobile.do_checkin(repo, eid, {"t": stamp(119.5)})
-    mobile.do_checkin(repo, eid, {"t": stamp(10)})
-    mobile.do_checkin(repo, eid, {"t": stamp(10)})                # إعادة إرسال نفس التسجيل: مقبولة بلا تكرار
+    out = stamp(10)                                               # نفس الوقت بالثانية: stamp() مرتين قد تعبر حدّ ثانية على جهاز بطيء
+    mobile.do_checkin(repo, eid, {"t": out})
+    mobile.do_checkin(repo, eid, {"t": out})                      # إعادة إرسال نفس التسجيل: مقبولة بلا تكرار
     with pytest.raises(mobile.ApiError) as x:
         mobile.do_checkin(repo, eid, {})
     assert x.value.status == 409
