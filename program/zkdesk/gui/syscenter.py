@@ -257,6 +257,7 @@ class SettingsCenter(QDialog):
 
     def __init__(self, win, repo, start="appearance"):
         super().__init__(win); self.win, self.repo = win, repo; self.setObjectName("settingscenter")
+        self.setAttribute(Qt.WA_DeleteOnClose, True)          # 100.35.1: كل فتحة لزر ⚙ كانت تضل محفوظة بالذاكرة (وكل تغيير ثيم يمرّ عليها)
         self.setWindowTitle(T("الإعدادات")); fit_window(self, 1500, 900, margin=40, min_w=0, min_h=0)
         from .setcenter import SettingsBody
         v = QVBoxLayout(self); v.setContentsMargins(16, 16, 16, 16)
