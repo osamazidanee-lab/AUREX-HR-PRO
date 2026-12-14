@@ -11,7 +11,7 @@ from datetime import datetime
 from . import extaccess, netsys, shield as SH
 
 LOG_KEY, LOG_MAX = "netlink_log", 60
-LAN_ONLY_MSG = "تطبيق الحضور يعمل من داخل الشركة فقط — اتصل بشبكة الشركة (واي فاي الشركة) وأعد المحاولة"
+LAN_ONLY_MSG = "التطبيق يعمل من داخل الشركة فقط وعلى شبكتها — اتصل بشبكة الـWi-Fi الخاصة بالعمل وحاول مجدداً"
 GPS_MODES = (("off", "معطّل"), ("warn", "تسجيل فقط"), ("block", "إلزامي ضمن النطاق"))
 
 

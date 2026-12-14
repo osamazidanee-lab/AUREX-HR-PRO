@@ -118,8 +118,8 @@ def check_pin_guarded(repo, code, pin, now=None):
 
 
 class ApiError(Exception):
-    def __init__(self, status, msg):
-        super().__init__(msg); self.status, self.msg = status, msg
+    def __init__(self, status, msg, code=""):
+        super().__init__(msg); self.status, self.msg, self.code = status, msg, code
 
 
 def data_dir():
@@ -206,6 +206,61 @@ def is_private(ip, allow_public=False):
     return a.is_private or a.is_loopback or a.is_link_local or a in ipaddress.ip_network("100.64.0.0/10")   # 100.64/10 = Tailscale
 
 
+# 100.30.2: «تطبيق الموظف من داخل شبكة الشركة فقط» — تعريف صارم لشبكة الشركة (أضيق من is_private أعلاه):
+# بلا 100.64/10 (شبكة مزوّد الخدمة CGNAT/Tailscale، ليست شبكة الشركة) وبلا أي عنوان عام. المدير يضيف شبكات أخرى
+# للشركة (فروع/VLAN بعناوين غير مألوفة) من إعداد emp_lan_nets.
+LAN_NETS = tuple(ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8",
+                                                   "::1/128", "fc00::/7", "fe80::/10"))
+LAN_NET_MIN_PREFIX = {4: 8, 6: 32}                         # شبكة إضافية أوسع من هذا تُهمَل (0.0.0.0/0 كانت ستفتح الإنترنت كله)
+LAN_ONLY_CODE = "lan_only"
+OUTSIDE_LOG_EVERY = 600                                    # سطر واحد في سجل الحماية لكل عنوان خارجي كل 10 دقائق
+
+
+def parse_lan_nets(text):
+    """نص الشبكات الإضافية (مفصولة بفاصلة/مسافة/سطر) ← (قائمة شبكات صالحة، قائمة المرفوض)."""
+    nets, bad = [], []
+    for tok in str(text or "").replace("،", ",").replace("؛", ",").replace(";", ",").replace("\n", ",").replace(" ", ",").split(","):
+        tok = tok.strip()
+        if not tok:
+            continue
+        try:
+            n = ipaddress.ip_network(tok, strict=False)
+        except ValueError:
+            bad.append(tok); continue
+        if n.prefixlen < LAN_NET_MIN_PREFIX[n.version]:
+            bad.append(tok); continue
+        nets.append(n)
+    return nets, bad
+
+
+def lan_nets(repo):
+    """شبكات الشركة الإضافية التي أضافها المدير (emp_lan_nets)."""
+    try:
+        return tuple(parse_lan_nets(repo.setting("emp_lan_nets", ""))[0])
+    except Exception:
+        return ()
+
+
+def is_lan(ip, extra=()):
+    """هل العنوان من شبكة الشركة؟ العنوان هو عنوان طرف الاتصال الحقيقي (socket) — لا يُقرأ من أي رأس HTTP.
+    الصيغ المضمَّنة ::ffff:a.b.c.d تُفك أولاً (في بايثون 3.11 كانت كلها «خاصة» حتى ::ffff:8.8.8.8)."""
+    try:
+        a = ipaddress.ip_address(str(ip or "").strip())
+    except ValueError:
+        return False
+    if a.version == 6 and a.ipv4_mapped is not None:
+        a = a.ipv4_mapped
+    if a.version == 6 and getattr(a, "scope_id", None):
+        a = ipaddress.IPv6Address(str(a).split("%", 1)[0])
+    return any(a.version == n.version and a in n for n in (*LAN_NETS, *extra))
+
+
+def emp_path(path):
+    """طلبات تطبيق/صفحة حضور الموظف (لا تطبيق المدير): الربط بالرمز الشخصي أو QR، البصمة، الاستراحة، المشاوير،
+    الطلبات، كشف الراتب، التوقيع، تحديث التطبيق... كلها تحت /api/v1/checkin* و /api/v1/pair/emp* وصفحة /checkin."""
+    return path.startswith("/checkin") or path.startswith(API + "/checkin") or path.startswith(API + "/pair/emp")
+
+
 def sign(secret, method, path, ts, nonce, body=b""):
     msg = "\n".join([method.upper(), path, str(ts), nonce, hashlib.sha256(body).hexdigest()]).encode()
     return hmac.new(secret.encode(), msg, hashlib.sha256).hexdigest()
@@ -224,6 +279,7 @@ class State:
         self.resets = {}                 # did -> {asked, code, exp, bad} استرجاع كلمة سر تطبيق المدير
         self.emp_qr = {}                 # token -> {eid, exp, v, bad} لتفعيل تطبيق حضور الموظف بمسح QR من البرنامج
         self.vcode, self.vbad, self.code_user = "", 0, None   # 100.24.0: كود التحقق (8 أحرف) المنفصل عن رمز QR
+        self.outside_logged = {}         # 100.30.2: ip -> آخر تسجيل لمحاولة من خارج شبكة الشركة (سجل واحد كل 10 دقائق)
         self.shield = SH.Shield(repo, now)
         self.shield.on_ban = lambda ip, dur, why: _notify(repo, "security", "حظر عنوان IP (%s)" % dur, "%s — %s" % (ip, why))
 
@@ -360,11 +416,48 @@ class State:
         self.repo.set_setting("mobile_emp_devices", json.dumps(devs, ensure_ascii=False))
 
     def _emp_lan_gate(self, ip):
-        """100.25.0: ربط جوال الموظف من داخل الشركة فقط (إلا إذا اختار المدير «داخل + خارج»)."""
+        """100.25.0: ربط جوال الموظف من داخل الشركة فقط (إلا إذا اختار المدير «داخل + خارج»).
+        100.30.2: بتعريف is_lan الصارم (بلا 100.64/10) وتسجيل محدود التكرار."""
         from . import netlink
-        if netlink.emp_lan_only(self.repo) and not is_private(ip, False):
-            self.shield.log("policy", ip, "محاولة ربط جوال موظف من خارج الشركة", "رُفض", "الربط من داخل الشركة فقط", by="جدار الربط")
-            raise ApiError(403, netlink.LAN_ONLY_MSG)
+        if netlink.emp_lan_only(self.repo) and not is_lan(ip, lan_nets(self.repo)):
+            self.emp_outside(ip, "محاولة ربط جوال موظف")
+            raise ApiError(403, netlink.LAN_ONLY_MSG, LAN_ONLY_CODE)
+
+    def emp_outside(self, ip, what):
+        """100.30.2: تسجيل محاولة استخدام تطبيق الموظف من خارج شبكة الشركة في سجل جدار الحماية — سطر واحد لكل
+        عنوان كل 10 دقائق (التطبيق يكرر طلباته كل دقيقة فلا يُغرق السجل). لا حظر: موظف في بيته ليس مهاجماً، والحظر
+        يبقى لمحاولات الدخول الخاطئة فقط (fail)."""
+        t = self.now()
+        with self.lock:
+            last = self.outside_logged.get(ip)
+            if last is not None and t - last < OUTSIDE_LOG_EVERY:
+                return False
+            if len(self.outside_logged) > 512:
+                self.outside_logged = {k: v for k, v in self.outside_logged.items() if t - v < OUTSIDE_LOG_EVERY}
+                if len(self.outside_logged) > 4096:
+                    self.outside_logged = {}
+            self.outside_logged[ip] = t
+        try:
+            self.shield.log("policy", ip, "%s من خارج شبكة الشركة" % what, "رُفض", "تطبيق الموظف يعمل من داخل شبكة الشركة فقط", by="جدار الشبكة")
+        except Exception:
+            pass
+        return True
+
+    def emp_lan_check(self, path, headers, ip):
+        """100.30.2: بوابة «داخل شبكة الشركة فقط» لكل طلبات تطبيق الموظف، قبل أي تحقق توقيع أو عمل على القاعدة.
+        العنوان هو عنوان طرف الاتصال (socket) — رؤوس X-Forwarded-For وأمثالها لا تُقرأ إطلاقاً. جوالات المدير لا تمر
+        من هنا. الاستثناء الوحيد: جوال استثناه المدير صراحةً («السماح من خارج الشركة» بصفحة الشبكة) — يكمل إلى التحقق
+        من التوقيع، ثم جدار الجهاز يتحقق من الاستثناء مرة ثانية بعد إثبات هوية الجهاز."""
+        from . import netlink
+        if not emp_path(path) or not netlink.emp_lan_only(self.repo) or is_lan(ip, lan_nets(self.repo)):
+            return
+        did = str(headers.get("X-EmpDevice", "") or "") if path.startswith(API + "/checkin") else ""
+        d = self.emp_devices().get(did) if did else None
+        if d and d.get("active") and not netlink.ext_exception_block(d):
+            return
+        what = "محاولة ربط جوال موظف" if path.startswith(API + "/pair/emp") else ("طلب من جوال %s" % d.get("name", "") if d and d.get("active") else "طلب من تطبيق الموظف")
+        self.emp_outside(ip, what)
+        raise ApiError(403, netlink.LAN_ONLY_MSG, LAN_ONLY_CODE)
 
     def emp_pair(self, code, pin, dev, ip):
         """ربط جوال الموظف بسجله مباشرة (بلا موافقة يدوية — الرمز الشخصي الصحيح هو نفسه التفويض)،
@@ -379,6 +472,10 @@ class State:
         did, secret = secrets.token_hex(6), secrets.token_urlsafe(32)
         with self.lock:
             devs = self.emp_devices()
+            if self.repo.setting("emp_one_phone", "1") == "1":                # 100.30.2: «جوال واحد لكل موظف» يشمل الربط بالرمز الشخصي أيضاً
+                for odid, od in devs.items():                                  # (كان يتجاوزه: كل ربط بالرمز يضيف جهازاً جديداً ويبقي القديم فعّالاً)
+                    if od.get("active") and od.get("emp_id") == eid:
+                        od["active"] = False; self.repo.set_secret("medev_" + odid, "")
             devs[did] = {"emp_id": eid, "name": e["name"], "dev": (dev or "")[:64], "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "last_seen": "", "ip": ip, "active": True,
                          "pol": dict(DEFAULT_POL)}
             self._save_emp(devs); self.repo.set_secret("medev_" + did, secret)
@@ -487,7 +584,8 @@ class State:
         why = device_policy_block(self.repo, d, ip)
         if why:
             self.shield.log("policy", ip, "طلب من جوال %s" % d.get("name", ""), "رُفض", why, by="جدار الجهاز")
-            raise ApiError(403, why)
+            from . import netlink
+            raise ApiError(403, why, LAN_ONLY_CODE if why == netlink.LAN_ONLY_MSG else "")
         return did, d
 
     # ---------- الكود
@@ -1376,7 +1474,7 @@ def device_policy_block(repo, d, ip, now=None):
     pol = device_pol(d); now = now or datetime.now()
     if d.get("paused"):
         return "هذا الجوال متوقف مؤقتاً من الإدارة"
-    internal = is_private(ip, False)
+    internal = is_lan(ip, lan_nets(repo))                # 100.30.2: بلا 100.64/10 — ليست شبكة الشركة
     if internal and not pol["lan"]:
         return "هذا الجوال غير مسموح له من داخل الشركة"
     if not internal:
@@ -1936,6 +2034,7 @@ def handle(st, method, raw_path, body, headers, ip):
     J = lambda o, s=200: (s, "application/json; charset=utf-8", json.dumps(o, ensure_ascii=False).encode("utf-8"))
     if st.repo.setting("mobile_enabled", "0") != "1":
         raise ApiError(503, "الربط غير مفعّل")
+    st.emp_lan_check(path, headers, ip)                                # 100.30.2: تطبيق الموظف من داخل شبكة الشركة فقط
     if method == "GET" and path == API + "/ping":
         return J({"ok": True, "app": "OZ_HR"})
     if method == "GET" and path == "/checkin":
@@ -1980,7 +2079,7 @@ def handle(st, method, raw_path, body, headers, ip):
         return J(do_phone_request(st.repo, info["emp_id"], path.rsplit("/", 1)[1], data))
     if method == "POST" and path == API + "/checkin/inbox":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
-        return J(emp_inbox(st.repo, info["emp_id"], is_private(ip)))
+        return J(emp_inbox(st.repo, info["emp_id"], is_lan(ip, lan_nets(st.repo))))
     if method == "POST" and path in (API + "/checkin/month", API + "/checkin/leaves", API + "/checkin/payslip"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         need(st.repo, info["emp_id"], {"month": "month", "leaves": "leave", "payslip": "payslip"}[path.rsplit("/", 1)[1]])
@@ -2213,7 +2312,8 @@ class _H(BaseHTTPRequestHandler):
                 raise ApiError(400, "الطلب ناقص")
             code, ctype, out = handle(st, method, self.path, body, self.headers, self.client_address[0])
         except ApiError as e:
-            code, ctype, out = e.status, "application/json; charset=utf-8", json.dumps({"error": e.msg}, ensure_ascii=False).encode("utf-8")
+            err = {"error": e.msg, **({"code": e.code} if getattr(e, "code", "") else {})}      # 100.30.2: رمز ثابت للتطبيق (مثل lan_only)
+            code, ctype, out = e.status, "application/json; charset=utf-8", json.dumps(err, ensure_ascii=False).encode("utf-8")
         except Exception:
             code, ctype, out = 500, "application/json", b'{"error":"internal"}'
         self.send_response(code)
