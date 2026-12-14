@@ -259,7 +259,7 @@ def test_pin_pairing_respects_one_phone_per_employee():
 # ------------------------------------------------------------------ الواجهة
 def test_settings_page_network_option_and_extra_nets():
     from PySide6.QtWidgets import QApplication
-    app = QApplication.instance() or QApplication([])
+    _app = QApplication.instance() or QApplication([]); assert _app is not None
     from zkdesk.gui import shield_pages, pages
     pages.SYNC = True; pages.LAST_MSG.clear()
     r = mk(); p = shield_pages.EmpLinkPage(r, None, None); p.refresh()
