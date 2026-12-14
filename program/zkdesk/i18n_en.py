@@ -2139,3 +2139,66 @@ for _l in _P29.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.31.2 — نصوص الرئيسية الملكية الجديدة (100.31.0)
+_P30 = """
+%d جوال مرتبط · كل جهاز له جدار حماية خاص|%d linked phones · each device has its own firewall
+%s ساعة · %d موظف تجاوز الشهر|%s hours · %d employees over the month
+آخر نسخة احتياطية|Last backup
+أكملوا|Finished
+إجازات وسلف ومستندات من الجوال|Leaves, advances and documents from phones
+استعادة|Restore
+الجوالات المتصلة|Connected phones
+العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ|Working now · pages flip every 6 seconds
+الكل حاضر أو بإذن ✓|Everyone is present or on leave ✓
+المتابعة|Follow-up
+المداومون الآن|On duty now
+النظام محمي · قاعدة مشفّرة · حظر تلقائي|System protected · encrypted database · auto-blocking
+تصحيح|Fix
+تغطية الأقسام الآن|Department coverage now
+تكلفة الإضافي هذا الشهر|Overtime cost this month
+تلقائية · مشفّرة|Automatic · encrypted
+خارج|Outside
+خارج · مشفّر|Outside · encrypted
+خلال 30 يوماً|Within 30 days
+داخل|Inside
+داخل · الشبكة|Inside · network
+داخل الشركة|Inside the company
+دخول بلا خروج (نسي البصمة؟)|In without out (forgot to punch?)
+صفحة %d من %d · %d–%d من %d|Page %d of %d · %d–%d of %d
+طلبات بانتظار موافقتك|Awaiting your approval
+غياب بدون إذن|Absent without leave
+قبل %d د|%d min ago
+قبل %d س|%d h ago
+لا توجد نسخة احتياطية بعد|No backup yet
+لا جوالات مرتبطة بعد|No linked phones yet
+لا جوالات مرتبطة بعد — اربط جوال موظف أو مدير من الأزرار بالأسفل.|No linked phones yet. Link an employee or manager phone with the buttons below.
+لا دوام مجدول الآن|No shift scheduled now
+لا شيء الآن ✓|Nothing right now ✓
+لا طلبات بانتظارك ✓|No requests waiting for you ✓
+لا وثائق تنتهي قريباً ✓|No documents expiring soon ✓
+متوقَّعون اليوم ولم يبصموا|Expected today and not punched in
+محظور اليوم|Blocked today
+محظورة ⛔|Blocked ⛔
+مدراء|Managers
+مدير|Manager
+مسموح|Allowed
+من الخارج 🔒|From outside 🔒
+نجحت|Succeeded
+نسخ الآن|Back up now
+نقص في %s: %d مطلوبين|Short in %s: %d needed
+وثائق وعقود تنتهي قريباً|Documents and contracts expiring soon
+⛔ جدار الحماية والسجل|⛔ Firewall and log
+✓ أكمل|✓ Complete
+＋ ربط جوال مدير|＋ Link manager phone
+＋ ربط جوال موظف|＋ Link employee phone
+جواز سفر|Passport
+عقد|Contract
+موعد الصرف %d %s|Payday %d %s
+هوية / إقامة|ID / residency
+إظهار كلمة السر|Show password
+"""
+for _l in _P30.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
