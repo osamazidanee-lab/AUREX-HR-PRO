@@ -195,7 +195,7 @@ class LoansPage(Page):
     def requests(self):
         if self.need("loans"):
             from . import more
-            more.loan_requests_dialog(self, self.repo, getattr(self, "username", ""), self.refresh).exec()
+            more.loan_requests_dialog(self, self.repo, getattr(self, "username", ""), self.refresh, lambda: self.need_act("approve")).exec()
 
     def export(self):
         export_table(self, "السلف والقروض", self.HEAD, self._disp, "loans")
