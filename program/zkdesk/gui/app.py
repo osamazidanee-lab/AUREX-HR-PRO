@@ -1,7 +1,7 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys
-from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
-from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPixmap, QColor
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
+from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPen, QPixmap, QColor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.30.2"
+VERSION = "100.31.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -44,29 +44,32 @@ class SplashScreen(QSplashScreen):
     """100.29.0 — شاشة البدء بنفس دائرة C (كحلي بخط ذهبي رفيع وشبكة ذهبية)، والشعار والحالة بالوسط والإصدار أسفلها."""
 
     def __init__(self):
-        pm = self._paint(540, "جارِ تهيئة البرنامج...")
+        pm = self._paint(460, "جارِ تهيئة البرنامج...")
         super().__init__(pm)
         self.setWindowFlag(Qt.FramelessWindowHint, True); self.setAttribute(Qt.WA_TranslucentBackground, True)
 
     def show_status(self, text):
-        self.setPixmap(self._paint(540, text))
+        self.setPixmap(self._paint(460, text))
         self.repaint()
         QApplication.processEvents()
 
     @staticmethod
     def _paint(size, status_text):
-        from . import design2
-        dpr = 2.0; pm = QPixmap(int(size * dpr), int(size * dpr)); pm.fill(Qt.transparent); pm.setDevicePixelRatio(dpr)
+        """100.31.0: نفس الدائرة الملكية (ليلي/نهاري) بحجم أصغر لشاشة تشغيل السيرفر وتحميل قاعدة البيانات."""
+        from . import royal
+        dk = royal.is_dark(); dpr = 2.0; pm = QPixmap(int(size * dpr), int(size * dpr)); pm.fill(Qt.transparent); pm.setDevicePixelRatio(dpr)
         p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        design2.paint_circle(p, QRectF(0, 0, size, size), design2.NetField(), 1.7, VERSION_TAG)
-        logo = _oz_pixmap(); ls = size * .2
-        p.drawPixmap(QRectF((size - ls) / 2, size * .25, ls, ls), logo, QRectF(logo.rect()))
-        f = QFont(fonts.family()); f.setPixelSize(int(size * .06)); f.setBold(True); f.setLetterSpacing(QFont.AbsoluteSpacing, size * .012); p.setFont(f)
-        p.setPen(QColor("#F3D98B")); p.drawText(QRectF(0, size * .49, size, size * .08), Qt.AlignCenter, "AUREX")
-        f2 = QFont(fonts.family()); f2.setPixelSize(int(size * .02)); f2.setBold(True); f2.setLetterSpacing(QFont.AbsoluteSpacing, size * .01); p.setFont(f2)
-        p.setPen(QColor("#C9A227")); p.drawText(QRectF(0, size * .57, size, size * .04), Qt.AlignCenter, "HR PRO")
-        f3 = QFont(fonts.family()); f3.setPixelSize(int(size * .026)); p.setFont(f3); p.setPen(QColor("#C9D1E8"))
-        p.drawText(QRectF(0, size * .66, size, size * .05), Qt.AlignCenter, T(status_text))
+        royal.paint(p, QRectF(0, 0, size, size), 1.7, VERSION_TAG, dk)
+        c = QPointF(size / 2, size * .34); royal.paint_logo_ring(p, c, size * .3, 1.7, dk)
+        logo = _oz_pixmap(); ls = size * .16; box = QRectF(c.x() - ls / 2, c.y() - ls / 2, ls, ls)
+        p.setPen(QPen(QColor("#E9C46A" if dk else "#C99A3D"), 2)); p.setBrush(QColor("#FFFFFF")); p.drawRoundedRect(box.adjusted(-4, -4, 4, 4), ls * .27, ls * .27)
+        p.drawPixmap(box, logo, QRectF(logo.rect()))
+        f = QFont(fonts.family()); f.setPixelSize(int(size * .062)); f.setBold(True); f.setLetterSpacing(QFont.AbsoluteSpacing, size * .016); p.setFont(f)
+        p.setPen(QColor("#F3D98B" if dk else "#13234A")); p.drawText(QRectF(0, size * .52, size, size * .08), Qt.AlignCenter, "AUREX")
+        f2 = QFont(fonts.family()); f2.setPixelSize(int(size * .022)); f2.setBold(True); f2.setLetterSpacing(QFont.AbsoluteSpacing, size * .01); p.setFont(f2)
+        p.setPen(QColor("#C9A227" if dk else "#A8781F")); p.drawText(QRectF(0, size * .6, size, size * .04), Qt.AlignCenter, "◆  HR PRO  ◆")
+        f3 = QFont(fonts.family()); f3.setPixelSize(int(size * .03)); f3.setBold(True); p.setFont(f3); p.setPen(QColor("#C9D1E8" if dk else "#3A4670"))
+        p.drawText(QRectF(0, size * .68, size, size * .05), Qt.AlignCenter, T(status_text))
         p.end()
         return pm
 
@@ -193,7 +196,7 @@ class ActivateDialog(QDialog):
         # 100.29.0 — التصميم المعتمد رقم 2: نفس دائرة C لشاشة الدخول (أول شاشة يراها الزبون بعد التنزيل)
         from . import loginfx
         self.setStyleSheet(loginfx.QSS + ACT_QSS)
-        v = loginfx.login_shell(self, T("تفعيل البرنامج"), reason, _oz_pixmap(), "", VERSION_TAG)
+        v = loginfx.login_shell(self, T("تفعيل البرنامج"), reason, _oz_pixmap(), "", VERSION_TAG, lux=True)   # 100.31.0: أفخم بأحجار وحلقة لآلئ
         box = QFrame(); box.setObjectName("midbox"); h = QHBoxLayout(box); h.setContentsMargins(14, 6, 8, 6); h.setSpacing(10)
         cap = QLabel(T("رقم الجهاز")); cap.setObjectName("midcap")
         self.mid = QLabel("\u202a%s\u202c" % lic.machine_id()); self.mid.setObjectName("midval"); self.mid.setTextInteractionFlags(Qt.TextSelectableByMouse); self.mid.setLayoutDirection(Qt.LeftToRight)
@@ -1426,13 +1429,16 @@ class MainWindow(QMainWindow):
         # مباشر من البوابات، مهامي اليوم). شبكة الأقسام القديمة أُزيلت من الرئيسية لأن كل الأقسام صارت بالشريط العائم بالأعلى.
         # 100.29.0 — مطابق للتصميم المعتمد (الصورة رقم 1): المناوبون الآن بعدّاد حي، نسبة الحضور، حضور الأسبوع، ثم بانتظار
         # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
-        self.homebody = hb = homecards.HomeBody(); v.addWidget(hb, 1)
+        # 100.31.0 — التصميم المعتمد الأخير: شريط تنبيهات، «المداومون الآن» لوحة كحلية تتقلّب تلقائياً، الجوالات المتصلة برادار.
+        self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); v.addWidget(hb, 1)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
+        hb.open_section.connect(self._home_open)
         for c in (hb.pending, hb.security, hb.devices):
             c.open_section.connect(self._home_open)
         hb.devices.pull_now.connect(self._pull_now); hb.quick.action.connect(self._quick_action)
         self._feed_busy = False
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)                 # 100.31.0: على مقاس الشاشة بلا تمرير
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
         self.home_scroll = sc
         return sc
@@ -1444,6 +1450,16 @@ class MainWindow(QMainWindow):
         ck = getattr(self, "clock", None)                         # 100.29.0: بالنوافذ الضيقة يختفي التاريخ من كبسولة الساعة
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
+        self._fit_home()
+
+    def _fit_home(self):
+        """100.31.0: الرئيسية تأخذ مقاس الشاشة تلقائياً — لا تمرير لأعلى أو لأسفل."""
+        hb, sc = getattr(self, "homebody", None), getattr(self, "home_scroll", None)
+        if hb is None or sc is None:
+            return
+        dock = getattr(self, "dock", None)
+        used = (dock.sizeHint().height() + 8) if dock is not None and dock.isVisible() else 0
+        hb.fit(sc.viewport().height() - used)
 
     def _status_data(self):
         """قوائم حالات اليوم: من ملخص اليوم (نفس مصدر لوحة المدير على الجوال) + المشاوير المفتوحة الآن."""
@@ -1547,8 +1563,7 @@ class MainWindow(QMainWindow):
             pend = list(feed["pending"])
             if over:
                 pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
-            hb.duty.fill(items); hb.ratio.fill(items); hb.week.fill(feed["week"]); hb.pending.fill(pend, can)
-            hb.security.fill(feed["security"]); hb.security.set_health(getattr(self, "_health_alerts", [])); hb.devices.fill(feed["devices"])
+            hb.fill_all(feed, items, pend, can, getattr(self, "_health_alerts", []))
         pages.run_bg(self, lambda: (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else []), done)
 
     def _pull_now(self):
@@ -1608,6 +1623,8 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
+        if key == "home":
+            QTimer.singleShot(0, self._fit_home)
         if key not in ("home",) and getattr(self, "_remember_last", False):
             try:
                 self.repo.set_setting("last_page", key)

@@ -197,14 +197,14 @@ class DutyCard(Card):
 # ---------------------------------------------------------------- نسبة الحضور + حضور الأسبوع
 class _Ring(QWidget):
     def __init__(self):
-        super().__init__(); self.pct, self.total = 0, 0; self.setFixedSize(150, 150)
+        super().__init__(); self.pct, self.total = 0, 0; self.setFixedSize(128, 128)
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(10, 10, -10, -10)
         p.setPen(QPen(QColor("#2A375E" if _dark() else "#E8EAF2"), 13)); p.drawEllipse(r)
         p.setPen(QPen(QColor(GOLD), 13, Qt.SolidLine, Qt.RoundCap)); p.drawArc(r, 90 * 16, -int(self.pct * 3.6 * 16))
-        p.setPen(QColor(_ink())); p.setFont(_f(32)); p.drawText(QRectF(r.x(), r.y() + 26, r.width(), 44), Qt.AlignCenter, "%d%%" % self.pct)
-        p.setPen(QColor(_muted())); p.setFont(_f(11, False)); p.drawText(QRectF(r.x(), r.y() + 70, r.width(), 18), Qt.AlignCenter, T("من %d موظف") % self.total)
+        p.setPen(QColor(_ink())); p.setFont(_f(26)); p.drawText(QRectF(r.x(), r.y() + 22, r.width(), 40), Qt.AlignCenter, "%d%%" % self.pct)
+        p.setPen(QColor(_muted())); p.setFont(_f(11, False)); p.drawText(QRectF(r.x(), r.y() + 60, r.width(), 18), Qt.AlignCenter, T("من %d موظف") % self.total)
         p.end()
 
 
@@ -319,7 +319,7 @@ class QuickCard(Card):
         super().__init__("إجراءات سريعة", "grid")
         g = QGridLayout(); g.setSpacing(10); self.body.addLayout(g, 1); self.btns = {}
         for k, (key, text, ic, grad, fg) in enumerate(self.ITEMS):
-            b = QPushButton(); b.setObjectName("quicktile"); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(88)
+            b = QPushButton(); b.setObjectName("quicktile"); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(64)
             v = QVBoxLayout(b); v.setContentsMargins(6, 10, 6, 8); v.setSpacing(6)
             il = QLabel(); il.setPixmap(_grad_tile(ic, 44, grad, fg)); il.setAlignment(Qt.AlignCenter)
             tl = QLabel(T(text)); tl.setObjectName("quicktext"); tl.setAlignment(Qt.AlignCenter)
@@ -404,11 +404,11 @@ class DevicesCard(Card):
         self.count.setText(T("الآن") if left <= 0 else ("%02d:%02d" % (left // 60, left % 60) if left < 3600 else "%d:%02d:%02d" % (left // 3600, left % 3600 // 60, left % 60)))
 
     def fill(self, data):
-        data = data or {}; _clear(self.list)
+        data = data or {}; self._last = data; _clear(self.list)
         iv = int(data.get("interval") or 0)
         self.sub.setText((T("سحب تلقائي كل %d دقيقة") % iv) if iv else T("السحب التلقائي متوقف"))
         devs = data.get("devices") or []
-        for d in devs[:5]:
+        for d in devs[:getattr(self, 'max_rows', 3)]:
             b = QPushButton(); b.setObjectName("devrow"); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda: self.open_section.emit("devices"))
             h = QHBoxLayout(b); h.setContentsMargins(4, 4, 4, 4); h.setSpacing(10)
             ic = QLabel(); ic.setPixmap(_grad_tile("finger", 34, ("#0B1430", "#1B2A5E"), "#F3D98B"))
@@ -445,3 +445,621 @@ class HomeBody(QWidget):
             bot.addWidget(w, 1)
         v.addLayout(bot, 42)
         self.setMinimumHeight(620)
+
+
+# ======================================================================= 100.31.0 — التصميم المعتمد الأخير
+# شريط تنبيهات من خمس بطاقات، «المداومون الآن» لوحة كحلية بإطار ذهبي بحجم ثابت (15 موظفاً) تتقلّب تلقائياً،
+# «الجوالات المتصلة» برادار صغير مكان «حضور الأسبوع» وتفتح لوحة تفاصيل، وصف سفلي: وثائق، الإضافي، تغطية الأقسام، إجراءات.
+
+class MiniCard(Card):
+    """بطاقة تنبيه صغيرة: شريط لون جانبي، أيقونة بدائرة ملوّنة، عنوان ووصف، رقم كبير، وأسطر وأزرار."""
+    open_section = Signal(str)
+
+    def __init__(self, title, icon, sub, color, target=""):
+        super().__init__(title, icon, ""); self.color, self.target = color, target
+        self.ic.setPixmap(design2.disc(icon, 34, color, QColor(color).lighter(180) if not _dark() else QColor(255, 255, 255, 24), .52))
+        self.sub.setText(""); self.title.setStyleSheet("font-size:14px")
+        sv = QLabel(T(sub)); sv.setObjectName("cardmuted"); self.layout().insertWidget(1, sv); self.subline = sv
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(150)
+        self.num = QLabel("0"); self.num.setStyleSheet("color:%s;font-size:26px;font-weight:900" % color); self.head.addWidget(self.num)
+        self.rows = QVBoxLayout(); self.rows.setSpacing(5); self.body.addLayout(self.rows); self.body.addStretch()
+        self.btns = QHBoxLayout(); self.btns.setSpacing(6); self.body.addLayout(self.btns)
+        self.setMinimumHeight(120)
+
+    def paintEvent(self, e):
+        super().paintEvent(e)
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen); p.setBrush(QColor(self.color))
+        x = self.width() - 5 if self.layoutDirection() == Qt.RightToLeft else 1
+        p.drawRoundedRect(QRectF(x, 14, 4, self.height() - 28), 2, 2); p.end()
+
+    def set_rows(self, rows, empty="لا شيء الآن ✓"):
+        _clear(self.rows)
+        for text, right, tint in rows[:getattr(self, "max_rows", 3)]:
+            f = QFrame(); f.setObjectName("minirow"); h = QHBoxLayout(f); h.setContentsMargins(9, 4, 9, 4); h.setSpacing(6)
+            a = QLabel(text); a.setObjectName("cardrow"); b = QLabel(right); b.setObjectName("cardmuted")
+            if tint:
+                b.setStyleSheet("color:%s;font-weight:800" % tint)
+            h.addWidget(a, 1); h.addWidget(b); self.rows.addWidget(f)
+        if not rows:
+            e = QLabel(T(empty)); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.rows.addWidget(e)
+
+    def add_btn(self, text, target, solid=True):
+        b = QPushButton(T(text)); b.setObjectName("cardbtn" if solid else "cardlink"); b.setCursor(Qt.PointingHandCursor)
+        if solid:
+            b.setStyleSheet("background:%s;color:#FFFFFF" % self.color)
+        b.clicked.connect(lambda _=False, k=target: self.open_section.emit(k)); self.btns.addWidget(b, 1); return b
+
+
+class AlertStrip(QWidget):
+    """الصف الأول: بصمات ناقصة، طلبات بانتظار موافقتك، غياب بدون إذن، أجهزة البصمة، آخر نسخة احتياطية."""
+    open_section = Signal(str)
+
+    def __init__(self, devices):
+        super().__init__(); h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
+        self.missing = MiniCard("بصمات ناقصة", "finger", "دخول بلا خروج (نسي البصمة؟)", "#E5484D")
+        self.missing.add_btn("تصحيح", "attsearch"); self.missing.add_btn("الدوام المباشر", "liveboard", False)
+        self.requests = MiniCard("طلبات بانتظار موافقتك", "bell", "إجازات وسلف ومستندات من الجوال", "#3A6EE8")
+        self.requests.add_btn("الإجازات", "leaves"); self.requests.add_btn("السلف", "loans", False)
+        self.absent = MiniCard("غياب بدون إذن", "alert", "متوقَّعون اليوم ولم يبصموا", "#F59E0B")
+        self.absent.add_btn("عرض", "liveboard"); self.absent.add_btn("المتابعة", "followup", False)
+        self.backup = MiniCard("آخر نسخة احتياطية", "db", "تلقائية · مشفّرة", "#16A34A")
+        self.backup.add_btn("نسخ الآن", "backup"); self.backup.add_btn("استعادة", "backup", False)
+        self.devices = devices
+        for w in (self.missing, self.requests, self.absent):
+            h.addWidget(w, 1); w.open_section.connect(self.open_section.emit)
+        h.addWidget(devices, 1); h.addWidget(self.backup, 1); self.backup.open_section.connect(self.open_section.emit)
+
+    def refill(self):
+        if getattr(self, "_last", None):
+            self.fill(*self._last)
+        if getattr(self.devices, "_last", None) is not None:
+            self.devices.fill(self.devices._last)
+
+    def fill(self, items, pending, backups, can=lambda k: True):
+        self._last = (items, pending, backups, can)
+        miss = [i for i in items if i.get("forgot")]
+        self.missing.num.setText(str(len(miss)))
+        self.missing.set_rows([(str(i.get("name") or ""), (i["first"].strftime("%H:%M") if i.get("first") else ""), "") for i in miss])
+        reqs = [r for r in pending if r.get("target") in ("leaves", "loans", "esign") and not r.get("chip") and int(r.get("value") or 0) > 0 and can(r["target"])]
+        self.requests.num.setText(str(sum(int(r["value"]) for r in reqs)))
+        self.requests.set_rows([(T(r["title"]), str(r["value"]), "#3A6EE8") for r in reqs], "لا طلبات بانتظارك ✓")
+        ab = [i for i in items if i.get("state") == "none"]
+        self.absent.num.setText(str(len(ab)))
+        self.absent.set_rows([(str(i.get("name") or ""), str(i.get("dept") or ""), "") for i in ab], "الكل حاضر أو بإذن ✓")
+        if backups:
+            self.backup.num.setText("✓"); self.backup.num.setStyleSheet("color:#16A34A;font-size:24px;font-weight:900")
+            self.backup.set_rows([(T("نجحت") + " · " + b["at"], "%.0f MB" % (b["kb"] / 1024.0) if b["kb"] >= 1024 else "%d KB" % b["kb"], "") for b in backups])
+        else:
+            self.backup.num.setText("!"); self.backup.num.setStyleSheet("color:#E5484D;font-size:24px;font-weight:900")
+            self.backup.set_rows([(T("لا توجد نسخة احتياطية بعد"), "", "#E5484D")], "")
+
+
+class DutyShowGrid(DutyGrid):
+    """شبكة «المداومون الآن» الفاخرة: 5 × 3 بحجم ثابت، تتقلّب الصفحات كل 6 ثوانٍ بقلب البطاقات كموجة،
+    والعدّاد يمشي كل ثانية. تُرسم البطاقات الظاهرة فقط (سريعة مع آلاف الموظفين)."""
+    COLS, ROWS, PERIOD, FLIP = 5, 3, 6.0, 1.1
+    page_changed = Signal(int, int)
+
+    def __init__(self):
+        super().__init__(); self.page, self.paused = 0, False; self.t0 = None
+        self.setMinimumHeight(104)                                   # 100.31.0: يأخذ مقاس الشاشة تلقائياً بلا تمرير
+
+    def resizeEvent(self, e):
+        """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
+        c = max(2, min(7, int((self.width() + 10) // 230))); r = max(1, min(5, int((self.height() + 10) // 112)))
+        if (c, r) != (self.COLS, self.ROWS) and hasattr(self, "page"):
+            self.COLS, self.ROWS = c, r; self.page = min(self.page, self.pages() - 1); self.page_changed.emit(self.page, self.pages())
+        super().resizeEvent(e)
+        self.anim = QTimer(self); self.anim.setInterval(40); self.anim.timeout.connect(self._frame)
+
+    def showEvent(self, e):
+        import time
+        self.t0 = time.monotonic()
+        if getattr(self, "anim", None) is not None:
+            self.anim.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        if getattr(self, "anim", None) is not None:                     # قد يصل الحدث أثناء البناء على ويندوز
+            self.anim.stop()
+        super().hideEvent(e)
+
+    def per(self):
+        return self.COLS * self.ROWS
+
+    def pages(self):
+        return max(1, -(-len(self.items) // self.per()))
+
+    def set_items(self, items):
+        self.items = list(items); self.page = min(self.page, self.pages() - 1); self.update(); self.page_changed.emit(self.page, self.pages())
+
+    def go(self, step):
+        import time
+        self.page = (self.page + step) % self.pages(); self.t0 = time.monotonic(); self.update(); self.page_changed.emit(self.page, self.pages())
+
+    def progress(self):
+        import time
+        if self.t0 is None or self.pages() < 2:
+            return 0.0
+        return min(1.0, (time.monotonic() - self.t0) / self.PERIOD)
+
+    def _frame(self):
+        import time
+        if self.paused or self.pages() < 2:
+            if self.t0 is not None and not self.paused:
+                self.t0 = time.monotonic()
+            return self.update() if self.paused else None
+        if time.monotonic() - self.t0 >= self.PERIOD + self.FLIP:
+            self.page = (self.page + 1) % self.pages(); self.t0 = time.monotonic() - self.FLIP * .5; self.page_changed.emit(self.page, self.pages())
+        self.update()
+
+    def _layout(self):
+        w, h = self.width(), self.height(); gap = 10; cw = (w - gap * (self.COLS - 1)) / self.COLS; ch = (h - gap * (self.ROWS - 1)) / self.ROWS
+        rtl = self.layoutDirection() == Qt.RightToLeft; out = []
+        for k in range(self.per()):
+            r, c = divmod(k, self.COLS); x = w - (c + 1) * cw - c * gap if rtl else c * (cw + gap)
+            out.append(QRectF(x, r * (ch + gap), cw, ch))
+        return out
+
+    def mouseReleaseEvent(self, e):
+        i = next((k for k, r in enumerate(self._rects) if r.contains(e.position())), -1)
+        j = self.page * self.per() + i
+        if 0 <= i and j < len(self.items):
+            self.clicked.emit(self.items[j])
+
+    def _flip(self, k):
+        """زاوية القلب للبطاقة k (0..1 = يختفي القديم ثم يظهر الجديد) وأي صفحة تُعرض."""
+        import time
+        if self.paused or self.t0 is None or self.pages() < 2:
+            return 0.0, self.page
+        loc = time.monotonic() - self.t0 - (self.PERIOD - self.FLIP)
+        u = (loc - (k % self.COLS) * .07 - (k // self.COLS) * .1) / .55
+        if u <= 0:
+            return 0.0, self.page
+        if u >= 1:
+            return 0.0, (self.page + 1) % self.pages()
+        return (u * 2, self.page) if u < .5 else ((1 - u) * 2, (self.page + 1) % self.pages())
+
+    def paintEvent(self, _):
+        from .. import liveboard as L
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); now = datetime.now()
+        rtl = self.layoutDirection() == Qt.RightToLeft; self._rects = self._layout()
+        if not self.items:
+            p.setPen(QColor("#9FB0D4")); p.setFont(_f(14, False)); p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); return
+        for k, r in enumerate(self._rects):
+            f, pg = self._flip(k); idx = pg * self.per() + k
+            if idx >= len(self.items):
+                continue
+            i = self.items[idx]; over, done, brk = i.get("month_over"), i.get("day_done"), i.get("state") == "left"
+            sy = max(.02, 1 - f)
+            p.save(); p.translate(r.center()); p.scale(1, sy); p.translate(-r.center())
+            p.setOpacity(1 - f * .6)
+            if over:
+                bg0, bg1, bd, k_ = QColor(255, 77, 94, 44), QColor(255, 255, 255, 8), QColor(255, 77, 94, 130), QColor("#FF4D5E")
+            elif done:
+                bg0, bg1, bd, k_ = QColor(61, 220, 132, 40), QColor(255, 255, 255, 8), QColor(61, 220, 132, 130), QColor("#3DDC84")
+            elif brk:
+                bg0, bg1, bd, k_ = QColor(255, 255, 255, 22), QColor(255, 255, 255, 8), QColor(245, 165, 36, 90), QColor("#F5A524")
+            else:
+                bg0, bg1, bd, k_ = QColor(255, 255, 255, 24), QColor(255, 255, 255, 8), QColor(233, 196, 106, 46), QColor("#E9C46A")
+            if k == self._hover:
+                bd = QColor("#FFE08A")
+            g = QLinearGradient(r.topLeft(), r.bottomLeft()); g.setColorAt(0, bg0); g.setColorAt(1, bg1)
+            path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 15, 15); p.fillPath(path, g)
+            p.setPen(QPen(bd, 1.2)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+            p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(QRectF(r.left() + 14, r.top(), r.width() - 28, 2.5), 1.2, 1.2)
+            pad = 11; av = 40; ax = r.right() - pad - av if rtl else r.left() + pad; ay = r.top() + 10; ar = QRectF(ax, ay, av, av)
+            pct = max(0.0, min(1.0, float(i.get("day_pct") or 0) / 100.0))
+            p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 255, 255, 30), 3.2)); p.drawEllipse(ar.adjusted(1.6, 1.6, -1.6, -1.6))
+            p.setPen(QPen(k_, 3.2, Qt.SolidLine, Qt.RoundCap)); p.drawArc(ar.adjusted(1.6, 1.6, -1.6, -1.6), 90 * 16, -int(pct * 360 * 16))
+            blink = over and int(now.timestamp() * 2.2) % 2 == 0
+            ig = QLinearGradient(ar.topLeft(), ar.bottomRight())
+            ig.setColorAt(0, QColor("#FF4D5E" if blink else {True: "#FFE3E6"}.get(bool(over), "#E6FFF0" if done else "#FFF4D6")))
+            ig.setColorAt(1, QColor("#FF4D5E" if blink else ("#FFB0B8" if over else "#9FF0C2" if done else "#F3D38B")))
+            p.setPen(Qt.NoPen); p.setBrush(ig); p.drawEllipse(ar.adjusted(5.5, 5.5, -5.5, -5.5))
+            ini = " ".join(w[:1] for w in str(i.get("name") or "").split()[:2]) or "؟"
+            p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(11)); p.drawText(ar, Qt.AlignCenter, ini)
+            p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 2))
+            dot = QPointF(ar.left() + 5, ar.bottom() - 5); p.drawEllipse(dot, 5, 5)
+            al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
+            tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0)
+            if rtl:
+                tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0)
+            p.setPen(QColor("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(str(i.get("name") or ""), Qt.ElideRight, int(tx.width()))
+            p.drawText(QRectF(tx.x(), ay + 2, tx.width(), 18), al, nm)
+            p.setPen(QColor("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
+            tag = T("⚠ إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
+            if tag:
+                p.setFont(_f(9.5)); tw = p.fontMetrics().horizontalAdvance(tag) + 12; trr = QRectF(r.left() + 8 if rtl else r.right() - 8 - tw, r.top() + 8, tw, 17)
+                p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(trr, 7, 7); p.setPen(QColor("#FFFFFF" if over else NAVY)); p.drawText(trr, Qt.AlignCenter, tag)
+            sec = max(0, int(L.live_seconds(i, now))); yb = r.bottom() - 34
+            big = "%02d:%02d" % (sec // 3600, sec % 3600 // 60); small = ":%02d" % (sec % 60)
+            col = QColor("#FF9AA5" if over else ("#7DFFB5" if done else ("#FFD27A" if brk else "#FFFFFF")))
+            p.setFont(_f(21)); fm = p.fontMetrics(); wb = fm.horizontalAdvance(big); p.setFont(_f(12)); ws = p.fontMetrics().horizontalAdvance(small)
+            x0 = r.right() - pad - wb - ws if rtl else r.left() + pad
+            p.setLayoutDirection(Qt.LeftToRight)                                     # الأرقام دائماً من اليسار لليمين
+            p.setPen(col); p.setFont(_f(21)); p.drawText(QRectF(x0, yb - 6, wb + 2, 28), Qt.AlignLeft | Qt.AlignVCenter, big)
+            c2 = QColor(col); c2.setAlpha(150); p.setPen(c2); p.setFont(_f(12)); p.drawText(QRectF(x0 + wb, yb - 1, ws + 2, 24), Qt.AlignLeft | Qt.AlignVCenter, small)
+            p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+            mo = "%s/%s" % (fmt_hm(i.get("month_hours")), fmt_hm(i.get("limit"))) if i.get("limit") else fmt_hm(i.get("month_hours"))
+            p.setPen(QColor("#9FB0D4")); p.setFont(_f(9.5)); mrect = QRectF(r.left() + pad, yb - 2, r.width() - 2 * pad - wb - ws - 6, 22)
+            p.drawText(mrect, (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, mo + " " + T("س"))
+            br = QRectF(r.left() + pad, r.bottom() - 9, r.width() - 2 * pad, 3.5)
+            p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 22)); p.drawRoundedRect(br, 1.7, 1.7)
+            mp = max(0.0, min(1.0, float(i.get("month_pct") or 0) / 100.0)); fw = br.width() * mp
+            p.setBrush(k_); p.drawRoundedRect(QRectF(br.right() - fw, br.top(), fw, 3.5) if rtl else QRectF(br.left(), br.top(), fw, 3.5), 1.7, 1.7)
+            p.restore()
+        p.end()
+
+
+SHOW_QSS = """
+QFrame#dutyshow { border-radius: 24px; border: 1px solid rgba(233,196,106,0.55);
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #152A5C, stop:.6 #0C1A3C, stop:1 #081430); }
+QFrame#dutyshow QLabel { background: transparent; }
+QFrame#dutyshow QLabel#showtitle { color: #FFE9A8; font-size: 20px; font-weight: 900; }
+QFrame#dutyshow QLabel#showsub { color: #9FB0D4; font-size: 11px; }
+QFrame#dutyshow QLabel#showlive { color: #5FF0A0; background: rgba(61,220,132,0.12); border: 1px solid rgba(61,220,132,0.35); border-radius: 10px; padding: 2px 10px; font-size: 11px; font-weight: 800; }
+QFrame#dutyshow QPushButton#dutytab { background: rgba(255,255,255,0.06); color: #C7D2EA; border: 1px solid rgba(255,255,255,0.08); border-radius: 11px; padding: 6px 12px; font-size: 12px; font-weight: 800; }
+QFrame#dutyshow QPushButton#dutytab:checked { color: #1B1404; border: none; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFE08A, stop:1 #E2A93B); }
+QFrame#dutyshow QPushButton#showctl { background: rgba(255,255,255,0.07); color: #FFD36B; border: 1px solid rgba(233,196,106,0.3); border-radius: 10px; min-width: 30px; max-width: 30px; min-height: 28px; max-height: 28px; padding: 0; font-weight: 900; }
+QFrame#dutyshow QPushButton#showctl:hover { border-color: #FFE08A; }
+QFrame#dutyshow QLabel#showpage { color: #C7D2EA; font-size: 12px; font-weight: 800; }
+"""
+
+
+class _ShowFoot(QWidget):
+    """نقاط الصفحات وشريط ذهبي يتعبّى حتى القلبة التالية (مرسوم)."""
+    def __init__(self, grid):
+        super().__init__(); self.grid = grid; self.setFixedHeight(14); self.setMinimumWidth(160)
+        t = QTimer(self); t.setInterval(80); t.timeout.connect(self.update); t.start()
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = min(self.grid.pages(), 12); cur = self.grid.page % max(1, n)
+        rtl = self.layoutDirection() == Qt.RightToLeft; x = self.width() if rtl else 0; y = self.height() / 2
+        for k in range(n):
+            w = 22 if k == cur else 7
+            r = QRectF(x - w, y - 3.5, w, 7) if rtl else QRectF(x, y - 3.5, w, 7)
+            p.setPen(Qt.NoPen); p.setBrush(QColor("#FFD36B") if k == cur else QColor(255, 255, 255, 46)); p.drawRoundedRect(r, 3.5, 3.5)
+            x = x - w - 5 if rtl else x + w + 5
+        bx0, bx1 = (0, x - 12) if rtl else (x + 12, self.width())
+        if bx1 - bx0 > 30:
+            p.setBrush(QColor(255, 255, 255, 20)); p.drawRoundedRect(QRectF(bx0, y - 1.5, bx1 - bx0, 3), 1.5, 1.5)
+            fw = (bx1 - bx0) * self.grid.progress(); p.setBrush(QColor("#E9C46A"))
+            p.drawRoundedRect(QRectF(bx1 - fw, y - 1.5, fw, 3) if rtl else QRectF(bx0, y - 1.5, fw, 3), 1.5, 1.5)
+        p.end()
+
+
+class DutyShow(QFrame):
+    """«المداومون الآن» — اللوحة الكحلية بإطار ذهبي (نفس واجهة DutyCard: fill، set_mode، grid، open_board)."""
+    open_board = Signal()
+
+    def __init__(self):
+        super().__init__(); self.setObjectName("dutyshow"); self.setProperty("royal_fixed", True); self.setStyleSheet(SHOW_QSS)
+        self.mode = "in"; self.all = []
+        v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
+        h = QHBoxLayout(); h.setSpacing(10)
+        ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
+        tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
+        s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
+        lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
+        self.tabs = {}
+        for key, text in (("in", "على رأس العمل"), ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
+            b = QPushButton(T(text)); b.setObjectName("dutytab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
+        self.tabs["in"][0].setChecked(True); v.addLayout(h)
+        self.grid = DutyShowGrid(); self.grid.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.grid, 1)
+        f = QHBoxLayout(); f.setSpacing(10)
+        self.pg = QLabel(""); self.pg.setObjectName("showpage"); f.addWidget(self.pg)
+        self.foot = _ShowFoot(self.grid); f.addWidget(self.foot, 1)
+        self.b_next, self.b_pause, self.b_prev = (QPushButton(x) for x in ("›", "❚❚", "‹"))
+        for b, tip in ((self.b_next, "التالي"), (self.b_pause, "إيقاف مؤقت"), (self.b_prev, "السابق")):
+            b.setObjectName("showctl"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip)); f.addWidget(b)
+        self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
+        v.addLayout(f)
+        self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
+
+    def _pause(self):
+        self.grid.paused = not self.grid.paused; self.b_pause.setText("▶" if self.grid.paused else "❚❚")
+        if not self.grid.paused:
+            self.grid.go(0)
+
+    def _pg(self, page, pages):
+        n = len(self.grid.items); per = self.grid.per()
+        self.pg.setText(T("صفحة %d من %d · %d–%d من %d") % (page + 1, pages, page * per + 1 if n else 0, min(n, (page + 1) * per), n))
+
+    def set_mode(self, k):
+        self.mode = k
+        for kk, (b, _t) in self.tabs.items():
+            b.setChecked(kk == k)
+        self._apply()
+
+    def fill(self, items):
+        self.all = list(items or []); self._apply()
+
+    def _apply(self):
+        from .. import liveboard as L
+        ins = [i for i in self.all if i.get("state") == "in"]
+        pick = {"in": ins, "done": [i for i in self.all if i.get("day_done")], "over": [i for i in self.all if i.get("month_over")]}
+        if self.mode == "all":
+            shown = L.arrange(self.all, "all", sort="state")
+        else:
+            shown = sorted(pick[self.mode], key=lambda i: -L.live_seconds(i))
+        cnt = {"in": len(ins), "done": len(pick["done"]), "over": len(pick["over"]), "all": len(self.all)}
+        for kk, (b, t) in self.tabs.items():
+            b.setText("%s  %d" % (T(t), cnt[kk]))
+        self.grid.page = 0; self.grid.set_items(shown)
+
+
+# ---------------------------------------------------------------- الجوالات المتصلة (مكان «حضور الأسبوع»)
+class _Radar(QWidget):
+    """رادار صغير فاتح: الشعار بالوسط، حلقتان (داخل الشركة / من الخارج)، شعاع ذهبي يلف، نقاط بيانات ماشية،
+    ودوائر حمراء تنبض لمحاولات الاختراق المحظورة."""
+    def __init__(self, logo=None):
+        super().__init__(); self.logo = logo; self.data = {"list": [], "attempts": 0}; self.setMinimumHeight(170)
+        import time
+        self.t0 = time.monotonic(); self.anim = QTimer(self); self.anim.setInterval(50); self.anim.timeout.connect(self.update)
+
+    def showEvent(self, e):
+        if getattr(self, "anim", None) is not None:
+            self.anim.start()
+        super().showEvent(e)
+
+    def hideEvent(self, e):
+        if getattr(self, "anim", None) is not None:
+            self.anim.stop()
+        super().hideEvent(e)
+
+    def paintEvent(self, _):
+        import math
+        import time
+        t = time.monotonic() - self.t0; dark = _dark()
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); W, H = self.width(), self.height(); c = QPointF(W / 2, H / 2)
+        rx, ry = min(W * .46, H * .62), H * .46
+        gold = QColor(201, 154, 61)
+        for k, f in enumerate((.26, .52, .78, 1.0)):
+            col = QColor(gold); col.setAlpha(110 if k in (1, 2) else 45); pen = QPen(col, 1)
+            if k == 2:
+                pen.setStyle(Qt.DashLine)
+            p.setPen(pen); p.setBrush(QColor(255, 244, 214, 120) if k == 0 and not dark else Qt.NoBrush); p.drawEllipse(c, rx * f, ry * f)
+        a0 = (t * 90) % 360; sw = QPainterPath(c); sw.arcTo(QRectF(c.x() - rx, c.y() - ry, rx * 2, ry * 2), -a0, 38); sw.closeSubpath()
+        g = QColor(233, 196, 106, 60); p.setPen(Qt.NoPen); p.setBrush(g); p.drawPath(sw)
+        lst = [x for x in self.data.get("list", []) if x.get("active")][:16]
+        ins = [x for x in lst if x["inside"]]; outs = [x for x in lst if not x["inside"]]
+        pts = []
+        for grp, f in ((ins, .52), (outs, .78)):
+            n = max(1, len(grp))
+            for k, x in enumerate(grp):
+                a = 2 * math.pi * k / n + (.4 if f > .6 else 0)
+                pts.append((QPointF(c.x() + math.cos(a) * rx * f, c.y() + math.sin(a) * ry * f), x))
+        for q, x in pts:
+            col = QColor("#3A6EE8" if x["kind"] == "mgr" else ("#22C46E" if x["inside"] else "#E0A12F"))
+            lc = QColor(col); lc.setAlpha(80); p.setPen(QPen(lc, 1)); p.drawLine(c, q)
+            u = (t * .6 + hash(x["id"]) % 100 / 100.0) % 1.0
+            p.setPen(Qt.NoPen); p.setBrush(col); p.drawEllipse(QPointF(c.x() + (q.x() - c.x()) * u, c.y() + (q.y() - c.y()) * u), 2.4, 2.4)
+        for q, x in pts:
+            col = QColor("#3A6EE8" if x["kind"] == "mgr" else ("#22C46E" if x["inside"] else "#E0A12F"))
+            r = QRectF(q.x() - 10, q.y() - 10, 20, 20); p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(col); p.drawRoundedRect(r, 6, 6)
+            ic = design2.pix("phone", 11, "#FFFFFF", 2.4); p.drawPixmap(QRectF(q.x() - 5.5, q.y() - 5.5, 11, 11), ic, QRectF(ic.rect()))
+        for k in range(min(3, int(self.data.get("attempts") or 0))):
+            a = 3.9 + k * 1.05; q = QPointF(c.x() + math.cos(a) * rx * .97, c.y() + math.sin(a) * ry * .97)
+            ph = (t * .5 + k * .33) % 1.0
+            p.setPen(Qt.NoPen); p.setBrush(QColor(240, 56, 75, int(150 * (1 - ph)))); p.drawEllipse(q, 7 + 8 * ph, 7 + 8 * ph)
+            p.setBrush(QColor("#F0384B")); p.drawEllipse(q, 7, 7); p.setPen(QPen(QColor("#FFFFFF"), 1.6))
+            p.drawLine(QPointF(q.x() - 2.6, q.y() - 2.6), QPointF(q.x() + 2.6, q.y() + 2.6)); p.drawLine(QPointF(q.x() + 2.6, q.y() - 2.6), QPointF(q.x() - 2.6, q.y() + 2.6))
+        s = 36; core = QRectF(c.x() - s / 2, c.y() - s / 2, s, s)
+        p.setPen(QPen(QColor(233, 196, 106, 60), 6)); p.setBrush(QColor("#FFFFFF")); p.drawRoundedRect(core, 11, 11)
+        p.setPen(QPen(QColor("#E9C46A"), 2)); p.drawRoundedRect(core, 11, 11)
+        if self.logo is not None and not self.logo.isNull():
+            p.drawPixmap(core.adjusted(6, 6, -6, -6), self.logo, QRectF(self.logo.rect()))
+        if not lst:
+            p.setPen(QColor(_muted())); p.setFont(_f(11, False)); p.drawText(QRectF(0, H - 18, W, 16), Qt.AlignCenter, T("لا جوالات مرتبطة بعد"))
+        p.end()
+
+class PhonesCard(Card):
+    """«الجوالات المتصلة»: رادار + ثلاثة أرقام (داخل الشركة، من الخارج، محظورة). الضغط يفتح لوحة التفاصيل."""
+    open_section = Signal(str)
+
+    def __init__(self, logo=None):
+        super().__init__("الجوالات المتصلة", "phone"); self.data = {"list": []}
+        self.badge = QLabel("0"); self.badge.setStyleSheet("background:#FFF4D6;color:#A8781F;border-radius:8px;padding:1px 9px;font-weight:900")
+        self.head.addWidget(self.badge)
+        self.radar = _Radar(logo); self.radar.setCursor(Qt.PointingHandCursor); self.body.addWidget(self.radar, 1)
+        g = QHBoxLayout(); g.setSpacing(6); self.nums = {}
+        for key, text, fg, bg, bgd in (("inside", "داخل الشركة", "#17924F", "#F3FBF6", "#173226"), ("outside", "من الخارج 🔒", "#B8862B", "#FFF8E8", "#3A2F14"),
+                                       ("attempts", "محظورة ⛔", "#D92C40", "#FFF3F4", "#3A1D2A")):
+            f = QFrame(); f.setStyleSheet("QFrame{background:%s;border-radius:11px}QLabel{background:transparent}" % (bgd if _dark() else bg))
+            fv = QVBoxLayout(f); fv.setContentsMargins(4, 4, 4, 4); fv.setSpacing(0)
+            n = QLabel("0"); n.setAlignment(Qt.AlignCenter); n.setStyleSheet("color:%s;font-size:17px;font-weight:900" % fg)
+            l = QLabel(T(text)); l.setAlignment(Qt.AlignCenter); l.setStyleSheet("color:%s;font-size:10px;font-weight:800" % ("#C9D1E8" if _dark() else "#5A6688"))
+            fv.addWidget(n); fv.addWidget(l); g.addWidget(f, 1); self.nums[key] = n
+        self.body.addLayout(g); self.setCursor(Qt.PointingHandCursor)
+
+    def fill(self, data):
+        self.data = data or {"list": []}; self.radar.data = self.data; self.radar.update()
+        for k, n in self.nums.items():
+            n.setText(str(int(self.data.get(k) or 0)))
+        self.badge.setText(T("%d الآن") % (int(self.data.get("inside") or 0) + int(self.data.get("outside") or 0)))
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.LeftButton:
+            PhonesPopup(self, self.data, self.open_section.emit).popup()
+        super().mouseReleaseEvent(e)
+
+
+class PhonesPopup(QFrame):
+    """لوحة صغيرة تطفو بجانب بطاقة الجوالات (بلا فتح صفحة): فلاتر، قائمة الجوالات (المكان، آخر نشاط، الصلاحيات، الحالة)،
+    وأزرار ربط جوال موظف/مدير وجدار الحماية."""
+    def __init__(self, anchor, data, open_section):
+        from PySide6.QtWidgets import QScrollArea
+        super().__init__(anchor.window(), Qt.Popup | Qt.FramelessWindowHint); self.anchor, self.data, self.open_section = anchor, data or {}, open_section
+        dk = _dark(); self.setObjectName("phonepop"); self.setProperty("royal_fixed", True); self.setAttribute(Qt.WA_DeleteOnClose, True)
+        bg, ink, mut, row, bd = (("#16213F", "#F1F5FF", "#9FB0D4", "#1C2A4E", "#33425F") if dk else ("#FFFFFF", "#13234A", "#7A84A3", "#FAF9F5", "#EADCBC"))
+        self.setStyleSheet("QFrame#phonepop{background:%s;border:1px solid %s;border-radius:22px}QLabel{background:transparent;color:%s}"
+                           "QLabel#pm{color:%s;font-size:11px}QFrame#prow{background:%s;border-radius:12px}"
+                           "QPushButton#pbtn{border:none;border-radius:11px;padding:8px 14px;font-weight:900}" % (bg, bd, ink, mut, row))
+        self.setFixedWidth(760); v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 16); v.setSpacing(10)
+        h = QHBoxLayout(); ic = QLabel(); ic.setPixmap(_grad_tile("phone", 40, ("#FFE08A", "#C99A3D"), NAVY)); h.addWidget(ic)
+        tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("الجوالات المتصلة")); t.setStyleSheet("font-size:18px;font-weight:900")
+        lst = list(self.data.get("list") or []); act = [x for x in lst if x.get("active")]
+        s = QLabel(T("%d جوال مرتبط · كل جهاز له جدار حماية خاص") % len(act)); s.setObjectName("pm"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv); h.addStretch()
+        x = QPushButton("✕"); x.setObjectName("pbtn"); x.setStyleSheet("background:%s;color:%s" % (row, ink)); x.clicked.connect(self.close); h.addWidget(x); v.addLayout(h)
+        chips = QHBoxLayout(); chips.setSpacing(6)
+        for text, n, col in ((T("الكل"), len(act), NAVY), (T("داخل"), int(self.data.get("inside") or 0), "#17924F"), (T("خارج"), int(self.data.get("outside") or 0), "#B8862B"),
+                             (T("مدراء"), int(self.data.get("mgr") or 0), "#3A6EE8"), (T("محظور اليوم"), int(self.data.get("attempts") or 0), "#D92C40")):
+            c = QLabel("%s  %d" % (text, n)); c.setStyleSheet("background:%s;color:%s;border-radius:10px;padding:4px 11px;font-weight:800;font-size:12px" % (row, col)); chips.addWidget(c)
+        chips.addStretch(); v.addLayout(chips)
+        box = QWidget(); bv = QVBoxLayout(box); bv.setContentsMargins(0, 0, 0, 0); bv.setSpacing(6)
+        for d in lst[:40]:
+            f = QFrame(); f.setObjectName("prow"); rh = QHBoxLayout(f); rh.setContentsMargins(10, 6, 10, 6); rh.setSpacing(10)
+            av = QLabel("".join(w[:1] for w in str(d.get("name") or "؟").split()[:2])); av.setFixedSize(32, 32); av.setAlignment(Qt.AlignCenter)
+            av.setStyleSheet("background:%s;color:%s;border-radius:10px;font-weight:900;font-size:11px" % ("#E7ECFF" if d["kind"] == "mgr" else "#FFF3D4", NAVY))
+            nv = QVBoxLayout(); nv.setSpacing(0); nm = QLabel(str(d.get("name") or "")); nm.setStyleSheet("font-weight:900;font-size:13px")
+            kd = QLabel(T("مدير") if d["kind"] == "mgr" else T("موظف")); kd.setObjectName("pm"); nv.addWidget(nm); nv.addWidget(kd)
+            dev = QLabel(str(d.get("dev") or "—")[:22]); dev.setObjectName("pm"); dev.setFixedWidth(140)
+            loc = QLabel(T("داخل · الشبكة") if d["inside"] else "🔒 " + T("خارج · مشفّر")); loc.setFixedWidth(108); loc.setAlignment(Qt.AlignCenter)
+            loc.setStyleSheet("border-radius:8px;padding:2px 6px;font-size:11px;font-weight:900;background:%s;color:%s" % (("#E3F8EC", "#17924F") if d["inside"] else ("#FFF1D0", "#A8781F")))
+            ago = d.get("ago"); seen = QLabel(T("الآن") if ago is not None and ago < 2 else (T("قبل %d د") % ago if ago is not None and ago < 60 else (T("قبل %d س") % (ago // 60) if ago is not None and ago < 1440 else "—")))
+            seen.setObjectName("pm"); seen.setFixedWidth(70)
+            st = QLabel("● " + (T("مسموح") if d.get("active") else T("موقوف"))); st.setFixedWidth(70)
+            st.setStyleSheet("color:%s;font-weight:800;font-size:11px" % ("#22C46E" if d.get("active") else "#9AA3BD"))
+            rh.addWidget(av); rh.addLayout(nv, 1); rh.addWidget(dev); rh.addWidget(loc); rh.addWidget(seen); rh.addWidget(st); bv.addWidget(f)
+        if not lst:
+            e = QLabel(T("لا جوالات مرتبطة بعد — اربط جوال موظف أو مدير من الأزرار بالأسفل.")); e.setObjectName("pm"); e.setAlignment(Qt.AlignCenter); bv.addWidget(e)
+        bv.addStretch()
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(box); sc.setStyleSheet("QScrollArea{background:transparent}")
+        box.setStyleSheet("background:transparent"); sc.setFixedHeight(min(360, 52 * max(1, min(len(lst), 7)) + 10)); v.addWidget(sc)
+        fb = QHBoxLayout(); fb.setSpacing(8)
+        for text, key, sty in (("＋ ربط جوال موظف", "emplink", "background:#13234A;color:#FFE08A"), ("＋ ربط جوال مدير", "mgrlink", "background:#FFF4D6;color:#A8781F"),
+                               ("⛔ جدار الحماية والسجل", "shield", "background:#FFE5E8;color:#D92C40")):
+            b = QPushButton(T(text)); b.setObjectName("pbtn"); b.setStyleSheet(sty); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: (self.close(), self.open_section(k))); fb.addWidget(b)
+        fb.addStretch(); v.addLayout(fb)
+
+    def popup(self):
+        from PySide6.QtWidgets import QApplication
+        self.adjustSize(); a = self.anchor; g = a.mapToGlobal(a.rect().topLeft())
+        rtl = a.layoutDirection() == Qt.RightToLeft
+        x = g.x() - self.width() - 12 if rtl or g.x() > self.width() else g.x() + a.width() + 12
+        y = g.y() + a.height() // 2 - self.height() // 2
+        scr = QApplication.screenAt(g) or QApplication.primaryScreen()
+        if scr is not None:
+            ag = scr.availableGeometry(); x = max(ag.left() + 8, min(x, ag.right() - self.width() - 8)); y = max(ag.top() + 8, min(y, ag.bottom() - self.height() - 8))
+        self.move(x, y); self.show()
+
+
+# ---------------------------------------------------------------- الصف السفلي الجديد
+class DocsCard(Card):
+    open_section = Signal(str)
+
+    def __init__(self):
+        super().__init__("وثائق وعقود تنتهي قريباً", "report", "خلال 30 يوماً"); self.list = QVBoxLayout(); self.list.setSpacing(5); self.body.addLayout(self.list); self.body.addStretch()
+
+    def fill(self, docs):
+        _clear(self.list)
+        for d in (docs or [])[:3]:
+            f = QFrame(); f.setObjectName("minirow"); h = QHBoxLayout(f); h.setContentsMargins(9, 5, 9, 5)
+            a = QLabel("%s · %s" % (T(d["kind"]), d["name"])); a.setObjectName("cardrow")
+            col = "#D92C40" if d["days"] <= 7 else ("#C8740D" if d["days"] <= 14 else "#3A6EE8")
+            b = QLabel(T("بعد %d يوم") % d["days"] if d["days"] else T("اليوم")); b.setStyleSheet("color:%s;font-weight:900;font-size:11px" % col)
+            h.addWidget(a, 1); h.addWidget(b); self.list.addWidget(f)
+        if not docs:
+            e = QLabel(T("لا وثائق تنتهي قريباً ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
+
+
+class OvertimeCard(Card):
+    def __init__(self):
+        super().__init__("تكلفة الإضافي هذا الشهر", "timer")
+        self.big = QLabel("0"); self.big.setObjectName("cardbig"); self.big.setStyleSheet("font-size:30px"); self.body.addWidget(self.big)
+        self.sub2 = QLabel(""); self.sub2.setObjectName("cardmuted"); self.body.addWidget(self.sub2); self.body.addStretch()
+
+    def fill(self, items):
+        over = [i for i in items if i.get("month_over")]
+        cost = sum(float(i.get("over_cost") or 0) for i in over); hrs = sum(float(i.get("over_hours") or 0) for i in over)
+        self.big.setText("{:,.0f}".format(cost)); self.big.setStyleSheet("font-size:30px;color:%s" % ("#D92C40" if over else _ink()))
+        self.sub2.setText(T("%s ساعة · %d موظف تجاوز الشهر") % (fmt_hm(hrs), len(over)))
+
+
+class CoverageCard(Card):
+    open_section = Signal(str)
+
+    def __init__(self):
+        super().__init__("تغطية الأقسام الآن", "building"); self.list = QVBoxLayout(); self.list.setSpacing(6); self.body.addLayout(self.list); self.body.addStretch()
+        self.warn = QLabel(""); self.warn.setStyleSheet("color:#D92C40;font-size:11px;font-weight:800"); self.body.addWidget(self.warn)
+
+    def fill(self, items):
+        _clear(self.list); deps = {}
+        for i in items:
+            if i.get("state") in ("off", "leave", "past"):
+                continue
+            d = deps.setdefault(i.get("dept") or T("بلا قسم"), [0, 0]); d[1] += 1
+            if i.get("state") in ("in", "left"):
+                d[0] += 1
+        rows = sorted(deps.items(), key=lambda kv: kv[1][0] / max(1, kv[1][1]))[:4]; worst = None
+        for name, (a, n) in rows:
+            pct = a / max(1, n); col = "#22C46E" if pct >= .85 else ("#F5A524" if pct >= .6 else "#F0384B")
+            if pct < .6 and worst is None:
+                worst = (name, n - a)
+            h = QHBoxLayout(); h.setSpacing(8); l = QLabel(name); l.setObjectName("cardrow"); l.setFixedWidth(86)
+            bar = QFrame(); bar.setFixedHeight(7); bar.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 %s,stop:%.3f %s,stop:%.3f %s,stop:1 %s);border-radius:3px"
+                                                                     % (col, pct, col, min(1, pct + .001), "#2A375E" if _dark() else "#EEF0F6", "#2A375E" if _dark() else "#EEF0F6"))
+            n_ = QLabel("%d/%d" % (a, n)); n_.setObjectName("cardmuted")
+            h.addWidget(l); h.addWidget(bar, 1); h.addWidget(n_); self.list.addLayout(h)
+        if not rows:
+            e = QLabel(T("لا دوام مجدول الآن")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
+        self.warn.setText(("⚠ " + T("نقص في %s: %d مطلوبين") % worst) if worst else "")
+
+
+class HomeBody2(QWidget):
+    """100.31.0 — جسم الرئيسية المعتمد: شريط التنبيهات، المداومون الآن + (نسبة الحضور، الجوالات المتصلة)، ثم الصف السفلي.
+    يبقي أسماء البطاقات القديمة (duty، ratio، week، pending، security، devices، quick) للتوافق."""
+    open_section = Signal(str)
+
+    def __init__(self, logo=None):
+        super().__init__(); v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14)
+        self.devices = DevicesCard(); self.strip = AlertStrip(self.devices); v.addWidget(self.strip)
+        mid = QHBoxLayout(); mid.setSpacing(14)
+        self.duty = DutyShow(); mid.addWidget(self.duty, 1)
+        col = QVBoxLayout(); col.setSpacing(14); self.ratio = RatioCard(); self.phones = PhonesCard(logo)
+        col.addWidget(self.ratio, 0); col.addWidget(self.phones, 1)
+        side = QWidget(); side.setLayout(col); side.setMinimumWidth(320); side.setMaximumWidth(400); mid.addWidget(side, 0)
+        v.addLayout(mid, 1)
+        bot = QHBoxLayout(); bot.setSpacing(14)
+        self.docs = DocsCard(); self.overtime = OvertimeCard(); self.coverage = CoverageCard(); self.quick = QuickCard()
+        self.secline = QLabel(""); self.secline.setObjectName("cardmuted"); self.secline.setWordWrap(True); self.quick.body.addWidget(self.secline)
+        for w in (self.docs, self.overtime, self.coverage, self.quick):
+            bot.addWidget(w, 1)
+        v.addLayout(bot)
+        # بطاقات قديمة تبقى بلا عرض (تُغذّى للتوافق؛ محتواها صار بالبطاقات الجديدة)
+        self.week, self.pending, self.security = WeekCard(), PendingCard(), SecurityCard()
+        for c in (self.strip, self.phones, self.docs):
+            c.open_section.connect(self.open_section.emit)
+        self.bottom = [self.docs, self.overtime, self.coverage, self.quick]
+        self.setMinimumHeight(0)
+
+    def fit(self, avail):
+        """100.31.0 — الرئيسية على مقاس الشاشة دائماً بلا تمرير: الشاشات القصيرة تُخفي ما يمكن الوصول له من مكان آخر
+        (الصف السفلي ثم نسبة الحضور) وتصغّر أسطر بطاقات التنبيه، والمداومون الآن يأخذون الباقي بعدد صفوف مناسب."""
+        avail = int(avail)
+        rows = 3 if avail >= 900 else (2 if avail >= 760 else 1)
+        for c in (self.strip.missing, self.strip.requests, self.strip.absent, self.strip.backup):
+            c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else 96)
+        self.devices.max_rows = rows; self.devices.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.devices.setMinimumWidth(150)
+        if getattr(self, "_last_fit", None) != rows:
+            self._last_fit = rows; self.strip.refill()
+        for w in self.bottom:
+            w.setVisible(avail >= 700)
+        self.ratio.setVisible(avail >= 560)
+        self.strip.setVisible(avail >= 430)
+        for w in (self.quick,):
+            for b in getattr(w, "btns", {}).values():
+                b.setMinimumHeight(88 if avail >= 960 else 64)
+
+    def fill_all(self, feed, items, pending, can=lambda k: True, health=()):
+        items = list(items or [])
+        self.duty.fill(items); self.ratio.fill(items); self.week.fill(feed.get("week")); self.pending.fill(pending, can)
+        self.security.fill(feed.get("security")); self.security.set_health(list(health or []))
+        self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
+        self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.fill(items); self.coverage.fill(items)
+        ok = not health
+        self.secline.setText(("🛡 " + T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else ("⚠ " + T(list(health)[0])[:70]))
+        self.secline.setStyleSheet("color:%s;font-size:11px;font-weight:800" % ("#16A34A" if ok else "#D97706"))

@@ -45,7 +45,7 @@ def test_panels_and_collect_never_crash():
     assert pay["chip"] and pay["value"] == 15                             # يوم الصرف الافتراضي 28 ← 15 يوماً من 13 ديسمبر
     sec = homefeed.security_panel(r); assert set(sec) == {"attempts", "banned", "phones"}
     data = homefeed.collect(r, TODAY)
-    assert set(data) == {"week", "pending", "security", "devices"}
+    assert set(data) == {"week", "pending", "security", "devices", "phones", "backup", "docs"}      # 100.31.0
 
 
 def test_new_strings_translated():

@@ -130,31 +130,19 @@ class NetField:
         p.setBrush(g); p.drawEllipse(c, r, r)
 
 
-def paint_circle(p, rect, net=None, t=0.0, version=""):
-    """يرسم الدائرة (شكل C): تعبئة كحلية، شبكة متحركة، خط ذهبي رفيع، والإصدار صغير بالأسفل."""
-    d = min(rect.width(), rect.height()) - 6; c = rect.center(); r = d / 2
-    circ = QRectF(c.x() - r, c.y() - r, d, d)
-    p.setPen(Qt.NoPen)
-    for k, a in ((5, 18), (3, 26)):                                   # ظل خفيف حول الدائرة
-        p.setBrush(QColor(0, 0, 0, a)); p.drawEllipse(circ.adjusted(-k + 3, -k + 5, k - 3, k + 1))
-    fill = QRadialGradient(QPointF(c.x(), c.y() - r * .2), r * 1.1)
-    fill.setColorAt(0, QColor("#16245A")); fill.setColorAt(.7, QColor("#0D1838")); fill.setColorAt(1, QColor("#0A1230"))
-    p.setBrush(fill); p.drawEllipse(circ)
-    if net is not None:
-        p.save(); path = QPainterPath(); path.addEllipse(circ); p.setClipPath(path); net.paint(p, c, r, t); p.restore()
-    ring = QLinearGradient(circ.topLeft(), circ.bottomRight())
-    ring.setColorAt(0, QColor("#FFF4C9")); ring.setColorAt(.5, QColor(GOLD)); ring.setColorAt(1, QColor("#8F6F1E"))
-    p.setBrush(Qt.NoBrush); p.setPen(QPen(ring, 2.4)); p.drawEllipse(circ.adjusted(1.2, 1.2, -1.2, -1.2))
-    if version:
-        p.setFont(_font(max(10, r * .03))); p.setPen(QColor("#C9A227"))
-        p.drawText(QRectF(circ.left(), circ.bottom() - r * .17, d, r * .07), Qt.AlignCenter, version)
-    return circ
+def paint_circle(p, rect, net=None, t=0.0, version="", dark=None, lux=False):
+    """100.31.0 — الدائرة الملكية المعتمدة (إطار ذهبي فاخر + نقوش غيوشيه) بالوضعين الليلي والنهاري؛ net لم يعد يُرسم
+    (يبقى الوسيط للتوافق). lux=True لشاشة التفعيل."""
+    from . import royal
+    return royal.paint(p, rect, t, version, dark, lux)
 
 
 class CirclePanel(QWidget):
     """لوحة الدائرة لنوافذ الدخول والقفل والتحميل: تتحرك فقط وهي ظاهرة، وتُسحب النافذة بالماوس من أي مكان فيها."""
-    def __init__(self, version="", animate=True, parent=None):
-        super().__init__(parent); self.version = version; self.net = NetField(); self.t0 = time.monotonic(); self._drag = None
+    def __init__(self, version="", animate=True, parent=None, lux=False):
+        from . import royal
+        super().__init__(parent); self.version = version; self.net = None; self.t0 = time.monotonic(); self._drag = None
+        self.lux, self.dark = lux, royal.is_dark()
         self.setAttribute(Qt.WA_TranslucentBackground, True)
         self.anim = QTimer(self); self.anim.setInterval(40); self.anim.timeout.connect(self.update); self.animate = animate
 
@@ -171,7 +159,7 @@ class CirclePanel(QWidget):
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        paint_circle(p, QRectF(self.rect()), self.net, self.t(), self.version); p.end()
+        paint_circle(p, QRectF(self.rect()), None, self.t(), self.version, self.dark, self.lux); p.end()
 
     def mousePressEvent(self, e):
         if e.button() == Qt.LeftButton:
@@ -201,16 +189,16 @@ class LogoSpinner(QWidget):
         self.anim.stop(); super().hideEvent(e)
 
     def paintEvent(self, _):
+        from . import royal
         t = time.monotonic() - self.t0; p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
-        s = self.width(); c = QPointF(s / 2, s / 2); pulse = .5 + .5 * math.sin(t * 2.1)
-        g = QRadialGradient(c, s * .42); g.setColorAt(0, QColor(212, 175, 55, int(40 + 60 * pulse))); g.setColorAt(1, QColor(212, 175, 55, 0))
-        p.setPen(Qt.NoPen); p.setBrush(g); p.drawEllipse(c, s * .45, s * .45)
-        arc = QRectF(4, 4, s - 8, s - 8); ang = int(-(t * 150) % 360 * 16)
-        p.setPen(QPen(QColor(GOLD_L), 3, Qt.SolidLine, Qt.RoundCap)); p.drawArc(arc, ang, 95 * 16)
-        p.setPen(QPen(QColor(212, 175, 55, 90), 3, Qt.SolidLine, Qt.RoundCap)); p.drawArc(arc, ang - 95 * 16, 70 * 16)
+        s = self.width(); c = QPointF(s / 2, s / 2); dark = royal.is_dark()
+        g = QRadialGradient(c, s * .5); g.setColorAt(0, QColor(255, 211, 107, 70 if dark else 95)); g.setColorAt(1, QColor(255, 211, 107, 0))
+        p.setPen(Qt.NoPen); p.setBrush(g); p.drawEllipse(c, s * .5, s * .5)
+        royal.paint_logo_ring(p, c, s, t, dark)
         if self.logo is not None and not self.logo.isNull():
-            ls = s * .7 * (1 + .03 * math.sin(t * 2.1)); dy = -4 * math.sin(t * 2.1)
-            p.drawPixmap(QRectF(c.x() - ls / 2, c.y() - ls / 2 + dy, ls, ls), self.logo, QRectF(self.logo.rect()))
+            ls = s * .56; box = QRectF(c.x() - ls / 2, c.y() - ls / 2, ls, ls)
+            p.setPen(QPen(QColor("#E9C46A" if dark else "#C99A3D"), 2)); p.setBrush(QColor("#FFFFFF")); p.drawRoundedRect(box.adjusted(-3, -3, 3, 3), ls * .27, ls * .27)
+            p.drawPixmap(box.adjusted(ls * .06, ls * .06, -ls * .06, -ls * .06), self.logo, QRectF(self.logo.rect()))
         p.end()
 
 
@@ -221,8 +209,11 @@ class CloseDot(QPushButton):
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen)
-        p.setBrush(QColor(255, 255, 255, 50 if self.underMouse() else 22)); p.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
-        ic = pix("x", 15, "#E6EAF7", 2.2); p.drawPixmap(QRectF(9.5, 9.5, 15, 15), ic, QRectF(ic.rect())); p.end()
+        from . import royal
+        dk = royal.is_dark()
+        p.setBrush(QColor(255, 255, 255, 50 if self.underMouse() else 22) if dk else QColor("#FFFFFF")); p.setPen(QPen(QColor(233, 196, 106, 110) if dk else QColor("#E6D9B8"), 1))
+        p.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
+        ic = pix("x", 15, "#E9C46A" if dk else "#A8781F", 2.2); p.drawPixmap(QRectF(9.5, 9.5, 15, 15), ic, QRectF(ic.rect())); p.end()
 
 
 def circle_size(pref=700, margin=30):
@@ -253,11 +244,13 @@ class _Ring(QWidget):
         self.v = max(0, min(100, int(v))); self.update()
 
     def paintEvent(self, _):
+        from . import royal
+        dk = royal.is_dark()
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(6, 6, -6, -6)
-        p.setPen(QPen(QColor(255, 255, 255, 30), 7)); p.drawEllipse(r)
+        p.setPen(QPen(QColor(255, 255, 255, 30) if dk else QColor(168, 120, 31, 40), 7)); p.drawEllipse(r)
         g = QConicalGradient(r.center(), 90); g.setColorAt(0, QColor("#F6DC8F")); g.setColorAt(1, QColor(GOLD_D))
         p.setPen(QPen(g, 7, Qt.SolidLine, Qt.RoundCap)); p.drawArc(r, 90 * 16, -int(self.v * 3.6 * 16))
-        p.setPen(QColor(GOLD_L)); p.setFont(_font(self.width() * .22)); p.drawText(r, Qt.AlignCenter, "%d%%" % self.v); p.end()
+        p.setPen(QColor(GOLD_L if dk else "#13234A")); p.setFont(_font(self.width() * .22)); p.drawText(r, Qt.AlignCenter, "%d%%" % self.v); p.end()
 
 
 class _Mark(QWidget):
@@ -282,32 +275,34 @@ class CircleLoader(QDialog):
     (كل خطوة تقرأ رقماً من القاعدة وتظهر نتيجتها). steps: [(عنوان، دالة)]. واجهة متوافقة مع LoadingCard القديمة."""
     def __init__(self, steps, logo=None, name="", version="", tr=lambda s: s, parent=None):
         super().__init__(parent); self.steps, self.tr = list(steps), tr
-        make_round(self, circle_size(620))
+        from . import royal
+        dk = self._dk = royal.is_dark()
+        make_round(self, circle_size(540))                              # 100.31.0: أصغر قليلاً من دائرة الدخول
         lay = QVBoxLayout(self); lay.setContentsMargins(0, 0, 0, 0)
         self.panel = CirclePanel(version); lay.addWidget(self.panel)
         v = QVBoxLayout(self.panel); v.setContentsMargins(0, int(self.height() * .1), 0, int(self.height() * .12)); v.setSpacing(4)
         self.spin = LogoSpinner(logo, int(self.height() * .19)); v.addWidget(self.spin, 0, Qt.AlignHCenter)
-        a = QLabel("AUREX"); a.setAlignment(Qt.AlignCenter); a.setStyleSheet("color:%s;font-size:30px;font-weight:900;letter-spacing:7px;background:transparent" % GOLD_L); v.addWidget(a)
-        b = QLabel("H R   P R O"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:#C9A227;font-size:10px;font-weight:800;background:transparent"); v.addWidget(b)
+        a = QLabel("AUREX"); a.setAlignment(Qt.AlignCenter); a.setStyleSheet("color:%s;font-size:30px;font-weight:900;letter-spacing:7px;background:transparent" % (GOLD_L if dk else "#13234A")); v.addWidget(a)
+        b = QLabel("H R   P R O"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s;font-size:10px;font-weight:800;background:transparent" % ("#C9A227" if dk else "#A8781F")); v.addWidget(b)
         hi = QLabel((tr("أهلاً، %s") % name) if name else tr("جارِ تحميل بياناتك...")); hi.setAlignment(Qt.AlignCenter)
-        hi.setStyleSheet("color:#E6EAF7;font-size:15px;font-weight:700;background:transparent;margin-top:6px"); v.addWidget(hi)
+        hi.setStyleSheet("color:%s;font-size:15px;font-weight:700;background:transparent;margin-top:6px" % ("#E6EAF7" if dk else "#13234A")); v.addWidget(hi)
         self.ring = _Ring(int(self.height() * .17)); v.addWidget(self.ring, 0, Qt.AlignHCenter)
         box = QWidget(); box.setFixedWidth(int(self.width() * .5)); box.setStyleSheet("background:transparent")
         bv = QVBoxLayout(box); bv.setContentsMargins(0, 6, 0, 0); bv.setSpacing(3); self.rows = []
         for title, _ in self.steps + [(tr("تجهيز الواجهة"), None)]:
             rw = QWidget(); rw.setStyleSheet("background:transparent"); h = QHBoxLayout(rw); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(8)
-            mk = _Mark(); tl = QLabel(tr(title)); vl = QLabel(""); vl.setStyleSheet("color:#8F9BBF;font-size:11px;background:transparent")
-            tl.setStyleSheet("color:#8F9BBF;font-size:12px;font-weight:600;background:transparent")
+            mk = _Mark(); tl = QLabel(tr(title)); vl = QLabel(""); vl.setStyleSheet("color:%s;font-size:11px;background:transparent" % ("#8F9BBF" if dk else "#6A7598"))
+            tl.setStyleSheet("color:%s;font-size:12px;font-weight:600;background:transparent" % ("#8F9BBF" if dk else "#6A7598"))
             h.addWidget(mk); h.addWidget(tl, 1); h.addWidget(vl); bv.addWidget(rw); self.rows.append((mk, tl, vl))
         v.addWidget(box, 0, Qt.AlignHCenter)
-        self.status = QLabel(""); self.status.setAlignment(Qt.AlignCenter); self.status.setStyleSheet("color:#8F9BBF;font-size:11px;background:transparent"); v.addWidget(self.status)
+        self.status = QLabel(""); self.status.setAlignment(Qt.AlignCenter); self.status.setStyleSheet("color:%s;font-size:11px;background:transparent" % ("#8F9BBF" if dk else "#6A7598")); v.addWidget(self.status)
         v.addStretch(1)
         self.bar = self.ring                                           # توافق: بعض الكود القديم يستعمل bar.setValue
         self.bar.setValue = self.ring.set_value
 
     def _set(self, i, state, value=""):
         mk, tl, vl = self.rows[i]; mk.state = state; mk.update(); vl.setText(value)
-        col = {"ok": "#C9D1E8", "go": GOLD_L}.get(state, "#8F9BBF")
+        col = ({"ok": "#C9D1E8", "go": GOLD_L} if self._dk else {"ok": "#24345E", "go": "#A8781F"}).get(state, "#8F9BBF" if self._dk else "#6A7598")
         tl.setStyleSheet("color:%s;font-size:12px;font-weight:%s;background:transparent" % (col, "800" if state == "go" else "600"))
 
     def run(self):

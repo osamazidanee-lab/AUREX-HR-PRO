@@ -137,9 +137,60 @@ def devices_panel(repo, now=None):
             "next": min(nexts).strftime("%Y-%m-%d %H:%M:%S") if nexts else ""}
 
 
+def phones_panel(repo, now=None):
+    """100.31.0 — «الجوالات المتصلة»: كل جوال مرتبط (مدير/موظف) — داخل الشركة أم من الخارج، آخر نشاط، والصلاحيات؛
+    ومحاولات الاختراق المحظورة اليوم. قراءة فقط من الإعدادات (لا اتصال بالجوالات)."""
+    import json
+    from . import mobile, shield
+    now = now or datetime.now(); nets = _safe(lambda: mobile.lan_nets(repo), ())
+    out = []
+    for key, kind in (("mobile_devices", "mgr"), ("mobile_emp_devices", "emp")):
+        try:
+            devs = json.loads(repo.setting(key, "{}") or "{}")
+        except ValueError:
+            devs = {}
+        for did, d in (devs or {}).items():
+            if not isinstance(d, dict):
+                continue
+            ip = str(d.get("ip") or ""); seen = str(d.get("last_seen") or "")
+            inside = bool(_safe(lambda: mobile.is_lan(ip, nets), False)) if ip else True
+            try:
+                ago = int((now - datetime.strptime(seen[:16], "%Y-%m-%d %H:%M")).total_seconds() // 60)
+            except ValueError:
+                ago = None
+            out.append({"id": did, "kind": kind, "name": d.get("name") or "", "dev": d.get("dev") or "", "ip": ip, "inside": inside,
+                        "active": bool(d.get("active", True)), "ago": ago, "perms": list(d.get("perms") or []) if kind == "mgr" else []})
+    out.sort(key=lambda x: (not x["active"], x["ago"] if x["ago"] is not None else 10 ** 9))
+    st = _safe(lambda: shield.Shield(repo).stats(), {"attempts": 0, "banned": 0})
+    act = [x for x in out if x["active"]]
+    return {"list": out, "inside": sum(1 for x in act if x["inside"]), "outside": sum(1 for x in act if not x["inside"]),
+            "mgr": sum(1 for x in act if x["kind"] == "mgr"), "attempts": int(st.get("attempts", 0)), "banned": int(st.get("banned", 0))}
+
+
+def backup_panel():
+    """100.31.0 — آخر نسختين احتياطيتين (الاسم، الوقت، الحجم بالكيلوبايت)."""
+    from . import backup
+    return [{"name": n, "at": t, "kb": kb} for n, t, kb, _fp in _safe(backup.list_backups, [])[:2]]
+
+
+def docs_panel(repo, today=None, days=30):
+    """100.31.0 — وثائق وعقود تنتهي خلال 30 يوماً: [(الموظف، نوع الوثيقة، الأيام المتبقية)] الأقرب أولاً."""
+    today = today or date.today(); lim = (today + timedelta(days=days)).isoformat(); t = today.isoformat(); out = []
+    kinds = (("iqama_exp", "هوية / إقامة"), ("passport_exp", "جواز سفر"), ("contract_end", "عقد"))
+    for r in _safe(lambda: repo.db.q("SELECT name_ar, iqama_exp, passport_exp, contract_end FROM employees WHERE active=1"), []):
+        for k, label in kinds:
+            v = str(r.get(k) or "")
+            if len(v) == 10 and t <= v <= lim:
+                out.append({"name": r.get("name_ar") or "", "kind": label, "days": (date.fromisoformat(v) - today).days})
+    out.sort(key=lambda x: x["days"])
+    return out[:6]
+
+
 def collect(repo, today=None):
     """كل بيانات البطاقات دفعة وحدة (لخيط خلفي واحد)؛ فشل مصدر لا يُسقط البقية."""
     return {"week": _safe(lambda: week_attendance(repo, today), []), "pending": _safe(lambda: pending_panel(repo, today), []),
             "security": _safe(lambda: security_panel(repo), {"attempts": 0, "banned": 0, "phones": 0}),
-            "devices": _safe(lambda: devices_panel(repo), {"devices": [], "interval": 0, "next": ""})}
+            "devices": _safe(lambda: devices_panel(repo), {"devices": [], "interval": 0, "next": ""}),
+            "phones": _safe(lambda: phones_panel(repo), {"list": [], "inside": 0, "outside": 0, "mgr": 0, "attempts": 0, "banned": 0}),
+            "backup": _safe(backup_panel, []), "docs": _safe(lambda: docs_panel(repo, today), [])}
 
