@@ -331,7 +331,7 @@ def _runner(status, subject):
 
     def run(cmd, env):
         calls.append((cmd, env.get("AUREX_SIGPATH")))
-        return json.dumps({"status": status, "subject": subject})
+        return "some banner\nAUREXSIG|%s|%s\n" % (status, subject)
     run.calls = calls
     return run
 
@@ -349,6 +349,18 @@ def test_authenticode_checks(tmp_path):
     def boom(cmd, env):
         raise OSError("powershell missing")
     assert netsys.verify_authenticode(str(f), boom)[0] is False                               # فشل التحقق = رفض
+    # لا مخرجات (ملف فارغ يجعل PowerShell يرمي خطأ) أو خطأ نصي = رفض برسالة مفهومة لا «list index out of range»
+    ok2, st, _ = netsys.verify_authenticode(str(f), lambda c, e: "")
+    assert ok2 is False and st.startswith("unverified")
+    ok3, st, _ = netsys.verify_authenticode(str(f), lambda c, e: "Get-AuthenticodeSignature : File is empty")
+    assert ok3 is False and "File is empty" in st
+
+
+@pytest.mark.skipif(os.name != "nt", reason="PowerShell حقيقي على ويندوز فقط")
+def test_authenticode_real_powershell_unsigned(tmp_path):
+    f = tmp_path / "x.exe"; f.write_bytes(b"MZ" + b"\0" * 512)
+    ok, status, subj = netsys.verify_authenticode(str(f))
+    assert ok is False and status in ("NotSigned", "UnknownError") and not status.startswith(("error", "unverified")), status
 
 
 def test_authenticode_skipped_off_windows(tmp_path, monkeypatch):

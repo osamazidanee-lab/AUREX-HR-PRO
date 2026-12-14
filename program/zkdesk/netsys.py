@@ -645,7 +645,7 @@ def download(url, path, progress=None, chunk=1 << 16):
 _SIG_PS = ("$ErrorActionPreference='Stop'; [Console]::OutputEncoding=[Text.Encoding]::UTF8; "
            "$s = Get-AuthenticodeSignature -LiteralPath $env:AUREX_SIGPATH; "
            "$subj = ''; if ($s.SignerCertificate) { $subj = [string]$s.SignerCertificate.Subject }; "
-           "@{status=[string]$s.Status; subject=$subj} | ConvertTo-Json -Compress")
+           "Write-Output ('AUREXSIG|' + [string]$s.Status + '|' + $subj)")
 _MS_SIGNER = re.compile(r"(?:^|,)\s*(?:CN|O)=\"?Microsoft Corporation\"?\s*(?:,|$)")
 
 
@@ -653,7 +653,10 @@ def _ps_run(cmd, env):
     import subprocess
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     r = subprocess.run(cmd, env=env, capture_output=True, timeout=120, creationflags=flags)
-    return (r.stdout or b"").decode("utf-8", "replace")
+    out = (r.stdout or b"").decode("utf-8", "replace")
+    if "AUREXSIG|" not in out:
+        out += "\n" + (r.stderr or b"").decode("utf-8", "replace")
+    return out
 
 
 def verify_authenticode(path, runner=None):
@@ -663,8 +666,14 @@ def verify_authenticode(path, runner=None):
     env = dict(os.environ); env["AUREX_SIGPATH"] = os.path.abspath(path)
     try:
         out = (runner or _ps_run)(["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", _SIG_PS], env)
-        d = json.loads((out or "").strip().lstrip("\ufeff").splitlines()[-1])
-        status, subj = str(d.get("status") or ""), str(d.get("subject") or "")
+        out = (out or "").replace("\ufeff", "")
+        line = next((l.strip() for l in reversed(out.splitlines()) if l.strip().startswith("AUREXSIG|")), "")
+        if not line:
+            # 100.30.1: لا مخرجات من أداة التوقيع (ملف فارغ أو تالف، أو خطأ في PowerShell) = غير موثوق
+            err = " ".join(l.strip() for l in out.splitlines() if l.strip())
+            return False, "unverified: %s" % (err[:120] or "no output"), ""
+        _, status, subj = (line.split("|", 2) + ["", ""])[:3]
+        status, subj = status.strip(), subj.strip()
     except Exception as e:
         return False, "error: %s" % str(e)[:120], ""
     return (status == "Valid" and bool(_MS_SIGNER.search(subj))), status, subj
