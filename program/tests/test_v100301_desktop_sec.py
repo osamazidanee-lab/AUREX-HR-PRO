@@ -356,6 +356,18 @@ def test_authenticode_checks(tmp_path):
     assert ok3 is False and "File is empty" in st
 
 
+def test_authenticode_drops_pwsh_module_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("PSModulePath", r"C:\Program Files\PowerShell\7\Modules")
+    seen = {}
+
+    def run(cmd, env):
+        seen["env"] = env; seen["cmd"] = cmd
+        return "AUREXSIG|NotSigned|"
+    f = tmp_path / "x.exe"; f.write_bytes(b"MZ")
+    netsys.verify_authenticode(str(f), run)
+    assert not any(k.upper() == "PSMODULEPATH" for k in seen["env"]) and seen["cmd"][0].lower().endswith("powershell.exe")
+
+
 @pytest.mark.skipif(os.name != "nt", reason="PowerShell حقيقي على ويندوز فقط")
 def test_authenticode_real_powershell_unsigned(tmp_path):
     f = tmp_path / "x.exe"; f.write_bytes(b"MZ" + b"\0" * 512)
