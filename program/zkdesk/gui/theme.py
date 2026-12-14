@@ -612,6 +612,7 @@ QLabel#navpoptitle { font-size: 17px; font-weight: 900; }
 QFrame#homecard { border-radius: 22px; }
 QFrame#homecard QLabel#cardtitle { font-size: 17px; }
 QFrame#homecard QLabel#cardnum { color: #0B1430; font-size: 13px; font-weight: 900; }
+QFrame#homecard QFrame#minirow { background: #F8F7F3; border: none; border-radius: 9px; }
 QFrame#homecard QLabel#cardrow { font-size: 13px; }
 QPushButton#dutytab { background: #F1F3F9; color: #3B4766; border: none; border-radius: 12px; padding: 6px 14px; font-size: 12px; font-weight: 800; }
 QPushButton#dutytab:checked { background: #0B1430; color: #F3D98B; }
@@ -781,7 +782,10 @@ def _restyle(w):
     if orig is None or cur != w.property("_applied"):
         orig = cur
     top = w.window()
-    new = darkmap.convert(orig) if DARK and not (top and top.objectName() == "authwin") else royal(orig)
+    if (top and top.objectName() == "loginwin") or w.property("royal_fixed"):
+        new = orig                                     # 100.31.0: الدائرة الملكية ولوحة المداومين مصمّمة للوضعين — بلا تحويل ألوان
+    else:
+        new = darkmap.convert(orig) if DARK and not (top and top.objectName() == "authwin") else royal(orig)
     w.setProperty("_orig", orig); w.setProperty("_applied", new)
     if new != cur:
         w.setStyleSheet(new)
