@@ -1387,7 +1387,7 @@ class MainWindow(QMainWindow):
 
     def _idle_check(self):
         import time
-        if getattr(self, "_in_tray", False):
+        if getattr(self, "_in_tray", False) or not self.isVisible():     # نافذة مسكّرة/مخفية ما في شي نقفله
             return
         if not self.idle_min or self._locked or time.time() - self._idle_at < self.idle_min * 60:
             return

@@ -20,6 +20,25 @@ def _no_background_autopull(monkeypatch):
     monkeypatch.setattr(automation, "DEFAULT_ON", False)
 
 
+@pytest.fixture(autouse=True)
+def _quiet_leftover_windows():
+    """نوافذ رئيسية بتضل من اختبارات قديمة: نوقف مؤقّت القفل والإشعارات تبعها حتى ما تشتغل بعد ربع ساعة على قاعدة مسكّرة
+    (كان يوقّع Qt على PySide6 الأحدث لأنه أبطأ)."""
+    yield
+    try:
+        from PySide6.QtWidgets import QApplication
+        app = QApplication.instance()
+        for w in (app.topLevelWidgets() if app is not None else ()):
+            t = getattr(w, "_idle_timer", None)
+            if t is not None:
+                t.stop()
+            n = getattr(w, "notify", None)
+            if n is not None and hasattr(n, "stop"):
+                n.stop()
+    except Exception:
+        pass
+
+
 @pytest.hookimpl(wrapper=True, tryfirst=True)
 def pytest_sessionfinish(session, exitstatus):
     res = yield                                   # بعد هذا السطر يكون الملخص النهائي قد طُبع
