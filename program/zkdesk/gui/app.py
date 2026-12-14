@@ -12,12 +12,13 @@ from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
+from . import paypages
 from . import appctl_page, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.32.2"
+VERSION = "100.35.3"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -544,6 +545,10 @@ SECTIONS = {
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
     "rules": ("قواعد الرواتب", "settings", "#55636F", "#2563EB", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "ledger": ("كشف حساب الموظفين", "list", "#0F766E", "#C9A227", "payroll", "مدين ودائن والرصيد له أو عليه، مع Excel"),
+    "raises": ("الزيادات والترقيات", "chart", "#059669", "#C9A227", "employees.salary", "زيادة بنسبة أو مبلغ من تاريخ معيّن"),
+    "payclose": ("إقفال رواتب الشهر", "check", "#B8892B", "#0B1F3A", "payroll", "مراجعة ← اعتماد ← دفع ← إقفال"),
+    "paycost": ("تكلفة الرواتب", "chart", "#1D4ED8", "#C9A227", "payroll", "كل شهر وكل قسم ونسبة الإضافي"),
     "users": ("المستخدمون", "shield", "#2563EB", "#2563EB", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
@@ -577,7 +582,7 @@ SECTIONS = {
 }
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "tamper", "charts")),
-          ("💰 الرواتب", ("payroll", "rules", "loans", "adjust", "eos")),
+          ("💰 الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
@@ -762,6 +767,8 @@ class MainWindow(QMainWindow):
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
                    "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
+                   "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
+                   "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
                    "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
@@ -806,6 +813,9 @@ class MainWindow(QMainWindow):
                 btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
         self._show_group(-1)
+        from PySide6.QtGui import QKeySequence as _KS, QShortcut as _SC
+        for i in range(min(9, len(self.nav_tabs))):                  # 100.35.0: Alt+رقم بيفتح قائمة المجموعة
+            _SC(_KS("Alt+%d" % (i + 1)), self, activated=lambda i=i: self._drop_group(i))
         # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
         # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
         # البحث العام (100.29.0): أيقونة 🔍 تُنزل شريط الكتابة مع نتائج فورية (موظفون وشاشات)؛ Enter بلا اختيار =
@@ -824,11 +834,18 @@ class MainWindow(QMainWindow):
         self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
         self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
         self.gear_btn.clicked.connect(self.open_settings)
+        # 100.33.0: جرس الإشعارات — بيضوي وعليه العدد لحد ما تشوفها، وصوت، وتذكير «بكرة مين إجازة»
+        self.bell_btn = design2.HdrButton("bell", "#B8901F", T("الإشعارات")); self.bell_btn.setObjectName("bellbtn")
         lk, pw, card = self._account_buttons(bl)
         bl.addWidget(self.clock); bl.addStretch()
         grp = QFrame(); grp.setObjectName("hdrgroup"); gl = QHBoxLayout(grp); gl.setContentsMargins(5, 5, 5, 5); gl.setSpacing(5)
-        for b in (self.gsearch_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
+        for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
             gl.addWidget(b)
+        from . import notify
+        self.bell_glow = notify.GlowBell(self.bell_btn)
+        self.notify = notify.Center(self, self.repo, self.user.get("username", ""))
+        self.notify.changed.connect(self._bell_update); self.bell_btn.clicked.connect(lambda: self.notify.open_panel())
+        self._bell_update(self.notify.count())
         bl.addWidget(grp); bl.addSpacing(4); bl.addWidget(card)
         self.set_health_alerts([])
         self.ui_lag_ms, self._lag_hist, self._lag_t = 0.0, [], None
@@ -925,6 +942,21 @@ class MainWindow(QMainWindow):
         name, items = self.nav_items[gi]
         if not items:
             return
+        # 100.35.0: القائمة «الملكية» — لوحة كحلي بإطار ذهبي، أيقونات لامعة، بطاقة حية، المفضلة وآخر نشاط (التصاميم ١٣–١٧)
+        from . import navroyal
+        pop = None
+        try:
+            pop = self._popup = navroyal.RoyalNav(self, gi)
+            pop.show_under(self.nav_tabs[gi][0], self.nav_tabs[gi][0].parentWidget())
+            return
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("royal nav failed; falling back to the simple menu")
+            if pop is not None:
+                try:
+                    pop.hide(); pop.deleteLater()
+                except RuntimeError:
+                    pass
         color = items[0][4]
         self._popup = NavPopup(self, _plain(name), items[0][2], color, [(k, T(t), ic, c1, c2) for k, t, ic, c1, c2 in items], self.open)
         self._popup.show_under(self.nav_tabs[gi][0])
@@ -1248,6 +1280,11 @@ class MainWindow(QMainWindow):
         ver = QLabel("AUREX HR PRO %s · %s" % (VERSION, BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
         return f
 
+    def _bell_update(self, n):
+        from . import notify
+        self.bell_btn.setText(str(n) if n else ""); self.bell_btn.update()
+        self.bell_glow.set_on(bool(n) and notify.cfg(self.repo, "notif_glow") == "1")
+
     def _account_buttons(self, bl):
         """أزرار الحساب أعلى الشاشة (100.29.0): قفل · إغلاق البرنامج · بطاقة المستخدم (قائمة: الإعدادات، قفل، تسجيل خروج، إغلاق).
         ترجع (قفل، إغلاق، البطاقة) ليرتّبها الرأس."""
@@ -1368,7 +1405,7 @@ class MainWindow(QMainWindow):
 
     def _idle_check(self):
         import time
-        if getattr(self, "_in_tray", False):
+        if getattr(self, "_in_tray", False) or not self.isVisible():     # نافذة مسكّرة/مخفية ما في شي نقفله
             return
         if not self.idle_min or self._locked or time.time() - self._idle_at < self.idle_min * 60:
             return
@@ -1683,6 +1720,9 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
+        if key != "home":
+            from . import navroyal
+            navroyal.count_use(self, key)                     # 100.35.0: «المفضلة» بالقائمة = الأكثر فتحاً
         if key == "home":
             QTimer.singleShot(0, self._fit_home)
         if key not in ("home",) and getattr(self, "_remember_last", False):

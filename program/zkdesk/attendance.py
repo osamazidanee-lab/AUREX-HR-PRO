@@ -437,3 +437,35 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
 def Repo_loan_due(loan, month):
     from .repo import Repo
     return Repo.loan_due(loan, month)
+
+
+def who_off(repo, day):
+    """100.33.0: مين ما عنده دوام بيوم معيّن — [(الموظف، النوع، الوصف)] النوع: weekly / leave / holiday.
+    الإجازة الأسبوعية من نظام دوامه (وردية، تناوب، دوام خاص، الجدول الذكي)، والإجازات المعتمدة من leave_map."""
+    shifts = {s["id"]: s for s in repo.shifts()}
+    pats = {p["id"]: p for p in repo.patterns()}
+    dflt = next((s for s in shifts.values() if s.get("active", 1)), None)
+    iso = day.isoformat()
+    hol = {h["day"]: h["name"] for h in repo.holidays()}
+    lm = repo.leave_map()
+    try:
+        over_all = repo.roster_map(iso, (day + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
+    except Exception:
+        over_all = {}
+    out = []
+    for e in repo.employees():
+        if not e.get("active", 1):
+            continue
+        lv = (lm.get(e["id"]) or {}).get(iso)
+        if lv:
+            kinds = getattr(repo, "LEAVE_KINDS", {}) or {}
+            out.append((e, "leave", (kinds.get(lv[0]) or (str(lv[0] or ""),))[0]))
+            continue
+        if iso in hol:
+            out.append((e, "holiday", hol[iso]))
+            continue
+        over = (over_all or {}).get(e["id"]) if isinstance(over_all, dict) else None
+        sh = resolver(e, shifts, pats, dflt, over)(day)
+        if sh is None or str(day.weekday()) in _merged(sh)[1]:     # نفس حساب الرواتب (الفارغ = عطلة الافتراضي)
+            out.append((e, "weekly", ""))
+    return out

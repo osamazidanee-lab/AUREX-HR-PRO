@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSp
                                QSpinBox, QVBoxLayout, QWidget)
 
 from . import theme
-from .empui import FormGrid, Seg, Toggle, section
+from .empui import FormGrid, Seg, Switch, Toggle, section
 
 ALLOW_ROWS = (("home", "بدل سكن"), ("car", "بدل مواصلات"), ("food", "بدل طعام"), ("phone", "بدل اتصالات"), ("risk", "بدل مخاطرة"), ("other", "بدلات أخرى"))
 ALLOW_TINT = {"cola": "#16A34A", "home": "#2563EB", "car": "#7C3AED", "food": "#64748B", "phone": "#0891B2", "risk": "#D97706", "other": "#475569"}
@@ -187,9 +187,13 @@ def tab_work(dlg, e, pg):
     s1.form.addRow(_T("طبيعة العمل"), wide(Seg(dlg.work_nature, "blue")))
     s1.form.addRow(_T("مكان العمل"), dlg.work_loc)
     mode = QWidget(); mh = QHBoxLayout(mode); mh.setContentsMargins(0, 0, 0, 0); mh.setSpacing(6)
-    dlg._m_custom, dlg._m_shift = QPushButton("🗓  " + _T("دوام خاص لهذا الموظف")), QPushButton("🔄  " + _T("حسب الورديات"))
-    for b_ in (dlg._m_custom, dlg._m_shift):
-        b_.setCheckable(True); b_.setAutoExclusive(True); b_.setMinimumHeight(40); b_.setCursor(Qt.PointingHandCursor); b_.setObjectName("seg"); mh.addWidget(b_, 1)
+    dlg._m_custom = QPushButton("🗓  " + _T("دوام خاص لهذا الموظف") + "\n" + _T("أوقات وأيام بتحددها أنت"))
+    dlg._m_shift = QPushButton("🔄  " + _T("حسب الورديات") + "\n" + _T("وردية ثابتة أو تناوب"))
+    for b_ in (dlg._m_custom, dlg._m_shift):          # 100.33.0: بطاقتين كبار — المختارة كحلي بخط ذهبي
+        b_.setCheckable(True); b_.setAutoExclusive(True); b_.setMinimumHeight(64); b_.setCursor(Qt.PointingHandCursor); mh.addWidget(b_, 1)
+        b_.setStyleSheet("QPushButton{border-radius:16px;border:1.5px solid #E2E8F0;background:#F1F4FA;color:#64748B;font-weight:900;font-size:14px;padding:6px}"
+                         "QPushButton:checked{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0B1430,stop:1 #1A2A66);color:#F3D98B;border:1.5px solid #C99A2E}"
+                         "QPushButton:hover:!checked{border-color:#C99A2E}")
     s1.form.addRow(wide(mode))
     # --- لوحة الدوام الخاص: سطر لكل يوم
     cust = QWidget(); cv = QVBoxLayout(cust); cv.setContentsMargins(0, 0, 0, 0); cv.setSpacing(5)
@@ -205,20 +209,28 @@ def tab_work(dlg, e, pg):
             rd = str((sh0 or {}).get("weekend") or "4,5")
         off = set(x.strip() for x in rd.split(","))
         plan = {d: (ws, we) for d in range(7) if str(d) not in off}
-    dlg._days = {}
+    dlg._days = {}; dlg._rows = {}
     for d in DAY_ORDER:
-        row = QHBoxLayout(); row.setSpacing(6)
-        bulb = QPushButton(); bulb.setCheckable(True); bulb.setFixedWidth(112); bulb.setStyleSheet(BULB_QSS); bulb.setCursor(Qt.PointingHandCursor)
+        # 100.33.0: سطر لكل يوم مثل التصميم: 💡 اليوم [مفتاح] من [الصبح 08:00] لـ [العصر 16:00] ▬▬ شريط الساعات ▬▬ [8 ساعات]
+        fr_ = QFrame(); fr_.setObjectName("dayrow"); row = QHBoxLayout(fr_); row.setContentsMargins(10, 5, 10, 5); row.setSpacing(8)
         hm = plan.get(d) or ("08:00", "16:00")
-        a, b = TimePick(hm[0]), TimePick(hm[1]); hrs = QLabel(); hrs.setMinimumWidth(86); hrs.setAlignment(Qt.AlignCenter)
-        bulb.setChecked(d in plan if plan else d not in (4,))
-        row.addWidget(bulb); fr = QLabel(_T("من")); row.addWidget(fr); row.addWidget(a); to = QLabel(_T("لـ")); row.addWidget(to); row.addWidget(b); row.addStretch(); row.addWidget(hrs)
-        cv.addLayout(row); dlg._days[d] = (bulb, a, b, hrs)
-        for sig in (bulb.toggled, a.timeChanged, b.timeChanged):
+        sw = Switch(d in plan if plan else d not in (4,), _T("يوم دوام أو راحة"))
+        ic = QLabel(); ic.setFixedWidth(30); ic.setAlignment(Qt.AlignCenter)
+        nm = QLabel(_T(A.DAYS_AR[d])); nm.setFixedWidth(78); nm.setStyleSheet("font-weight:900;font-size:14px;background:transparent")
+        a, b = TimePick(hm[0]), TimePick(hm[1])
+        fl, tl = QLabel(_T("من")), QLabel(_T("لـ"))
+        bar = HoursBar(); hrs = QLabel(); hrs.setMinimumWidth(86); hrs.setAlignment(Qt.AlignCenter)
+        rest = QLabel(_T("يوم راحة")); rest.setStyleSheet("color:#94A3B8;font-weight:800;font-size:14px;background:transparent")
+        for w_ in (ic, nm, sw, fl, a, tl, b, rest):
+            row.addWidget(w_)
+        row.addWidget(bar, 1); row.addWidget(hrs)
+        cv.addWidget(fr_); dlg._days[d] = (sw, a, b, hrs); dlg._rows[d] = (fr_, ic, fl, tl, bar, rest)
+        for sig in (sw.toggled, a.timeChanged, b.timeChanged):
             sig.connect(lambda *_: _work_refresh(dlg))
+    same = QPushButton(_T("نفس الوقت كل يوم")); same.setCursor(Qt.PointingHandCursor); same.setObjectName("seg"); same.clicked.connect(lambda: _work_quick(dlg, None)); quick.addWidget(same)
     for text, hours in (("8 ساعات", 8), ("10 ساعات", 10), ("12 ساعة", 12)):
         qb = QPushButton(_T(text)); qb.setCursor(Qt.PointingHandCursor); qb.clicked.connect(lambda _=False, h=hours: _work_quick(dlg, h)); quick.addWidget(qb)
-    cp = QPushButton(_T("نسخ أول يوم دوام لكل الأيام")); cp.setCursor(Qt.PointingHandCursor); cp.clicked.connect(lambda: _work_quick(dlg, None)); quick.addWidget(cp); quick.addStretch()
+    quick.addStretch()
     cv.insertLayout(0, quick)
     dlg._custom_box = wide(cust); s1.form.addRow(dlg._custom_box)
     # --- لوحة الورديات: الوردية/التناوب + أيام الراحة (بتضوّي = دوام، مطفية = راحة)
@@ -267,6 +279,35 @@ def tab_work(dlg, e, pg):
     pg.add_full(s1); pg.add(s2, 0); pg.add(s3, 1); pg.add(s4, 1); pg.add(s5, 0)
 
 
+class HoursBar(QWidget):
+    """100.33.0: شريط اليوم (24 ساعة) والجزء الملوّن هو وقت الدوام — بيبيّن طول الدوام بنظرة."""
+    def __init__(self):
+        super().__init__(); self.setMinimumWidth(120); self.setFixedHeight(22); self.start, self.mins = None, 0
+
+    def set_span(self, start, mins):
+        self.start, self.mins = start, mins; self.update()
+
+    def paintEvent(self, ev):
+        from PySide6.QtGui import QLinearGradient
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        r = QRectF(2, 7, self.width() - 4, 8); p.setPen(Qt.NoPen); p.setBrush(QColor(theme.c("#EEF1F7", "line"))); p.drawRoundedRect(r, 4, 4)
+        if self.start is None or not self.mins:
+            return
+        w = r.width(); rtl = self.layoutDirection() == Qt.RightToLeft
+        segs = []
+        s0, e0 = self.start, self.start + self.mins
+        segs.append((s0, min(e0, 1440)))
+        if e0 > 1440:                                   # وردية ليلية بتعدّي نص الليل
+            segs.append((0, e0 - 1440))
+        for a, b in segs:
+            x0, x1 = r.left() + w * a / 1440, r.left() + w * b / 1440
+            if rtl:
+                x0, x1 = r.right() - (x1 - r.left()), r.right() - (x0 - r.left())
+            seg = QRectF(x0, r.top() - 1, max(6, x1 - x0), r.height() + 2)
+            g = QLinearGradient(seg.topLeft(), seg.topRight()); g.setColorAt(0, QColor("#1A2A66")); g.setColorAt(1, QColor("#C99A2E"))
+            p.setBrush(g); p.drawRoundedRect(seg, 5, 5)
+
+
 def rtl_form_layout(w):
     from PySide6.QtWidgets import QFormLayout
     f = QFormLayout(w); f.setContentsMargins(0, 0, 0, 0); f.setLabelAlignment(Qt.AlignLeading | Qt.AlignVCenter); return f
@@ -311,14 +352,19 @@ def _work_refresh(dlg):
     if custom:
         tot = 0
         for d, (bulb, a, b, hrs) in dlg._days.items():
-            on = bulb.isChecked(); bulb.setText(("💡  " if on else "💤  ") + _T(names[d]))
-            for w_ in (a, b):
-                w_.setEnabled(on)
+            on = bulb.isChecked(); fr_, ic, fl, tl, bar, rest = dlg._rows[d]
+            for w_ in (a, b, fl, tl):
+                w_.setVisible(on)
+            rest.setVisible(not on); ic.setText("💡" if on else "💤")
+            fr_.setStyleSheet("QFrame#dayrow{border-radius:14px;border:1.5px solid %s;background:%s}QFrame#dayrow QLabel{background:transparent}"
+                              % (("#E9C46A", "qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #FFFBEB,stop:1 #FFFFFF)") if on else ("#E2E8F0", "#F8FAFC")))
             if on:
                 m = _mins(a.time().toString("HH:mm"), b.time().toString("HH:mm")); tot += m
+                bar.set_span(A._m(a.time().toString("HH:mm")), m)
                 hrs.setText(_hm(m)); hrs.setStyleSheet("background:#ECFDF5;color:#166534;border-radius:9px;padding:3px 8px;font-weight:900")
             else:
-                hrs.setText(_T("راحة")); hrs.setStyleSheet("color:#94A3B8;font-weight:800")
+                bar.set_span(None, 0)
+                hrs.setText("—"); hrs.setStyleSheet("color:#CBD5E1;font-weight:800")
         on = [d for d in DAY_ORDER if dlg._days[d][0].isChecked()]
         off = [_T(names[d]) for d in DAY_ORDER if d not in on]
         dlg.work_sum.setText("⏱  %s %s · %d %s%s" % (_hm(tot), _T("بالأسبوع"), len(on), _T("أيام دوام"),

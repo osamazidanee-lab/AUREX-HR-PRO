@@ -4,11 +4,11 @@
 import json
 import os
 
-from PySide6.QtCore import QDate, QSize, Qt, QTimer, QUrl
+from PySide6.QtCore import QDate, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QDesktopServices
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QCheckBox, QColorDialog, QComboBox, QLineEdit, QDateEdit, QDialog, QFormLayout, QFrame, QGridLayout,
-                               QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
-                               QScrollArea, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
+                               QHBoxLayout, QLabel, QPlainTextEdit, QProgressBar, QPushButton, QRadioButton,
+                               QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget, QHeaderView)
 
 from .. import health
 from ..i18n import T
@@ -195,7 +195,49 @@ class AlertsPanel(QWidget):
         self.tg = QCheckBox(T("أرسل التنبيهات لتيليجرام المدير (من إعدادات «تقارير آلية»)")); self.tg.setChecked((repo.setting("alert_telegram", "1") or "1") == "1"); f.addRow(self.tg)
         cv.addLayout(f)
         cv.addWidget(icon_btn("حفظ التنبيهات", self.save, "save", "", "", primary=True), 0, Qt.AlignRight)
-        v.addWidget(c); v.addStretch()
+        v.addWidget(c)
+        # 100.33.0: إعدادات الإشعارات (الصوت، الجرس اللي بيضوي، تذكير «بكرة مين إجازة»، التكرار، ساعات الهدوء)
+        from . import notify
+        from .empui import Toggle
+        from PySide6.QtWidgets import QComboBox, QTimeEdit
+        from PySide6.QtCore import QTime
+        n, nv = _card("🔔  " + T("إشعارات على الشاشة"), T("صوت مع كل إشعار، والجرس فوق بيضل يضوي لحد ما تضغط «شفته»."))
+        g = notify.cfg
+        self.n_sound = Toggle(T("صوت الإشعار"), "#16A34A"); self.n_sound.setChecked(g(repo, "notif_sound") == "1")
+        self.n_glow = Toggle(T("الجرس بيضوي لحد ما أشوفه"), "#16A34A"); self.n_glow.setChecked(g(repo, "notif_glow") == "1")
+        self.n_tmr = Toggle(T("تذكير يومي: مين ما عنده دوام بكرة"), "#16A34A"); self.n_tmr.setChecked(g(repo, "notif_tmr") == "1")
+        self.n_at = QTimeEdit(QTime.fromString(g(repo, "notif_tmr_at"), "HH:mm")); self.n_at.setLayoutDirection(Qt.LeftToRight); self.n_at.setDisplayFormat("HH:mm")
+        self.n_rep = QComboBox()
+        for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نص ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
+            self.n_rep.addItem(T(lab), m)
+        self.n_rep.setCurrentIndex(max(0, self.n_rep.findData(int(g(repo, "notif_repeat") or 0))))
+        self.n_quiet = Toggle(T("ساعات الهدوء (بدون صوت)"), "#64748B"); self.n_quiet.setChecked(g(repo, "notif_quiet") == "1")
+        self.n_q1 = QTimeEdit(QTime.fromString(g(repo, "notif_quiet_from"), "HH:mm")); self.n_q2 = QTimeEdit(QTime.fromString(g(repo, "notif_quiet_to"), "HH:mm"))
+        for te in (self.n_q1, self.n_q2):
+            te.setLayoutDirection(Qt.LeftToRight); te.setDisplayFormat("HH:mm")
+        nf = rtl_form(QFormLayout())
+        nf.addRow(self.n_sound); nf.addRow(self.n_glow); nf.addRow(self.n_tmr)
+        nf.addRow(T("وقت التذكير كل يوم"), self.n_at); nf.addRow(T("إذا ما شفته، ذكّرني"), self.n_rep)
+        qh = QHBoxLayout(); qh.addWidget(QLabel(T("من"))); qh.addWidget(self.n_q1); qh.addWidget(QLabel(T("لـ"))); qh.addWidget(self.n_q2); qh.addStretch()
+        nf.addRow(self.n_quiet); nf.addRow(T("الهدوء"), qh)
+        nv.addLayout(nf)
+        tb = QHBoxLayout()
+        tb.addWidget(icon_btn("حفظ الإشعارات", self.save_notif, "save", "", "", primary=True))
+        tb.addWidget(icon_btn("جرّب الصوت", lambda: notify.play_sound(self.repo) or None, "check", "", "")); tb.addStretch()
+        nv.addLayout(tb)
+        v.addWidget(n); v.addStretch()
+
+    def save_notif(self):
+        st = self.repo.set_setting
+        st("notif_sound", "1" if self.n_sound.isChecked() else "0"); st("notif_glow", "1" if self.n_glow.isChecked() else "0")
+        st("notif_tmr", "1" if self.n_tmr.isChecked() else "0"); st("notif_tmr_at", self.n_at.time().toString("HH:mm"))
+        st("notif_repeat", str(self.n_rep.currentData() or 0)); st("notif_quiet", "1" if self.n_quiet.isChecked() else "0")
+        st("notif_quiet_from", self.n_q1.time().toString("HH:mm")); st("notif_quiet_to", self.n_q2.time().toString("HH:mm"))
+        w = self.window().parent() if self.window() else None
+        for cand in (w, self.window()):
+            if cand is not None and hasattr(cand, "notify"):
+                cand._bell_update(cand.notify.count())
+        say(self, "تم حفظ إعدادات الإشعارات.", False, "الإشعارات")
 
     def save(self):
         for k, sp in self.w.items():
@@ -208,84 +250,37 @@ class AlertsPanel(QWidget):
 
 # ============================================================ مركز الإعدادات (زر ⚙)
 class SettingsCenter(QDialog):
-    """زر الإعدادات لكل النظام: مكان واحد فيه كل الإعدادات، كل قسم يفتح صفحته أو لوحته."""
-    SECTIONS = (("appearance", "🎨  المظهر والألوان"), ("prefs", "🧩  تفضيلات البرنامج"), ("company", "🏢  الشركة والتقارير"), ("alerts", "🔔  التنبيهات"),
-                ("sql", "🗄  قاعدة البيانات SQL Server"), ("health", "🩺  الفحص والصيانة"), ("security", "🛡  المستخدمون والأمان"),
-                ("devices", "🔌  الأجهزة والربط"), ("about", "ℹ️  عن البرنامج"))
+    """زر الإعدادات لكل النظام — 100.35.0: مركز الإعدادات الجديد (setcenter.SettingsBody): بطاقات بمفاتيح تشغيل/إطفاء واضحة."""
+    from .setcenter import SECTIONS as _S
+    SECTIONS = tuple((k, "%s  %s" % (e, t)) for k, e, t, _s in _S)
+    del _S
 
     def __init__(self, win, repo, start="appearance"):
         super().__init__(win); self.win, self.repo = win, repo; self.setObjectName("settingscenter")
-        self.setWindowTitle(T("الإعدادات")); fit_window(self, 1060, 720, margin=40, min_w=0, min_h=0)
-        v = QVBoxLayout(self); v.setContentsMargins(14, 14, 14, 14)
-        v.addWidget(dialog_header("مركز الإعدادات", "settings", "", "", "كل إعدادات AUREX HR PRO بمكان واحد"))
-        h = QHBoxLayout(); v.addLayout(h, 1)
-        self.nav = QListWidget(); self.nav.setFixedWidth(250); self.nav.setObjectName("setnav")
-        self.nav.setStyleSheet("QListWidget#setnav{outline:0;border:1px solid #E2E8F0;border-radius:16px;padding:6px;font-size:14px;font-weight:800;background:#FFFFFF}"
-                               "QListWidget#setnav::item{padding:11px 10px;border-radius:11px}"
-                               "QListWidget#setnav::item:selected{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0F172A,stop:.6 #1E3A8A,stop:1 #B45309);color:#FFFFFF}")
-        self.stack = QStackedWidget(); self.keys = []
-        for k, t in self.SECTIONS:
-            self.nav.addItem(QListWidgetItem(T(t))); self.keys.append(k)
-            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self._build(k)); self.stack.addWidget(sc)
-        h.addWidget(self.nav); h.addWidget(self.stack, 1)
-        self.nav.currentRowChanged.connect(self.stack.setCurrentIndex)
-        self.nav.setCurrentRow(self.keys.index(start) if start in self.keys else 0)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)          # 100.35.1: كل فتحة لزر ⚙ كانت تضل محفوظة بالذاكرة (وكل تغيير ثيم يمرّ عليها)
+        self.setWindowTitle(T("الإعدادات")); fit_window(self, 1500, 900, margin=40, min_w=0, min_h=0)
+        from .setcenter import SettingsBody
+        v = QVBoxLayout(self); v.setContentsMargins(16, 16, 16, 16)
+        self.body = SettingsBody(win, repo, start, go=self._go); v.addWidget(self.body)
+        self.nav, self.stack = self.body.nav, self.body.stack
 
-    def _go(self, key):
+    def _go(self, key):                                      # السؤال عن التغييرات صار بـ SettingsBody._go
         self.accept()
         if self.win:
             QTimer.singleShot(0, lambda: self.win.open(key))
 
-    def _links(self, title, sub, links):
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
-        c, cv = _card(title, sub)
-        g = QGridLayout(); g.setSpacing(10)
-        from .app import SECTIONS
-        for i, key in enumerate(links):
-            if key not in SECTIONS:
-                continue
-            t, ic, _c1, _c2, _perm, s = SECTIONS[key]
-            b = QPushButton("  %s\n  %s" % (T(t), T(s))); b.setIcon(theme.lux(ic, 30)); b.setIconSize(QSize(30, 30)); b.setMinimumHeight(62)
-            b.setCursor(Qt.PointingHandCursor); b.setStyleSheet("text-align:right;font-weight:800;padding:8px 12px;border-radius:14px")
-            if self.win and hasattr(self.win, "pages") and key not in self.win.pages:
-                b.setEnabled(False); b.setToolTip(T("لا تملك صلاحية لهذا القسم"))
-            b.clicked.connect(lambda _=False, k=key: self._go(k)); g.addWidget(b, i // 2, i % 2)
-        cv.addLayout(g); v.addWidget(c); v.addStretch()
-        return w
-
-    def _build(self, k):
-        if k == "prefs":
-            return PrefsPanel(self.win, self.repo)
-        if k == "appearance":
-            return AppearancePanel(self.win, self.repo)
-        if k == "alerts":
-            return AlertsPanel(self.repo)
-        if k == "company":
-            return self._links("الشركة والتقارير", "اسم الشركة والشعار والعنوان تظهر على كل القسائم والتقارير. «تصميم التقارير» يحدد شكل الطباعة.",
-                               ("company", "reportdesign", "rules", "contactus"))
-        if k == "sql":
-            return self._links("قاعدة البيانات", "معلومات SQL Server الكاملة، وإدارته (بكود المالك فقط)، وكلمة سر القاعدة والنسخ الاحتياطي.",
-                               ("sqlserver", "dbsettings", "backup", "network"))
-        if k == "health":
-            return self._links("الفحص والصيانة", "فحص الشبكة والأجهزة وسرعة البرنامج وقاعدة البيانات، وإصلاح المشاكل بكبسة واحدة.",
-                               ("health", "status", "update"))
-        if k == "security":
-            return self._links("المستخدمون والأمان", "الصلاحيات، سجل كل العمليات، والترخيص.", ("users", "audit", "license", "tamper"))
-        if k == "devices":
-            return self._links("الأجهزة والربط", "أجهزة البصمة، البوابات، تطبيق الجوال، والتقارير الآلية على تيليجرام.", ("devices", "doors", "mobile", "appctl", "auto", "bcast"))
-        w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0)
-        from .app import BRAND, VERSION
-        c, cv = _card("AUREX HR PRO", "الإصدار %s · %s" % (VERSION, BRAND))
-        try:
-            from zkapp import license as lic
-            mid = lic.machine_id()
-        except Exception:
-            mid = "—"
-        for t in ("رقم هذا الجهاز: %s" % mid, "قاعدة البيانات: %s" % ("SQL Server" if self.repo.db.kind == "mssql" else "SQLite (مدمجة)"),
-                  "تطوير: Osama Zidan IT & Communication Technology"):
-            lb = QLabel(T(t)); lb.setTextInteractionFlags(Qt.TextSelectableByMouse); cv.addWidget(lb)
-        v.addWidget(c); v.addWidget(self._links("المساعدة", "", ("guide", "help", "contactus"))); v.addStretch()
-        return w
+    def reject(self):
+        if not self.body.confirm_leave():
+            return
+        super().reject()
+        if self.win is not None:                              # صفحة مركز الإعدادات (لو مفتوحة) تقرأ القيم الجديدة
+            try:
+                pgs = self.win.pages
+                pg = pgs["settings"] if hasattr(pgs, "built") and pgs.built("settings") else None
+                if pg is not None and hasattr(pg, "refresh"):
+                    pg.refresh()
+            except Exception:
+                pass
 
 
 # ============================================================ فحص النظام وإصلاحه
@@ -705,20 +700,17 @@ class AppearancePage(Page):
 
 
 class SettingsHubPage(Page):
-    """مركز الإعدادات كصفحة: كل أقسام الإعدادات ببطاقات (نفس محتوى زر ⚙ بالشريط العلوي)."""
+    """مركز الإعدادات كصفحة — 100.35.0: نفس المركز الجديد (بطاقات بمفاتيح) داخل الصفحة."""
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "مركز الإعدادات", "كل إعدادات AUREX HR PRO بمكان واحد")
         self.win = win
-        hub = SettingsCenter.__new__(SettingsCenter)            # نعيد استعمال بناء البطاقات بلا فتح نافذة
-        hub.win, hub.repo = win, repo
-        hub.accept = lambda: None
-        hub._go = lambda key: win.open(key) if win else None
-        hub._links = lambda title, sub, links: SettingsCenter._links(hub, title, sub, links)
-        for k, t in SettingsCenter.SECTIONS:
-            if k in ("appearance", "prefs"):
-                continue
-            self.v.addWidget(SettingsCenter._build(hub, k))
-        self.v.addStretch()
+        from .setcenter import SettingsBody
+        self.body = SettingsBody(win, repo, "prefs", go=lambda key: win.open(key) if win else None)
+        self._head.hide()                                   # الشريط الكحلي الجديد فيه العنوان والبحث
+        self.body.setMinimumHeight(760); self.v.addWidget(self.body, 1)
+
+    def refresh(self):
+        self.body.reload()
 
 
 # ============================================================ 100.15.0: كود المالك قبل تحويل الجهاز إلى سيرفر SQL
