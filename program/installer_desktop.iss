@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.31.0"
+#define AppVer "100.31.1"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 ; 100.31.0: المثبّت عربي فقط (بلا إنجليزي) — الإنجليزي يبقى احتياطاً فقط إن لم يجد المترجم ملف العربي
