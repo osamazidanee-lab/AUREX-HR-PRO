@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.31.2"
+VERSION = "100.31.3"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -92,7 +92,15 @@ def auth_card(dlg, title, sub):
 
 def auth_field(v, label, w, ic):
     l = QLabel(T(label)); l.setObjectName("authfield"); v.addWidget(l)
-    w.setMinimumHeight(34 if v.parentWidget() is not None and v.parentWidget().objectName() == "loginform" else 42); w.addAction(theme.lux(ic, 24), QLineEdit.LeadingPosition); v.addWidget(w)
+    inside = v.parentWidget() is not None and v.parentWidget().objectName() == "loginform"
+    w.setMinimumHeight(34 if inside else 42)
+    if inside:                                         # 100.31.3: أيقونات ذهبية خطية داخل الدائرة الملكية (بدل الأيقونات الملونة)
+        from . import design2, royal
+        icn = {"emp": "users", "customers": "users", "lock": "lock"}.get(ic, "users")
+        w.addAction(QIcon(design2.pix(icn, 18, "#E9C46A" if royal.is_dark() else "#A8781F", 2.0)), QLineEdit.LeadingPosition)
+    else:
+        w.addAction(theme.lux(ic, 24), QLineEdit.LeadingPosition)
+    v.addWidget(w)
 
 
 def auth_buttons(v, ok_text, on_ok, on_cancel):

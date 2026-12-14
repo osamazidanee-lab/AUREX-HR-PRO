@@ -2174,7 +2174,7 @@ _P31 = """
 دخول بلا خروج (نسي البصمة؟)|In without out (forgot to punch?)
 تصحيح|Fix
 الدوام المباشر|Live attendance
-طلبات بانتظار موافقتك|Requests awaiting your approval
+طلبات بانتظار موافقتك|Awaiting your approval
 إجازات وسلف ومستندات من الجوال|Leaves, loans and documents from phones
 الإجازات|Leaves
 السلف|Loans
@@ -2214,3 +2214,35 @@ for _l in _P31.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.31.3: مربع الساعة عند مرور الماوس على الموظف، والبطاقات الصغيرة، ونصوص متبقية بلا ترجمة
+_P313 = """
+أكمل يومه|Day completed
+دخل الساعة|Checked in at
+غادر الساعة|Left at
+ينتهي دوامه|Shift ends
+مدة الدوام|Time on duty
+ساعات الشهر|Month hours
+تأخير اليوم|Late today
+بلا تأخير|On time
+الدخول|Check-in
+العقرب = الآن|Hand = now
+باقي|Remaining
+ينتهي %s|Ends %s
+بطاقات صغيرة / كبيرة|Small / large cards
+🔗 ربط بسيرفر الشبكة (جهاز فرعي)|🔗 Connect to network server (client PC)
+⇪ زر الأحرف الكبيرة (Caps Lock) مفعّل|⇪ Caps Lock is on
+اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة|Secure connection · passwords encrypted · account locks after 5 failed attempts
+تسجيل الخروج من حسابك؟|Sign out of your account?
+إيقاف السيرفر|Stop server
+داخل منذ %d:%02d|In for %d:%02d
+خرج %s|Out %s
+متأخر %d د|Late %d min
+لا يوجد أحد بهذه الحالة الآن|No one in this state right now
+"""
+for _l in _P313.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
+EXTRA["سيتوقف السيرفر: سحب البصمات التلقائي وتيليجرام وخادم الجوال.\nالأجهزة الفرعية تبقى تعمل على قاعدة البيانات. هل تريد الخروج نهائياً؟"] = \
+    "The server will stop: automatic punch download, Telegram and the mobile server.\nClient PCs keep working on the database. Exit completely?"

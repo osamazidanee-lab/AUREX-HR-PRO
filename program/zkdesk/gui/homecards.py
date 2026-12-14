@@ -4,7 +4,7 @@
 • صف سفلي: بانتظار قرارك، إجراءات سريعة (أيقونات)، الأمان والشبكة، أجهزة البصمة مع عدّاد «السحب التالي» وزر «سحب الآن».
 البيانات من liveboard.snapshot و homefeed.collect (خيط خلفي)؛ هنا عرض فقط، وكل نص عبر T() للغتين، وألوان الوضع الليلي."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
@@ -510,6 +510,13 @@ class AlertStrip(QWidget):
             h.addWidget(w, 1); w.open_section.connect(self.open_section.emit)
         h.addWidget(devices, 1); h.addWidget(self.backup, 1); self.backup.open_section.connect(self.open_section.emit)
 
+    def resizeEvent(self, e):
+        """100.31.3: على الشاشات الأضيق (1366 وما شابه) تختفي بطاقة النسخ الاحتياطي (موجودة بقائمة الإدارة) حتى لا تُقصّ
+        عناوين باقي البطاقات، ويختفي وصف «سحب تلقائي كل…» من بطاقة الأجهزة إن ضاقت."""
+        w = self.width(); self.backup.setVisible(w >= 1480)
+        self.devices.sub.setVisible(self.devices.width() >= 360 if w >= 1480 else w >= 1700)
+        super().resizeEvent(e)
+
     def refill(self):
         if getattr(self, "_last", None):
             self.fill(*self._last)
@@ -535,6 +542,194 @@ class AlertStrip(QWidget):
             self.backup.set_rows([(T("لا توجد نسخة احتياطية بعد"), "", "#E5484D")], "")
 
 
+class DutyTip(QWidget):
+    """100.31.3 — مربع بيانات الموظف عند مرور الماوس (التصميم 2 المعتمد): وجه ساعة حقيقية عليه قوس الدوام
+    من ساعة الدخول حتى نهاية الدوام، والعقرب على الوقت الآن، وبجانبه أسطر بأيقونات واضحة. نافذة عائمة فوق كل شيء
+    حتى لا تُقصّ داخل لوحة المداومين، ولا تأخذ التركيز."""
+    W, H = 500, 352
+
+    def __init__(self, parent=None):
+        super().__init__(parent, Qt.ToolTip | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents); self.setProperty("royal_fixed", True)
+        self.item, self.rtl = None, True; self.setFixedSize(self.W, self.H)
+        self.tick = QTimer(self); self.tick.setInterval(1000); self.tick.timeout.connect(self.update)
+
+    def show_for(self, item, card_global, rtl, now=None):
+        """card_global: مستطيل البطاقة بإحداثيات الشاشة — المربع تحتها إن اتّسع، وإلا فوقها، ولا يغطي البطاقة أبداً."""
+        self.item, self.rtl = item, rtl
+        self.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+        from PySide6.QtGui import QGuiApplication
+        scr = QGuiApplication.screenAt(card_global.center().toPoint()) or QGuiApplication.primaryScreen()
+        g = QRectF(scr.availableGeometry()) if scr else QRectF(0, 0, 1920, 1080)
+        x = card_global.center().x() - self.W / 2; y = card_global.bottom() + 8
+        if y + self.H > g.bottom():
+            y = card_global.top() - self.H - 8
+        if y < g.top():                                                     # لا مكان فوق ولا تحت: بجانب البطاقة
+            y = max(g.top(), min(g.bottom() - self.H, card_global.center().y() - self.H / 2))
+            x = card_global.left() - self.W - 8 if rtl else card_global.right() + 8
+            if x < g.left() or x + self.W > g.right():
+                x = card_global.right() + 8 if rtl else card_global.left() - self.W - 8
+        x = max(g.left() + 4, min(g.right() - self.W - 4, x))
+        self.move(int(x), int(y)); self.update()
+        if not self.isVisible():
+            self.show(); self.tick.start()
+
+    def hideEvent(self, e):
+        self.tick.stop(); super().hideEvent(e)
+
+    # -- مساعدات
+    def _X(self, x, w):
+        """x مقاسة من جهة بداية القراءة (يمين بالعربي) → إحداثي فعلي."""
+        return self.W - x - w if self.rtl else x
+
+    @staticmethod
+    def _hand(h):
+        """ساعة من اليوم (عشرية) → زاوية على وجه الساعة بالدرجات، باتجاه عقارب الساعة من 12."""
+        return (h % 12.0) / 12.0 * 360.0
+
+    def paintEvent(self, _):
+        from .. import liveboard as L
+        i = self.item
+        if not i:
+            return
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
+        try:
+            self._paint(p, i, datetime.now(), L)
+        except Exception:
+            pass
+        p.end()
+
+    def _paint(self, p, i, now, L):
+        W, H, rtl, X = self.W, self.H, self.rtl, self._X
+        A = Qt.AlignAbsolute | Qt.AlignVCenter
+        a_start = A | (Qt.AlignRight if rtl else Qt.AlignLeft); a_end = A | (Qt.AlignLeft if rtl else Qt.AlignRight)
+        p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)    # محاذاة مطلقة، واتجاه النص حسب اللغة («12 دقيقة» صحيحة)
+        sec, req, left, end_at = DutyShowGrid._times(i, now, L)
+        first, last, state = i.get("first"), i.get("last"), i.get("state")
+        over, done = i.get("month_over"), i.get("day_done")
+        # الخلفية: كحلي ملكي بإطار ذهبي (ثابت في النهاري والليلي مثل لوحة المداومين)
+        box = QRectF(1, 1, W - 2, H - 2); path = QPainterPath(); path.addRoundedRect(box, 20, 20)
+        g = QLinearGradient(box.topLeft(), box.bottomRight()); g.setColorAt(0, QColor("#1A2A66")); g.setColorAt(1, QColor("#0B1430"))
+        p.fillPath(path, g); p.setPen(QPen(QColor("#E9C46A"), 1.6)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+        pad = 18
+        # الرأس: الصورة، الاسم، القسم · الرقم، والحالة
+        av = QRectF(X(pad, 50), 16, 50, 50)
+        ag = QLinearGradient(av.topLeft(), av.bottomRight()); ag.setColorAt(0, QColor("#FFF4D6")); ag.setColorAt(1, QColor("#F3D38B"))
+        p.setPen(QPen(QColor("#E9C46A"), 2)); p.setBrush(ag); p.drawEllipse(av)
+        p.setPen(QColor(NAVY)); p.setFont(_f(16)); p.drawText(av, Qt.AlignCenter, " ".join(w[:1] for w in str(i.get("name") or "").split()[:2]) or "؟")
+        if state == "left":
+            st, sc = T("غادر"), "#F5A524"
+        elif over:
+            st, sc = T("تجاوز الساعات الشهرية"), "#FF4D5E"
+        elif done:
+            st, sc = T("أكمل يومه"), "#3DDC84"
+        else:
+            st, sc = T("على رأس العمل"), "#3DDC84"
+        p.setFont(_f(12)); sw = p.fontMetrics().horizontalAdvance(st) + 34; pill = QRectF(X(W - pad - sw, sw), 28, sw, 28)
+        c = QColor(sc); c.setAlpha(40); p.setPen(Qt.NoPen); p.setBrush(c); p.drawRoundedRect(pill, 14, 14)
+        p.setBrush(QColor(sc)); p.drawEllipse(QPointF(pill.right() - 14 if rtl else pill.left() + 14, pill.center().y()), 4, 4)
+        p.setPen(QColor(sc)); p.drawText(pill.adjusted(8 if rtl else 24, 0, -24 if rtl else -8, 0), Qt.AlignCenter, st)
+        nx = pad + 50 + 12; nw = W - nx - pad - sw - 10
+        p.setPen(QColor("#FFFFFF")); p.setFont(_f(19)); fm = p.fontMetrics()
+        p.drawText(QRectF(X(nx, nw), 15, nw, 28), a_start, fm.elidedText(str(i.get("name") or ""), Qt.ElideRight, int(nw)))
+        p.setPen(QColor("#9FB0D4")); p.setFont(_f(12.5, False))
+        p.drawText(QRectF(X(nx, nw), 44, nw, 20), a_start, "%s · %s" % (T(i.get("dept") or ""), i.get("code") or ""))
+        # الساعة
+        D = 232; cr = QRectF(X(pad - 4, D), 82, D, D); self._clock(p, cr, i, now, sec, req, left, end_at)
+        # أسطر الأيقونات
+        lx = pad - 4 + D + 14; lw = W - lx - pad; rows = []
+        if first is not None:
+            rows.append(("enter", "#22C46E", T("دخل الساعة"), first.strftime("%H:%M")))
+        if state == "left" and last is not None:
+            rows.append(("left", "#F5A524", T("غادر الساعة"), last.strftime("%H:%M")))
+        elif end_at is not None:
+            rows.append(("flag", "#F0384B", T("ينتهي دوامه"), end_at.strftime("%H:%M")))
+        rows.append(("timer", "#FFD36B", T("مدة الدوام"), fmt_hms(sec)))
+        lim = float(i.get("limit") or 0)
+        rows.append(("cal", "#8FB0FF", T("ساعات الشهر"), "%s/%s" % (fmt_hm(i.get("month_hours")), ("%d" % lim) if lim == int(lim) else fmt_hm(lim))))
+        late = int(i.get("late") or 0)
+        rows.append(("late", "#FFC75A", T("تأخير اليوم"), (T("%d دقيقة") % late) if late else T("بلا تأخير")))
+        rows = rows[:5]; rh, gap = 40, 7; y0 = 82 + (D - (len(rows) * rh + (len(rows) - 1) * gap)) / 2
+        for n, (ic, col, lab, val) in enumerate(rows):
+            rr = QRectF(X(lx, lw), y0 + n * (rh + gap), lw, rh)
+            p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 16)); p.drawRoundedRect(rr, 11, 11)
+            ib = QRectF(rr.right() - 6 - 30 if rtl else rr.left() + 6, rr.top() + 5, 30, 30)
+            cc = QColor(col); cc.setAlpha(40); p.setBrush(cc); p.drawRoundedRect(ib, 9, 9)
+            p.drawPixmap(ib.adjusted(6, 6, -6, -6).toRect(), design2.pix(ic, 18, col, 2.0))
+            tw = rr.width() - 30 - 18
+            tr = QRectF(rr.left() + 8 if rtl else ib.right() + 8, rr.top(), tw, rh)
+            p.setFont(_f(15)); vw = p.fontMetrics().horizontalAdvance(val)
+            p.setPen(QColor("#FFFFFF")); p.drawText(tr, a_end, val)
+            p.setFont(_f(12, False)); p.setPen(QColor("#B7C3E3"))
+            p.drawText(tr.adjusted(0 if rtl else 0, 0, 0, 0), a_start, p.fontMetrics().elidedText(lab, Qt.ElideRight, int(max(30, tw - vw - 8))))
+        # مفتاح الألوان
+        p.setFont(_f(11.5, False)); fm = p.fontMetrics()
+        keys = [("#22C46E", T("الدخول")), ("#F0384B", T("نهاية الدوام")), ("#FFFFFF", T("العقرب = الآن"))]
+        tot = sum(fm.horizontalAdvance(t) + 16 for _, t in keys) + 22 * (len(keys) - 1); x = (W - tot) / 2; y = H - 30
+        seq = keys if not rtl else keys
+        pos = []
+        for col, t in seq:
+            w_ = fm.horizontalAdvance(t) + 16; pos.append((col, t, w_))
+        cx = W - x if rtl else x
+        for col, t, w_ in pos:
+            r_ = QRectF(cx - w_ if rtl else cx, y, w_, 20)
+            p.setPen(Qt.NoPen); p.setBrush(QColor(col)); p.drawEllipse(QPointF(r_.right() - 5 if rtl else r_.left() + 5, r_.center().y()), 5, 5)
+            p.setPen(QColor("#C9D1E8")); p.drawText(r_.adjusted(0, 0, -16, 0) if rtl else r_.adjusted(16, 0, 0, 0), a_start, t)
+            cx = cx - w_ - 22 if rtl else cx + w_ + 22
+
+    def _clock(self, p, cr, i, now, sec, req, left, end_at):
+        import math
+        c = cr.center(); R = cr.width() / 2
+        g = QLinearGradient(cr.topLeft(), cr.bottomRight()); g.setColorAt(0, QColor("#E9C46A")); g.setColorAt(.5, QColor("#8A6A1E")); g.setColorAt(1, QColor("#F3D98B"))
+        p.setPen(Qt.NoPen); p.setBrush(g); p.drawEllipse(c, R, R)
+        p.setBrush(QColor("#0E1A44")); p.drawEllipse(c, R - 4, R - 4)
+        for k in range(60):                                               # تدريج الدقائق والساعات
+            a = math.radians(k * 6); big = k % 5 == 0
+            r1, r2 = R - 9, R - (19 if big else 14)
+            p.setPen(QPen(QColor("#E9C46A") if big else QColor(255, 255, 255, 70), 2.2 if big else 1.1, Qt.SolidLine, Qt.RoundCap))
+            p.drawLine(QPointF(c.x() + r1 * math.sin(a), c.y() - r1 * math.cos(a)), QPointF(c.x() + r2 * math.sin(a), c.y() - r2 * math.cos(a)))
+        p.setFont(_f(13)); p.setPen(QColor("#DCE3F5"))
+        for h in range(1, 13):
+            a = math.radians(h * 30); rn = R - 33
+            p.drawText(QRectF(c.x() + rn * math.sin(a) - 13, c.y() - rn * math.cos(a) - 10, 26, 20), Qt.AlignCenter, str(h))
+        first, last, state = i.get("first"), i.get("last"), i.get("state")
+        hr = lambda d: d.hour + d.minute / 60.0 + d.second / 3600.0
+        ar = QRectF(c.x() - (R - 9), c.y() - (R - 9), 2 * (R - 9), 2 * (R - 9))
+        def arc(h1, h2, pen):
+            span = min(359.0, max(0.0, h2 - h1) * 30.0)
+            if span > .3:
+                p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawArc(ar, int((90 - self._hand(h1)) * 16), -int(span * 16))
+        def dot(h, col):
+            a = math.radians(self._hand(h)); pt = QPointF(c.x() + (R - 9) * math.sin(a), c.y() - (R - 9) * math.cos(a))
+            p.setPen(QPen(QColor("#FFFFFF"), 2.2)); p.setBrush(QColor(col)); p.drawEllipse(pt, 8, 8)
+        if first is not None:
+            h0 = hr(first); hn = hr(last) if state == "left" and last is not None else h0 + sec / 3600.0
+            p.setPen(QPen(QColor(255, 255, 255, 22), 9)); p.setBrush(Qt.NoBrush); p.drawEllipse(ar)
+            if req and state != "left":
+                he = h0 + sec / 3600.0 + max(0, left) / 3600.0
+                dp = QPen(QColor(255, 211, 107, 120), 4, Qt.CustomDashLine, Qt.RoundCap); dp.setDashPattern([.2, 2.4])
+                arc(hn, he, dp)
+            arc(h0, hn, QPen(QColor("#FFD36B"), 9, Qt.SolidLine, Qt.RoundCap))
+            if state == "left" and last is not None:
+                dot(hn, "#F5A524")
+            elif end_at is not None:
+                dot(h0 + sec / 3600.0 + max(0, left) / 3600.0, "#F0384B")
+            dot(h0, "#22C46E")
+        a = math.radians(self._hand(hr(now))); ln = R - 46                 # العقرب = الآن
+        p.setPen(QPen(QColor("#FFFFFF"), 3.2, Qt.SolidLine, Qt.RoundCap))
+        p.drawLine(c, QPointF(c.x() + ln * math.sin(a), c.y() - ln * math.cos(a)))
+        p.setPen(QPen(QColor("#0B1430"), 2)); p.setBrush(QColor("#FFD36B")); p.drawEllipse(c, 6, 6)
+        # الأرقام بالنص تحت المحور
+        p.setPen(QColor("#FFFFFF")); p.setFont(_f(22)); p.drawText(QRectF(c.x() - 80, c.y() + 14, 160, 28), Qt.AlignCenter, fmt_hms(sec))
+        if req and state == "in":
+            lab = (T("باقي") if left > 0 else T("زيادة")) + "  " + fmt_hms(abs(left))
+            p.setPen(QColor("#FFD36B" if left > 0 else "#7DFFB5")); p.setFont(_f(12.5))
+            p.drawText(QRectF(c.x() - 80, c.y() + 42, 160, 20), Qt.AlignCenter, lab)
+        elif state == "left":
+            p.setPen(QColor("#FFD27A")); p.setFont(_f(12.5)); p.drawText(QRectF(c.x() - 80, c.y() + 42, 160, 20), Qt.AlignCenter, T("غادر"))
+
+
 class DutyShowGrid(DutyGrid):
     """شبكة «المداومون الآن» الفاخرة: 5 × 3 بحجم ثابت، تتقلّب الصفحات كل 6 ثوانٍ بقلب البطاقات كموجة،
     والعدّاد يمشي كل ثانية. تُرسم البطاقات الظاهرة فقط (سريعة مع آلاف الموظفين)."""
@@ -542,12 +737,15 @@ class DutyShowGrid(DutyGrid):
     page_changed = Signal(int, int)
 
     def __init__(self):
-        super().__init__(); self.page, self.paused = 0, False; self.t0 = None
+        super().__init__(); self.page, self.paused = 0, False; self.t0 = None; self.compact = True
         self.setMinimumHeight(104)                                   # 100.31.0: يأخذ مقاس الشاشة تلقائياً بلا تمرير
 
     def resizeEvent(self, e):
         """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
-        c = 5 if self.width() >= 1000 else max(2, int((self.width() + 10) // 200)); r = max(1, min(3, int((self.height() + 10) // 106)))
+        if getattr(self, "compact", False):                         # 100.31.3: بطاقات صغيرة على قد الاسم — عدد أكبر بنفس المكان
+            c = max(3, int((self.width() + 8) // 188)); r = max(1, int((self.height() + 8) // 72))
+        else:
+            c = 5 if self.width() >= 1000 else max(2, int((self.width() + 10) // 200)); r = max(1, min(3, int((self.height() + 10) // 132)))
         if (c, r) != (self.COLS, self.ROWS) and hasattr(self, "page"):
             self.COLS, self.ROWS = c, r; self.page = min(self.page, self.pages() - 1); self.page_changed.emit(self.page, self.pages())
         super().resizeEvent(e)
@@ -563,6 +761,8 @@ class DutyShowGrid(DutyGrid):
     def hideEvent(self, e):
         if getattr(self, "anim", None) is not None:                     # قد يصل الحدث أثناء البناء على ويندوز
             self.anim.stop()
+        if getattr(self, "_tipw", None) is not None:
+            self._tipw.hide()
         super().hideEvent(e)
 
     def per(self):
@@ -595,7 +795,10 @@ class DutyShowGrid(DutyGrid):
         self.update()
 
     def _layout(self):
-        w, h = self.width(), self.height(); gap = 10; cw = (w - gap * (self.COLS - 1)) / self.COLS; ch = (h - gap * (self.ROWS - 1)) / self.ROWS
+        w, h = self.width(), self.height(); gap = 8 if getattr(self, "compact", False) else 10
+        cw = (w - gap * (self.COLS - 1)) / self.COLS; ch = (h - gap * (self.ROWS - 1)) / self.ROWS
+        if getattr(self, "compact", False):
+            ch = min(ch, 64)
         rtl = self.layoutDirection() == Qt.RightToLeft; out = []
         for k in range(self.per()):
             r, c = divmod(k, self.COLS); x = w - (c + 1) * cw - c * gap if rtl else c * (cw + gap)
@@ -632,10 +835,78 @@ class DutyShowGrid(DutyGrid):
             if idx >= len(self.items):
                 continue
             try:
-                self._card(p, k, r, self.items[idx], f, now, rtl, L)
+                (self._mini if getattr(self, "compact", False) else self._card)(p, k, r, self.items[idx], f, now, rtl, L)
             except Exception:                                            # 100.31.2: بطاقة ببيانات ناقصة لا تُخفي باقي البطاقات
                 p.restore() if p.isActive() else None
         p.end()
+        self._sync_tip(rtl)
+
+    def _sync_tip(self, rtl):
+        """100.31.3: مربع الساعة (DutyTip) يتبع البطاقة تحت الماوس، ويختفي عند الخروج أو تغيّر الصفحة لموظف آخر."""
+        j = self.page * self.per() + self._hover if self._hover >= 0 else -1
+        tip = getattr(self, "_tipw", None)
+        if not (0 <= self._hover < len(self._rects) and 0 <= j < len(self.items)) or not self.isVisible():
+            if tip is not None and tip.isVisible():
+                tip.hide()
+            return
+        if tip is None:
+            tip = self._tipw = DutyTip(self.window())
+        r = self._rects[self._hover]; tl = self.mapToGlobal(r.topLeft().toPoint())
+        key = (id(self.items[j]), tl.x(), tl.y(), rtl)
+        if key != getattr(self, "_tipkey", None) or not tip.isVisible():
+            self._tipkey = key; tip.show_for(self.items[j], QRectF(tl.x(), tl.y(), r.width(), r.height()), rtl)
+        else:
+            tip.item = self.items[j]
+
+    def leaveEvent(self, e):
+        super().leaveEvent(e); self._sync_tip(self.layoutDirection() == Qt.RightToLeft)
+
+    @staticmethod
+    def _times(i, now, L):
+        sec = max(0, int(L.live_seconds(i, now) or 0)); req = float(i.get("day_req") or 0) * 3600.0
+        left = req - sec if req else 0; end_at = now + timedelta(seconds=max(0, left)) if req else None
+        return sec, req, left, end_at
+
+    def _mini(self, p, k, r, i, f, now, rtl, L):
+        """بطاقة صغيرة: صورة بحلقة، الاسم، وسطر صغير (دخل ← ينتهي) والعدّاد، والباقي بشريط رفيع. التفاصيل عند مرور الماوس."""
+        over, done, brk = i.get("month_over"), i.get("day_done"), i.get("state") == "left"
+        sec, req, left, end_at = self._times(i, now, L)
+        k_ = QColor("#FF4D5E" if over else "#3DDC84" if done else "#F5A524" if brk else "#E9C46A")
+        p.save(); sy = max(.02, 1 - f); p.translate(r.center()); p.scale(1, sy); p.translate(-r.center()); p.setOpacity(1 - f * .6)
+        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
+        bg = QColor(255, 77, 94, 40) if over else QColor(61, 220, 132, 34) if done else QColor(255, 255, 255, 20)
+        p.fillPath(path, bg); p.setPen(QPen(QColor("#FFE08A") if k == self._hover else QColor(k_.red(), k_.green(), k_.blue(), 90), 1.1)); p.drawPath(path)
+        av = 34; ax = r.right() - 8 - av if rtl else r.left() + 8; ar = QRectF(ax, r.center().y() - av / 2, av, av)
+        pct = max(0.0, min(1.0, sec / req)) if req else 0.0
+        p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 255, 255, 30), 2.6)); p.drawEllipse(ar.adjusted(1.3, 1.3, -1.3, -1.3))
+        p.setPen(QPen(k_, 2.6, Qt.SolidLine, Qt.RoundCap)); p.drawArc(ar.adjusted(1.3, 1.3, -1.3, -1.3), 90 * 16, -int(pct * 360 * 16))
+        blink = over and int(now.timestamp() * 2.2) % 2 == 0
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#FF4D5E") if blink else QColor("#FFE3E6" if over else "#E6FFF0" if done else "#FFF4D6")); p.drawEllipse(ar.adjusted(4.5, 4.5, -4.5, -4.5))
+        p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(9.5)); p.drawText(ar, Qt.AlignCenter, " ".join(w[:1] for w in str(i.get("name") or "").split()[:2]) or "؟")
+        p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 1.6)); p.drawEllipse(QPointF(ar.left() + 4, ar.bottom() - 4), 4, 4)
+        al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
+        tx = QRectF(r.left() + 8, r.top() + 6, r.width() - av - 22, 18) if rtl else QRectF(ar.right() + 6, r.top() + 6, r.width() - av - 22, 18)
+        p.setPen(QColor("#FFFFFF")); p.setFont(_f(12)); p.drawText(tx, al, p.fontMetrics().elidedText(str(i.get("name") or ""), Qt.ElideRight, int(tx.width())))
+        first = i.get("first"); line = ""
+        if first is not None:
+            ar_ = " ← " if rtl else " → "                                  # السهم باتجاه القراءة
+            line = first.strftime("%H:%M") + (ar_ + i["last"].strftime("%H:%M") if brk and i.get("last") else (ar_ + end_at.strftime("%H:%M") if end_at else ""))
+        p.setFont(_f(9.5, False)); p.setPen(QColor("#9FB0D4")); p.setLayoutDirection(Qt.LeftToRight)
+        sub = QRectF(tx.x(), r.top() + 25, tx.width(), 15); p.drawText(sub, (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, line)
+        big = "%02d:%02d" % (sec // 3600, sec % 3600 // 60)
+        if req and i.get("state") == "in":
+            rem = ("-%d:%02d" % (left // 3600, left % 3600 // 60)) if left > 0 else ("+%d:%02d" % ((-left) // 3600, (-left) % 3600 // 60))
+        else:
+            rem = ""
+        p.setFont(_f(13)); p.setPen(QColor("#FF9AA5" if over else "#7DFFB5" if done else "#FFFFFF"))
+        p.drawText(QRectF(tx.x(), r.top() + 40, tx.width(), 18), (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, big)
+        if rem:
+            p.setFont(_f(9.5)); p.setPen(QColor("#FFE08A" if left > 0 else "#7DFFB5"))
+            p.drawText(QRectF(tx.x(), r.top() + 40, tx.width(), 18), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, rem)
+        p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
+        br = QRectF(r.left() + 8, r.bottom() - 5, r.width() - 16, 2.5); p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 20)); p.drawRoundedRect(br, 1.2, 1.2)
+        fw = br.width() * pct; p.setBrush(k_); p.drawRoundedRect(QRectF(br.right() - fw, br.top(), fw, 2.5) if rtl else QRectF(br.left(), br.top(), fw, 2.5), 1.2, 1.2)
+        p.restore()
 
     def _card(self, p, k, r, i, f, now, rtl, L):
             over, done, brk = i.get("month_over"), i.get("day_done"), i.get("state") == "left"
@@ -687,12 +958,41 @@ class DutyShowGrid(DutyGrid):
             p.setPen(col); p.setFont(_f(21)); p.drawText(QRectF(x0, yb - 6, wb + 2, 28), Qt.AlignLeft | Qt.AlignVCenter, big)
             c2 = QColor(col); c2.setAlpha(150); p.setPen(c2); p.setFont(_f(12)); p.drawText(QRectF(x0 + wb, yb - 1, ws + 2, 24), Qt.AlignLeft | Qt.AlignVCenter, small)
             p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
-            mo = "%s/%s" % (fmt_hm(i.get("month_hours")), fmt_hm(i.get("limit"))) if i.get("limit") else fmt_hm(i.get("month_hours"))
-            p.setPen(QColor("#9FB0D4")); p.setFont(_f(9.5)); mrect = QRectF(r.left() + pad, yb - 2, r.width() - 2 * pad - wb - ws - 6, 22) if rtl else QRectF(r.left() + pad + wb + ws + 6, yb - 2, r.width() - 2 * pad - wb - ws - 6, 22)
-            p.drawText(mrect, (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, mo + " " + T("س"))
+            # 100.31.3: وقت الدخول، موعد انتهاء الدوام، والوقت الباقي (عدّاد تنازلي) بدل إجمالي الشهر
+            req = float(i.get("day_req") or 0) * 3600.0; left = req - sec if req else 0
+            first = i.get("first"); last = i.get("last")
+            p.setFont(_f(10))
+            def chip(text, at_start, fg, bg):
+                w_ = p.fontMetrics().horizontalAdvance(text) + 14; y_ = ay + av + 6
+                cr = (QRectF(r.right() - pad - w_, y_, w_, 19) if rtl else QRectF(r.left() + pad, y_, w_, 19)) if at_start else \
+                     (QRectF(r.left() + pad, y_, w_, 19) if rtl else QRectF(r.right() - pad - w_, y_, w_, 19))
+                p.setPen(Qt.NoPen); p.setBrush(bg); p.drawRoundedRect(cr, 8, 8); p.setPen(fg); p.drawText(cr, Qt.AlignCenter, text)
+            if first is not None:
+                chip("⏵ " + T("دخل %s") % first.strftime("%H:%M"), True, QColor("#E6ECFA"), QColor(255, 255, 255, 26))
+            if i.get("state") == "left" and last is not None:
+                chip(T("غادر %s") % last.strftime("%H:%M"), False, QColor("#FFD27A"), QColor(245, 165, 36, 40))
+            elif req:
+                end_at = now + timedelta(seconds=max(0, left))
+                chip("⏹ " + T("ينتهي %s") % end_at.strftime("%H:%M"), False, QColor("#FFE9A8"), QColor(233, 196, 106, 38))
+            if req and i.get("state") == "in":
+                if left > 0:
+                    lt, lc, lab = "%02d:%02d:%02d" % (left // 3600, left % 3600 // 60, left % 60), QColor("#FFE08A"), T("باقي")
+                else:
+                    ex = -left; lt, lc, lab = "+%02d:%02d" % (ex // 3600, ex % 3600 // 60), QColor("#7DFFB5"), T("زيادة")
+                p.setFont(_f(9.5)); lw = p.fontMetrics().horizontalAdvance(lab) + 4
+                p.setFont(_f(15)); tw2 = p.fontMetrics().horizontalAdvance(lt)
+                bx = r.left() + pad if rtl else r.right() - pad - tw2 - lw
+                p.setPen(QColor("#9FB0D4")); p.setFont(_f(9.5))
+                if rtl:
+                    p.drawText(QRectF(bx + tw2 + 2, yb, lw, 22), Qt.AlignLeft | Qt.AlignVCenter, lab)
+                else:
+                    p.drawText(QRectF(bx, yb, lw, 22), Qt.AlignLeft | Qt.AlignVCenter, lab)
+                p.setLayoutDirection(Qt.LeftToRight); p.setPen(lc); p.setFont(_f(15))
+                p.drawText(QRectF(bx if rtl else bx + lw, yb - 2, tw2 + 2, 24), Qt.AlignLeft | Qt.AlignVCenter, lt)
+                p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
             br = QRectF(r.left() + pad, r.bottom() - 9, r.width() - 2 * pad, 3.5)
             p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 22)); p.drawRoundedRect(br, 1.7, 1.7)
-            mp = max(0.0, min(1.0, float(i.get("month_pct") or 0) / 100.0)); fw = br.width() * mp
+            mp = max(0.0, min(1.0, sec / req)) if req else 0.0; fw = br.width() * mp
             p.setBrush(k_); p.drawRoundedRect(QRectF(br.right() - fw, br.top(), fw, 3.5) if rtl else QRectF(br.left(), br.top(), fw, 3.5), 1.7, 1.7)
             p.restore()
 
@@ -747,21 +1047,28 @@ class DutyShow(QFrame):
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
         s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
         lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
+        v.addLayout(h); h = QHBoxLayout(); h.setSpacing(6)                       # 100.31.3: شريط الحالات بسطر خاص
         self.tabs = {}
-        for key, text in (("in", "على رأس العمل"), ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
+        for key, text in (("in", "الموجودون الآن"), ("left", "غادروا"), ("late", "تأخروا"), ("none", "لم يبصموا"), ("leave", "إجازة"),
+                          ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
             b = QPushButton(T(text)); b.setObjectName("dutytab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
-        self.tabs["in"][0].setChecked(True); v.addLayout(h)
+        self.tabs["in"][0].setChecked(True); h.addStretch(); v.addLayout(h)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.grid, 1)
         f = QHBoxLayout(); f.setSpacing(10)
         self.pg = QLabel(""); self.pg.setObjectName("showpage"); f.addWidget(self.pg)
         self.foot = _ShowFoot(self.grid); f.addWidget(self.foot, 1)
+        self.b_size = QPushButton("▦"); self.b_size.setObjectName("showctl"); self.b_size.setCursor(Qt.PointingHandCursor); self.b_size.setToolTip(T("بطاقات صغيرة / كبيرة"))
+        self.b_size.clicked.connect(self._toggle_size); f.addWidget(self.b_size)
         self.b_next, self.b_pause, self.b_prev = (QPushButton(x) for x in ("›", "❚❚", "‹"))
         for b, tip in ((self.b_next, "التالي"), (self.b_pause, "إيقاف مؤقت"), (self.b_prev, "السابق")):
             b.setObjectName("showctl"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip)); f.addWidget(b)
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addLayout(f)
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
+
+    def _toggle_size(self):
+        g = self.grid; g.compact = not g.compact; g.page = 0; g.resizeEvent(None) if False else g.resize(g.size() + __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.resize(g.size() - __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.update()
 
     def _pause(self):
         self.grid.paused = not self.grid.paused; self.b_pause.setText("▶" if self.grid.paused else "❚❚")
@@ -784,12 +1091,14 @@ class DutyShow(QFrame):
     def _apply(self):
         from .. import liveboard as L
         ins = [i for i in self.all if i.get("state") == "in"]
-        pick = {"in": ins, "done": [i for i in self.all if i.get("day_done")], "over": [i for i in self.all if i.get("month_over")]}
+        pick = {"in": ins, "done": [i for i in self.all if i.get("day_done")], "over": [i for i in self.all if i.get("month_over")],
+                "left": [i for i in self.all if i.get("state") == "left"], "late": [i for i in self.all if i.get("late")],
+                "none": [i for i in self.all if i.get("state") == "none"], "leave": [i for i in self.all if i.get("state") == "leave"]}
         if self.mode == "all":
             shown = L.arrange(self.all, "all", sort="state")
         else:
             shown = sorted(pick[self.mode], key=lambda i: -L.live_seconds(i))
-        cnt = {"in": len(ins), "done": len(pick["done"]), "over": len(pick["over"]), "all": len(self.all)}
+        cnt = dict((k, len(v)) for k, v in pick.items()); cnt["all"] = len(self.all)
         for kk, (b, t) in self.tabs.items():
             b.setText("%s  %d" % (T(t), cnt[kk]))
         self.grid.page = 0; self.grid.set_items(shown)
