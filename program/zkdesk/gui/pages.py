@@ -2212,7 +2212,7 @@ class ManualPunchDialog(QDialog):
         f.addRow(dialog_header(T("إضافة بصمة يدوية"), "finger", "#0ea5e9", "#2563EB"))
         self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.employees()]
         self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd")
-        self.t = QTimeEdit(QTime.currentTime()); self.t.setDisplayFormat("HH:mm"); self.t.setLayoutDirection(Qt.LeftToRight)
+        self.t = QTimeEdit(QTime.currentTime()); self.t.setLayoutDirection(Qt.LeftToRight); self.t.setDisplayFormat("HH:mm")
         from .. import punchkinds as _PK
         self.kind = QComboBox(); [self.kind.addItem(T(n), v) for n, v in _PK.CHOICES]
         for l, w in (("الموظف", self.emp), ("التاريخ", self.d), ("الوقت", self.t), ("نوع البصمة", self.kind)):

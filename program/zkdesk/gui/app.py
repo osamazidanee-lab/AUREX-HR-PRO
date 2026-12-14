@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.34.0"
+VERSION = "100.35.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -813,6 +813,9 @@ class MainWindow(QMainWindow):
                 btn.clicked.connect(lambda _=False, k=key: self.open(k))
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
         self._show_group(-1)
+        from PySide6.QtGui import QKeySequence as _KS, QShortcut as _SC
+        for i in range(min(9, len(self.nav_tabs))):                  # 100.35.0: Alt+رقم بيفتح قائمة المجموعة
+            _SC(_KS("Alt+%d" % (i + 1)), self, activated=lambda i=i: self._drop_group(i))
         # بحث عام بالشريط العلوي (طلب المستخدم المباشر): اكتب اسم/رقم موظف من أي صفحة وبالـ Enter
         # يوديك مباشرة لصفحة الموظفين مع تصفية النتيجة فوراً — بلا حاجة تدخل الصفحة وتكتب ثانية.
         # البحث العام (100.29.0): أيقونة 🔍 تُنزل شريط الكتابة مع نتائج فورية (موظفون وشاشات)؛ Enter بلا اختيار =
@@ -939,6 +942,21 @@ class MainWindow(QMainWindow):
         name, items = self.nav_items[gi]
         if not items:
             return
+        # 100.35.0: القائمة «الملكية» — لوحة كحلي بإطار ذهبي، أيقونات لامعة، بطاقة حية، المفضلة وآخر نشاط (التصاميم ١٣–١٧)
+        from . import navroyal
+        pop = None
+        try:
+            pop = self._popup = navroyal.RoyalNav(self, gi)
+            pop.show_under(self.nav_tabs[gi][0], self.nav_tabs[gi][0].parentWidget())
+            return
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("royal nav failed; falling back to the simple menu")
+            if pop is not None:
+                try:
+                    pop.hide(); pop.deleteLater()
+                except RuntimeError:
+                    pass
         color = items[0][4]
         self._popup = NavPopup(self, _plain(name), items[0][2], color, [(k, T(t), ic, c1, c2) for k, t, ic, c1, c2 in items], self.open)
         self._popup.show_under(self.nav_tabs[gi][0])
@@ -1702,6 +1720,9 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         self.cur = key; self.bg.set_theme(key)
+        if key != "home":
+            from . import navroyal
+            navroyal.count_use(self, key)                     # 100.35.0: «المفضلة» بالقائمة = الأكثر فتحاً
         if key == "home":
             QTimer.singleShot(0, self._fit_home)
         if key not in ("home",) and getattr(self, "_remember_last", False):

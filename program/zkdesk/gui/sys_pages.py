@@ -270,7 +270,7 @@ class AutoPage(Page):
                       "«عام» = يتبع الفترة أعلاه."); hint.setWordWrap(True); hint.setObjectName("hint"); rules.body.addWidget(hint)
         # ضبط ساعة الأجهزة يومياً (100.10.1)
         ck = QLabel("🕒 ضبط ساعة الأجهزة"); ck.setStyleSheet("font-size:14px;font-weight:900;color:#075985;margin-top:8px"); rules.body.addWidget(ck)
-        rc = QHBoxLayout(); self.ts_on = QCheckBox("ضبط ساعة كل الأجهزة يومياً الساعة"); self.ts_at = QTimeEdit(QTime(6, 0)); self.ts_at.setDisplayFormat("HH:mm"); self.ts_at.setLayoutDirection(Qt.LeftToRight)
+        rc = QHBoxLayout(); self.ts_on = QCheckBox("ضبط ساعة كل الأجهزة يومياً الساعة"); self.ts_at = QTimeEdit(QTime(6, 0)); self.ts_at.setLayoutDirection(Qt.LeftToRight); self.ts_at.setDisplayFormat("HH:mm")
         rc.addWidget(self.ts_on); rc.addWidget(self.ts_at); rc.addStretch(); rules.body.addLayout(rc)
         rc2 = QHBoxLayout(); rc2.addWidget(icon_btn("ضبط الساعة الآن", self.clocks_now, "late", "#0ea5e9", "#2563EB", perm="automation")); rc2.addStretch(); rules.body.addLayout(rc2)
         self.ts_status = QLabel(""); self.ts_status.setWordWrap(True); self.ts_status.setObjectName("hint"); rules.body.addWidget(self.ts_status)
@@ -285,11 +285,11 @@ class AutoPage(Page):
         self.daily, self.weekly = QCheckBox("تقرير يومي"), QCheckBox("تقرير أسبوعي")
         self.dt, self.wt = QTimeEdit(QTime(20, 0)), QTimeEdit(QTime(20, 0))
         for te in (self.dt, self.wt):
-            te.setDisplayFormat("HH:mm"); te.setLayoutDirection(Qt.LeftToRight)
+            te.setLayoutDirection(Qt.LeftToRight); te.setDisplayFormat("HH:mm")
         self.wd = QComboBox(); [self.wd.addItem(n, i) for i, n in enumerate(tgreport_days())]
         r1 = QHBoxLayout(); r1.addWidget(self.daily); r1.addWidget(QLabel("الساعة")); r1.addWidget(self.dt); r1.addStretch(); g.addRow(r1)
         r2 = QHBoxLayout(); r2.addWidget(self.weekly); r2.addWidget(QLabel("يوم")); r2.addWidget(self.wd); r2.addWidget(QLabel("الساعة")); r2.addWidget(self.wt); r2.addStretch(); g.addRow(r2)
-        self.monthly = QCheckBox("تقرير شهري (موظفين + رواتب)"); self.mt = QTimeEdit(QTime(9, 0)); self.mt.setDisplayFormat("HH:mm"); self.mt.setLayoutDirection(Qt.LeftToRight)
+        self.monthly = QCheckBox("تقرير شهري (موظفين + رواتب)"); self.mt = QTimeEdit(QTime(9, 0)); self.mt.setLayoutDirection(Qt.LeftToRight); self.mt.setDisplayFormat("HH:mm")
         self.md = QSpinBox(); self.md.setRange(1, 28); self.cmds = QCheckBox("تفعيل أوامر البوت (/now /absent /month /payroll)")
         r4 = QHBoxLayout(); r4.addWidget(self.monthly); r4.addWidget(QLabel("يوم")); r4.addWidget(self.md); r4.addWidget(QLabel("الساعة")); r4.addWidget(self.mt); r4.addStretch(); g.addRow(r4)
         p2.body.addLayout(g)
