@@ -1571,7 +1571,7 @@ class DeviceDialog(QDialog):
 class DeviceCard(QFrame):
     """بطاقة جهاز بصمة واحدة: أيقونة ملوّنة حسب نوع الجهاز + الاسم + تفاصيله + حالة الاتصال (نقطة ملوّنة)
     + أزرار إجراء سريعة (فحص/تعديل/حذف) — بديل عن صفّ الجدول القديم، مطابق لتصميم «إدارة متقدمة»."""
-    def __init__(self, dev, on_select, on_test, on_edit, on_del):
+    def __init__(self, dev, on_select, on_test, on_edit, on_del, caps=None):
         super().__init__(); self.dev = dev; self.setObjectName("devcard")
         self.setCursor(Qt.PointingHandCursor)
         h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
@@ -1596,6 +1596,14 @@ class DeviceCard(QFrame):
         bits.append("آخر مزامنة: %s" % (dev["last_sync"] or T("لم تتم بعد")))
         sub = QLabel("   •   ".join(bits)); sub.setStyleSheet("color:#55636F; font-size:11px"); sub.setWordWrap(True)
         meta.addWidget(nm); meta.addWidget(sub)
+        if caps:                                    # 100.32.0: شو الجهاز بيدعم — أخضر مدعوم، رمادي لا
+            ch = QHBoxLayout(); ch.setSpacing(4)
+            for k, lab in (("finger", "👆 إصبع"), ("face", "🙂 وجه"), ("pw", "🔢 رمز"), ("card", "💳 كارت")):
+                on = caps.get(k); x = QLabel(T(lab))
+                x.setStyleSheet("border-radius:8px;padding:2px 8px;font-size:11px;font-weight:800;%s" % (
+                    "background:#F0FDF4;color:#166534;border:1px solid #BBF7D0" if on else "background:#F8FAFC;color:#94A3B8;border:1px solid #E2E8F0"))
+                ch.addWidget(x)
+            ch.addStretch(); meta.addLayout(ch)
         h.addLayout(meta, 1)
         self.pill = QLabel(""); self.pill.setAlignment(Qt.AlignCenter); self.pill.setFixedWidth(62)
         h.addWidget(self.pill)
@@ -1650,25 +1658,34 @@ class DevicesPage(Page):
                              ("ضبط الوقت", self.on_time, "shift"), ("تصدير Excel", self.on_export, "print")):
             tiles.addWidget(action_tile(text, fn, ic, perm="devices.ops", primary=ic == "new"))
         tiles.addStretch(); self.v.addLayout(tiles)
-        # شريط «التسجيل على الجهاز»: بحث عن موظف ثم تفعيل بصمة إصبع / وجه / كلمة مرور بضغطة
-        enr = QFrame(); enr.setObjectName("glassbar"); eh = QHBoxLayout(enr); eh.setContentsMargins(12, 8, 12, 8); eh.setSpacing(8)
-        lab = QLabel(T("التسجيل على الجهاز:")); lab.setStyleSheet("font-weight:800"); eh.addWidget(lab)
-        self.emp_search = QLineEdit(); self.emp_search.setPlaceholderText(T("🔍 ابحث عن موظف بالاسم أو الرقم..."))
-        self.emp_search.setMinimumWidth(260); eh.addWidget(self.emp_search, 1)
-        for text, fn, ic in (("بصمة الإصبع", self.on_enroll_finger, "finger"), ("بصمة الوجه", self.on_enroll_face, "customers"),
-                             ("كلمة المرور", self.on_set_password, "lock")):
-            b = QPushButton(theme.lux(ic, 16), T(text)); b.setProperty("perm", "devices.ops"); b.clicked.connect(fn); eh.addWidget(b)
-        self.v.addWidget(enr)
+        # 100.32.0: بطاقات الأجهزة بشبكة، وتحتها «موظفو الجهاز وطرق دخولهم» — أيقونة لكل طريقة (إصبع/وجه/رمز/كارت)،
+        # الأخضر مسجّل والرمادي مش مسجّل؛ ضغطة على الأيقونة = تسجيلها مباشرة. التقرير على الجنب.
+        from PySide6.QtWidgets import QGridLayout
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame); scroll.setMaximumHeight(250)
+        self.list_host = QWidget(); self.list_v = QGridLayout(self.list_host); self.list_v.setSpacing(8); self.list_v.setContentsMargins(0, 0, 0, 0)
+        scroll.setWidget(self.list_host); self.v.addWidget(scroll)
         body = QHBoxLayout(); body.setSpacing(12)
-        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame)
-        self.list_host = QWidget(); self.list_v = QVBoxLayout(self.list_host); self.list_v.setSpacing(8); self.list_v.addStretch()
-        scroll.setWidget(self.list_host); body.addWidget(scroll, 1)
+        mcard = QFrame(); mcard.setObjectName("glassbar"); mv = QVBoxLayout(mcard); mv.setContentsMargins(12, 10, 12, 10); mv.setSpacing(6)
+        mh = QHBoxLayout(); mh.setSpacing(8)
+        self.meth_title = QLabel(T("موظفو الجهاز وطرق دخولهم")); self.meth_title.setStyleSheet("font-size:15px;font-weight:900"); mh.addWidget(self.meth_title)
+        self.emp_search = QLineEdit(); self.emp_search.setPlaceholderText(T("🔍 بحث…")); self.emp_search.setFixedWidth(220); self.emp_search.setClearButtonEnabled(True)
+        self.emp_search.textChanged.connect(lambda *_: self._meth_filter()); mh.addWidget(self.emp_search)
+        rd = QPushButton(theme.lux("refresh", 16), T("قراءة من الجهاز")); rd.setProperty("perm", "devices.ops"); rd.clicked.connect(self.on_read_methods); mh.addWidget(rd)
+        mh.addStretch()
+        leg = QLabel(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); mh.addWidget(leg)
+        mv.addLayout(mh)
+        self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); mv.addWidget(self.meth_note)
+        self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("الحالة")])
+        self.mt.setSelectionBehavior(QTableWidget.SelectRows); self.mt.verticalHeader().setDefaultSectionSize(40)
+        self.mt.cellClicked.connect(self._meth_click); mv.addWidget(self.mt, 1)
+        body.addWidget(mcard, 1)
         # تقرير جانبي يظهر بجانب الشاشة بدل الصندوق السفلي
-        side = QFrame(); side.setObjectName("sidereport"); side.setFixedWidth(330); sv = QVBoxLayout(side); sv.setContentsMargins(12, 12, 12, 12); sv.setSpacing(6)
+        side = QFrame(); side.setObjectName("sidereport"); side.setFixedWidth(300); sv = QVBoxLayout(side); sv.setContentsMargins(12, 12, 12, 12); sv.setSpacing(6)
         st = QLabel(T("📋 تقرير العمليات")); st.setStyleSheet("font-size:14px;font-weight:900"); sv.addWidget(st)
         self.log_box = QPlainTextEdit(); self.log_box.setReadOnly(True); sv.addWidget(self.log_box, 1)
         clr = QPushButton(T("مسح التقرير")); clr.clicked.connect(self.log_box.clear); sv.addWidget(clr)
         body.addWidget(side); self.v.addLayout(body, 1)
+        self._picked = None
         self.rows, self.cards, self.selected_id, self.factory = [], [], None, None
         self._emp_map = {}
         self.refresh()
@@ -1683,15 +1700,15 @@ class DevicesPage(Page):
         self.rows = self.repo.devices()
         if self.selected_id not in {d["id"] for d in self.rows}:
             self.selected_id = self.rows[0]["id"] if self.rows else None
-        while self.list_v.count() > 1:
+        while self.list_v.count():
             w = self.list_v.takeAt(0).widget()
             if w:
                 w.deleteLater()
         self.cards = []
-        for d in self.rows:
-            c = DeviceCard(d, self._select, self._quick_test, self._quick_edit, self._quick_del)
+        for i, d in enumerate(self.rows):
+            c = DeviceCard(d, self._select, self._quick_test, self._quick_edit, self._quick_del, self._caps(d))
             c.set_selected(d["id"] == self.selected_id)
-            self.list_v.insertWidget(self.list_v.count() - 1, c)
+            self.list_v.addWidget(c, i // 2, i % 2)
             self.cards.append(c)
         total = len(self.rows)
         emps = self.repo.employees()
@@ -1700,6 +1717,7 @@ class DevicesPage(Page):
         comp = QCompleter(sorted(self._emp_map)); comp.setCaseSensitivity(Qt.CaseInsensitive); comp.setFilterMode(Qt.MatchContains)
         self.emp_search.setCompleter(comp)
         self.c_on.big.setText("—"); self.c_off.big.setText("—")
+        self._fill_methods()
         self.apply_perms()  # بطاقات الأجهزة تُعاد بناؤها بكل refresh()، فلازم نعيد تطبيق الصلاحيات على أزرارها الجديدة
         self._probe_all()
 
@@ -1732,6 +1750,123 @@ class DevicesPage(Page):
         self.selected_id = dev["id"]
         for c in self.cards:
             c.set_selected(c.dev["id"] == dev["id"])
+        self._fill_methods()
+
+    # ---------------- 100.32.0: طرق الدخول لكل موظف على الجهاز
+    def _meth_cache(self, did):
+        import json
+        try:
+            return json.loads(self.repo.setting("devmeth_%s" % did, "") or "{}")
+        except ValueError:
+            return {}
+
+    def _meth_save(self, did, data):
+        import json
+        self.repo.set_setting("devmeth_%s" % did, json.dumps(data, ensure_ascii=False))
+
+    def _caps(self, d):
+        """قدرات الجهاز: من آخر «قراءة من الجهاز» (سعة الوجوه) أو من اسم الموديل."""
+        c = self._meth_cache(d["id"]).get("caps") or {}
+        name = " ".join(str(d.get(k) or "") for k in ("name", "model", "serial")).lower()
+        face = bool(c.get("faces_cap")) or any(w in name for w in ("face", "speed", "mb", "iface", "uface", "وجه"))
+        return {"finger": True, "face": face, "pw": True, "card": True, "known": bool(c)}
+
+    def _fill_methods(self):
+        if not hasattr(self, "mt"):
+            return
+        d = self.cur()
+        self.mt.setRowCount(0)
+        if not d:
+            self.meth_title.setText(T("موظفو الجهاز وطرق دخولهم")); return
+        self.meth_title.setText(T("موظفو «%s» وطرق دخولهم") % d["name"])
+        cache = self._meth_cache(d["id"]); users = cache.get("users") or {}; faces = set(cache.get("faces") or [])
+        self.meth_note.setText((T("آخر قراءة من الجهاز: %s") % cache.get("t")) if cache.get("t") else T("اضغط «قراءة من الجهاز» لعرض المسجّل فعلاً على الجهاز — قبلها بيظهر الكارت ورقم البصمة من ملف الموظف بس."))
+        caps = self._caps(d); deps = {x["id"]: x["name_ar"] for x in self.repo.departments()}
+        self._meth_rows = []
+        for e in self.repo.employees():
+            u = users.get(str(e["code"])) or {}
+            st = {"finger": int(u.get("fingers") or 0), "face": str(e["code"]) in faces, "pw": bool(u.get("pw")),
+                  "card": bool(u.get("card")) or bool(str(e.get("card_no") or "").strip())}
+            r = self.mt.rowCount(); self.mt.insertRow(r); self._meth_rows.append(e)
+            for c, v in enumerate((e["code"], e["name"], deps.get(e.get("dept_id"), ""))):
+                self.mt.setItem(r, c, QTableWidgetItem(str(v)))
+            for j, k in enumerate(("finger", "face", "pw", "card")):
+                on = bool(st[k]); sup = caps.get(k, True)
+                txt = (("👆 %d" % st[k]) if k == "finger" and on else ("✓" if on else ("—" if not sup else "＋")))
+                it = QTableWidgetItem(txt); it.setTextAlignment(Qt.AlignCenter)
+                it.setBackground(QColor("#DCFCE7" if on else "#F1F5F9" if sup else "#FAFAFA")); it.setForeground(QColor("#166534" if on else "#94A3B8"))
+                it.setToolTip(T("مسجّل — اضغط لإعادة التسجيل") if on else T("الجهاز ما بيدعمها") if not sup else T("مش مسجّل — اضغط لتسجيله"))
+                self.mt.setItem(r, 3 + j, it)
+            if not users:
+                s_it = QTableWidgetItem("—"); s_it.setForeground(QColor("#94A3B8"))
+            elif not any(st.values()):
+                s_it = QTableWidgetItem("⚠ " + T("ما في طريقة دخول!")); s_it.setForeground(QColor("#B91C1C"))
+            else:
+                s_it = QTableWidgetItem(T("أي طريقة مسجّلة بتفتح")); s_it.setForeground(QColor("#166534"))
+            self.mt.setItem(r, 7, s_it)
+        self._meth_filter()
+
+    def _meth_filter(self):
+        if not hasattr(self, "mt"):
+            return
+        t = self.emp_search.text().strip().lower()
+        for r in range(self.mt.rowCount()):
+            row = " ".join(self.mt.item(r, c).text() for c in range(3) if self.mt.item(r, c)).lower()
+            self.mt.setRowHidden(r, bool(t) and t not in row)
+
+    def on_read_methods(self):
+        d = self.cur()
+        if not d or not self.need("devices.ops"):
+            return
+        self.log_box.appendPlainText("🔄 «%s»: قراءة طرق الدخول المسجّلة من الجهاز…" % d["name"])
+
+        def done(res, err):
+            r = res or {}
+            if err or not r.get("ok"):
+                return self.log_box.appendPlainText("❌ تعذّرت القراءة: %s" % (err or r.get("msg")))
+            from datetime import datetime as _dt
+            old = self._meth_cache(d["id"])
+            self._meth_save(d["id"], {"t": _dt.now().strftime("%Y-%m-%d %H:%M"), "users": r["users"], "caps": r.get("caps") or {}, "faces": old.get("faces") or []})
+            self.log_box.appendPlainText("✅ تمت القراءة: %d مستخدم على الجهاز" % len(r["users"])); self.refresh()
+        run_bg(self, lambda: zkdevice.read_methods(d, self.factory), done)
+
+    def _meth_click(self, row, col):
+        if col < 3 or col > 6 or row >= len(getattr(self, "_meth_rows", [])):
+            return
+        if not self.need("devices.ops"):
+            return
+        e = self._meth_rows[row]; d = self.cur(); self._picked = e
+        kind = ("finger", "face", "pw", "card")[col - 3]
+        if not self._caps(d).get(kind, True):
+            return say(self, "الجهاز هذا ما بيدعم هاي الطريقة.", True)
+        if kind == "finger":
+            from PySide6.QtWidgets import QInputDialog
+            names = ["إبهام اليمين", "سبابة اليمين", "وسطى اليمين", "بنصر اليمين", "خنصر اليمين", "إبهام الشمال", "سبابة الشمال", "وسطى الشمال", "بنصر الشمال", "خنصر الشمال"]
+            pick, ok = QInputDialog.getItem(self, T("بصمة إصبع"), T("أي إصبع لـ «%s»؟") % e["name"], [T(x) for x in names], 1, False)
+            if ok:
+                self._enroll_with([T(x) for x in names].index(pick))
+        elif kind == "face":
+            self._enroll_with(zkdevice.FACE_ID)
+        elif kind == "pw":
+            self.on_set_password()
+        else:
+            self._set_card(e, d)
+
+    def _set_card(self, e, d):
+        from PySide6.QtWidgets import QInputDialog
+        num, ok = QInputDialog.getText(self, T("رقم الكارت"), T("رقم كارت «%s» (قرّب الكارت من القارئ أو اكتب الرقم):") % e["name"], text=str(e.get("card_no") or ""))
+        if not ok:
+            return
+        num = num.strip()
+        if num and not num.isdigit():
+            return say(self, "رقم الكارت أرقام فقط.", True)
+        self.repo.update_employee(e["id"], card_no=num); self.log("جهاز: كارت الموظف %s" % e["code"])
+        self.log_box.appendPlainText("💳 «%s»: إرسال الكارت للجهاز…" % e["name"])
+
+        def done(res, err):
+            ok_ = not err and (res or {}).get("sent")
+            self.log_box.appendPlainText("✅ تم تسجيل الكارت" if ok_ else "❌ تعذّر الإرسال: %s" % (err or "")); self.refresh()
+        run_bg(self, lambda: zkdevice.push_users(self.repo, d, self.factory, [e["code"]]), done)
 
     def _quick_test(self, dev):
         self._select(dev); self.on_test()
@@ -1882,9 +2017,10 @@ class DevicesPage(Page):
         d = self.cur()
         if not d or not self.need("devices.ops"):
             return None, None
-        e = self._search_emp()
+        e = self._picked or self._search_emp()
+        self._picked = None
         if not e:
-            say(self, "اكتب اسم الموظف أو رقمه في خانة البحث واختره من القائمة", True); return None, None
+            say(self, "اضغط على أيقونة الطريقة جنب الموظف بالجدول", True); return None, None
         return d, e
 
     def _enroll_with(self, finger):
@@ -1901,6 +2037,12 @@ class DevicesPage(Page):
                 self.log_box.appendPlainText("❌ تعذّر التسجيل: %s" % (err or r.get("msg") or "لم يُرصد شيء خلال المهلة"))
             else:
                 self.log_box.appendPlainText("✅ تم تسجيل بصمة %s للموظف «%s»" % (what, e["name"]))
+                c = self._meth_cache(d["id"])
+                if finger == zkdevice.FACE_ID:
+                    c["faces"] = sorted(set(c.get("faces") or []) | {str(e["code"])})
+                else:
+                    u = (c.setdefault("users", {})).setdefault(str(e["code"]), {}); u["fingers"] = int(u.get("fingers") or 0) + 1
+                self._meth_save(d["id"], c); self._fill_methods()
         run_bg(self, lambda: zkdevice.enroll_employee(self.repo, d, e, finger, self.factory), done)
 
     def on_enroll_finger(self):

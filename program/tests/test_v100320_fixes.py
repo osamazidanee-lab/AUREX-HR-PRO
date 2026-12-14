@@ -193,3 +193,27 @@ def test_employee_dialog_custom_schedule_saves(tmp_path, monkeypatch):
     d = pages.EmployeeDialog(r, e); assert d._m_custom.isChecked() and not d._days[4][0].isChecked()
     d._m_shift.setChecked(True); d.save(); e = r.employee(eid)
     assert e["day_hours"] == "" and e["rest_days"] == "4"                                  # أيام راحتها تبقى كما اختارتها
+
+
+def test_read_methods_and_devices_table(tmp_path, monkeypatch):
+    monkeypatch.setenv("ZK_DESK_DIR", str(tmp_path)); _app()
+    from types import SimpleNamespace as NS
+    from zkdesk import zkdevice
+    from zkdesk.gui import pages
+    pages.SYNC = True
+
+    class Fk:
+        faces, faces_cap = 2, 1000
+        def get_users(self): return [NS(uid=1, user_id="1", password="1234", card=0), NS(uid=2, user_id="2", password="", card=556677)]
+        def get_templates(self): return [NS(uid=1, fid=0), NS(uid=1, fid=1)]
+        def read_sizes(self): pass
+    monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
+    monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
+    r = zkdevice.read_methods({"brand": "zkteco"}, Fk())
+    assert r["ok"] and r["users"]["1"] == {"fingers": 2, "pw": True, "card": False} and r["users"]["2"]["card"] and r["caps"]["faces_cap"] == 1000
+    rp = _repo(); rp.add_employee(code="1", name_ar="أحمد"); rp.add_employee(code="2", name_ar="سارة")
+    rp.save_device(None, "بوابة", "192.0.2.1", 4370)
+    pg = pages.DevicesPage(rp, None); pg.factory = Fk()
+    monkeypatch.setattr(zkdevice, "read_methods", lambda d, f=None: r)
+    pg.on_read_methods()
+    assert pg.mt.rowCount() == 2 and pg.mt.item(0, 3).text() == "👆 2" and pg.mt.item(1, 6).text() == "✓"

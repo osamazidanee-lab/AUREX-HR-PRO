@@ -431,6 +431,43 @@ def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None):
     return False
 
 
+def read_methods(dev, factory=None):
+    """100.32.0: طرق الدخول المسجّلة لكل موظف على الجهاز: عدد الأصابع، كلمة مرور، كارت — مع قدرات الجهاز
+    (عدد الوجوه المسجّلة وسعتها). يرجع {"users": {رقم الموظف: {"fingers": n, "pw": bool, "card": bool}}, "caps": {...}}."""
+    if _is_hikvision(dev):
+        return {"ok": False, "msg": "قراءة طرق الدخول غير مدعومة لأجهزة Hikvision من البرنامج."}
+    c = None
+    try:
+        c = _conn(dev, factory)
+        users = c.get_users() or []
+        try:
+            temps = c.get_templates() or []
+        except Exception:
+            temps = []
+        per = {}
+        for t in temps:
+            per[int(getattr(t, "uid", 0) or 0)] = per.get(int(getattr(t, "uid", 0) or 0), 0) + 1
+        caps = {}
+        try:
+            c.read_sizes()
+            caps = {"faces": int(getattr(c, "faces", 0) or 0), "faces_cap": int(getattr(c, "faces_cap", 0) or 0),
+                    "fingers_cap": int(getattr(c, "fingers_cap", 0) or 0), "users_cap": int(getattr(c, "users_cap", 0) or 0)}
+        except Exception:
+            pass
+        out = {}
+        for u in users:
+            code = str(getattr(u, "user_id", "") or "").strip()
+            if code:
+                out[code] = {"fingers": per.get(int(u.uid), 0), "pw": bool(str(getattr(u, "password", "") or "").strip()),
+                             "card": bool(int(getattr(u, "card", 0) or 0))}
+        return {"ok": True, "users": out, "caps": caps}
+    except Exception as e:
+        return {"ok": False, "msg": str(e)}
+    finally:
+        if c:
+            _bye(c)
+
+
 FACE_ID = 50          # رقم «الإصبع» الذي تستعمله أجهزة ZKTeco لتسجيل الوجه (StartEnroll FingerID=50)
 
 
