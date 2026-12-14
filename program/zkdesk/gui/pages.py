@@ -325,7 +325,12 @@ class ActionTile(QPushButton):
         p.drawPixmap(QRectF(r.center().x() - 17, r.top() + 6, 34, 34).toRect(), theme.lux(self.ic, 34).pixmap(68, 68))
         f = QFont(self.font()); f.setBold(True); f.setPointSizeF(8.5); p.setFont(f)
         p.setPen(QColor("#FFFFFF" if self.primary else theme.ink("#1E293B")))
-        p.drawText(QRectF(r.x() + 3, r.top() + 43, r.width() - 6, r.height() - 44), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text())
+        box = QRectF(r.x() + 3, r.top() + 43, r.width() - 6, r.height() - 44)
+        for pt in (8.5, 8.0, 7.5, 7.0, 6.5):              # 100.32.1: النص الطويل على سطرين يصغر شوي بدل ما ينقص من تحت
+            f.setPointSizeF(pt); p.setFont(f)
+            if p.boundingRect(box, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text()).height() <= box.height() + 1:
+                break
+        p.drawText(box, Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.text())
         p.end()
 
 
@@ -1590,10 +1595,10 @@ class DeviceCard(QFrame):
         meta = QVBoxLayout(); meta.setSpacing(2)
         nm = QLabel(dev["name"] or T("(بلا اسم)")); nm.setObjectName("devname"); nm.setStyleSheet("font-weight:800; font-size:13px")
         bits = ["Hikvision" if is_hik else "ZKTeco", "IP: %s" % dev["ip"]]
-        bits.append("🔐 فتح أبواب" if is_door else "👆 حضور وانصراف")
+        bits.append(T("🔐 فتح أبواب") if is_door else T("👆 حضور وانصراف"))
         if dev.get("serial"):
-            bits.append("سيريال: %s" % dev["serial"])
-        bits.append("آخر مزامنة: %s" % (dev["last_sync"] or T("لم تتم بعد")))
+            bits.append(T("سيريال") + ": %s" % dev["serial"])
+        bits.append(T("آخر مزامنة") + ": %s" % (dev["last_sync"] or T("لم تتم بعد")))
         sub = QLabel("   •   ".join(bits)); sub.setStyleSheet("color:#55636F; font-size:11px"); sub.setWordWrap(True)
         meta.addWidget(nm); meta.addWidget(sub)
         if caps:                                    # 100.32.0: شو الجهاز بيدعم — أخضر مدعوم، رمادي لا
@@ -1626,6 +1631,8 @@ class DeviceCard(QFrame):
             self.pill.setText(T("متصل")); self.pill.setStyleSheet("background:rgba(34,197,139,.15); color:#0b7a55; border-radius:9px; font-weight:700; font-size:11px; padding:4px 2px")
         else:
             self.pill.setText(T("منقطع")); self.pill.setStyleSheet("background:rgba(226,75,107,.15); color:#2563EB; border-radius:9px; font-weight:700; font-size:11px; padding:4px 2px")
+        self.pill.ensurePolished()                       # 100.32.1: «Disconnected» بالإنجليزي كانت تنقص — العرض حسب النص
+        self.pill.setFixedWidth(max(62, self.pill.fontMetrics().horizontalAdvance(self.pill.text()) + 14))
 
     def set_selected(self, flag):
         self.setStyleSheet("QFrame#devcard{border:%s; border-radius:14px; background:%s}"
@@ -1667,14 +1674,14 @@ class DevicesPage(Page):
         body = QHBoxLayout(); body.setSpacing(12)
         mcard = QFrame(); mcard.setObjectName("glassbar"); mv = QVBoxLayout(mcard); mv.setContentsMargins(12, 10, 12, 10); mv.setSpacing(6)
         mh = QHBoxLayout(); mh.setSpacing(8)
-        self.meth_title = QLabel(T("موظفو الجهاز وطرق دخولهم")); self.meth_title.setStyleSheet("font-size:15px;font-weight:900"); mh.addWidget(self.meth_title)
+        from .homecards import ElideLabel as _EL
+        self.meth_title = _EL(T("موظفو الجهاز وطرق دخولهم")); self.meth_title.setStyleSheet("font-size:15px;font-weight:900"); mh.addWidget(self.meth_title)
         self.emp_search = QLineEdit(); self.emp_search.setPlaceholderText(T("🔍 بحث…")); self.emp_search.setFixedWidth(220); self.emp_search.setClearButtonEnabled(True)
         self.emp_search.textChanged.connect(lambda *_: self._meth_filter()); mh.addWidget(self.emp_search)
         rd = QPushButton(theme.lux("refresh", 16), T("قراءة من الجهاز")); rd.setProperty("perm", "devices.ops"); rd.clicked.connect(self.on_read_methods); mh.addWidget(rd)
-        mh.addStretch()
-        leg = QLabel(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); mh.addWidget(leg)
+        leg = _EL(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); mh.addWidget(leg, 1)   # 100.32.1: يختصر بدل ما يعرّض الصفحة
         mv.addLayout(mh)
-        self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); mv.addWidget(self.meth_note)
+        self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); self.meth_note.setWordWrap(True); mv.addWidget(self.meth_note)
         self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("الحالة")])
         self.mt.setSelectionBehavior(QTableWidget.SelectRows); self.mt.verticalHeader().setDefaultSectionSize(40)
         self.mt.cellClicked.connect(self._meth_click); mv.addWidget(self.mt, 1)
@@ -1774,7 +1781,7 @@ class DevicesPage(Page):
     def _fill_methods(self):
         if not hasattr(self, "mt"):
             return
-        d = self.cur()
+        d = next((x for x in self.rows if x["id"] == self.selected_id), None)    # 100.32.1: بدون رسالة «اختر جهازاً» عند فتح/تحديث الصفحة
         self.mt.setRowCount(0)
         if not d:
             self.meth_title.setText(T("موظفو الجهاز وطرق دخولهم")); return
@@ -1837,7 +1844,8 @@ class DevicesPage(Page):
             return
         e = self._meth_rows[row]; d = self.cur(); self._picked = e
         kind = ("finger", "face", "pw", "card")[col - 3]
-        if not self._caps(d).get(kind, True):
+        caps = self._caps(d)
+        if caps.get("known") and not caps.get(kind, True):   # 100.32.1: قبل «قراءة من الجهاز» ما منعرف قدراته، فما بنمنع
             return say(self, "الجهاز هذا ما بيدعم هاي الطريقة.", True)
         if kind == "finger":
             from PySide6.QtWidgets import QInputDialog
@@ -1866,7 +1874,7 @@ class DevicesPage(Page):
         def done(res, err):
             ok_ = not err and (res or {}).get("sent")
             self.log_box.appendPlainText("✅ تم تسجيل الكارت" if ok_ else "❌ تعذّر الإرسال: %s" % (err or "")); self.refresh()
-        run_bg(self, lambda: zkdevice.push_users(self.repo, d, self.factory, [e["code"]]), done)
+        run_bg(self, lambda: zkdevice.set_device_card(self.repo, d, dict(e, card_no=num), self.factory), done)
 
     def _quick_test(self, dev):
         self._select(dev); self.on_test()

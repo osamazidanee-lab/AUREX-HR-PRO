@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.32.0"
+VERSION = "100.32.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -384,8 +384,10 @@ class LoginDialog(QDialog):
             except Exception:
                 pass
             return msg(self, "خارج ساعات الدخول", "حسابك مسموح له بالدخول فقط بين %s." % str(r.get("login_hours")).replace("-", " و "), True)
+        self._new_pass = None
         if not self._forced_change(r, u):              # 100.32.0: «يغيّر كلمة السر أول ما يدخل»
             return
+        p = self._new_pass or p                         # 100.32.1: «تذكرني» يحفظ كلمة السر الجديدة مش القديمة
         self.user = r
         try:
             self.db.x("UPDATE users SET fail_count=0, locked_until='' WHERE id=?", (r["id"],))
@@ -434,7 +436,7 @@ def _forced_change(self, r, u):
         if bad:
             return err.setText(T(bad))
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(a), r["id"]))
-        self.db.x("UPDATE meta SET v='' WHERE k=?", (_force_key(u),)); d.accept()
+        self.db.x("UPDATE meta SET v='' WHERE k=?", (_force_key(u),)); self._new_pass = a; d.accept()
     ok.clicked.connect(go)
     return d.exec() == QDialog.Accepted
 
@@ -1661,7 +1663,7 @@ class MainWindow(QMainWindow):
     def _loan_requests(self):
         def changed():
             self._refresh_alerts(); self.pages["loans"].refresh()
-        more.loan_requests_dialog(self, self.repo, self.user["username"], changed).exec()
+        more.loan_requests_dialog(self, self.repo, self.user["username"], changed, lambda: perms.act_ok(self.granted, "loans", "approve")).exec()
 
     def _daily_pdf(self):
         if not self.can("export"):

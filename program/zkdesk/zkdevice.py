@@ -275,6 +275,10 @@ def push_users(repo, dev, factory=None, codes=None):
         keep = {str(x) for x in codes}; emps = [e for e in emps if e["code"] in keep]
     try:
         c = _conn(dev, factory)
+        try:                                               # 100.32.1: نحافظ على صلاحية المدير وكلمة مرور الجهاز للمسجّلين أصلاً
+            have = {int(u.uid): u for u in (c.get_users() or [])}
+        except Exception:
+            have = {}
         for e in emps:
             uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() and int(e["code"]) <= 65535 else 0)
             if not (0 < uid <= 65535):                     # رقم الموظف لا يصلح للجهاز: يُعطى رقم بصمة تسلسلي ويُحفظ بملفه
@@ -288,7 +292,11 @@ def push_users(repo, dev, factory=None, codes=None):
             full = e.get("name_ar") or e.get("name_en") or e["code"]
             if len(full) > NAME_MAX:
                 truncated.append("%s (%s)" % (full, e["code"]))
-            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=e["code"], card=card)
+            old = have.get(uid)
+            same = old is not None and str(getattr(old, "user_id", "")) == str(e["code"])
+            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=int(getattr(old, "privilege", 0) or 0) if same else 0,
+                       password=(getattr(old, "password", "") or "") if same else "", group_id=(getattr(old, "group_id", "") or "") if same else "",
+                       user_id=e["code"], card=card)
             sent += 1
     finally:
         if c:
@@ -382,6 +390,9 @@ def enroll_employee(repo, dev, emp, finger=0, factory=None):
             pass
     hint = (" إذا وقف الموظف قدّام الكاميرا ولسا ما ظهر، اسحب المستخدمين للتأكد. الجهاز رجع لوضع البصم العادي، والبصمة القديمة ما انمسحت."
             if finger == FACE_ID else "")
+    if ok is None:
+        return {"ok": False, "unknown": True, "uid": uid,
+                "msg": "الجهاز ما بيعطي عدد الوجوه، فما قدرت أتأكد إن الوجه انسجّل. اسحب المستخدمين أو جرّب البصم بالوجه للتأكد." + hint}
     return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد البصمة خلال المهلة أو أُلغي التسجيل على الجهاز." + hint}
 
 
@@ -428,7 +439,7 @@ def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None):
         n = _face_count(c)
         if before is not None and n is not None and n > before:
             return True
-    return False
+    return None if before is None else False             # 100.32.1: الجهاز ما بيعطي عدد الوجوه = ما منقدر نتأكد (مش فشل)
 
 
 def read_methods(dev, factory=None):
@@ -504,6 +515,12 @@ def set_device_password(repo, dev, emp, password, factory=None):
     except Exception:
         pass
     return {"ok": True, "uid": uid, "cleared": not pw}
+
+
+def set_device_card(repo, dev, emp, factory=None):
+    """100.32.1: إرسال رقم الكارت لموظف واحد — بدون ما تنمسح كلمة مرور الجهاز أو صلاحية المدير (push_users صار يحافظ عليها)."""
+    res = push_users(repo, dev, factory, [emp["code"]])
+    return res
 
 
 def set_time(dev, factory=None):

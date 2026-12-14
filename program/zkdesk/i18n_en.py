@@ -2476,3 +2476,30 @@ for _l in _P320.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.32.1: نصوص ناقصة + رسائل الإصلاحات
+_P321 = """
+آخر مزامنة|Last sync
+سيريال|Serial
+الاجتماعية والتعليم|Social & education
+الأقدم ←|Older ←
+→ الأحدث|→ Newer
+🔐 فحص سلامة السجل|🔐 Check log integrity
+اختيار الموظفين|Select employees
+اسم المجموعة|Group name
+المحدد: %d|Selected: %d
+حذف المجموعة|Delete group
+حفظ كمجموعة|Save as group
+كشف الدوام|Attendance sheet
+— مجموعاتي المحفوظة —|— My saved groups —
+ما في محتوى للحفظ|Nothing to save
+الجهاز هذا ما بيدعم هاي الطريقة.|This device doesn't support this method.
+رقم الكارت أرقام فقط.|The card number must be digits only.
+اضغط على أيقونة الطريقة جنب الموظف بالجدول|Click the method icon next to the employee in the table
+ما عندك صلاحية اعتماد السلف — اطلبها من المدير.|You don't have permission to approve loans. Ask the administrator.
+الجهاز ما بيعطي عدد الوجوه، فما قدرت أتأكد إن الوجه انسجّل. اسحب المستخدمين أو جرّب البصم بالوجه للتأكد.|The device doesn't report its face count, so I couldn't confirm the face was enrolled. Pull users or try a face punch to check.
+"""
+for _l in _P321.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

@@ -290,6 +290,7 @@ class ExportCtl:
             elif key == "pdf":
                 save_copy(w, pdf, "pdf")
         finally:
+            _TEMPS.add(pdf)
             QTimer.singleShot(60000, lambda: os.path.exists(pdf) and _rm(pdf))
 
 
@@ -328,11 +329,24 @@ def make_bar(src, title="", like=None):
     return b
 
 
+_TEMPS = set()
+
+
 def _rm(p):
+    _TEMPS.discard(p)
     try:
         os.remove(p)
     except OSError:
         pass
+
+
+def _rm_all():
+    for p in list(_TEMPS):
+        _rm(p)
+
+
+import atexit as _atexit                                  # noqa: E402
+_atexit.register(_rm_all)                                 # 100.32.1: ملفات المعاينة المؤقتة (فيها رواتب أحياناً) ما بتضل بعد إغلاق البرنامج
 
 
 def _spot(b):

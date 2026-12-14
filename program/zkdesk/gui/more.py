@@ -34,7 +34,7 @@ def occasions_dialog(parent, repo):
     return _list_dialog(parent, "مناسبات قريبة", "gift", ["متى", "التاريخ", "الموظف", "المناسبة"], rows, "خلال 14 يوماً")
 
 
-def loan_requests_dialog(parent, repo, user="", on_change=lambda: None):
+def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_approve=lambda: True):
     names = {e["id"]: e["name"] for e in repo.employees(False)}
     d = _list_dialog(parent, "طلبات السلف من الجوال", "wallet", ["الموظف", "المبلغ", "الأشهر", "السبب", "تاريخ الطلب"], [], "عند الموافقة تبدأ الأقساط من الشهر القادم")
 
@@ -47,6 +47,8 @@ def loan_requests_dialog(parent, repo, user="", on_change=lambda: None):
         if not 0 <= i < len(d.reqs):
             return say(d, "اختر طلباً أولاً")
         r = d.reqs[i]
+        if not can_approve():                       # 100.32.1: منع «اعتماد» السلف من نافذة المستخدم يسري هون كمان
+            return say(d, "ما عندك صلاحية اعتماد السلف — اطلبها من المدير.", True)
         if not ask(d, "%s سلفة %.2f للموظف %s؟" % ("الموافقة على" if ok else "رفض", r["amount"], names.get(r["emp_id"], "؟"))):
             return
         try:
