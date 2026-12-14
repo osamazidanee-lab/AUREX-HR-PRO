@@ -361,7 +361,7 @@ class UserDialog(QDialog):
         except Exception:
             pass
         sec("٢ · ابدأ من دور جاهز")
-        self.role = QComboBox(); [self.role.addItem(t, k) for k, (t, _) in perms.ROLES.items()]
+        self.role = QComboBox(); [self.role.addItem(T(t), k) for k, (t, _) in perms.ROLES.items()]
         self.tpls = perms.templates(repo)
         for n in sorted(self.tpls):
             self.role.addItem("📌 " + T("قالب") + ": " + n, "tpl:" + n)
@@ -378,7 +378,7 @@ class UserDialog(QDialog):
         leg = QLabel(T("✓ مسموح · فاضي = ممنوع · «يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً")); leg.setObjectName("hint"); mv.addWidget(leg)
         gw = QWidget(); grid = QGridLayout(gw); grid.setHorizontalSpacing(6); grid.setVerticalSpacing(2)
         gsc = QScrollArea(); gsc.setWidgetResizable(True); gsc.setWidget(gw); gsc.setFrameShape(QScrollArea.NoFrame); mv.addWidget(gsc, 1)
-        heads = [T("القسم"), T("يظهر")] + [T(t) for _, t in perms.ACTIONS]
+        heads = [T("الصفحة / القسم"), T("يظهر")] + [T(t) for _, t in perms.ACTIONS]
         for c, h in enumerate(heads):
             l = QLabel(h); l.setStyleSheet("font-weight:900;color:#1E3A8A;padding:6px 2px"); l.setAlignment(Qt.AlignCenter if c else (Qt.AlignVCenter | Qt.AlignLeading))
             grid.addWidget(l, 0, c)
@@ -559,9 +559,9 @@ class UserDialog(QDialog):
             deny.append(T("الرواتب والأجور"))
         if not perms.can(g, "employees.sensitive"):
             deny.append(T("الهوية والهاتف"))
-        txt = "✓ <b>%s</b> %s" % (T("بيشوف %d قسم من %d.") % (len(vis), tot), (T("بيقدر:") + " " + "، ".join(can_) + ".") if can_ else "")
+        txt = "✓ <b>%s</b> %s" % (T("بيشوف %d قسم من %d.") % (len(vis), tot), (T("بيقدر:") + " " + T("، ").join(can_) + ".") if can_ else "")
         if deny:
-            txt += "  <b style='color:#B91C1C'>%s</b> %s." % (T("ممنوع:"), "، ".join(deny))
+            txt += "  <b style='color:#B91C1C'>%s</b> %s." % (T("ممنوع:"), T("، ").join(deny))
         self.sum.setText(txt)
 
     def save_tpl(self):

@@ -2276,7 +2276,7 @@ _P320 = """
 حذف القالب|Delete template
 يظهر|Visible
 الصلاحيات حسب القسم|Permissions by section
-صلاحيات عامة وحسّاسة|General & sensitive permissions
+صلاحيات عامة وحسّاسة|General and sensitive permissions
 الأقسام اللي بيشوف موظفيها|Departments whose employees they see
 أقصى مبلغ لسلفة أو مكافأة|Maximum amount for a loan or bonus
 القيود|Restrictions
@@ -2459,6 +2459,18 @@ _P320 = """
 بطاقة الموظف|Employee card
 0 — يدوي|0 — manual
 الإضافي: يدوي|Overtime: manual
+التوقيع الإلكتروني|E-signature
+اسأل AUREX|Ask AUREX
+التحليلات التنبؤية|Predictive analytics
+الجدول الذكي|Smart roster
+الفروع المستقلة|Independent branches
+جدار الحماية|Firewall
+حماية السيرفر وتشغيله|Server protection & startup
+مراقبة البورتات والحماية|Port monitoring & protection
+الدعم الفني|Technical support
+الصفحة / القسم|Section
+، |, 
+صلاحيات عامة وحسّاسة|General and sensitive permissions
 """
 for _l in _P320.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
