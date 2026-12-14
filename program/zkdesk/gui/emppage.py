@@ -11,7 +11,7 @@ from datetime import date
 
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QStyledItemDelegate, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 from PySide6.QtCore import QTimer
 
@@ -93,15 +93,15 @@ class StatTile(QFrame):
     """رقم + عنوان + أيقونة فوق اللافتة الداكنة؛ الضغط عليه يطبّق فلتر الحالة المرتبط (إن وُجد)."""
     def __init__(self, cap, ic, color, on_click=None):
         super().__init__(); self.setObjectName("empstat"); self.on_click = on_click
-        self.setStyleSheet("QFrame#empstat{background:rgba(255,255,255,30);border:1px solid rgba(255,255,255,60);border-radius:14px}"
-                           "QFrame#empstat:hover{background:rgba(255,255,255,52)}")
-        h = QHBoxLayout(self); h.setContentsMargins(10, 8, 10, 8); h.setSpacing(7)          # 100.32.1: مساحة أكبر للعنوان
-        il = QLabel(); il.setPixmap(theme.lux(ic, 30, (color, color)).pixmap(30, 30)); il.setStyleSheet("background:transparent;border:none"); h.addWidget(il)
-        v = QVBoxLayout(); v.setSpacing(0)
-        self.big = QLabel("0"); self.big.setStyleSheet("color:#FFFFFF;font-size:22px;font-weight:900;background:transparent;border:none"); v.addWidget(self.big)
+        # 100.33.0: مثل التصميم — رقم كبير ملوّن وتحته العنوان، مفصولين بخط رفيع (بدون صناديق)
+        self.setStyleSheet("QFrame#empstat{background:transparent;border:none;border-right:1px solid rgba(255,255,255,40);border-radius:0}"
+                           "QFrame#empstat:hover{background:rgba(255,255,255,20);border-radius:12px}")
+        v = QVBoxLayout(self); v.setContentsMargins(14, 4, 14, 4); v.setSpacing(0)
+        self.big = QLabel("0"); self.big.setAlignment(Qt.AlignCenter)
+        self.big.setStyleSheet("color:%s;font-size:24px;font-weight:900;background:transparent;border:none" % color); v.addWidget(self.big)
         from .homecards import ElideLabel
-        c = ElideLabel(T(cap)); c.setStyleSheet("color:rgba(255,255,255,215);font-size:11px;font-weight:700;background:transparent;border:none"); v.addWidget(c)
-        h.addLayout(v); h.addStretch()
+        c = ElideLabel(T(cap)); c.setAlignment(Qt.AlignCenter)
+        c.setStyleSheet("color:rgba(255,255,255,200);font-size:11.5px;font-weight:700;background:transparent;border:none"); v.addWidget(c)
         if on_click:
             self.setCursor(Qt.PointingHandCursor); self.setToolTip(T("اضغط للتصفية"))
 
@@ -256,6 +256,60 @@ class DeleteEmployeesDialog(QDialog):
         row.addWidget(cancel); row.addWidget(self.go); body.addLayout(row)
 
 
+def fp_on_devices(repo):
+    """100.33.0: {رقم الموظف: أكبر عدد أصابع على أي جهاز} من آخر سحب/قراءة لكل جهاز (devmeth_<id>)؛ «_known» إذا في قراءة."""
+    import json
+    out = {}
+    for d in repo.devices():
+        try:
+            c = json.loads(repo.setting("devmeth_%s" % d["id"], "") or "{}")
+        except (ValueError, TypeError):
+            continue
+        for code, u in (c.get("users") or {}).items():
+            out["_known"] = True
+            out[str(code)] = max(out.get(str(code), 0), int((u or {}).get("fingers") or 0))
+    return out
+
+
+class FaintActions(QStyledItemDelegate):
+    """100.33.0: 🪪 ✎ 🗑 باهتة على كل سطر جنب الاسم (وبتوضح وبتنضغط لما يمرّ الماوس — RowActions)."""
+    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"))
+
+    def __init__(self, page):
+        super().__init__(page.t); self.page = page
+
+    def _keys(self):
+        pg = self.page; ks = [0]
+        if pg.can("employees.edit") and pg.can_act("edit"):
+            ks.append(1)
+        if pg.can("employees.delete") and pg.can_act("delete"):
+            ks.append(2)
+        return ks
+
+    def paint(self, p, opt, idx):
+        from PySide6.QtCore import QRectF
+        from PySide6.QtGui import QColor, QPen
+        from PySide6.QtWidgets import QStyleOptionViewItem
+        cols = [self.COLS[k] for k in self._keys()]
+        rtl = opt.direction == Qt.RightToLeft; room = len(cols) * 32 + 8
+        o2 = QStyleOptionViewItem(opt)                     # الاسم ما بينكتب تحت الأيقونات
+        o2.rect = opt.rect.adjusted(room, 0, 0, 0) if rtl else opt.rect.adjusted(0, 0, -room, 0)
+        bg = QStyleOptionViewItem(opt); self.initStyleOption(bg, idx); bg.text = ""
+        from PySide6.QtGui import QIcon
+        from PySide6.QtWidgets import QApplication, QStyle
+        bg.icon = QIcon(); (opt.widget.style() if opt.widget else QApplication.style()).drawControl(QStyle.CE_ItemViewItem, bg, p, opt.widget)
+        super().paint(p, o2, idx)
+        r = opt.rect
+        p.save(); p.setRenderHint(p.RenderHint.Antialiasing); p.setOpacity(.38)
+        x = r.left() + 6 if rtl else r.right() - 6 - len(cols) * 32
+        y = r.top() + (r.height() - 26) // 2
+        for k, (bg, bd, fg, ch) in enumerate(cols[::-1] if rtl else cols):            # نفس ترتيب أزرار الماوس
+            box = QRectF(x + k * 32, y, 26, 26)
+            p.setPen(QPen(QColor(bd), 1)); p.setBrush(QColor(bg)); p.drawRoundedRect(box, 7, 7)
+            p.setPen(QColor(fg)); p.drawText(box, Qt.AlignCenter, ch)
+        p.restore()
+
+
 class RowActions(QFrame):
     """100.32.0: أيقونات صغيرة جنب اسم الموظف بالسطر اللي تحت الماوس — 🪪 بطاقة · ✎ تعديل · 🗑 حذف."""
     QSS = ("QFrame#rowact{background:transparent;border:none}"
@@ -338,6 +392,7 @@ class EmployeesPage(Page):
         self.detail.hide()                         # 100.32.0: الجدول ياخد الشاشة؛ التفاصيل من «بطاقة الموظف» جنب الاسم
         self.v.addLayout(body, 1)
         self.rowact = RowActions(self)
+        self.t.setItemDelegateForColumn(1, FaintActions(self))
         QShortcut(QKeySequence.Delete, self.t, activated=self.on_del)
         self.detail.show_none()
         self.refresh()
@@ -355,19 +410,20 @@ class EmployeesPage(Page):
         from .homecards import ElideLabel
         s = ElideLabel("🔒 " + T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
         tv.addWidget(s); h.addLayout(tv, 1)
-        self.stat = [StatTile("إجمالي الموظفين", "emp", "#60A5FA", lambda: self._set_status("all")),
-                     StatTile("النشطون", "check", "#34D399", lambda: self._set_status("active")),
-                     StatTile("المعطَّلون", "ban", "#FB7185", lambda: self._set_status("inactive")),
-                     StatTile("الأقسام", "dept", "#A78BFA"),
-                     StatTile("بصموا اليوم", "finger", "#FBBF24")]
+        self.stat = [StatTile("الكل", "emp", "#FFFFFF", lambda: self._set_status("all")),
+                     StatTile("نشط", "check", "#4ADE80", lambda: self._set_status("active")),
+                     StatTile("معطّل", "ban", "#FB7185", lambda: self._set_status("inactive")),
+                     StatTile("الأقسام", "dept", "#C4B5FD"),
+                     StatTile("بصموا اليوم", "finger", "#F3D98B")]
         for c in self.stat:
-            c.setMinimumWidth(104); h.addWidget(c)
+            c.setMinimumWidth(78); h.addWidget(c)
         h.addSpacing(8)
         # 100.32.0: أزرار الصفحة فوق بالشريط (والتعديل/الحذف/البطاقة جنب كل اسم بالجدول)
         hb = lambda text, fn, ic, perm, kind="hero", tip="": tool_btn(text, fn, ic, perm, kind, tip, 40)
         self.add_btn = hb("إضافة موظف", self.on_add, "new", "employees.add", "herogold"); h.addWidget(self.add_btn)
         h.addWidget(hb("تعطيل / تفعيل", self.on_toggle, "power", "employees.edit"))
         h.addWidget(hb("تصدير", self.on_export, "download", "export", "hero", "تصدير الجدول كما يظهر"))
+        h.addWidget(hb("استيراد", self.on_import_xlsx, "upload", "employees.add", "hero", "استيراد موظفين من Excel"))   # 100.33.0: ظاهر مثل التصميم
         more = QPushButton("⋯"); more.setFixedSize(40, 40); more.setStyleSheet(BTN_QSS["hero"]); more.setCursor(Qt.PointingHandCursor); more.setToolTip(T("المزيد"))
         from PySide6.QtWidgets import QMenu
         m = QMenu(more)
@@ -435,19 +491,28 @@ class EmployeesPage(Page):
             r = self.repo
             return (r.employees(active_only=False), r.departments(), r.shifts(), r.device_palette(), r.primary_devices(), r.primary_methods(),
                     sorted((d["id"], d["name"]) for d in r.devices()),            # 100.18.0: مستخدم الفرع يرى أجهزة فرعه فقط
-                    {x["code"] for x in r.db.q("SELECT DISTINCT code FROM punches WHERE ts>=?", (today + " 00:00:00",))})
+                    {x["code"] for x in r.db.q("SELECT DISTINCT code FROM punches WHERE ts>=?", (today + " 00:00:00",))}, fp_on_devices(r))
 
         def done(res, err):
             self._loading = False
             if err:
                 self.count.setText(T("تعذّر تحميل الموظفين: %s") % err); return
-            self._all, depts, shifts, self._pal, self._pdev, self._pmeth, self._devs, today_codes = res
+            self._all, depts, shifts, self._pal, self._pdev, self._pmeth, self._devs, today_codes, self._fpd = res
             self._dn = {d["id"]: d["name_ar"] for d in depts}; self._dc = {d["id"]: d["color"] for d in depts}; self._sn = {s["id"]: s["name"] for s in shifts}
             self._today = sum(1 for e in self._all if e["code"] in today_codes)
             self._fill_depts(); self._build_legend(); self._apply_filter()
             if getattr(self, "_pending_refresh", False):
                 self._pending_refresh = False; self.refresh()
         run_bg(self, work, done)
+
+    def _verify_text(self, e):
+        """100.33.0: إذا انقرأ/انسحب من جهاز — كم بصمة إلو عليه؛ غير هيك طريقة آخر بصمة."""
+        fp = getattr(self, "_fpd", {}) or {}
+        if fp.get("_known"):
+            n = fp.get(str(e["code"]))
+            if n is not None:
+                return ("👆 %d %s" % (n, T("بصمات · على الجهاز"))) if n else ("✕ " + T("بلا بصمة"))
+        return self._pmeth.get(e["code"], "—")
 
     def _set_status(self, k):
         self._status = k
@@ -468,7 +533,7 @@ class EmployeesPage(Page):
                      and (not q or q in " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], e["phone"], e["job_title"], e.get("device_uid"))).lower())
                      and (self._devf is None or self._dev_of(e) == self._devf)]
         can_sal, can_sens = self.can("employees.salary"), self.can("employees.sensitive")
-        data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._pmeth.get(e["code"], "—"), self._dn.get(e["dept_id"], ""), e["job_title"],
+        data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._verify_text(e), self._dn.get(e["dept_id"], ""), e["job_title"],
                  self._sn.get(e["shift_id"], ""), e["phone"] if can_sens else ("••••••" if e["phone"] else ""),
                  ("—" if not can_sal else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))),
                  "● نشط" if e["active"] else "● معطّل") for e in self.rows]
@@ -488,7 +553,7 @@ class EmployeesPage(Page):
                 self.t.item(i, 4).setForeground(QColor(theme.ink(self._dc[e["dept_id"]])))
             stc = self.t.item(i, 9); c = GREEN if e["active"] else RED; stc.setForeground(QColor(theme.ink(c))); f = stc.font(); f.setBold(True); stc.setFont(f)
         hh = self.t.horizontalHeader()
-        for j, w in ((0, 70), (1, 230), (2, 90), (7, 120), (8, 110), (9, 90)):
+        for j, w in ((0, 70), (1, 300), (2, 90), (7, 120), (8, 110), (9, 90)):
             hh.setSectionResizeMode(j, QHeaderView.Interactive); self.t.setColumnWidth(j, w)
         self.t.blockSignals(False)
         on = sum(1 for e in self._all if e["active"])

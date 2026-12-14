@@ -460,7 +460,28 @@ def _tick_png():
     p.setPen(QPen(QColor("#ffffff"), 6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
     p.drawLine(QPointF(8, 21), QPointF(17, 30)); p.drawLine(QPointF(17, 30), QPointF(32, 11)); p.end()
     pm.save(path, "PNG")
+    dash = QPixmap(40, 40); dash.fill(Qt.transparent)                  # 100.33.0: علامة «جزئي» للمربع نصف المحدد
+    p = QPainter(dash); p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(QPen(QColor("#B45309"), 6, Qt.SolidLine, Qt.RoundCap)); p.drawLine(QPointF(11, 20), QPointF(29, 20)); p.end()
+    dash.save(os.path.join(os.path.dirname(path), "dash.png"), "PNG")
     return path.replace("\\", "/")
+
+
+def check_qss(dark=False):
+    """100.33.0: مربعات الصح بكل البرنامج — أكبر، أخضر واضح وعلامة ✓ بيضاء، ونصف محدد برتقالي.
+    تُضاف آخر الستايل (بعد تحويل الألوان) لتبقى خضراء بالنهاري والليلي."""
+    tick = _TICK[0] if _TICK else ""
+    dash = tick.rsplit("/", 1)[0] + "/dash.png" if tick else ""
+    off_bg, off_bd, hov = ("#0F1A33", "#5B6B8C", "#22C55E") if dark else ("#FFFFFF", "#94A3B8", "#16A34A")
+    sel = "QCheckBox::indicator, QListWidget::indicator, QTableWidget::indicator, QTreeWidget::indicator, QGroupBox::indicator"
+    on = sel.replace("::indicator", "::indicator:checked")
+    return ("%s { width: 22px; height: 22px; border: 2px solid %s; border-radius: 7px; background: %s; }\n" % (sel, off_bd, off_bg)
+            + "%s { border-color: %s; }\n" % (sel.replace("::indicator", "::indicator:hover"), hov)
+            + '%s { background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #22C55E, stop:1 #15803D); border-color: #15803D; image: url("%s"); }\n' % (on, tick)
+            + '%s { background: #FEF3C7; border-color: #F59E0B; image: url("%s"); }\n' % (sel.replace("::indicator", "::indicator:indeterminate"), dash)
+            + "QCheckBox::indicator:disabled, QTableWidget::indicator:disabled { background: %s; border: 2px dashed %s; }\n" % ("#1A2440" if dark else "#F1F5F9", "#3B4A6B" if dark else "#CBD5E1")
+            + "QCheckBox::indicator:checked:disabled { background: #86EFAC; border: 2px solid #86EFAC; }\n"
+            + "QCheckBox { spacing: 9px; }\n")
 
 
 LIGHT_QSS = """
@@ -825,7 +846,7 @@ def apply(app, dark=False):
     app.setPalette(_palette(app, DARK))
     from . import scrollfx                      # 100.32.0: شريط تمرير ذهبي + «↑ للأعلى» بكل الصفحات الطويلة
     scrollfx.install(app)
-    app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS)
+    app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK))
     for w in app.allWidgets():
         _restyle(w); QWidget.update(w)
 

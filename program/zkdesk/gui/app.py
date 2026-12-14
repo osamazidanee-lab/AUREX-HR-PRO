@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.32.1"
+VERSION = "100.33.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -824,11 +824,18 @@ class MainWindow(QMainWindow):
         self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
         self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
         self.gear_btn.clicked.connect(self.open_settings)
+        # 100.33.0: جرس الإشعارات — بيضوي وعليه العدد لحد ما تشوفها، وصوت، وتذكير «بكرة مين إجازة»
+        self.bell_btn = design2.HdrButton("bell", "#B8901F", T("الإشعارات")); self.bell_btn.setObjectName("bellbtn")
         lk, pw, card = self._account_buttons(bl)
         bl.addWidget(self.clock); bl.addStretch()
         grp = QFrame(); grp.setObjectName("hdrgroup"); gl = QHBoxLayout(grp); gl.setContentsMargins(5, 5, 5, 5); gl.setSpacing(5)
-        for b in (self.gsearch_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
+        for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
             gl.addWidget(b)
+        from . import notify
+        self.bell_glow = notify.GlowBell(self.bell_btn)
+        self.notify = notify.Center(self, self.repo, self.user.get("username", ""))
+        self.notify.changed.connect(self._bell_update); self.bell_btn.clicked.connect(lambda: self.notify.open_panel())
+        self._bell_update(self.notify.count())
         bl.addWidget(grp); bl.addSpacing(4); bl.addWidget(card)
         self.set_health_alerts([])
         self.ui_lag_ms, self._lag_hist, self._lag_t = 0.0, [], None
@@ -1247,6 +1254,11 @@ class MainWindow(QMainWindow):
         self.foot_msg = QLabel(""); self.foot_msg.setStyleSheet("color:#B91C1C;font-weight:800"); h.addWidget(self.foot_msg); h.addStretch()
         ver = QLabel("AUREX HR PRO %s · %s" % (VERSION, BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
         return f
+
+    def _bell_update(self, n):
+        from . import notify
+        self.bell_btn.setText(str(n) if n else ""); self.bell_btn.update()
+        self.bell_glow.set_on(bool(n) and notify.cfg(self.repo, "notif_glow") == "1")
 
     def _account_buttons(self, bl):
         """أزرار الحساب أعلى الشاشة (100.29.0): قفل · إغلاق البرنامج · بطاقة المستخدم (قائمة: الإعدادات، قفل، تسجيل خروج، إغلاق).

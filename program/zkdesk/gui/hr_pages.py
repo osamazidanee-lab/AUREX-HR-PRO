@@ -317,6 +317,41 @@ class AdjustPage(Page):
 
 
 # ------------------------------------------------------------------ المستخدمون والصلاحيات
+SENSITIVE = {"employees.salary": ("يشوف الرواتب والأجور", "بالجداول وبطاقة الموظف"),
+             "employees.sensitive": ("الهوية والهاتف والعنوان", "غيرها بتطلع ••••"),
+             "employees.hours": ("يعدّل وقت دوام موظف", "دوام خاص لموظف"),
+             "punch.manual": ("بصمة يدوية", "إضافة وتصحيح البصمات")}
+
+ROLE_LOOK = {"admin": ("#0B1430", "كل شي بدون استثناء"), "hr": ("#2563EB", "موظفين، إجازات، إنذارات، تقارير"),
+             "accountant": ("#16A34A", "رواتب، سلف، مكافآت، تقارير"), "supervisor": ("#7C3AED", "الدوام والبصمات والأجهزة"),
+             "viewer": ("#94A3B8", "بيشوف وما بيعدّل"), "data_entry": ("#C99A2E", "إضافة وتعديل بدون حذف ولا رواتب"),
+             "custom": ("#64748B", "بتختار المربعات بإيدك")}
+
+
+class RoleCards(QWidget):
+    """100.33.0: الأدوار الجاهزة كبطاقات ملوّنة (اسم + شو بيقدر) — الضغط بيختار الدور بالقائمة المخفية."""
+    def __init__(self, combo):
+        super().__init__(); self.combo = combo
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6); self.btns = []
+        for i in range(combo.count()):
+            key = combo.itemData(i); col, sub = ROLE_LOOK.get(str(key), ("#C99A2E", "قالب محفوظ"))
+            b = QPushButton(); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(52); b.setProperty("royal_fixed", True)
+            lay = QHBoxLayout(b); lay.setContentsMargins(12, 6, 12, 6); lay.setSpacing(10)
+            dot = QLabel(); dot.setFixedSize(16, 16); dot.setProperty("royal_fixed", True); dot.setStyleSheet("background:%s;border-radius:5px" % col)
+            import html as _h
+            tx = QLabel("<b style='font-size:14px'>%s</b><br><span style='color:#64748B;font-size:11.5px'>%s</span>" % (_h.escape(combo.itemText(i)), _h.escape(T(sub))))
+            tx.setStyleSheet("background:transparent"); tx.setAttribute(Qt.WA_TransparentForMouseEvents); dot.setAttribute(Qt.WA_TransparentForMouseEvents)
+            lay.addWidget(tx, 1); lay.addWidget(dot)
+            b.setStyleSheet("QPushButton{background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:14px;text-align:right}"
+                            "QPushButton:hover{border-color:#C99A2E}QPushButton:checked{background:#FFFBEB;border:2px solid #C99A2E}")
+            b.clicked.connect(lambda _=False, i=i: (combo.setCurrentIndex(i), self._sync(i))); v.addWidget(b); self.btns.append(b)
+        combo.currentIndexChanged.connect(self._sync); self._sync(combo.currentIndex())
+
+    def _sync(self, i):
+        for k, b in enumerate(self.btns):
+            b.setChecked(k == i)
+
+
 class UserDialog(QDialog):
     """100.32.0 — مستخدم جديد/تعديل: يسار الحساب (كلمة سر بعين 👁 وتأكيد وقوة وتوليد) والدور الجاهز، ويمين تبويبات:
     «الصلاحيات حسب القسم» جدول لكل أقسام البرنامج (يظهر/إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)، «صلاحيات عامة وحساسة»،
@@ -365,17 +400,30 @@ class UserDialog(QDialog):
         self.tpls = perms.templates(repo)
         for n in sorted(self.tpls):
             self.role.addItem("📌 " + T("قالب") + ": " + n, "tpl:" + n)
-        lv.addWidget(self.role)
-        hint = QLabel(T("الدور بيعبّي الجدول تلقائياً، وبعدها بتعدّل أي مربع بإيدك.")); hint.setObjectName("hint"); hint.setWordWrap(True); lv.addWidget(hint)
+        lv.addWidget(self.role); self.role.hide()              # 100.33.0: الدور ببطاقات ملوّنة بدل القائمة (القائمة مخفية ومصدر القيمة)
+        self.role_cards = RoleCards(self.role); lv.addWidget(self.role_cards)
+        hint = QLabel("ℹ " + T("الدور بيعبّي الجدول تلقائياً، وبعدها بتعدّل أي مربع بإيدك. وبتقدر تحفظ اختيارك كدور جديد باسمك."))
+        hint.setWordWrap(True); hint.setProperty("royal_fixed", True)
+        hint.setStyleSheet("background:#EFF6FF;color:#1E3A8A;border-radius:12px;padding:9px 11px;font-weight:700;font-size:12px"); lv.addWidget(hint)
         tr = QHBoxLayout(); b1 = QPushButton("📌 " + T("حفظ كدور جديد")); b1.clicked.connect(self.save_tpl); b2 = QPushButton("🗑 " + T("حذف القالب"))
-        b2.clicked.connect(self.del_tpl); tr.addWidget(b1); tr.addWidget(b2); lv.addLayout(tr); lv.addStretch()
+        b2.clicked.connect(self.del_tpl); tr.addWidget(b1); tr.addWidget(b2); lv.addLayout(tr)
+        sec("٣ · قيود إضافية")
+        qt = QWidget(); lv.addWidget(qt); lv.addStretch()
         # ---------------- يمين: التبويبات
         rv = QVBoxLayout(); rv.setSpacing(8); hb.addLayout(rv, 1)
         tabs = QTabWidget(); rv.addWidget(tabs, 1)
         self.cb, self.acb = {}, {}
         # (أ) الصلاحيات حسب القسم
         mt = QWidget(); mv = QVBoxLayout(mt); mv.setContentsMargins(6, 8, 6, 6)
-        leg = QLabel(T("✓ مسموح · فاضي = ممنوع · «يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً")); leg.setObjectName("hint"); mv.addWidget(leg)
+        top = QHBoxLayout(); top.setSpacing(14)
+        for txt, st in (("مسموح", True), ("مش مسموح", False)):
+            sc_ = QCheckBox(T(txt)); sc_.setChecked(st); sc_.setAttribute(Qt.WA_TransparentForMouseEvents); sc_.setFocusPolicy(Qt.NoFocus)
+            sc_.setStyleSheet("font-weight:800;color:#475569"); top.addWidget(sc_)
+        na0 = QLabel("—  " + T("ما في هاي العملية بالقسم")); na0.setStyleSheet("font-weight:800;color:#94A3B8"); top.addWidget(na0)
+        na1 = QLabel("•  " + T("«يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً")); na1.setStyleSheet("font-weight:700;color:#94A3B8"); top.addWidget(na1); top.addStretch()
+        self.find = _LE(); self.find.setPlaceholderText("🔍  " + T("ابحث عن قسم")); self.find.setFixedWidth(220); self.find.setClearButtonEnabled(True)
+        self.find.textChanged.connect(self._filter_rows); top.addWidget(self.find); mv.addLayout(top)
+        self._rows = []                                       # [(نص البحث، [ودجتات السطر])] + عناوين المجموعات
         gw = QWidget(); grid = QGridLayout(gw); grid.setHorizontalSpacing(6); grid.setVerticalSpacing(2)
         gsc = QScrollArea(); gsc.setWidgetResizable(True); gsc.setWidget(gw); gsc.setFrameShape(QScrollArea.NoFrame); mv.addWidget(gsc, 1)
         heads = [T("الصفحة / القسم"), T("يظهر")] + [T(t) for _, t in perms.ACTIONS]
@@ -394,17 +442,18 @@ class UserDialog(QDialog):
             for txt, val in (("الكل ✓", True), ("لا شيء", False)):
                 b = QPushButton(T(txt)); b.setStyleSheet("QPushButton{color:#F3D98B;background:transparent;border:1px solid rgba(233,196,106,.5);border-radius:7px;padding:2px 10px;font-weight:800}")
                 b.clicked.connect(lambda _=False, ks=tuple(keys), on=val: self._group_set(ks, on)); ghl.addWidget(b)
-            grid.addWidget(gh, row, 0, 1, len(heads)); row += 1
+            grid.addWidget(gh, row, 0, 1, len(heads)); row += 1; grp_rows = []
             for k in keys:
                 name = QLabel(T(sec_items[perms.sec(k)][5:] if sec_items[perms.sec(k)].startswith("قسم: ") else sec_items[perms.sec(k)]))
-                grid.addWidget(name, row, 0)
-                c = QCheckBox(); self.cb[perms.sec(k)] = c; grid.addWidget(c, row, 1, Qt.AlignCenter); c.toggled.connect(self._summary)
+                name.setStyleSheet("font-weight:800;padding:3px 2px"); grid.addWidget(name, row, 0); ws_ = [name]
+                c = QCheckBox(); self.cb[perms.sec(k)] = c; grid.addWidget(c, row, 1, Qt.AlignCenter); c.toggled.connect(self._summary); ws_.append(c)
                 for j, (a, _) in enumerate(perms.ACTIONS):
                     if a == "approve" and k not in perms.APPROVE_SECTIONS:
-                        na = QLabel("—"); na.setStyleSheet("color:#CBD5E1"); grid.addWidget(na, row, 2 + j, Qt.AlignCenter); continue
+                        na = QLabel("—"); na.setStyleSheet("color:#CBD5E1"); grid.addWidget(na, row, 2 + j, Qt.AlignCenter); ws_.append(na); continue
                     ac = QCheckBox(); ac.setChecked(True); self.acb[(k, a)] = ac; grid.addWidget(ac, row, 2 + j, Qt.AlignCenter); ac.toggled.connect(self._summary)
-                    c.toggled.connect(ac.setEnabled)
-                row += 1
+                    c.toggled.connect(ac.setEnabled); ws_.append(ac)
+                grp_rows.append((name.text() + " " + k, ws_)); row += 1
+            self._rows.append((gh, grp_rows))
         grid.setColumnStretch(0, 1)
         tabs.addTab(mt, "🗂  " + T("الصلاحيات حسب القسم"))
         # (ب) الصلاحيات العامة والحساسة (المجموعات القديمة)
@@ -417,19 +466,22 @@ class UserDialog(QDialog):
                 continue
             g = QGroupBox(T(gname)); gg = QVBoxLayout(g)
             for k, t in items:
+                if k in SENSITIVE:
+                    continue                                  # 100.33.0: الحسّاسة بمفاتيح تحت الجدول
                 c = QCheckBox(T(t)); self.cb[k] = c; gg.addWidget(c); c.toggled.connect(self._summary)
             gil.addWidget(g)
         gil.addStretch(); tabs.addTab(gt, "🔐  " + T("صلاحيات عامة وحسّاسة"))
-        # (ج) القيود
-        qt = QWidget(); f2 = rtl_form(QFormLayout(qt))
+        # (ج) القيود — 100.33.0: بالعمود اليسار تحت الدور (مثل التصميم)
+        f2 = QVBoxLayout(qt); f2.setContentsMargins(0, 0, 0, 0); f2.setSpacing(6)
+        lbl = lambda t: (lambda l: (l.setStyleSheet("font-weight:800;color:#475569"), l)[1])(QLabel(T(t)))
         self.dept_all = QCheckBox(T("كل الأقسام")); self.dept_list = QListWidget(); self.dept_list.setMaximumHeight(170)
         scope = perms.scope(u) or set()
         for d in repo.departments():
             it = QListWidgetItem(d["name_ar"]); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if d["id"] in scope else Qt.Unchecked); it.setData(Qt.UserRole, d["id"]); self.dept_list.addItem(it)
         self.dept_all.toggled.connect(lambda on: self.dept_list.setEnabled(not on)); self.dept_all.setChecked(not scope)
-        f2.addRow(T("الأقسام اللي بيشوف موظفيها"), self.dept_all); f2.addRow("", self.dept_list)
+        f2.addWidget(lbl("الأقسام اللي بيشوف موظفيها")); f2.addWidget(self.dept_all); f2.addWidget(self.dept_list)
         self.max_amt = QDoubleSpinBox(); self.max_amt.setRange(0, 10 ** 8); self.max_amt.setDecimals(2); self.max_amt.setSpecialValueText(T("بلا حد")); self.max_amt.setValue(float(u.get("max_amount") or 0))
-        f2.addRow(T("أقصى مبلغ لسلفة أو مكافأة"), self.max_amt)
+        f2.addWidget(lbl("أقصى مبلغ لسلفة أو مكافأة")); f2.addWidget(self.max_amt)
         self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QSpinBox(), QSpinBox()
         for tm in (self.t1, self.t2):
             tm.setRange(0, 23); tm.setSuffix(" " + T("ساعة")); tm.setMinimumWidth(96)
@@ -439,8 +491,15 @@ class UserDialog(QDialog):
         except ValueError:
             a1, a2 = 8, 18
         self.t1.setValue(a1); self.t2.setValue(a2); self.hrs_on.setChecked(bool(spec))
-        hr = QHBoxLayout(); hr.addWidget(self.hrs_on); hr.addWidget(QLabel(T("من"))); hr.addWidget(self.t1); hr.addWidget(QLabel(T("إلى"))); hr.addWidget(self.t2); hr.addStretch(); f2.addRow(hr)
-        tabs.addTab(qt, "⏱  " + T("القيود"))
+        hr = QHBoxLayout(); hr.addWidget(QLabel(T("من"))); hr.addWidget(self.t1); hr.addWidget(QLabel(T("إلى"))); hr.addWidget(self.t2); hr.addStretch()
+        f2.addWidget(self.hrs_on); f2.addLayout(hr)
+        # 100.33.0: «بيانات حساسة» — مفاتيح كبيرة تحت الجدول
+        from .empui import Toggle
+        sl = QLabel("٤ · " + T("بيانات حسّاسة (منفصلة عن الأقسام)")); sl.setStyleSheet("font-size:14px;font-weight:900;color:#8A6A1E"); rv.addWidget(sl)
+        sens = QHBoxLayout(); sens.setSpacing(8)
+        for k, (t, sub) in SENSITIVE.items():
+            tg = Toggle(T(t), "#C99A2E"); tg.setToolTip(T(sub)); tg.setMinimumHeight(44); self.cb[k] = tg; tg.toggled.connect(self._summary); sens.addWidget(tg, 1)
+        rv.addLayout(sens)
         # ملخّص + أزرار
         self.sum = QLabel(); self.sum.setWordWrap(True); self.sum.setProperty("royal_fixed", True)
         self.sum.setStyleSheet("background:#F0FDF4;color:#166534;border:1px solid #BBF7D0;border-radius:12px;padding:10px 12px;font-weight:700")
@@ -458,6 +517,17 @@ class UserDialog(QDialog):
         cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.clicked.connect(self.reject)
         foot.addWidget(sv); foot.addWidget(cn); foot.addStretch(); v.addLayout(foot)
         self._pw_check(); self._summary()
+
+    def _filter_rows(self, text):
+        q = (text or "").strip().casefold()
+        for gh, rows in self._rows:
+            any_ = False
+            for key, ws_ in rows:
+                show = not q or q in key.casefold()
+                any_ |= show
+                for w_ in ws_:
+                    w_.setVisible(show)
+            gh.setVisible(any_)
 
     # ---------- كلمة السر
     @staticmethod
