@@ -123,11 +123,35 @@ class Center(QObject):
     def count(self):
         return len(self.store.unseen())
 
+    def stop(self):
+        """يوقف المراقبة (نافذة رئيسية انسكّرت نهائياً)."""
+        self._stopped = True
+        try:
+            self._t.stop()
+        except RuntimeError:
+            pass
+
     def tick(self):
+        if getattr(self, "_stopped", False):
+            return
+        w = self.parent()
+        if w is not None and hasattr(w, "isVisible") and not w.isVisible() and not getattr(w, "_in_tray", False):
+            return                                                # البرنامج مسكّر: ما في إشعارات
         try:
             self._check_tomorrow(); self._check_repeat()
         except Exception:
             pass
+        today = date.today().isoformat()
+        if getattr(self, "_raises_day", "") != today:             # 100.34.0: الزيادات اللي إجا يومها بتنطبق مرة باليوم
+            try:
+                n = self.repo.apply_due_changes() if hasattr(self.repo, "apply_due_changes") else 0
+                self._raises_day = today
+                if n:
+                    w = self.win
+                    if w is not None and hasattr(w, "data_changed"):
+                        w.data_changed()
+            except Exception:
+                pass
         self.changed.emit(self.count())
 
     def _check_tomorrow(self, force=False):

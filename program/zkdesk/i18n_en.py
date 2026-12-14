@@ -2599,3 +2599,203 @@ for _l in _P330.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.34.0
+_P340 = """
+له %s|Owed to him %s
+عليه %s|He owes %s
+مسدّد|Settled
+🔍 رقم أو اسم…|🔍 Number or name…
+اختر موظفاً لعرض كشف حسابه|Pick an employee to see the statement
+➕ حركة للموظف|➕ Entry for employee
+🗑 حذف الحركة|🗑 Delete entry
+حذف الحركة «%s» بمبلغ %s؟|Delete entry "%s" of %s?
+انضافت %d حركة.|%d entries added.
+ما انضافت %d:|%d not added:
+لازم يكون بالملف عمود «الرقم» وعمود «مدين» أو «دائن»|The file needs a "Number" column and a "Debit" or "Credit" column
+حركة مستوردة|Imported entry
+حركة يدوية|Manual entry
+➕  حركة يدوية|➕  Manual entry
+📥  استيراد Excel|📥  Import Excel
+سطر %d: الرقم %s مش موجود|Row %d: number %s not found
+سطر %d: المبلغ مش صحيح|Row %d: invalid amount
+سطر %d: %s|Row %d: %s
+كشف حساب الموظفين|Employee statements
+كشف حساب «%s» — رقم %s|Statement of "%s" — no. %s
+أرصدة الموظفين|Employee balances
+إجمالي المدين|Total debit
+إجمالي الدائن|Total credit
+صافي الرصيد|Net balance
+عليهم رصيد|Owing
+إلهم رصيد|Owed
+كل الموظفين|All employees
+اللي إلهم حركات|With entries
+الرصيد|Balance
+مدين|Debit
+دائن|Credit
+البيان|Description
+المرجع|Reference
+مثال: عهدة لابتوب، دفعة نقدية، تسوية|e.g. laptop custody, cash payment, settlement
+مدين — على الموظف (سلفة، عهدة، خصم)|Debit — employee owes (loan, custody, deduction)
+دائن — للموظف (دفعة، مستحق، إرجاع)|Credit — owed to employee (payment, due, refund)
+المبلغ|Amount
+النوع|Type
+اختار الموظف واكتب البيان والمبلغ.|Choose the employee and enter description and amount.
+هاي الحركة من السلف — بتنعدّل من صفحة «السلف والقروض».|This entry comes from loans — edit it in "Loans".
+المدين = سلف، عُهد، خصومات · الدائن = أقساط مسدّدة، دفعات، مستحقات · الرصيد: له أو عليه|Debit = loans, custody, deductions · Credit = paid installments, payments, dues · Balance: owed to or by
+مدين ودائن والرصيد له أو عليه، مع Excel|Debit, credit and balance, with Excel
+الزيادات والترقيات|Raises and promotions
+كل زيادة بتنحفظ بسجل الموظف، والكشف بيحسبها تلقائياً من تاريخ سريانها|Every raise is saved in the employee's history and payroll applies it from its effective date
+زيادة بنسبة أو مبلغ من تاريخ معيّن|Raise by percent or amount from a date
+بتشملهم|Included
+زيادة التكلفة بالشهر|Monthly cost increase
+بالسنة|Per year
+١ · مين بتشمل الزيادة؟|1 · Who gets the raise?
+٢ · قديش الزيادة؟|2 · How much?
+٣ · من إيمتى؟|3 · From when?
+موظف واحد|One employee
+قسم|Department
+نسبة %|Percent %
+مبلغ ثابت ₪|Fixed amount ₪
+راتب جديد|New salary
+بدون تقريب|No rounding
+لأقرب 1|Nearest 1
+لأقرب 5|Nearest 5
+لأقرب 10|Nearest 10
+الطريقة|Method
+القيمة|Value
+تقريب|Rounding
+تاريخ السريان|Effective date
+زيادة سنوية|Annual raise
+ترقية|Promotion
+تعديل راتب|Salary adjustment
+غلاء معيشة|Cost of living
+اعتماد الزيادة|Approve raise
+👁 معاينة قبل الاعتماد|👁 Preview before approving
+📜 سجل الزيادات|📜 Raise history
+سجل الزيادات|Raise history
+الراتب الحالي|Current salary
+الزيادة|Increase
+الراتب الجديد|New salary
+آخر زيادة|Last raise
+من|From
+إلى|To
+التغيير|Change
+السبب|Reason
+الحالة|Status
+كل الموظفين النشطين|All active employees
+اعتماد الزيادة لـ %d موظف من %s؟|Approve the raise for %d employees from %s?
+تم: %d زيادة. %s|Done: %d raises. %s
+انطبقت على ملف الموظف.|Applied to the employee file.
+رح تنطبق يوم %s.|Will apply on %s.
+منطبقة|Applied
+بتستنى يومها|Waiting for its date
+ /س| /h
+إقفال رواتب الشهر|Close the month's payroll
+مراجعة ← اعتماد ← دفع ← إقفال|Review ← Approve ← Pay ← Close
+مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الكشف بيضل زي ما انقفل، وأي تعديل على الشهر بيحتاج «فتح» بصلاحية|Review ← Approve ← Pay ← Close — after closing the sheet stays as closed; changes need "reopen" with permission
+مراجعة البيانات|Review data
+الاعتماد|Approval
+الدفع|Payment
+الإقفال|Closing
+الشهر مفتوح|Month is open
+تمت المراجعة — بانتظار الاعتماد|Reviewed — waiting for approval
+معتمد — بانتظار الدفع|Approved — waiting for payment
+مدفوع — جاهز للإقفال|Paid — ready to close
+🔒 الشهر مقفل|🔒 Month closed
+✓ خلّصت المراجعة|✓ Review done
+✍️ اعتماد الكشف|✍️ Approve the sheet
+💳 تم الدفع|💳 Paid
+🔒 إقفال الشهر|🔒 Close the month
+🔒 مقفل|🔒 Closed
+رجوع خطوة / فتح الشهر|Step back / reopen month
+🩺 فحص قبل الاعتماد|🩺 Checks before approval
+💰 الملخص|💰 Summary
+المستحقات: %s|Earnings: %s
+الخصومات: %s|Deductions: %s
+الصافي المطلوب دفعه: %s ₪|Net to pay: %s ₪
+في ملاحظات بالفحص. بدك تعتمد الكشف مع هيك؟|There are warnings. Approve anyway?
+بعد الإقفال الكشف بيضل زي ما هو هلأ. متابعة؟|After closing, the sheet stays as it is now. Continue?
+ترجع الشهر لـ «%s»؟|Move the month back to "%s"?
+مفتوح|Open
+مراجعة|Review
+معتمد|Approved
+مدفوع|Paid
+الشهر مقفل|Month closed
+كل الموظفين إلهم راتب محسوب|Every employee has a computed salary
+ما في بصمات ناقصة (دخول بلا خروج)|No missing punches (in without out)
+أقساط السلف انخصمت|Loan installments deducted
+ما في رواتب تغيّرت كثير عن الشهر الماضي|No salary changed much from last month
+إجازات لسا مش معتمدة بالشهر|Leaves still pending this month
+نسخة احتياطية قبل الإقفال|Backup before closing
+تلقائي|Automatic
+تكلفة الرواتب|Payroll cost
+كل شهر وكل قسم ونسبة الإضافي|Every month, every department and overtime share
+وين بتروح المصاري: كل شهر، كل قسم، والإضافي|Where the money goes: by month, department and overtime
+إجمالي 12 شهر|12-month total
+آخر شهر|Last month
+عن الشهر اللي قبله|vs. previous month
+نسبة الإضافي|Overtime share
+📈 الرواتب كل شهر|📈 Payroll by month
+🏢 حسب القسم (آخر شهر)|🏢 By department (last month)
+بدون قسم|No department
+ما في بيانات|No data
+الإضافي هالشهر %.0f%% من الرواتب — إذا بيضل عالي فكّر بموظف إضافي أو توزيع الورديات.|Overtime is %.0f%% of payroll this month — if it stays high, consider another employee or reshuffling shifts.
+نسبة الإضافي طبيعية هالشهر (%.0f%%).|Overtime share is normal this month (%.0f%%).
+معاينة قبل الطباعة|Print preview
+جارٍ الفحص…|Checking…
+«راتب جديد» لموظف واحد بس — للقسم أو للكل استعمل نسبة أو مبلغ.|"New salary" is for one employee only — for a department or everyone use percent or amount.
+الموظف بالساعة: النسبة على أجر الساعة، والمبلغ الشهري بيتقسم على 160 ساعة.|Hourly employees: the percent applies to the hourly rate; a monthly amount is divided by 160 hours.
+سطر %d: التاريخ لازم يكون yyyy-mm-dd|Row %d: date must be yyyy-mm-dd
+آخر شهر مكتمل|Last full month
+🏢 حسب القسم (آخر شهر مكتمل)|🏢 By department (last full month)
+ما في كلمة سر للنسخ — اضبطها من النسخ الاحتياطي|No backup password — set it in Backup
+مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الشهر بيتعلّم «مقفل» وبتنحفظ نسخة من أرقامه، والرجوع بيحتاج صلاحية|Review ← Approve ← Pay ← Close — closing marks the month "closed" and saves a copy of its figures; going back needs permission
+راتب «%s» تغيّر %d%% عن الشهر الماضي|Salary of "%s" changed %d%% from last month
+ملء العرض|Fit width
+السابقة|Previous
+التالية|Next
+إعدادات الطباعة|Print settings
+الطابعة|Printer
+(ما في طابعة)|(no printer)
+اتجاه الورقة|Orientation
+▭ عرضي|▭ Landscape
+▯ طولي|▯ Portrait
+الورق|Paper
+النسخ|Copies
+الصفحات|Pages
+الحالية|Current
+من–لـ|Range
+الألوان|Colors
+ملوّن|Color
+أبيض وأسود|Black & white
+أي تغيير هون بيبان على الورقة قبل ما تطبع|Any change here shows on the page before you print
+ما في طابعة متصلة|No printer connected
+ما في طابعة متصلة بالجهاز.|No printer is connected to this computer.
+هاي مش طابعة حقيقية — بتحفظ ملف|Not a real printer — it saves a file
+جاهزة|Ready
+اطبع الآن (%d صفحة)|Print now (%d pages)
+انبعتت %d صفحة للطابعة «%s».|%d pages sent to printer "%s".
+صورة|Image
+فتح كصورة|Open as image
+عجلة الماوس مع Ctrl للتكبير والتصغير · نقرتين = الحجم الحقيقي|Ctrl + mouse wheel to zoom · double-click = actual size
+حفظ الصورة|Save image
+نسخ|Copy
+انسخت الصورة — الصقها بأي مكان (واتساب، إيميل، وورد).|Image copied — paste it anywhere (WhatsApp, email, Word).
+⏱  الحضور|⏱  Attendance
+➕  المستحقات|➕  Earnings
+➖  الخصومات|➖  Deductions
+💵  الصافي|💵  Net
+موظفين|Employees
+المستحقات|Earnings
+الخصومات|Deductions
+إجمالي الصافي|Net total
+إجمالي الصافي:|Net total:
+المجموع لـ|Total for
+الساعات|Hours
+الصافي|Net
+"""
+for _l in _P340.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

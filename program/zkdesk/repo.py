@@ -385,6 +385,7 @@ class Repo:
     # ويُبقي البصمات والإجازات والسلف والعقود والتعديلات وربط الجوال وتيليجرام وطلبات الجوال — فيبقى الموظف
     # ظاهراً بالتقارير وسجل البصمات، بل ويرجع تلقائياً مع أول سحب من جهاز البصمة (ensure_from_punches).
     EMP_TABLES = (("punches", "بصمة"), ("leaves", "إجازة"), ("loans", "سلفة"), ("adjustments", "تعديل راتب"), ("contracts", "عقد"),
+                  ("emp_ledger", "حركة كشف حساب"), ("salary_changes", "زيادة راتب"),
                   ("hr_warnings", "إنذار"), ("hr_custody", "عهدة"), ("hr_reviews", "تقييم"), ("hr_files", "ملف مرفق"),
                   ("hr_loan_requests", "طلب سلفة"), ("errands", "مشوار"))
     EMP_JSON_LISTS = (("fix_list", "طلب تصحيح بصمة"), ("swap_list", "طلب تبديل وردية"), ("ask_list", "طلب للإدارة"), ("settlements", "مخالصة"))
@@ -892,6 +893,144 @@ class Repo:
         before = ym(month) - ym(loan["start_month"])
         left = loan["amount"] - loan["installment"] * before
         return round(max(0.0, min(loan["installment"], left)), 2)
+
+    # ---------------- 100.33.0: كشف حساب الموظف (مدين = على الموظف · دائن = للموظف)
+    def ledger_add(self, emp_id, day, memo="", ref="", debit=0.0, credit=0.0, by=""):
+        from datetime import datetime
+        debit, credit = round(float(debit or 0), 2), round(float(credit or 0), 2)
+        if debit < 0 or credit < 0 or (not debit and not credit):
+            raise ValueError("المبلغ لازم يكون أكبر من صفر (مدين أو دائن)")
+        return self.db.insert("emp_ledger", {"emp_id": emp_id, "day": str(day)[:10], "memo": str(memo)[:200], "ref": str(ref)[:40],
+                                             "debit": self.f.enc("led_debit", debit) if debit else "", "credit": self.f.enc("led_credit", credit) if credit else "",
+                                             "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
+
+    def ledger_delete(self, lid):
+        self.db.x("DELETE FROM emp_ledger WHERE id=?", (lid,))
+
+    def ledger_manual(self, emp_id=None):
+        sql = "SELECT * FROM emp_ledger" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY day, id"
+        out = []
+        for r in self.db.q(sql, (emp_id,) if emp_id else ()):
+            r["debit"] = self.f.dec_num("led_debit", r["debit"]); r["credit"] = self.f.dec_num("led_credit", r["credit"]); out.append(r)
+        return out
+
+    def ledger(self, emp_id, upto=None, loans=None, manual=None):
+        """حركات حساب موظف مرتّبة بالتاريخ: السلف (مدين يوم أخذها) وأقساطها المخصومة من الراتب لحد الشهر الحالي (دائن)،
+        والحركات اليدوية/المستوردة. كل سطر: {day, memo, ref, debit, credit, bal, id(للحركة اليدوية فقط)}."""
+        from datetime import date
+        upto = upto or date.today().isoformat(); um = upto[:7]
+        rows = []
+        for ln in (self.loans() if loans is None else loans):
+            if ln["emp_id"] != emp_id:
+                continue
+            st = str(ln["start_month"])[:7]
+            if st > um:
+                continue                                     # سلفة بتبدأ بعد تاريخ الكشف
+            rows.append({"day": st + "-01", "memo": "سلفة" + ((" — " + ln["note"]) if ln.get("note") else ""), "ref": "SL-%d" % ln["id"],
+                         "debit": round(float(ln["amount"]), 2), "credit": 0.0, "id": None})
+            y, m = int(st[:4]), int(st[5:7])
+            while "%04d-%02d" % (y, m) <= um:
+                ms = "%04d-%02d" % (y, m); due = self.loan_due({**ln, "stopped": 0}, ms)   # نفس حساب صفحة السلف (الموقوفة: المخصوم قبل)
+                if due <= 0:
+                    break
+                rows.append({"day": ms + "-28", "memo": "قسط سلفة من راتب %s" % ms, "ref": "SL-%d" % ln["id"], "debit": 0.0, "credit": due, "id": None})
+                m += 1
+                if m > 12:
+                    y, m = y + 1, 1
+        for r in (self.ledger_manual(emp_id) if manual is None else [x for x in manual if x["emp_id"] == emp_id]):
+            if r["day"] <= upto:
+                rows.append({"day": r["day"], "memo": r["memo"], "ref": r["ref"], "debit": r["debit"], "credit": r["credit"], "id": r["id"]})
+        rows.sort(key=lambda r: (r["day"], 0 if r["debit"] else 1))
+        bal = 0.0
+        for r in rows:
+            bal = round(bal + r["credit"] - r["debit"], 2); r["bal"] = bal
+        return rows
+
+    def ledger_balances(self, upto=None):
+        """{emp_id: (إجمالي المدين، إجمالي الدائن)} لكل الموظفين."""
+        loans = self.loans(); manual = self.ledger_manual(); out = {}
+        ids = {ln["emp_id"] for ln in loans} | {r["emp_id"] for r in manual}
+        for eid in ids:
+            rows = self.ledger(eid, upto, loans, manual)
+            out[eid] = (round(sum(r["debit"] for r in rows), 2), round(sum(r["credit"] for r in rows), 2))
+        return out
+
+    # ---------------- 100.33.0: الزيادات والترقيات
+    def salary_change(self, emp_id, day, new_val, kind="raise", reason="", by=""):
+        """يسجّل زيادة/ترقية؛ إذا تاريخها اليوم أو قبل بتنطبق فوراً على ملف الموظف، وإلا بتستنى يومها (apply_due_changes)."""
+        from datetime import date, datetime
+        e = self.employee(emp_id)
+        if not e:
+            raise ValueError("الموظف غير موجود")
+        field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
+        old = float(e.get(field) or 0); new_val = round(float(new_val), 2)
+        if new_val < 0:
+            raise ValueError("الراتب الجديد لازم يكون صفر أو أكثر")
+        cid = self.db.insert("salary_changes", {"emp_id": emp_id, "day": str(day)[:10], "old_val": self.f.enc("sal_old", old), "new_val": self.f.enc("sal_new", new_val),
+                                                "kind": kind, "reason": str(reason)[:200], "applied": 0, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
+        if str(day)[:10] <= date.today().isoformat():
+            self.update_employee(emp_id, **{field: new_val}); self.db.x("UPDATE salary_changes SET applied=1 WHERE id=?", (cid,))
+        return cid
+
+    def salary_changes(self, emp_id=None):
+        sql = "SELECT * FROM salary_changes" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY day, id"
+        out = []
+        for r in self.db.q(sql, (emp_id,) if emp_id else ()):
+            r["old_val"] = self.f.dec_num("sal_old", r["old_val"]); r["new_val"] = self.f.dec_num("sal_new", r["new_val"]); out.append(r)
+        return out
+
+    def apply_due_changes(self, today=None):
+        """الزيادات اللي إجا يومها: بتنكتب على ملف الموظف. يرجع عددها."""
+        from datetime import date
+        today = today or date.today().isoformat(); n = 0
+        for r in self.salary_changes():
+            if not r["applied"] and r["day"] <= today:
+                e = self.employee(r["emp_id"])
+                if e:
+                    field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
+                    self.update_employee(r["emp_id"], **{field: r["new_val"]}); n += 1
+                self.db.x("UPDATE salary_changes SET applied=1 WHERE id=?", (r["id"],))
+        return n
+
+    # ---------------- 100.33.0: إقفال رواتب الشهر
+    CLOSE_STEPS = ("open", "reviewed", "approved", "paid", "closed")
+
+    def payroll_state(self, month):
+        r = self.db.one("SELECT * FROM payroll_close WHERE month=?", (month,))
+        if not r:
+            return {"month": month, "status": "open", "log": [], "snap": None}
+        import json
+        try:
+            log = json.loads(r["log"] or "[]")
+        except ValueError:
+            log = []
+        snap = None
+        if r.get("snap"):
+            try:
+                snap = json.loads(self.f.dec("pay_snap", r["snap"]) or "null")
+            except Exception:
+                snap = None
+        return {"month": month, "status": r["status"], "log": log, "snap": snap}
+
+    def payroll_set_state(self, month, status, by="", note="", snap=None):
+        import json
+        from datetime import datetime
+        if status not in self.CLOSE_STEPS:
+            raise ValueError("حالة غير معروفة")
+        cur = self.payroll_state(month)
+        log = cur["log"] + [{"t": datetime.now().strftime("%Y-%m-%d %H:%M"), "by": by, "status": status, "note": note}]
+        if status != "closed":
+            snap_txt = ""                                    # رجوع/فتح الشهر: اللقطة القديمة ما بتضل
+        else:
+            keep = snap if snap is not None else cur["snap"]
+            snap_txt = self.f.enc("pay_snap", json.dumps(keep, ensure_ascii=False)) if keep is not None else ""
+        if self.db.one("SELECT month FROM payroll_close WHERE month=?", (month,)):
+            self.db.x("UPDATE payroll_close SET status=?, log=?, snap=? WHERE month=?", (status, json.dumps(log, ensure_ascii=False), snap_txt, month))
+        else:
+            self.db.insert("payroll_close", {"month": month, "status": status, "log": json.dumps(log, ensure_ascii=False), "snap": snap_txt})
+
+    def month_closed(self, month):
+        return self.payroll_state(month)["status"] == "closed"
 
     # ---------------- مكافآت / خصومات / ساعات إضافية يدوية
     def add_adjustment(self, emp_id, month, kind, amount=0.0, hours=0.0, note=""):
