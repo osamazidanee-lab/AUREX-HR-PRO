@@ -267,3 +267,24 @@ def test_settings_page_network_option_and_extra_nets():
     p.net_extra.setText("10.20.0.0/16 ، 172.31.5.0/24"); p.net_all.setChecked(True); p.save_net()
     assert r.setting("emp_lan_nets") == "10.20.0.0/16, 172.31.5.0/24" and r.setting("emp_net") == "all"
     p.refresh(); assert p.net_all.isChecked() and p.net_extra.text() == "10.20.0.0/16, 172.31.5.0/24"
+
+
+
+# ------------------------------------------------------------------ كود الاسترجاع: فرق المناطق الزمنية
+def test_reccode_issued_tomorrow_accepted_old_refused(tmp_path):
+    from datetime import date, timedelta
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from zkapp import licformat as lf
+    from zkdesk import dbpass, dbrec
+    mid = "05C0-16B1-1218"
+    pr = Ed25519PrivateKey.generate(); pu = pr.public_key(); kf = str(tmp_path / "k.json")
+    master = dbpass.create(kf, "Old-Passw0rd"); dbrec.ensure(kf, master, pu, mid)
+    tok = dbrec.request_token(kf, mid); today = date(2026, 12, 14)
+    _, code = lf.make_reccode(pr, tok, day=today + timedelta(days=1))          # صدر «غداً» بتوقيت المالك
+    assert lf.verify_reccode(code, pu, mid, today=today)
+    _, old = lf.make_reccode(pr, tok, day=today - timedelta(days=2))
+    with pytest.raises(lf.LicError):
+        lf.verify_reccode(old, pu, mid, today=today)
+    _, far = lf.make_reccode(pr, tok, day=today + timedelta(days=2))
+    with pytest.raises(lf.LicError):
+        lf.verify_reccode(far, pu, mid, today=today)
