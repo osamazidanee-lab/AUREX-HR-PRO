@@ -384,7 +384,8 @@ def verify_reccode(text, pub, mid, today=None):
         raise LicError("كود الاسترجاع مخصص لجهاز آخر (جهازك %s)" % mid)
     issued = EPOCH + timedelta(days=int.from_bytes(payload[6:9], "big"))
     today = today or date.today()
-    if not (issued <= today <= issued + timedelta(days=1)):
+    # 100.30.2: مثل كود المالك — كود صدر «غداً» بتوقيت المالك (فرق المناطق الزمنية) مقبول
+    if not (issued - timedelta(days=1) <= today <= issued + timedelta(days=1)):
         raise LicError("انتهت صلاحية كود الاسترجاع (صدر %s وصالح 48 ساعة) — اطلب كوداً جديداً" % issued.isoformat())
     return payload[9:41]
 

@@ -809,12 +809,18 @@ class EmpLinkPage(_Base):
         row = QHBoxLayout(); row.setSpacing(12); bv.addLayout(row)
         f, v = glassui.section("📶 الشبكة المسموحة", None, "الربط والبصمة من شبكة الشركة فقط — إلا الأجهزة المستثناة")
         f.setStyleSheet(f.styleSheet() + "QFrame#gsec{border:2px solid #1F7A55}")
-        mh = QHBoxLayout(); self.net_lan = QRadioButton(T("📶 داخل الشركة فقط (الافتراضي)")); self.net_all = QRadioButton(T("🌐 داخل + خارج لكل الموظفين (غير موصى به)"))
+        mh = QHBoxLayout(); self.net_lan = QRadioButton(T("📶 تطبيق الموظف يعمل فقط من داخل شبكة الشركة (الافتراضي)")); self.net_all = QRadioButton(T("🌐 داخل + خارج لكل الموظفين (غير موصى به)"))
         for rb in (self.net_lan, self.net_all):
             rb.setStyleSheet("font-weight:800"); mh.addWidget(rb)
         mh.addStretch(); v.addLayout(mh)
         self.net_info = QLabel(""); self.net_info.setTextFormat(Qt.RichText); self.net_info.setWordWrap(True); v.addWidget(self.net_info)
         w, _ = row_item("⛔", "محاولة ربط أو بصمة من خارج الشبكة ← رفض + تسجيل في جدار الحماية"); v.addWidget(w)
+        # 100.30.2: ملاحظة + شبكات إضافية للشركة (فروع/VLAN بعناوين غير مألوفة)
+        note = QLabel(T("ℹ️ جوالات المدير لا تتأثر بهذا الخيار. كل محاولة من خارج الشبكة تُرفض قبل أي تحقق وتُسجَّل في سجل جدار الحماية (مرة كل 10 دقائق لكل عنوان) — بلا حظر تلقائي، فالموظف في بيته ليس مهاجماً. شبكة مزوّد الإنترنت 100.64.x.x لا تُعدّ شبكة الشركة."))
+        note.setObjectName("hint"); note.setWordWrap(True); v.addWidget(note)
+        nx = QHBoxLayout(); nx.addWidget(QLabel(T("🧩 شبكات إضافية للشركة (اختياري):")))
+        self.net_extra = QLineEdit(); self.net_extra.setLayoutDirection(Qt.LeftToRight); self.net_extra.setPlaceholderText("10.20.0.0/16, 172.31.5.0/24")
+        nx.addWidget(self.net_extra, 1); v.addLayout(nx)
         v.addWidget(QLabel("<b>%s</b>" % T("🌐 استثناء: أجهزة مسموح لها من الخارج")))
         self.xt = make_tbl(["الموظف", "الجهاز", "مسموح حتى"], [0, 1]); self.xt.setMinimumHeight(200); v.addWidget(self.xt)
         xb = QHBoxLayout(); xb.addWidget(icon_btn("+ إضافة جهاز للاستثناء", self.add_exc, "new", "", "", perm="automation"))
@@ -848,6 +854,7 @@ class EmpLinkPage(_Base):
         r = self.repo
         from .. import mobile
         (self.net_lan if netlink.emp_lan_only(r) else self.net_all).setChecked(True)
+        self.net_extra.setText(", ".join(str(n) for n in mobile.parse_lan_nets(r.setting("emp_lan_nets", ""))[0]))
         self.net_info.setText("📶 %s <span style='font-family:Consolas'>%s</span> · %s" % (T("شبكة الشركة:"), ".".join(mobile.lan_ip().split(".")[:3]) + ".0/24", T("اكتُشفت تلقائياً")))
         ex = netlink.ext_exceptions(self.state())
         put_rows(self.xt, [(d.get("name", ""), d.get("dev") or "—", ((d.get("pol") or {}).get("xuntil") or T("دائم"))) for _, d in ex], [did for did, _ in ex])
@@ -860,8 +867,15 @@ class EmpLinkPage(_Base):
     def save_net(self):
         if not self.need("automation"):
             return
+        from .. import mobile
+        nets, bad = mobile.parse_lan_nets(self.net_extra.text())
+        if bad:
+            return say(self, "شبكات غير صالحة أو واسعة جداً: %s\nاكتب الشبكة بصيغة 10.20.0.0/16 (لا تقبل أوسع من /8)." % "، ".join(bad), True, "الشبكة")
+        extra = ", ".join(str(n) for n in nets)
         self.repo.set_setting("emp_net", "lan" if self.net_lan.isChecked() else "all")
-        self.state().shield.log("config", "", "شبكة جوالات الموظفين: %s" % ("داخل الشركة فقط" if self.net_lan.isChecked() else "داخل + خارج"), "حُفظ", "", by=getattr(self.win, "user_name", "") or "المدير")
+        self.repo.set_setting("emp_lan_nets", extra)
+        self.state().shield.log("config", "", "شبكة جوالات الموظفين: %s" % ("داخل الشركة فقط" if self.net_lan.isChecked() else "داخل + خارج"), "حُفظ",
+                                ("شبكات إضافية: " + extra) if extra else "", by=getattr(self.win, "user_name", "") or "المدير")
         self.log("شبكة جوالات الموظفين"); say(self, "تم الحفظ.", False, "الشبكة")
 
     def add_exc(self):

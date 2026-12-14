@@ -167,7 +167,8 @@ def test_device_hours_window(monkeypatch):
 
 
 def test_policy_block_logged_not_counted_as_attack():
-    r = mk(); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
+    # 100.30.2: مع «داخل الشبكة فقط» (الافتراضي) يُرفض الطلب الخارجي قبل التوقيع من «جدار الشبكة» — هنا نختبر جدار الجهاز نفسه
+    r = mk(); r.set_setting("emp_net", "all"); eid = r.add_employee(code="5", name_ar="يوسف", hourly_rate=10, salary_type="hourly")
     st = mobile.State(r); tok, v = st.emp_qr_new(eid)
     out = st.emp_pair_qr(tok, "x", mobile.CERT_APP_SHA256, "192.168.1.9", v); did, sec = out["emp_device_id"], out["secret"]
     assert mobile.set_device_pol(st, did, {"ext": False})
