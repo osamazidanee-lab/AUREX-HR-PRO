@@ -15,7 +15,8 @@ ROLES = {
     "hr": ("مدير موارد بشرية", ["employees", "employees.edit", "employees.salary", "departments", "shifts", "leaves", "leaves.approve", "loans", "adjust", "reports", "punch.manual", "export", "devices"]),
     "accountant": ("محاسب رواتب", ["employees", "employees.salary", "reports", "payroll", "payroll.rules", "loans", "adjust", "export"]),
     "supervisor": ("مشرف حضور", ["employees", "shifts", "leaves", "devices", "devices.ops", "reports", "punch.manual"]),
-    "viewer": ("مشاهدة فقط", ["employees", "reports", "devices"]),
+    "viewer": ("مشاهدة فقط", ["employees", "reports", "devices", "-act.*.add", "-act.*.edit", "-act.*.delete", "-act.*.approve"]),
+    "data_entry": ("مدخل بيانات", ["employees", "employees.edit", "employees.add", "departments", "leaves", "punch.manual", "reports", "export", "-act.*.delete"]),
     "custom": ("مخصّص", []),
 }
 
@@ -32,6 +33,7 @@ EXT = tuple(IMPLIED)
 SECTION_GROUP = "ظهور الأقسام (تحكم تفصيلي بكل قسم)"
 FREE_SECTIONS = ("guide", "help", "contactus")          # متاحة للجميع دائماً
 SECTION_BASE = {}
+MENU_GROUPS = []          # 100.32.0: [(اسم المجموعة، (مفاتيح الأقسام))] بترتيب القائمة — تضبطها الواجهة
 
 
 def sec(key):
@@ -79,6 +81,7 @@ def encode(checked):
             ext.append(k)
         elif IMPLIED[k] in checked:
             ext.append("-" + k)
+    ext += sorted(k for k in checked if str(k).startswith("-act."))        # 100.32.0: منع عملية داخل قسم
     return legacy, ",".join(ext)
 
 
@@ -161,13 +164,59 @@ def templates(repo):
         return {}
 
 
+# ---- 100.32.0: صلاحية كل عملية داخل كل قسم (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير).
+# الافتراضي «مسموح» (نفس سلوك المستخدمين الحاليين)، والمدير يمنع عملية بعينها بتخزين «-act.<القسم>.<العملية>» بعمود perms_x،
+# أو «-act.*.<العملية>» لمنعها بكل الأقسام (أدوار جاهزة مثل «مشاهدة فقط» و«مدخل بيانات»).
+ACTIONS = (("add", "إضافة"), ("edit", "تعديل"), ("delete", "حذف"), ("approve", "اعتماد"), ("export", "طباعة وتصدير"))
+APPROVE_SECTIONS = ("leaves", "loans", "adjust", "esign", "payroll", "eos")
+
+
+def act_key(section, action):
+    return "act.%s.%s" % (section, action)
+
+
+def act_ok(granted, section, action):
+    if "*" in granted or not section or not action:
+        return True
+    return not ({"-" + act_key(section, action), "-" + act_key("*", action)} & set(granted))
+
+
+def action_of(key):
+    """صلاحية قديمة → نوع العملية (للمنع التفصيلي داخل القسم)."""
+    k = str(key or "")
+    if k == "export":
+        return "export"
+    for suf, a in ((".add", "add"), (".delete", "delete"), (".approve", "approve"), (".edit", "edit"), (".ops", "edit"), (".manual", "add")):
+        if k.endswith(suf):
+            return a
+    return None
+
+
+_TXT = (("delete", ("حذف", "Delete")), ("approve", ("اعتماد", "موافقة", "رفض", "Approve", "Reject")),
+        ("export", ("طباعة", "PDF", "Excel", "تصدير", "Print", "Export")), ("edit", ("تعديل", "Edit")),
+        ("add", ("إضافة", "جديد", "استيراد", "Add", "New", "Import")))
+
+
+def action_of_text(text):
+    """نص زر → نوع العملية (حذف قبل الإضافة: «حذف المحدد» لا تُعدّ إضافة)."""
+    t = str(text or "")
+    for a, words in _TXT:
+        if any(w in t for w in words):
+            return a
+    return None
+
+
+def denied_acts(granted):
+    return {x for x in granted if str(x).startswith("-act.")}
+
+
 def save_template(repo, name, checked):
     import json
     name = (name or "").strip()
     if not name or len(name) > 40:
         raise ValueError("اسم القالب مطلوب (حتى 40 حرفاً)")
     d = templates(repo)
-    d[name] = sorted(k for k in checked if k in ALL)
+    d[name] = sorted(k for k in checked if k in ALL or str(k).startswith("-act."))
     repo.set_setting("role_templates", json.dumps(d, ensure_ascii=False))
 
 

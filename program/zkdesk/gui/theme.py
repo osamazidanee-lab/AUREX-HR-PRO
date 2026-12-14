@@ -823,7 +823,9 @@ def apply(app, dark=False):
         _FILTER.append(_Restyler()); app.installEventFilter(_FILTER[0])
     base = royal(QSS + PAGE_QSS.replace("@TICK@", '"%s"' % _TICK[0]) + LIGHT_QSS) + ROYAL_QSS
     app.setPalette(_palette(app, DARK))
-    app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS)
+    from . import scrollfx                      # 100.32.0: شريط تمرير ذهبي + «↑ للأعلى» بكل الصفحات الطويلة
+    scrollfx.install(app)
+    app.setStyleSheet((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS)
     for w in app.allWidgets():
         _restyle(w); QWidget.update(w)
 

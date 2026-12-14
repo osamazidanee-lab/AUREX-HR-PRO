@@ -384,6 +384,8 @@ class LoginDialog(QDialog):
             except Exception:
                 pass
             return msg(self, "خارج ساعات الدخول", "حسابك مسموح له بالدخول فقط بين %s." % str(r.get("login_hours")).replace("-", " و "), True)
+        if not self._forced_change(r, u):              # 100.32.0: «يغيّر كلمة السر أول ما يدخل»
+            return
         self.user = r
         try:
             self.db.x("UPDATE users SET fail_count=0, locked_until='' WHERE id=?", (r["id"],))
@@ -400,6 +402,44 @@ class LoginDialog(QDialog):
             else:
                 vault.forget("login_user"); vault.forget("login_pass")
         self.accept()
+
+
+def _force_key(u):
+    return "cfg_pwforce_" + str(u or "").strip().lower()
+
+
+def _forced_change(self, r, u):
+    """إذا المدير فعّل «يغيّر كلمة السر أول ما يدخل»: نافذة كلمة سر جديدة قبل الدخول. يرجع True للمتابعة."""
+    try:
+        row = self.db.one("SELECT v FROM meta WHERE k=?", (_force_key(u),))
+    except Exception:
+        row = None
+    if not row or str(row["v"]) != "1":
+        return True
+    from PySide6.QtWidgets import QLineEdit as _LE
+    from zkapp import security
+    d = QDialog(self); d.setWindowTitle(T("كلمة سر جديدة")); d.setMinimumWidth(420); v = QVBoxLayout(d)
+    t = QLabel("🔑 " + T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
+    p1, p2 = _LE(), _LE()
+    for w_, ph in ((p1, "كلمة السر الجديدة"), (p2, "تأكيد كلمة السر")):
+        w_.setEchoMode(_LE.Password); w_.setPlaceholderText(T(ph)); v.addWidget(w_)
+    err = QLabel(""); err.setStyleSheet("color:#DC2626;font-weight:800"); err.setWordWrap(True); v.addWidget(err)
+    ok = QPushButton(T("حفظ والدخول")); ok.setObjectName("primary"); v.addWidget(ok)
+
+    def go():
+        a, b = p1.text(), p2.text()
+        bad = security.strong_enough(a, u) if a else T("اكتب كلمة السر")
+        if not bad and a != b:
+            bad = T("كلمة السر والتأكيد مش متطابقين")
+        if bad:
+            return err.setText(T(bad))
+        self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(a), r["id"]))
+        self.db.x("UPDATE meta SET v='' WHERE k=?", (_force_key(u),)); d.accept()
+    ok.clicked.connect(go)
+    return d.exec() == QDialog.Accepted
+
+
+LoginDialog._forced_change = _forced_change
 
 
 class ExitDialog(QDialog):
@@ -551,6 +591,7 @@ def _plain(name):
 
 
 perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items()})      # 100.16.0: صلاحية ظهور لكل قسم
+perms.MENU_GROUPS = [(g, tuple(k for k in keys if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
 
 
 class _NavTab(QToolButton):
@@ -843,7 +884,11 @@ class MainWindow(QMainWindow):
     def _build_page(self, key, make):
         """يبني صفحة عند أول طلب لها ويضعها مكان العنصر المحجوز بنفس الترتيب."""
         title, ic, c1, c2, perm, sub = SECTIONS[key]
-        w = make(); w.can = (lambda k, _s=key: k == "guide" or perms.page_can(self.granted, _s, k)); w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
+        w = make()
+        # 100.32.0: فوق صلاحية القسم، المدير يقدر يمنع عملية بعينها داخله (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)
+        w.can = (lambda k, _s=key: k == "guide" or (perms.page_can(self.granted, _s, k) and perms.act_ok(self.granted, _s, perms.action_of(k))))
+        w.can_act = (lambda a, _s=key: perms.act_ok(self.granted, _s, a)); w.section_key = key
+        w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):
             w.set_icon(ic, c1, c2)
@@ -1446,7 +1491,7 @@ class MainWindow(QMainWindow):
         hb.devices.pull_now.connect(self._pull_now); hb.quick.action.connect(self._quick_action)
         self._feed_busy = False
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)                 # 100.31.0: على مقاس الشاشة بلا تمرير
+        sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)                # 100.31.0: على مقاس الشاشة بلا تمرير
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
         self.home_scroll = sc
         return sc

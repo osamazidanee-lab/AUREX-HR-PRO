@@ -162,7 +162,7 @@ class EmployeeReportDialog(QDialog):
             k = x.property("perm")
             if k and not self.can(k):
                 x.setEnabled(False)
-        self.data = None; self.load(); add_image_buttons(self)
+        self.data = None; self.load(); from . import exportbar; exportbar.unify(self)
 
     def period(self, key):
         t = date.today()
@@ -212,7 +212,7 @@ class EmployeeReportDialog(QDialog):
         if not self._out():
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-        doc = QTextDocument(); doc.setHtml(sheet_html(self.repo, self.emp, *self.range())); pr = QPrinter(QPrinter.HighResolution)
+        doc = QTextDocument(); doc.setHtml(sheet_html(self.repo, self.emp, *self.range())); pr = QPrinter(QPrinter.HighResolution); pages.pick_printer(pr)
         if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
             pdf.print_doc(doc, pr)
 
@@ -445,7 +445,7 @@ class ContractsPage(pages.Page):
             r.addWidget(pages.icon_btn(text, fn, ic, "", "", perm=perm))
         self.v.addLayout(r)
         self.t = pages.make_table(self.HEAD); self.t.doubleClicked.connect(lambda *_: self.edit()); self.v.addWidget(self.t, 1); self.rows = []
-        QTimer.singleShot(0, lambda: add_image_buttons(self))
+        from . import exportbar as _eb; QTimer.singleShot(0, lambda: _eb.unify(self))
 
     def refresh(self):
         q = self.q.text().strip().lower()
@@ -481,7 +481,7 @@ class ContractsPage(pages.Page):
         c, h = self._html()
         if c and self.need("export"):
             from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-            doc = QTextDocument(); doc.setHtml(h); pr = QPrinter(QPrinter.HighResolution)
+            doc = QTextDocument(); doc.setHtml(h); pr = QPrinter(QPrinter.HighResolution); pages.pick_printer(pr)
             if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
                 pdf.print_doc(doc, pr)
 

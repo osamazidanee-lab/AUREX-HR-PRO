@@ -76,9 +76,12 @@ class ShiftsPage(Page):
             top = QHBoxLayout(); bar = QFrame(); bar.setFixedSize(6, 40); bar.setStyleSheet("background:%s;border-radius:3px" % col); top.addWidget(bar)
             info = QVBoxLayout(); info.setSpacing(0)
             nm = QLabel(s["name"]); nm.setStyleSheet("font-size:17px;font-weight:900;color:#0B1B3F"); info.addWidget(nm)
-            dur = ((_m(s["end_t"]) - _m(s["start_t"])) % 1440 or 1440) / 60.0
+            mins = (_m(s["end_t"]) - _m(s["start_t"])) % 1440 or 1440
             night = " · تعبر منتصف الليل" if _m(s["end_t"]) <= _m(s["start_t"]) else ""
-            sub = QLabel("‎%s – %s‎ · %g ساعات%s" % (s["start_t"], s["end_t"], dur, night)); sub.setStyleSheet("font-size:12px;color:#475569"); info.addWidget(sub)
+            dur = ("%d ساعات" % (mins // 60)) if mins % 60 == 0 else ("%d:%02d ساعة" % (mins // 60, mins % 60))     # 100.32.0: بدل 0.133333
+            warn = "  ⚠ أقل من ساعة — تأكد من الوقت" if mins < 60 else ""
+            sub = QLabel("‎%s – %s‎ · %s%s%s" % (s["start_t"], s["end_t"], dur, night, warn))
+            sub.setStyleSheet("font-size:12px;color:%s" % ("#B91C1C;font-weight:800" if warn else "#475569")); info.addWidget(sub)
             top.addLayout(info); top.addStretch()
             top.addWidget(chip("%d موظف" % n_of.get(s["id"], 0), "#1D4ED8", "#EEF4FF"))
             ed = QPushButton("تعديل"); ed.setProperty("perm", "shifts"); ed.clicked.connect(lambda _=False, x=s: self.on_edit(x)); top.addWidget(ed)
@@ -87,7 +90,7 @@ class ShiftsPage(Page):
             chips = QHBoxLayout(); chips.setSpacing(6)
             wk = "، ".join(A.DAYS_AR[int(k)] for k in str(s.get("weekend") or "").split(",") if k.strip().isdigit()) or "لا يوجد"
             for txt, fg, bg in (("سماح التأخير %s د" % s["grace_min"], "#B45309", "#FFFBEB"), ("استراحة %s د" % s["break_min"], "#047857", "#ECFDF5"),
-                                ("الإضافي × %s" % s["ot_mult"], "#6D28D9", "#F5F3FF"), ("العطلة: %s" % wk, "#475569", "#F1F5F9")):
+                                (("الإضافي × %g" % float(s["ot_mult"])) if float(s["ot_mult"] or 0) else "الإضافي: يدوي", "#6D28D9", "#F5F3FF"), ("العطلة: %s" % wk, "#475569", "#F1F5F9")):
                 chips.addWidget(chip(txt, fg, bg))
             if not s.get("active", 1):
                 chips.addWidget(chip("غير مفعّلة", "#B91C1C", "#FEF2F2"))

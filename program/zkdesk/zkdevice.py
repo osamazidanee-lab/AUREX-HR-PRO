@@ -340,7 +340,7 @@ def enroll_user(dev, uid, factory=None):
         return {"ok": False, "msg": str(e)}
     finally:
         if c:
-            _bye(c)
+            _back_to_verify(c); _bye(c)
 
 
 def enroll_employee(repo, dev, emp, finger=0, factory=None):
@@ -366,19 +366,69 @@ def enroll_employee(repo, dev, emp, finger=0, factory=None):
             c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=code, card=card)
         elif str(have[uid].user_id) != code:
             return {"ok": False, "msg": "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, have[uid].user_id)}
-        ok = bool(c.enroll_user(uid=uid, temp_id=finger, user_id=code))
+        if finger == FACE_ID:
+            ok = _enroll_face(c, uid, code)
+        else:
+            ok = bool(c.enroll_user(uid=uid, temp_id=finger, user_id=code))
     except Exception as e:
         return {"ok": False, "msg": str(e)}
     finally:
         if c:
-            _bye(c)
+            _back_to_verify(c); _bye(c)
     if ok:
         try:
             repo.update_employee(emp["id"], device_uid=uid)
         except Exception:
             pass
-    hint = " (تأكد أن الجهاز يدعم بصمة الوجه)" if finger == FACE_ID else ""
+    hint = (" إذا وقف الموظف قدّام الكاميرا ولسا ما ظهر، اسحب المستخدمين للتأكد. الجهاز رجع لوضع البصم العادي، والبصمة القديمة ما انمسحت."
+            if finger == FACE_ID else "")
     return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد البصمة خلال المهلة أو أُلغي التسجيل على الجهاز." + hint}
+
+
+def _back_to_verify(c):
+    """100.32.0: بعد أي تسجيل (نجح أو فشل أو انقطع) يرجع الجهاز لوضع البصم العادي. قبل هيك لو انقطع تسجيل الوجه بالنص
+    كان الجهاز يضل عالق بوضع التسجيل فما تفتح لا البصمة ولا الوجه لحد ما يطفي ويشتغل."""
+    for fn in ("cancel_capture", "verify_user", "reg_event"):
+        try:
+            f = getattr(c, fn, None)
+            if f:
+                f(0) if fn == "reg_event" else f()
+        except Exception:
+            pass
+
+
+def _face_count(c):
+    try:
+        c.read_sizes(); return int(getattr(c, "faces", 0) or 0)
+    except Exception:
+        return None
+
+
+def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None):
+    """100.32.0: تسجيل الوجه بطريقة خاصة — دالة pyzk للتسجيل مصمّمة للإصبع (تستنى 3 لمسات) فكانت تتلخبط مع الوجه
+    وتقطع الاتصال والجهاز بوضع التسجيل. هون نبعث أمر بدء التسجيل للوجه فقط، ثم نراقب عدد الوجوه المسجّلة على الجهاز
+    حتى يزيد (نجاح) أو تنتهي المهلة. تسجيل الوجه لا يمس قوالب الأصابع (رقم القالب 50 منفصل)."""
+    import time
+    from struct import pack
+    send = getattr(c, "_ZK__send_command", None)
+    if send is None:                                     # كائن بديل (اختبارات/أجهزة أخرى): الطريق العادي
+        return bool(c.enroll_user(uid=uid, temp_id=FACE_ID, user_id=code))
+    from zk import const
+    before = _face_count(c)
+    try:
+        c.cancel_capture()
+    except Exception:
+        pass
+    r = send(const.CMD_STARTENROLL, pack("<24sbb", str(code).encode(), FACE_ID, 1))
+    if not (r or {}).get("status"):
+        raise RuntimeError("الجهاز رفض بدء تسجيل الوجه — غالباً الموديل لا يدعم التسجيل عن بُعد. سجّل الوجه من الجهاز ثم اسحب المستخدمين.")
+    t0 = time.time(); sleep = sleep or time.sleep
+    while time.time() - t0 < wait:
+        sleep(step)
+        n = _face_count(c)
+        if before is not None and n is not None and n > before:
+            return True
+    return False
 
 
 FACE_ID = 50          # رقم «الإصبع» الذي تستعمله أجهزة ZKTeco لتسجيل الوجه (StartEnroll FingerID=50)
