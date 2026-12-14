@@ -78,12 +78,20 @@ def test_long_text_elides_instead_of_cutting():
     b.show(); b.resize(400, 30); app.processEvents(); assert b.text() == "Pull now from all devices"
 
 
-def test_strip_titles_not_cut_on_wide_screen():
+def test_strip_text_never_cut_mid_word():
+    """أي نص سطر واحد بشريط التنبيهات إما يتسع كاملاً أو يُختصر بـ«…» مع النص الكامل بالتلميح (عرض الخط يختلف بين الأجهزة)."""
     try:
-        sc, hb = _body("en", 1860, 880)
-        cut = [w.text() for w in hb.strip.findChildren(QLabel) if isinstance(w, homecards.ElideLabel) and w.isVisibleTo(hb) and w.objectName() == "cardtitle"
-               and w.fontMetrics().horizontalAdvance(w.text()) > w.width() + 2]
-        assert len(cut) <= 1, cut
+        for lang, w, h in (("en", 1860, 880), ("en", 1306, 630), ("ar", 1306, 630)):
+            sc, hb = _body(lang, w, h)
+            bad = []
+            for lb in hb.strip.findChildren(QLabel):
+                if not lb.isVisibleTo(hb) or not lb.text() or lb.wordWrap() or "<" in lb.text():
+                    continue
+                if lb.fontMetrics().horizontalAdvance(lb.text()) > lb.width() + 2:
+                    if not isinstance(lb, homecards.ElideLabel) or lb.toolTip() != lb.text():
+                        bad.append(lb.text())
+            assert not bad, (lang, w, bad)
+            sc.hide(); sc.deleteLater(); app.processEvents()
     finally:
         i18n._LANG[:] = [None, None, 0.0]
 
