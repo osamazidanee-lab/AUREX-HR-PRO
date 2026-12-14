@@ -457,7 +457,9 @@ class State:
             return
         what = "محاولة ربط جوال موظف" if path.startswith(API + "/pair/emp") else ("طلب من جوال %s" % d.get("name", "") if d and d.get("active") else "طلب من تطبيق الموظف")
         self.emp_outside(ip, what)
-        raise ApiError(403, netlink.LAN_ONLY_MSG, LAN_ONLY_CODE)
+        # طلبات جوال مربوط تأخذ 503 لا 403: تطبيق الموظف (حتى 2.2.0) يحذف البصمات المخزّنة أوفلاين عند أي 4xx غير
+        # 401/429، أما 5xx فيبقيها ويعيد إرسالها لما يرجع الجوال لشبكة الشركة. الرسالة العربية تظهر في الحالتين.
+        raise ApiError(403 if path.startswith(API + "/pair/emp") else 503, netlink.LAN_ONLY_MSG, LAN_ONLY_CODE)
 
     def emp_pair(self, code, pin, dev, ip):
         """ربط جوال الموظف بسجله مباشرة (بلا موافقة يدوية — الرمز الشخصي الصحيح هو نفسه التفويض)،

@@ -78,7 +78,9 @@ def test_every_employee_request_refused_from_outside_before_auth(method, path, m
         monkeypatch.setattr(st, fn, boom)
     with pytest.raises(mobile.ApiError) as e:
         mobile.handle(st, method, path, b'{"code":"5","pin":"1234"}', {}, PUB)
-    assert e.value.status == 403 and e.value.code == "lan_only" and e.value.msg == netlink.LAN_ONLY_MSG
+    # الربط 403؛ طلبات الجوال المربوط 503 حتى لا يحذف التطبيق القديم بصمات الأوفلاين المخزّنة
+    want = 403 if path.startswith("/api/v1/pair/emp") else 503
+    assert e.value.status == want and e.value.code == "lan_only" and e.value.msg == netlink.LAN_ONLY_MSG
     assert "داخل الشركة" in e.value.msg and "Wi-Fi" in e.value.msg
     assert not st.shield.is_banned(PUB) and not st.shield.fails and not st.fails     # لا يُحتسب محاولة اختراق
 
@@ -154,7 +156,7 @@ def test_json_error_body_has_arabic_message_and_code():
         def end_headers(self): pass
     s = Stub(); mobile._H._do(s, "POST")
     j = json.loads(s.wfile.getvalue().decode("utf-8"))
-    assert s.sent == [403] and j == {"error": netlink.LAN_ONLY_MSG, "code": "lan_only"}
+    assert s.sent == [503] and j == {"error": netlink.LAN_ONLY_MSG, "code": "lan_only"}
 
 
 # ------------------------------------------------------------------ الربط الخارجي
