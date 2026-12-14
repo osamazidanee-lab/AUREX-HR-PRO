@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.31.4"
+VERSION = "100.32.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -863,6 +863,11 @@ class MainWindow(QMainWindow):
             self._nl_timer = QTimer(self); self._nl_timer.timeout.connect(self._netlink_tick); self._nl_timer.start(5 * 60000)   # 100.25.0
             QTimer.singleShot(90000, self._netlink_tick)
         self._net_timer = QTimer(self); self._net_timer.timeout.connect(self._net_beat); self._net_timer.start(60000); QTimer.singleShot(1500, self._net_beat)
+        try:                                            # 100.32.0: تعديلات الأجهزة الثانية تظهر هون خلال ثوانٍ
+            from . import livesync
+            self._livesync = livesync.LiveSync(self)
+        except Exception:
+            self._livesync = None
         self._lock = cloud_ui.LockOverlay(self); self._cloud_locked = False         # 100.23.0: التحكم السحابي من المالك
         self._cloud_timer = QTimer(self); self._cloud_timer.timeout.connect(self._cloud_tick); self._cloud_timer.start(30 * 60000)
         QTimer.singleShot(20000, lambda: self._cloud_tick(force=True))

@@ -579,7 +579,7 @@ class Page(QWidget):
         """100.32.0: منع عملية بعينها بهذا القسم (من نافذة المستخدم) — رسالة واضحة بدل ما يصير شي."""
         if self.can_act(action):
             return True
-        say(self, "ما عندك صلاحية %s بهذا القسم — اطلبها من المدير." % dict(perms.ACTIONS).get(action, action), True, "صلاحيات")
+        say(self, T("ما عندك صلاحية %s بهذا القسم — اطلبها من المدير.") % T(dict(perms.ACTIONS).get(action, action)), True, "صلاحيات")
         try:
             self.repo.audit(self.username, "محاولة %s مرفوضة (صلاحيات) — %s" % (dict(perms.ACTIONS).get(action, action), getattr(self, "section_key", "")))
         except Exception:

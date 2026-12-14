@@ -2246,3 +2246,221 @@ for _l in _P313.strip("\n").splitlines():
         EXTRA[_a] = _b
 EXTRA["سيتوقف السيرفر: سحب البصمات التلقائي وتيليجرام وخادم الجوال.\nالأجهزة الفرعية تبقى تعمل على قاعدة البيانات. هل تريد الخروج نهائياً؟"] = \
     "The server will stop: automatic punch download, Telegram and the mobile server.\nClient PCs keep working on the database. Exit completely?"
+
+
+# 100.32.0: التصدير والطباعة، الصلاحيات لكل عملية، الدوام الخاص، أجهزة البصمة، التحديث بين الأجهزة + نصوص قديمة ناقصة
+_P320 = """
+الطابعة المختارة «%s» مش طابعة حقيقية — بتحفظ ملف بدل ما تطبع. اختار طابعتك من القائمة.|The selected printer “%s” is not a real printer — it saves a file instead of printing. Choose your printer from the list.
+معاينة|Preview
+هذا التقرير ما إله ملف Excel|This report has no Excel file
+%d صفحة|%d page(s)
+ما في محتوى للعرض|Nothing to show
+تقرير|Report
+تصدير وطباعة|Export & print
+معاينة على الشاشة|Preview on screen
+حفظ كصورة|Save as image
+للأعلى|Top
+في المزيد تحت|More below
+تحدّثت البيانات من جهاز آخر|Data updated from another computer
+تعذّر %d من %d: %s|Failed %d of %d: %s
+👥 تطبيق على عدة موظفين / الكل|👥 Apply to several employees / all
+👥 تطبيق على %d موظف (اضغط للتغيير)|👥 Applied to %d employees (click to change)
+تعديل مستخدم|Edit user
+المدير يتحكّم بكل زر بكل قسم|The admin controls every button in every section
+إظهار / إخفاء|Show / hide
+محفوظة ومشفّرة — ما بتنعرض للأمان|Saved encrypted — never shown, for security
+توليد كلمة سر|Generate password
+يغيّر كلمة السر أول ما يدخل|Must change password at first sign-in
+قالب|Template
+حفظ كدور جديد|Save as new role
+حذف القالب|Delete template
+يظهر|Visible
+الصلاحيات حسب القسم|Permissions by section
+صلاحيات عامة وحسّاسة|General & sensitive permissions
+الأقسام اللي بيشوف موظفيها|Departments whose employees they see
+أقصى مبلغ لسلفة أو مكافأة|Maximum amount for a loan or bonus
+القيود|Restrictions
+حفظ المستخدم|Save user
+ضعيفة|Weak
+متوسطة|Medium
+قوية ✓|Strong ✓
+حرف|chars
+✓ متطابقة|✓ Match
+✗ مش متطابقة|✗ Don't match
+الرواتب والأجور|Salaries & wages
+الهوية والهاتف|ID & phone
+بيشوف %d قسم من %d.|Sections visible: %d of %d.
+بيقدر:|Can:
+ممنوع:|Not allowed:
+قالب دور|Role template
+اسم القالب (مثال: مشرف الفرع الشمالي):|Template name (e.g. North branch supervisor):
+لا يوجد مفتاح للتحقق على هذا الجهاز|No verification key on this computer
+⚠️ السجل عُدّل خارج البرنامج: %d سطر مكسور (أرقام: %s)|⚠️ The log was changed outside the program: %d broken rows (IDs: %s)
+✅ السجل سليم: %d سطر موقّع|✅ Log intact: %d signed rows
+ — %d سطر غير موقّع (أجهزة بنسخة أقدم أو إدخال مباشر بالقاعدة)| — %d unsigned rows (older versions or direct database entry)
+ — %d سطر قديم قبل التوقيع| — %d old rows from before signing
+تم تحديد %d موظفين|%d employees selected
+الإجراءات أدناه تُطبَّق على كل المحدَّدين|The actions below apply to all selected
+رقم %s|No. %s
+و %d آخرين...|and %d more...
+حذف نهائي|Delete permanently
+سيُحذف هؤلاء الموظفون نهائياً:|These employees will be deleted permanently:
+سيُحذف هذا الموظف نهائياً:|This employee will be deleted permanently:
+لا توجد سجلات مرتبطة|No linked records
+سيُحذف معهم من كل البرنامج:|Also deleted from the whole program:
+احذفهم أيضاً من أجهزة البصمة (%d جهاز) مع بصماتهم المسجّلة عليها|Also delete them from the fingerprint devices (%d devices) with their enrolled prints
+لإرجاع موظف محذوف لاحقاً: أضفه يدوياً بنفس رقمه ثم أرسله للجهاز.|To bring a deleted employee back later: add them again with the same number, then send to the device.
+أفهم أن الحذف نهائي ولا يمكن التراجع عنه|I understand deletion is permanent and cannot be undone
+المزيد|More
+تصدير كامل Excel (للاستيراد)|Full Excel export (for import)
+جارٍ تحميل الموظفين...|Loading employees...
+تم حذف %d موظف نهائياً من كل البرنامج.|%d employees deleted permanently from the program.
+حُذفوا أيضاً من أجهزة البصمة: %s|Also deleted from the devices: %s
+تعذّر الحذف من بعض الأجهزة (لن يُسحبوا منها مجدداً على كل حال):|Could not delete from some devices (they won't be pulled again anyway):
+سنة|year
+شهر|month
+دوام خاص لهذا الموظف|Custom schedule for this employee
+حسب الورديات|By shifts
+سريع:|Quick:
+لـ|to
+نسخ أول يوم دوام لكل الأيام|Copy first work day to all days
+أيام الدوام (المضوّي = دوام · المطفي = راحة)|Work days (lit = work · off = rest)
+ليس لديك صلاحية تعديل وقت الدوام|You don't have permission to edit working hours
+أسماء الورديات|Shift names
+بالأسبوع|per week
+أيام دوام|work days
+على نظام تناوب «%s» — الأيام والأوقات حسب دورة التناوب.|On rotation “%s” — days and times follow the rotation cycle.
+على وردية|On shift
+ما في ورديات معرّفة — الدوام الافتراضي 08:00–16:00.|No shifts defined — default hours 08:00–16:00.
+المهارات|Skills
+اللغات|Languages
+العهد|Custody items
+ملخص الراتب الشهري المتوقع|Expected monthly salary summary
+الصافي التقديري|Estimated net
+مفعّل|Enabled
+يُخصم منه بنسبة أيام الغياب|Reduced by absence days
+المبلغ الشهري (₪)|Monthly amount (₪)
+يدخل ضمن البدلات ويظهر منفصلاً بالقسيمة|Counted in allowances and shown separately on the payslip
+تطبيق نفس البدل على آخرين:|Apply the same allowance to others:
+إجمالي البدلات (يدخل بكشف الراتب)|Total allowances (goes to payroll)
+تقدير: أجر الساعة × ساعات اليوم × أيام الشهر|Estimate: hourly rate × daily hours × month days
+حساب بنكي إضافي|Extra bank account
+نسبة من صافي الراتب|Share of net salary
+إضافة حساب بنكي|Add bank account
+مجموع النسب|Total of shares
+يجب أن يساوي 100% عند وجود أكثر من حساب|Must equal 100% when there is more than one account
+اكتب كلمة المرور (أرقام) أولاً.|Type the password (digits) first.
+جارٍ الإرسال إلى الجهاز...|Sending to the device...
+فشل|Failed
+أُزيلت كلمة المرور من الجهاز.|Password removed from the device.
+تم تعيين كلمة المرور على الجهاز.|Password set on the device.
+الجهاز الآن بوضع تسجيل الوجه. اطلب من الموظف النظر إلى الجهاز حسب توجيهه...|The device is now in face enrollment. Ask the employee to look at the device as it guides...
+الجهاز الآن بوضع التسجيل. اطلب من الموظف وضع إصبعه على الجهاز عدة مرات حسب توجيه الجهاز...|The device is now enrolling. Ask the employee to place a finger several times as the device guides...
+فشل التسجيل|Enrollment failed
+الأكثر استعمالاً|Most used
+لا توجد بصمات مسجَّلة لهذا الموظف بعد.|No punches recorded for this employee yet.
+رقم المستخدم على جهاز البصمة (0 = نفس رقم الموظف)|User number on the device (0 = same as employee number)
+رقم البصمة على الجهاز|Device user number
+تسجيل البصمة الآن|Enroll fingerprint now
+تسجيل بصمة الوجه|Enroll face
+تعيين كلمة المرور على الجهاز|Set password on the device
+إزالة كلمة المرور|Remove password
+الإصبع|Finger
+كلمة مرور الجهاز|Device password
+احفظ الموظف أولاً ثم سجّل بصمته.|Save the employee first, then enroll.
+لا يوجد جهاز بصمة مضاف.|No fingerprint device added.
+ليس لديك صلاحية عمليات الأجهزة.|You don't have permission for device operations.
+نوع المستخدم|User type
+لون الموظف بالجداول (حسب الجهاز أو يدوي)|Employee color in tables (by device or manual)
+لا توجد بصمات على أي جهاز بعد.|No punches on any device yet.
+غير معروف|Unknown
+آخر بصمة|Last punch
+لا توجد تسجيلات.|No records.
+ما عندك صلاحية لهذا — اطلبها من المدير|You don't have permission for this — ask the admin
+رقم|No.
+تعديل موظف|Edit employee
+الافتراضية|Default
+ليس لديك صلاحية رؤية هذا الحقل|You don't have permission to see this field
+لون خاص|Custom color
+اللون المختار|Selected color
+بلا لون (يُختار تلقائياً)|No color (chosen automatically)
+الدقيقة|Minute
+الصبح|morning
+الظهر|noon
+العصر|afternoon
+المسا|evening
+بالليل|night
+0 = الإضافي ما بينحسب تلقائياً من البصمات (بتدخله يدوي بالرواتب) · 1.5 = ساعة الإضافي بساعة ونص من الأجر|0 = overtime is not calculated automatically from punches (enter it manually in payroll) · 1.5 = each overtime hour pays 1.5× the hourly rate
+مدة الوردية %d دقيقة فقط — هل الوقت صحيح؟ (مثلاً 08:00 وليس 00:08)|The shift is only %d minutes — is the time right? (e.g. 08:00, not 00:08)
+موظفو الجهاز وطرق دخولهم|Device employees and their sign-in methods
+قراءة من الجهاز|Read from device
+🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع|🟢 enrolled · ⚪ not enrolled — click the icon to enroll · number = fingers
+إصبع|Finger
+رمز|PIN
+كارت|Card
+موظفو «%s» وطرق دخولهم|Employees of “%s” and their sign-in methods
+آخر قراءة من الجهاز: %s|Last read from the device: %s
+اضغط «قراءة من الجهاز» لعرض المسجّل فعلاً على الجهاز — قبلها بيظهر الكارت ورقم البصمة من ملف الموظف بس.|Click “Read from device” to see what is really enrolled — until then only the card from the employee file is shown.
+مسجّل — اضغط لإعادة التسجيل|Enrolled — click to enroll again
+الجهاز ما بيدعمها|Not supported by the device
+مش مسجّل — اضغط لتسجيله|Not enrolled — click to enroll
+ما في طريقة دخول!|No sign-in method!
+أي طريقة مسجّلة بتفتح|Any enrolled method opens
+أي إصبع لـ «%s»؟|Which finger for “%s”?
+رقم الكارت|Card number
+رقم كارت «%s» (قرّب الكارت من القارئ أو اكتب الرقم):|Card number for “%s” (tap the card on the reader or type the number):
+كلمة مرور (أرقام) للموظف «%s» على الجهاز:|Device password (digits) for “%s”:
+إرسال الموظفين إلى الجهاز|Send employees to the device
+موظف محدَّد|Selected employee
+بعد الضغط «موافق» يدخل جهاز البصمة بوضع تسجيل إصبع جديد لهذا الموظف مباشرة — اطلب منه الوقوف عند الجهاز فوراً ووضع إصبعه (عادة 3 مرات) حسب تعليمات الجهاز.|After you press OK the device starts enrolling a new finger for this employee — ask them to stand at the device and place the finger (usually 3 times) as it guides.
+ملف تحويل الرواتب للبنك|Bank salary transfer file
+حفظ ملف البنك|Save bank file
+رمز التحقق المطبوع على القسيمة (مثل AX-1A2B-3C4D):|Verification code printed on the payslip (e.g. AX-1A2B-3C4D):
+المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.|The admin asked you to choose a new password before signing in.
+حفظ والدخول|Save & sign in
+اكتب كلمة السر|Type the password
+كلمة السر والتأكيد مش متطابقين|Password and confirmation don't match
+كلمة السر والتأكيد مش متطابقين.|Password and confirmation don't match.
+ما عندك صلاحية %s بهذا القسم — اطلبها من المدير.|You don't have %s permission in this section — ask the admin.
+ما في بيانات بهذا التقرير الآن، أو التقرير ما بيدعم هاي الطريقة.|This report has no data right now, or doesn't support this option.
+إذا حدّدت صفوفاً بالجدول، يُصدَّر المحدد فقط|If you select rows in the table, only the selection is exported
+معاينة، طباعة، PDF، Excel، صورة|Preview, print, PDF, Excel, image
+حفظ صورة|Save image
+تم الحفظ:|Saved:
+الطابعة|Printer
+مدخل بيانات|Data entry
+إضافة|Add
+تعديل|Edit
+حذف|Delete
+اعتماد|Approve
+طباعة وتصدير|Print & export
+كلمة السر الحالية|Current password
+تأكيد كلمة السر|Confirm password
+كلمة سر جديدة|New password
+اكتبها مرة ثانية|Type it again
+اتركها فارغة للإبقاء على القديمة|Leave empty to keep the current one
+١ · الحساب|1 · Account
+٢ · ابدأ من دور جاهز|2 · Start from a ready role
+الدور بيعبّي الجدول تلقائياً، وبعدها بتعدّل أي مربع بإيدك.|The role fills the table automatically; then adjust any box yourself.
+✓ مسموح · فاضي = ممنوع · «يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً|✓ allowed · empty = not allowed · “Visible” off = the section is hidden from the menu
+الكل ✓|All ✓
+لا شيء|None
+هاي الصلاحيات الأساسية لكل مجموعة، والبيانات الحساسة (الرواتب، الهوية والهاتف). القسم المسموح من الجدول بيشتغل حتى لو صلاحيته العامة مطفية.|These are the base permissions per group and the sensitive data (salaries, ID & phone). A section allowed in the table works even if its general permission is off.
+✓ مدير النظام: بيشوف كل الأقسام وبيعمل كل شيء.|✓ System admin: sees every section and can do everything.
+نظام الدوام وأيام الراحة|Working schedule & rest days
+راحة|Rest
+راحة:|Rest:
+ساعات|hours
+ساعة|hour
+8 ساعات|8 hours
+10 ساعات|10 hours
+12 ساعة|12 hours
+الوردية|Shift
+بطاقة الموظف|Employee card
+0 — يدوي|0 — manual
+الإضافي: يدوي|Overtime: manual
+"""
+for _l in _P320.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
