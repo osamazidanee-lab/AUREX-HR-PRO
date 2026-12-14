@@ -32,7 +32,19 @@ def _win():
 
 
 def _close(w):
-    w._backup_done = True; w.close()
+    """نخبّي النافذة ونحذف القوائم ومراكز الإعدادات اللي عملها الاختبار حتى ما تتراكم للاختبارات اللي بعده."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    from PySide6.QtWidgets import QApplication
+    w._backup_done = True
+    try:
+        w._idle_timer.stop(); w.notify.stop()
+    except Exception:
+        pass
+    w.hide()
+    for x in QApplication.topLevelWidgets():
+        if x is not w and type(x).__name__ in ("RoyalNav", "SettingsCenter", "SettingsBody", "SettingsHubPage"):
+            x.hide(); x.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
 
 
 def test_royal_nav_tabs_search_badges_and_favorites():

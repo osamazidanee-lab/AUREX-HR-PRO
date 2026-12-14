@@ -22,31 +22,19 @@ def _no_background_autopull(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _quiet_leftover_windows():
-    """النوافذ اللي بيعملها كل اختبار: بعد ما يخلص نوقف مؤقّتاتها (القفل والإشعارات) ونحذفها فعلياً. كانت تتراكم بالآلاف
-    عبر الاختبارات، وكل تغيير ثيم بيمرّ عليها كلها — على PySide6 الأحدث بويندوز كان هذا يوقّع العملية."""
-    try:
-        from PySide6.QtWidgets import QApplication
-        app = QApplication.instance()
-        before = {id(x) for x in app.topLevelWidgets()} if app is not None else set()
-    except Exception:
-        app, before = None, set()
+    """نوافذ رئيسية بتضل من اختبارات قديمة: نوقف مؤقّت القفل والإشعارات تبعها حتى ما تشتغل بعد ربع ساعة على قاعدة مسكّرة
+    (كان يوقّع Qt على PySide6 الأحدث لأنه أبطأ)."""
     yield
     try:
-        from PySide6.QtCore import QCoreApplication, QEvent
         from PySide6.QtWidgets import QApplication
         app = QApplication.instance()
-        if app is None:
-            return
-        for w in app.topLevelWidgets():
+        for w in (app.topLevelWidgets() if app is not None else ()):
             t = getattr(w, "_idle_timer", None)
             if t is not None:
                 t.stop()
             n = getattr(w, "notify", None)
             if n is not None and hasattr(n, "stop"):
                 n.stop()
-            if id(w) not in before and w.parent() is None:
-                w.hide(); w.deleteLater()               # deleteLater بدون close: ما في نسخة احتياطية ولا أسئلة
-        QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
     except Exception:
         pass
 
