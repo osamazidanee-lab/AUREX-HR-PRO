@@ -80,10 +80,10 @@ def test_pages_build_and_preview_dialog(tmp_path, monkeypatch):
     from PySide6.QtWidgets import QApplication
     lp = paypages.LedgerPage(r, _Lic())
     t0 = time.time()
-    while not lp.rows and time.time() - t0 < 10:                         # التحميل بخيط خلفي لو SYNC مش مفعّل بالموديول الأصلي
+    while not (lp.rows and lp.t.rowCount()) and time.time() - t0 < 10:   # التحميل بخيط خلفي لو SYNC مش مفعّل بالموديول الأصلي
         QApplication.processEvents(); time.sleep(.02)
-    lp.t.selectRow(0); lp._show()
-    assert lp.st.rowCount() == 1 and "عليه" in lp.st.item(0, 5).text()
+    lp.t.setCurrentCell(0, 1); lp._show()
+    assert lp.st.rowCount() == 1 and "عليه" in lp.st.item(0, 5).text(), (len(lp.rows), lp.t.rowCount(), lp.t.currentRow(), r.ledger(e))
     rp = paypages.RaisesPage(r, _Lic()); rp.scope.setCurrentIndex(0); rp.val.setValue(10); rp._preview()
     assert rp.pt.rowCount() == 1 and "2,200.00" in rp.pt.item(0, 5).text()
     cp = paypages.CloseMonthPage(r, _Lic()); assert cp.go.isEnabled()
