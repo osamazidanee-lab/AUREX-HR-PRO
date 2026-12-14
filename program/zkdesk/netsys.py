@@ -171,9 +171,22 @@ def set_site(conn_file, name):
     cfg = read_conf(conn_file); cfg["site"] = (name or "").strip()[:60]; write_conf(conn_file, cfg)
 
 
+def db_now(db):
+    """100.32.2: الوقت حسب ساعة السيرفر (SQL Server) لا ساعة هذا الجهاز — حتى لا يظهر جهاز «غير متصل» أو «متصل»
+    خطأً لمجرد أن ساعة أحد الأجهزة متقدّمة أو متأخرة بضع دقائق. SQLite (جهاز منفرد) = ساعة الجهاز."""
+    if getattr(db, "kind", "") == "mssql":
+        try:
+            r = db.one("SELECT CONVERT(NVARCHAR(19), GETDATE(), 120) AS t")
+            if r and r["t"]:
+                return datetime.strptime(str(r["t"])[:19], "%Y-%m-%d %H:%M:%S")
+        except Exception:
+            pass
+    return datetime.now()
+
+
 def heartbeat(db, my_role, user, version, host=None, site=""):
     """يسجّل أن هذا الجهاز متصل الآن (كل دقيقة). يرجع True عند النجاح."""
-    host = (host or hostname())[:100]; now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    host = (host or hostname())[:100]; now = db_now(db).strftime("%Y-%m-%d %H:%M:%S")
     ip = (lan_ips() or [""])[0]; site = (site or "")[:60]
     try:
         n = db.x("UPDATE net_clients SET role=?, usr=?, version=?, ip=?, last_seen=?, site=? WHERE host=?", (my_role, user or "", version or "", ip, now, site, host))
@@ -187,7 +200,7 @@ def heartbeat(db, my_role, user, version, host=None, site=""):
 
 def clients(db, now=None):
     """الأجهزة التي اتصلت بالقاعدة، مع حالة «متصل الآن» (نبضة خلال آخر 3 دقائق)."""
-    now = now or datetime.now()
+    now = now or db_now(db)
     try:
         rows = db.q("SELECT host, role, usr, version, ip, last_seen, first_seen, site FROM net_clients ORDER BY last_seen DESC")
     except Exception:

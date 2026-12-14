@@ -17,7 +17,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.32.0"
+VERSION = "100.32.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -2182,6 +2182,23 @@ def run_service(app):
     return app.exec()
 
 
+def _main_unreachable(ex):
+    """جهاز فرعي لم يصل للجهاز الرئيسي عند التشغيل (حتى بعد البحث عن عنوانه الجديد). يرجع True لإعادة المحاولة، False للإغلاق.
+    قبل 100.32.2 كانت تظهر نافذة كلمة السر ثم خطأ ODBC تقني يوحي بأن كلمة السر خاطئة."""
+    cfg = netsys.read_conf(CONN_FILE)
+    tried = [cfg.get("server", "")] + [x for x in cfg.get("servers") or [] if x and x != cfg.get("server")]
+    box = QMessageBox(QMessageBox.Warning, T("الجهاز الرئيسي غير متاح"),
+                      T("تعذّر الوصول إلى الجهاز الرئيسي (السيرفر)") + " %s.\n\n" % (cfg.get("main") or "") +
+                      T("• تأكد أن الجهاز الرئيسي مُشغَّل وأن خدمة SQL Server تعمل عليه.") + "\n" +
+                      T("• تأكد أن هذا الجهاز على نفس الشبكة (أو أن VPN متصل للفروع البعيدة).") + "\n" +
+                      T("• جرّبنا كل عناوين السيرفر المحفوظة:") + " %s\n\n" % "، ".join(x for x in tried if x) +
+                      T("بياناتك محفوظة على الجهاز الرئيسي ولم يتغيّر شيء."))
+    box.setDetailedText(str(ex)[:600])
+    retry = box.addButton(T("إعادة المحاولة"), QMessageBox.AcceptRole); box.addButton(T("إغلاق"), QMessageBox.RejectRole)
+    box.exec()
+    return box.clickedButton() is retry
+
+
 def start_db(app):
     """يفتح قاعدة البيانات بكلمة السر؛ أول مرة ينشئها. يرجع (db, master_key) أو None."""
     first = not (os.path.exists(CONN_FILE) and dbpass.exists(DBKEY_FILE))
@@ -2189,10 +2206,14 @@ def start_db(app):
         # الفتح التلقائي: الكلمة المحفوظة (DPAPI) تفتح القاعدة بلا أي نافذة؛ تظهر النافذة فقط إن لم تُحفظ أو تغيّرت.
         key = dbsettings.silent_unlock(DBKEY_FILE)
         if key is not None:
-            try:
-                return _open_db(key), key
-            except Exception:
-                pass
+            while True:
+                try:
+                    return _open_db(key), key
+                except Exception as ex:
+                    if netsys.role(CONN_FILE) != "branch":
+                        break
+                    if not _main_unreachable(ex):         # 100.32.2: الفرع والرئيسي مطفأ/غير متاح: رسالة واضحة + إعادة المحاولة
+                        return None
     fails = 0
     while True:
         dlg = UnlockDialog(first)

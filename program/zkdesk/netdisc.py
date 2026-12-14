@@ -164,6 +164,12 @@ def rediscover(conn_file, master_key, probe=None, finder=None, resolver=None):
             cands.append((str(r.get("from")), rp))
         for ip in signed:
             cands.append((ip, rp))
+    # 100.32.2: العناوين المحفوظة من رمز الربط (مشفّر بالرقم السري، أصدره السيرفر نفسه) — منها العنوان الخارجي/VPN
+    # للفروع البعيدة الذي لا يصله النداء العام. قبل هذا كانت تُحفظ ولا تُجرَّب أبداً بعد الربط.
+    for s in cfg.get("servers") or []:
+        h, p2 = netsys._hostport(netsys.normalize_server(s))
+        if h:
+            cands.append((h, p2 or port))
     if main:
         try:
             cands.append(((resolver or socket.gethostbyname)(main), port))

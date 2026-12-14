@@ -2476,3 +2476,17 @@ for _l in _P320.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P322 = """
+الجهاز الرئيسي غير متاح|Main computer unavailable
+تعذّر الوصول إلى الجهاز الرئيسي (السيرفر)|Could not reach the main computer (server)
+• تأكد أن الجهاز الرئيسي مُشغَّل وأن خدمة SQL Server تعمل عليه.|• Make sure the main computer is on and its SQL Server service is running.
+• تأكد أن هذا الجهاز على نفس الشبكة (أو أن VPN متصل للفروع البعيدة).|• Make sure this computer is on the same network (or the VPN is connected for remote branches).
+• جرّبنا كل عناوين السيرفر المحفوظة:|• We tried every saved server address:
+بياناتك محفوظة على الجهاز الرئيسي ولم يتغيّر شيء.|Your data is safe on the main computer and nothing has changed.
+إعادة المحاولة|Retry
+"""
+for _l in _P322.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
