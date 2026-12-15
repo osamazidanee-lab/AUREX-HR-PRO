@@ -1088,11 +1088,14 @@ class Repo:
             if a <= m <= b:
                 self.guard_open_month(m, what)
 
-    def record_salary_edit(self, emp_id, new_vals, by=""):
+    def record_salary_edit(self, emp_id, new_vals, by="", old=None):
         """100.35.4: تعديل الراتب من ملف الموظف بينحفظ بسجل الزيادات من أول الشهر الحالي، فالأشهر القديمة بتضل
-        برواتبها وقتها (قبل كان التعديل يغيّر كل الأشهر حتى المقفلة)."""
+        برواتبها وقتها (قبل كان التعديل يغيّر كل الأشهر حتى المقفلة).
+        100.37.0: لو الراتب مش من الحقول المعدّلة ما في داعي نقرأ ملف الموظف من السيرفر أصلاً."""
         from datetime import date, datetime
-        e = self._employee_any(emp_id)
+        if not ({"hourly_rate", "base_salary", "salary_type"} & set(new_vals)):
+            return None
+        e = self._employee_any(emp_id)              # الراتب تغيّر: نقرأ القيمة الحالية من السيرفر (لو حدا عدّلها من جهاز تاني)
         if not e or ("salary_type" in new_vals and new_vals["salary_type"] != e.get("salary_type")):
             return None
         field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"

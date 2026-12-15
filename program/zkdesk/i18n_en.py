@@ -2972,3 +2972,18 @@ for _l in _P354.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.35.6: خطط التفعيل
+_P356 = """
+تجريبي|Trial
+سنوي|Annual
+مخصص|Custom
+الخطة|Plan
+نشط — %s — حتى %s|Active — %s — until %s
+باقي %d يوم|%d days left
+ينتهي اليوم|Ends today
+"""
+for _l in _P356.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

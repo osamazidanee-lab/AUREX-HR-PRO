@@ -840,7 +840,9 @@ class ConnectionStatusPage(Page):
         else:
             self._row(rows, "قاعدة البيانات", "db", True, kind + " — " + T("متصلة (البرنامج مفتوح ويعمل عليها الآن)"))
         i = self.lc.info or {}
-        self._row(rows, "الترخيص", "key", bool(i), (T("نشط — حتى %s") % (i.get("exp") or T("دائم"))) if i else T("غير مفعّل"))
+        pn = self.lc.plan_text()[0] if hasattr(self.lc, "plan_text") else ""
+        self._row(rows, "الترخيص", "key", bool(i), ((T("نشط — %s — حتى %s") % (T(pn), i.get("exp") or T("دائم"))) if pn else (T("نشط — حتى %s") % (i.get("exp") or T("دائم"))))
+                  if i else T("غير مفعّل"))
         devs = r.devices()
         if not devs:
             self._row(rows, "أجهزة البصمة", "device", None, T("لا يوجد جهاز مضاف بعد"))

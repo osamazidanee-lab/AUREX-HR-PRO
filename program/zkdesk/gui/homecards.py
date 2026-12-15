@@ -807,6 +807,22 @@ class DutyTip(QWidget):
             p.setPen(QColor("#FFD27A")); p.setFont(_f(12.5)); p.drawText(QRectF(c.x() - 80, c.y() + 42, 160, 20), Qt.AlignCenter, T("غادر"))
 
 
+_PRE = ("عبد", "أبو", "ابو", "أم", "ام", "بن", "ابن", "آل")
+_TAIL = ("الدين", "الله", "الرحمن", "الرحيم", "الهدى", "الزهراء")
+
+
+def short_name(n):
+    """100.37.0: الاسم الأول + اسم العائلة فقط لبطاقات «المداومون الآن» (عبد الله، أبو سنينة، عماد الدين تضل مع بعض)."""
+    w = str(n or "").split()
+    if len(w) <= 2:
+        return " ".join(w)
+    first = w[:2] if (w[0] in _PRE or w[1] in _TAIL) else w[:1]
+    last = w[-2:] if w[-2] in _PRE else w[-1:]
+    if len(w) - len(first) <= len(last):
+        return " ".join(w)
+    return " ".join(first + last)
+
+
 class DutyShowGrid(DutyGrid):
     """شبكة «المداومون الآن» الفاخرة: 5 × 3 بحجم ثابت، تتقلّب الصفحات كل 6 ثوانٍ بقلب البطاقات كموجة،
     والعدّاد يمشي كل ثانية. تُرسم البطاقات الظاهرة فقط (سريعة مع آلاف الموظفين)."""
@@ -816,6 +832,9 @@ class DutyShowGrid(DutyGrid):
     def __init__(self):
         super().__init__(); self.page, self.paused = 0, False; self.t0 = None; self.compact = True
         self.setMinimumHeight(104)                                   # 100.31.0: يأخذ مقاس الشاشة تلقائياً بلا تمرير
+        # 100.37.0: مؤقّت واحد فقط (كان ينعمل مؤقّت جديد مع كل تغيير حجم، وتضل القديمة شغّالة)، والرسم السريع
+        # وقت قلب الصفحة بس — باقي الوقت العدّاد بيتحدّث كل ثانية من مؤقّت DutyGrid (كان 25 رسمة بالثانية دايماً).
+        self.anim = QTimer(self); self.anim.setInterval(200); self.anim.timeout.connect(self._frame)
 
     def resizeEvent(self, e):
         """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
@@ -826,7 +845,6 @@ class DutyShowGrid(DutyGrid):
         if (c, r) != (self.COLS, self.ROWS) and hasattr(self, "page"):
             self.COLS, self.ROWS = c, r; self.page = min(self.page, self.pages() - 1); self.page_changed.emit(self.page, self.pages())
         super().resizeEvent(e)
-        self.anim = QTimer(self); self.anim.setInterval(40); self.anim.timeout.connect(self._frame)
 
     def showEvent(self, e):
         import time
@@ -866,10 +884,16 @@ class DutyShowGrid(DutyGrid):
         if self.paused or self.pages() < 2:
             if self.t0 is not None and not self.paused:
                 self.t0 = time.monotonic()
-            return self.update() if self.paused else None
-        if time.monotonic() - self.t0 >= self.PERIOD + self.FLIP:
+            self.anim.setInterval(200)
+            return
+        el = time.monotonic() - self.t0
+        if el >= self.PERIOD + self.FLIP:
             self.page = (self.page + 1) % self.pages(); self.t0 = time.monotonic() - self.FLIP * .5; self.page_changed.emit(self.page, self.pages())
-        self.update()
+            el = self.FLIP * .5
+        flipping = el >= self.PERIOD - self.FLIP - .25
+        self.anim.setInterval(40 if flipping else 200)
+        if flipping:
+            self.update()
 
     def _layout(self):
         w, h = self.width(), self.height(); gap = 8 if getattr(self, "compact", False) else 10
@@ -959,11 +983,11 @@ class DutyShowGrid(DutyGrid):
         p.setPen(QPen(k_, 2.6, Qt.SolidLine, Qt.RoundCap)); p.drawArc(ar.adjusted(1.3, 1.3, -1.3, -1.3), 90 * 16, -int(pct * 360 * 16))
         blink = over and int(now.timestamp() * 2.2) % 2 == 0
         p.setPen(Qt.NoPen); p.setBrush(QColor("#FF4D5E") if blink else QColor("#FFE3E6" if over else "#E6FFF0" if done else "#FFF4D6")); p.drawEllipse(ar.adjusted(4.5, 4.5, -4.5, -4.5))
-        p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(9.5)); p.drawText(ar, Qt.AlignCenter, " ".join(w[:1] for w in str(i.get("name") or "").split()[:2]) or "؟")
+        p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(9.5)); sn = short_name(i.get("name")).split(); p.drawText(ar, Qt.AlignCenter, " ".join(x[:1] for x in (sn[:1] + sn[-1:] if len(sn) > 1 else sn)) or "؟")
         p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 1.6)); p.drawEllipse(QPointF(ar.left() + 4, ar.bottom() - 4), 4, 4)
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         tx = QRectF(r.left() + 8, r.top() + 6, r.width() - av - 22, 18) if rtl else QRectF(ar.right() + 6, r.top() + 6, r.width() - av - 22, 18)
-        p.setPen(QColor("#FFFFFF")); p.setFont(_f(12)); p.drawText(tx, al, p.fontMetrics().elidedText(str(i.get("name") or ""), Qt.ElideRight, int(tx.width())))
+        p.setPen(QColor("#FFFFFF")); p.setFont(_f(12.5)); p.drawText(tx, al, p.fontMetrics().elidedText(short_name(i.get("name")), Qt.ElideRight, int(tx.width())))
         first = i.get("first"); line = ""
         if first is not None:
             ar_ = " ← " if rtl else " → "                                  # السهم باتجاه القراءة

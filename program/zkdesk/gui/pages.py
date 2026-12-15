@@ -729,6 +729,24 @@ def empplus_collect(dlg):
     from . import empplus; return empplus.collect(dlg)
 
 
+def _same_val(a, b):
+    blank = lambda x: x is None or x == ""
+    if blank(a) and blank(b):
+        return True
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)
+    if num(a) or num(b):
+        try:
+            return abs(float(a or 0) - float(b or 0)) < 1e-9
+        except (TypeError, ValueError):
+            pass
+    return str("" if a is None else a) == str("" if b is None else b)
+
+
+def _changed_only(old, new):
+    """100.37.0: الحقول اللي قيمتها تغيّرت فعلاً عن ملف الموظف (الحقل الجديد اللي مش بالملف بينبعت دايماً)."""
+    return {k: v for k, v in new.items() if k not in old or not _same_val(old.get(k), v)}
+
+
 class EmployeeDialog(QDialog):
     METHODS = (("finger", "بصمة إصبع"), ("palm", "بصمة كف"), ("password", "كلمة مرور"), ("card", "بطاقة"), ("face", "وجه"))
 
@@ -747,7 +765,8 @@ class EmployeeDialog(QDialog):
         self.rx = empplus.Reg(e)
         g = lambda k: str(e.get(k, "") if e.get(k) is not None else "")
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        dept_name = next((d["name_ar"] for d in repo.departments() if d["id"] == e.get("dept_id")), "") if emp else ""
+        self._depts = repo.departments()                    # 100.37.0: مرة وحدة (كانت مرتين من السيرفر)
+        dept_name = next((d["name_ar"] for d in self._depts if d["id"] == e.get("dept_id")), "") if emp else ""
         sub = "  ·  ".join(x for x in (("%s %s" % (T("رقم"), g("code"))) if emp else "", dept_name) if x)
         v.addWidget(empui.header((T("تعديل موظف") + " — " + g("name_ar")) if emp else T("موظف جديد"), sub))
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(16, 14, 16, 6); v.addWidget(body, 1)
@@ -759,8 +778,8 @@ class EmployeeDialog(QDialog):
         self.dept, self.shift = QComboBox(), QComboBox()
         self.pat = QComboBox(); self.pat.addItem("— بلا تناوب (وردية ثابتة) —", None); [self.pat.addItem(x["name"], x["id"]) for x in repo.patterns()]
         self.pat_start = QDateEdit(QDate.fromString(g("pattern_start") or QDate.currentDate().toString("yyyy-MM-dd"), "yyyy-MM-dd")); self.pat_start.setCalendarPopup(True); self.pat_start.setDisplayFormat("yyyy-MM-dd")
-        self.dept.addItem("— بلا قسم —", None); [self.dept.addItem(d["name_ar"], d["id"]) for d in repo.departments()]
-        shs = repo.shifts(); d0 = next((x for x in shs if x.get("active", 1)), None)
+        self.dept.addItem("— بلا قسم —", None); [self.dept.addItem(d["name_ar"], d["id"]) for d in self._depts]
+        shs = self._shifts = repo.shifts(); d0 = next((x for x in shs if x.get("active", 1)), None)
         # 100.32.0: «الوردية الافتراضية» صار يُظهر أي وردية فعلاً (أول وردية مفعّلة — نفس ما يحسب عليه الحضور)
         self.shift.addItem(("— %s: %s · %s %s %s %s —" % (T("الافتراضية"), d0["name"], T("من"), d0["start_t"], T("لـ"), d0["end_t"])) if d0 else "— الوردية الافتراضية · من 08:00 لـ 16:00 —", None)
         [self.shift.addItem("%s  ·  %s %s %s %s" % (s["name"], T("من"), s["start_t"], T("لـ"), s["end_t"]), s["id"]) for s in shs]
@@ -970,9 +989,11 @@ class EmployeeDialog(QDialog):
                 new_code = self.code.text().strip()
                 if new_code and new_code != self.emp["code"]:
                     self.repo.update_employee_code(self.emp["id"], new_code)
-                if self.can_salary:                      # 100.35.4: الأشهر القديمة بتضل برواتبها وقتها
-                    self.repo.record_salary_edit(self.emp["id"], d, getattr(self, "username", "") or "")
-                self.repo.update_employee(self.emp["id"], **d)
+                d = _changed_only(self.emp, d)           # 100.37.0: يُرسل للسيرفر اللي تغيّر بس (كانت الصور تنبعت مع كل حفظ)
+                if self.can_salary and d:                # 100.35.4: الأشهر القديمة بتضل برواتبها وقتها
+                    self.repo.record_salary_edit(self.emp["id"], d, getattr(self, "username", "") or "", old=self.emp)
+                if d:
+                    self.repo.update_employee(self.emp["id"], **d)
             else:
                 self.repo.add_employee(code=self.code.text(), **d)
         except ValueError as ex:

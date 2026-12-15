@@ -640,7 +640,24 @@ class EmployeesPage(Page):
     def on_edit(self, *_):
         e = self.cur()
         if e and self.need("employees.edit") and EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
-            self.log("تعديل الموظف %s" % e["code"]); self.refresh()
+            self.log("تعديل الموظف %s" % e["code"]); self.refresh_one(e["id"])
+
+    def refresh_one(self, eid):
+        """100.37.0: بعد تعديل موظف واحد: نقرأ سطره هو بس من السيرفر ونبدّله بالقائمة (كان يعيد تحميل وفك تشفير كل
+        الموظفين والأجهزة وبصمات اليوم بعد كل حفظ). لو صار شي غير متوقع نرجع للتحميل الكامل."""
+        def work():
+            return self.repo.employee(eid)
+
+        def done(row, err):
+            if err or row is None:
+                return self.refresh()
+            for k, x in enumerate(self._all):
+                if x["id"] == eid:
+                    self._all[k] = row; break
+            else:
+                return self.refresh()
+            self._apply_filter()
+        run_bg(self, work, done)
 
     def on_toggle(self):
         sel = self.selected() or ([self.cur()] if self.cur() else [])

@@ -15,6 +15,11 @@ def _load(repo, key):
 
 def _save(repo, key, items):
     repo.set_setting(key, json.dumps(items[-CAP:], ensure_ascii=False))
+    try:                                                   # 100.36.0: تعميم/طلب جديد ← يصل للجوالات فوراً
+        from . import livesig
+        livesig.bump()
+    except Exception:
+        pass
 
 
 def _next_id(items):

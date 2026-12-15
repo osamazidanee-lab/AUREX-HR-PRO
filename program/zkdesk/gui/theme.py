@@ -794,8 +794,25 @@ def ink(color):
     return c(color, "text")
 
 
+_CONV = {}
+_BUSY = [False]
+
+
+def _convert(orig, dark):
+    """100.37.0: نتيجة التحويل محفوظة لكل نمط — نفس النمط يتكرر بآلاف العناصر، فبيتحسب مرة وحدة بس."""
+    k = (orig, dark)
+    v = _CONV.get(k)
+    if v is None:
+        if len(_CONV) > 20000:
+            _CONV.clear()
+        v = _CONV[k] = darkmap.convert(orig) if dark else royal(orig)
+    return v
+
+
 def _restyle(w):
     """الأنماط المضمّنة (setStyleSheet) تُحوَّل أيضاً، ويُحفظ الأصل ليعود عند الرجوع للنهاري."""
+    if _BUSY[0]:
+        return                                         # 100.37.0: تغيير النمط هون بيبعث StyleChange — ما نعيد الشغل عليه
     cur = w.styleSheet()
     if not cur:
         return
@@ -806,10 +823,17 @@ def _restyle(w):
     if (top and (top.objectName() == "loginwin" or top.property("royal_fixed"))) or w.property("royal_fixed"):
         new = orig                                     # 100.31.0: الدائرة الملكية ولوحة المداومين مصمّمة للوضعين — بلا تحويل ألوان
     else:
-        new = darkmap.convert(orig) if DARK and not (top and top.objectName() == "authwin") else royal(orig)
-    w.setProperty("_orig", orig); w.setProperty("_applied", new)
+        new = _convert(orig, DARK and not (top and top.objectName() == "authwin"))
+    if orig != w.property("_orig"):
+        w.setProperty("_orig", orig)
+    if new != w.property("_applied"):
+        w.setProperty("_applied", new)
     if new != cur:
-        w.setStyleSheet(new)
+        _BUSY[0] = True
+        try:
+            w.setStyleSheet(new)
+        finally:
+            _BUSY[0] = False
 
 
 class _Restyler(QObject):
@@ -849,8 +873,23 @@ def apply(app, dark=False):
     if qss == app.styleSheet() and app.property("_aurex_dark") == DARK:
         return                                  # 100.35.2: نفس الثيم مطبّق — ما في داعي نعيد تلوين كل الشاشات
     app.setProperty("_aurex_dark", DARK)
-    app.setPalette(_palette(app, DARK))
-    app.setStyleSheet(qss)
-    for w in app.allWidgets():
-        _restyle(w); QWidget.update(w)
+    # 100.37.0: تغيير الألوان كان يعلّق البرنامج ~30 ثانية: كل عنصر بكل الشاشات المفتوحة من أول التشغيل (حتى المخفية)
+    # كان ينعاد تلوينه، وكل إعادة تلوين بتطلق إعادة ثانية لكل العناصر اللي تحته. هلق: الشاشة الظاهرة بس، مرة وحدة،
+    # والشاشات المخفية بتتلوّن لحالها أول ما تظهر (حدث Show بفلتر _Restyler).
+    tops = [w for w in app.topLevelWidgets() if w.isVisible()]
+    for t in tops:
+        t.setUpdatesEnabled(False)
+    try:
+        _BUSY[0] = True
+        try:
+            app.setPalette(_palette(app, DARK))
+            app.setStyleSheet(qss)
+        finally:
+            _BUSY[0] = False
+        for w in app.allWidgets():
+            if w.isVisible():
+                _restyle(w)
+    finally:
+        for t in tops:
+            t.setUpdatesEnabled(True); t.update()
 
