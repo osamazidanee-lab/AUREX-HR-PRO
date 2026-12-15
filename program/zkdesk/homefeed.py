@@ -176,8 +176,9 @@ def backup_panel():
 def docs_panel(repo, today=None, days=30):
     """100.31.0 — وثائق وعقود تنتهي خلال 30 يوماً: [(الموظف، نوع الوثيقة، الأيام المتبقية)] الأقرب أولاً."""
     today = today or date.today(); lim = (today + timedelta(days=days)).isoformat(); t = today.isoformat(); out = []
-    kinds = (("iqama_exp", "هوية / إقامة"), ("passport_exp", "جواز سفر"), ("contract_end", "عقد"))
-    for r in _safe(lambda: repo.db.q("SELECT name_ar, iqama_exp, passport_exp, contract_end FROM employees WHERE active=1"), []):
+    from .hrx import DOC_KINDS
+    kinds = DOC_KINDS                                       # 100.37.3: + تصريح العمل والفحص الطبي
+    for r in _safe(lambda: repo.db.q("SELECT name_ar, %s FROM employees WHERE active=1" % ", ".join(k for k, _ in kinds)), []):
         for k, label in kinds:
             v = str(r.get(k) or "")
             if len(v) == 10 and t <= v <= lim:

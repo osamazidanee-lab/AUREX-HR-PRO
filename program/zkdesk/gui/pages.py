@@ -1013,11 +1013,13 @@ class EmployeeDialog(QDialog):
                 new_code = self.code.text().strip()
                 if new_code and new_code != self.emp["code"]:
                     self.repo.update_employee_code(self.emp["id"], new_code)
+                    self.repo.log_emp_edit(self.emp, {"code": new_code}, getattr(self, "username", "") or "")
                 d = _changed_only(self.emp, d)           # 100.37.0: يُرسل للسيرفر اللي تغيّر بس (كانت الصور تنبعت مع كل حفظ)
                 if self.can_salary and d:                # 100.35.4: الأشهر القديمة بتضل برواتبها وقتها
                     self.repo.record_salary_edit(self.emp["id"], d, getattr(self, "username", "") or "", old=self.emp)
                 if d:
                     self.repo.update_employee(self.emp["id"], **d)
+                    self.repo.log_emp_edit(self.emp, d, getattr(self, "username", "") or "")     # 100.37.3: القيمة القبلية والجديدة
             else:
                 self.repo.add_employee(code=self.code.text(), **d)
         except ValueError as ex:
@@ -2278,6 +2280,7 @@ class ManualPunchDialog(QDialog):
             self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, self.kind.currentData())], "manual")
         except ValueError as ex:
             return say(self, str(ex), True)
+        self.repo.log_manual_punch(self.emp.currentData(), ts, self.kind.currentText(), "بصمة يدوية")    # 100.37.3
         self.accept()
 
 

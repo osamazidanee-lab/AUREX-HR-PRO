@@ -36,7 +36,9 @@ EMP_COLS = ("code", "name_ar", "name_en", "dept_id", "job_title", "shift_id", "h
             # دوام وبيانات عمل (schema.EMP_NEW7)
             "rest_days", "gender", "blood_type", "work_location", "probation_end", "insurance_no", "work_nature",
             # توسعة 10.3 (schema.EMP_NEW8): أساسية/دوام/وظيفية/راتب/بنوك متعددة/بصمة
-            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv", "work_start", "work_end", "day_hours")
+            "nickname", "mother_name", "phone2", "whatsapp", "notify_wa", "notify_mail", "daily_hours", "break_min", "late_grace", "early_grace", "absent_limit", "late_deduct", "count_break", "need_in", "need_out", "mobile_ok", "need_gps", "leave_annual", "leave_sick", "leave_emerg", "leave_carry", "carry_over", "alt_shifts", "grade", "manager_name", "cost_center", "confirm_date", "next_review", "permit_no", "permit_exp", "license_info", "skills", "languages", "career_log", "custody_note", "pay_cycle", "pay_day", "pay_method", "salary_from", "month_days", "allow_json", "deduct_json", "ot_weekday", "ot_holiday", "ot_cap", "ot_min", "commission_pct", "attend_bonus", "annual_bonus", "bank_accounts", "wallet_provider", "wallet_no", "bank_split", "fp_color", "fp_auto", "fp_fingers", "device_priv", "work_start", "work_end", "day_hours",
+            # 100.37.3 (schema.EMP_NEW10): انتهاء الفحص الطبي
+            "medical_exp")
 
 
 def mobile_label(source):
@@ -894,8 +896,10 @@ class Repo:
         days = (b - a).days + 1
         if kind == "annual" and self.setting("leave_count", "work") != "calendar":
             days = self.leave_work_days(emp_id, a, b, days)
-        return self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status,
-                                         "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": by if status != "pending" else ""})
+        lid = self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status,
+                                        "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": by if status != "pending" else ""})
+        self.log_change(by, "leave", lid, emp_id, "إضافة إجازة", "", self._leave_text({"kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status}))
+        return lid
 
     def leave_work_days(self, emp_id, a, b, fallback=None):
         """100.37.2: أيام الإجازة السنوية = أيام دوام الموظف بالفترة (بدون عطلته الأسبوعية حسب ورديته/تناوبه/دوامه الخاص/
@@ -930,17 +934,29 @@ class Repo:
         sql = "SELECT * FROM leaves" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY start_d DESC"
         return self.db.q(sql, (emp_id,) if emp_id else ())
 
+    LEAVE_STATUS = {"pending": "معلّقة", "approved": "معتمدة", "rejected": "مرفوضة"}
+
+    def _leave_text(self, l):
+        """100.37.3: وصف الإجازة بسطر واحد لسجل التعديلات."""
+        kind = self.LEAVE_KINDS.get(l.get("kind"), (l.get("kind") or "",))[0]
+        return "%s من %s إلى %s (%s يوم) — %s" % (kind, l.get("start_d", ""), l.get("end_d", ""), "%g" % float(l.get("days") or 0),
+                                          self.LEAVE_STATUS.get(l.get("status"), l.get("status") or ""))
+
     def set_leave_status(self, lid, status, by=""):
-        l = self.db.one("SELECT start_d,end_d,status FROM leaves WHERE id=?", (lid,))
+        l = self.db.one("SELECT emp_id,kind,start_d,end_d,days,status FROM leaves WHERE id=?", (lid,))
         if l and "approved" in (status, l["status"]) and status != l["status"]:
             self.guard_open_range(l["start_d"], l["end_d"], "اعتماد أو رفض إجازة")
         self.db.x("UPDATE leaves SET status=?, decided_by=? WHERE id=?", (status, by, lid))
+        if l and status != l["status"]:
+            self.log_change(by, "leave", lid, l["emp_id"], "حالة الإجازة", self._leave_text(l), self._leave_text({**l, "status": status}))
 
-    def delete_leave(self, lid):
-        l = self.db.one("SELECT start_d,end_d,status FROM leaves WHERE id=?", (lid,))
+    def delete_leave(self, lid, by=""):
+        l = self.db.one("SELECT emp_id,kind,start_d,end_d,days,status FROM leaves WHERE id=?", (lid,))
         if l and l["status"] == "approved":
             self.guard_open_range(l["start_d"], l["end_d"], "حذف إجازة معتمدة")
         self.db.x("DELETE FROM leaves WHERE id=?", (lid,))
+        if l:
+            self.log_change(by, "leave", lid, l["emp_id"], "حذف إجازة", self._leave_text(l), "")
 
     def leave_map(self):
         """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط."""
@@ -1362,6 +1378,100 @@ class Repo:
     def audit(self, user, what):
         from . import auditchain
         auditchain.write(self.db, user or "", what)
+
+    # ---------------- 100.37.3: سجل التعديلات بالقيمة القبلية والجديدة
+    # القيمتين مشفّرتين بالقاعدة (نفس تشفير الرواتب والحسابات البنكية)، فسجل التدقيق العادي بيضل فيه
+    # «مين وإمتى وشو» بس، والقيم نفسها بتنقرأ من البرنامج لمن عنده صلاحية سجل التدقيق.
+    CHG_SKIP = ("pin_hash", "fp_fingers", "fp_color", "fp_auto", "career_log")
+    CHG_PHOTO = ("photo_b64", "id_photo_b64")
+    CHG_LABELS = {"name_ar": "الاسم", "name_en": "الاسم بالإنجليزي", "code": "رقم الموظف", "dept_id": "القسم", "shift_id": "الوردية", "job_title": "المسمى الوظيفي",
+                  "hire_date": "تاريخ التعيين", "salary_type": "نوع الراتب", "base_salary": "الراتب الأساسي", "hourly_rate": "أجر الساعة", "allowances": "البدلات",
+                  "ot_rate": "أجر ساعة الإضافي", "phone": "الهاتف", "national_id": "رقم الهوية", "email": "البريد", "active": "فعّال",
+                  "bank_name": "البنك", "bank_account": "رقم الحساب", "bank_iban": "الآيبان", "bank_accounts": "الحسابات البنكية", "wallet_no": "رقم المحفظة",
+                  "iqama_exp": "انتهاء الهوية / الإقامة", "passport_exp": "انتهاء الجواز", "permit_exp": "انتهاء تصريح العمل", "medical_exp": "انتهاء الفحص الطبي",
+                  "contract_end": "انتهاء العقد", "probation_end": "نهاية التجربة", "card_no": "رقم الكرت", "device_uid": "رقم الجهاز", "pattern_id": "نمط الدوام",
+                  "rest_days": "أيام الراحة", "work_start": "بداية الدوام الخاص", "work_end": "نهاية الدوام الخاص", "leave_annual": "رصيد الإجازة السنوية",
+                  "leave_sick": "رصيد الإجازة المرضية", "photo_b64": "الصورة الشخصية", "id_photo_b64": "صورة الهوية", "notes": "ملاحظات", "mobile_ok": "البصمة من الجوال",
+                  "need_gps": "البصمة بالموقع", "allow_json": "البدلات التفصيلية", "deduct_json": "الاقتطاعات الثابتة"}
+    CHG_MONEY = ("base_salary", "hourly_rate", "allowances", "ot_rate", "allow_json", "deduct_json", "commission_pct", "attend_bonus", "annual_bonus")
+    CHG_SENS = ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no", "passport_no", "insurance_no")
+
+    @staticmethod
+    def _chg_s(v):
+        if v is None:
+            return ""
+        if isinstance(v, float) and v.is_integer():
+            v = int(v)
+        return str(v)[:1000]
+
+    def log_change(self, by, entity, ref_id, emp_id, field, old, new):
+        """يسجّل تعديل واحد بقيمته القبلية والجديدة. فشل التسجيل ما بيوقف العملية نفسها."""
+        from datetime import datetime
+        try:
+            self.db.insert("change_log", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": str(by or getattr(self, "actor", "") or "")[:60], "entity": entity,
+                                          "ref_id": int(ref_id or 0), "emp_id": int(emp_id or 0), "field": str(field)[:60],
+                                          "old_val": self.f.enc("chg_old", self._chg_s(old)), "new_val": self.f.enc("chg_new", self._chg_s(new))})
+        except Exception:
+            pass
+
+    def _chg_name(self, k, v):
+        """قيم مقروءة: اسم القسم والوردية بدل الرقم."""
+        try:
+            if k == "dept_id" and v:
+                return next((d["name_ar"] for d in self.departments() if d["id"] == int(v)), v)
+            if k == "shift_id" and v:
+                return next((x["name"] for x in self.shifts() if x["id"] == int(v)), v)
+        except (TypeError, ValueError, KeyError):
+            pass
+        return v
+
+    def log_emp_edit(self, old, changes, by=""):
+        """يسجّل كل حقل تغيّر بملف الموظف (القيمة القبلية والجديدة) + سطر واحد بسجل التدقيق بأسماء الحقول."""
+        if not old or not changes:
+            return 0
+        names = []
+        for k, v in changes.items():
+            if k in self.CHG_SKIP:
+                continue
+            lbl = self.CHG_LABELS.get(k, k)
+            if k in self.CHG_PHOTO:
+                a, b = ("(صورة)" if old.get(k) else ""), ("(صورة)" if v else "")
+            else:
+                a, b = self._chg_name(k, old.get(k)), self._chg_name(k, v)
+            if self._chg_s(a) == self._chg_s(b):
+                continue
+            self.log_change(by, "emp", old.get("id"), old.get("id"), lbl, a, b); names.append(lbl)
+        if names:
+            self.audit(by or getattr(self, "actor", ""), "تعديل بيانات الموظف %s: %s" % (old.get("name_ar") or old.get("code") or "", "، ".join(names[:12]) + ("…" if len(names) > 12 else "")))
+        return len(names)
+
+    def log_manual_punch(self, code, ts, kind="", what="بصمة يدوية", by=""):
+        """بصمة انضافت باليد (من البرنامج أو جوال المدير أو تصحيح معتمد): قبل = ما في، بعد = وقتها ونوعها."""
+        try:
+            r = self.db.one("SELECT id FROM employees WHERE code=?", (str(code),))
+        except Exception:
+            r = None
+        self.log_change(by, "punch", 0, r["id"] if r else 0, what, "", ("%s %s" % (str(ts)[:16], kind or "")).strip())
+
+    def change_log(self, emp_id=None, n=1000, entity=None):
+        """أحدث التعديلات أولاً، بالقيم مفكوكة واسم الموظف."""
+        n = max(1, min(int(n), 5000)); where, args = [], []
+        if emp_id:
+            where.append("c.emp_id=?"); args.append(int(emp_id))
+        if entity:
+            where.append("c.entity=?"); args.append(entity)
+        top, limit = ("TOP %d " % n, "") if self.db.kind == "mssql" else ("", " LIMIT %d" % n)
+        sql = ("SELECT " + top + "c.*, e.name_ar AS emp_name, e.code AS emp_code FROM change_log c LEFT JOIN employees e ON e.id=c.emp_id"
+               + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY c.id DESC" + limit)
+        rows = self.db.q(sql, tuple(args))
+        out = []
+        for r in rows:
+            try:
+                r["old_val"] = self.f.dec("chg_old", r["old_val"]); r["new_val"] = self.f.dec("chg_new", r["new_val"])
+            except Exception:
+                r["old_val"] = r["new_val"] = "؟"
+            out.append(r)
+        return out
 
     def audit_verify(self, limit=5000):
         """100.30.1: فحص سلسلة سجل التدقيق المفتاحية (انظر auditchain.verify)."""

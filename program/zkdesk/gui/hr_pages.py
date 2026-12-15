@@ -1,7 +1,7 @@
 """الموارد البشرية والإدارة: الإجازات، السلف، المكافآت/الخصومات/الإضافي، المستخدمون والصلاحيات، سجل التدقيق، قواعد الرواتب."""
 from datetime import date, datetime
 from PySide6.QtCore import QDate, Qt
-from PySide6.QtWidgets import (QCheckBox, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QCheckBox, QHeaderView, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                                QFrame, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, hrx, perms
 from .pages import Page, ar, ask, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
@@ -135,7 +135,7 @@ class LeavesPage(Page):
         l = self.cur()
         if l and self.need("leaves.approve") and ask(self, "حذف الإجازة؟"):
             try:
-                self.repo.delete_leave(l["id"])
+                self.repo.delete_leave(l["id"], self.username)
             except ValueError as ex:
                 return say(self, str(ex), True)
             self.log("حذف إجازة #%d" % l["id"]); self.refresh()
@@ -843,6 +843,7 @@ class AuditPage(Page):
         r.addWidget(icon_btn("→ الأحدث", lambda: self._page(-1), "refresh", "#64748b", "#475569"))
         r.addWidget(icon_btn("الأقدم ←", lambda: self._page(1), "refresh", "#64748b", "#475569"))
         r.addWidget(icon_btn("🔐 فحص سلامة السجل", self.verify_chain, "check", "#7c3aed", "#6d28d9"))
+        r.addWidget(icon_btn("سجل التعديلات بالقيم", self.show_changes, "edit", "#0f766e", "#0d9488"))       # 100.37.3
         self.chain = QLabel(""); self.chain.setWordWrap(True); self.chain.setTextFormat(Qt.PlainText); r.addWidget(self.chain, 1)
         r.addStretch(); self.v.addLayout(r); self.refresh()
 
@@ -857,12 +858,67 @@ class AuditPage(Page):
             self.offset = max(0, self.offset - self.PAGE); self.rows = self.repo.audit_page(self.offset, self.PAGE)
         fill(self.t, [(a["ts"], a["usr"], a["what"]) for a in self.rows])
 
+    def show_changes(self):
+        ChangeLogDialog(self.repo, self.can("employees.salary"), self.can("employees.sensitive"), self.can("export")).exec()
+
     def verify_chain(self):
         res = self.repo.audit_verify(50000)
         self.chain.setText(audit_chain_text(res))
 
     def export(self):
         export_table(self, "سجل التدقيق", ["الوقت", "المستخدم", "العملية"], [(a["ts"], a["usr"], a["what"]) for a in self.rows], "audit")
+
+
+class ChangeLogDialog(QDialog):
+    """100.37.3: مين عدّل إيش وإمتى، وشو كانت القيمة قبل وبعد — بيانات الموظف والإجازات والبصمات اليدوية.
+    الرواتب والبيانات الحساسة (الهوية، البنك، الهاتف) بتظهر بس لمن عنده صلاحيتها، وإلا بتظهر نجوم."""
+    KINDS = (("", "الكل"), ("emp", "بيانات الموظف"), ("leave", "الإجازات"), ("punch", "البصمات اليدوية"))
+
+    def __init__(self, repo, can_salary=True, can_sens=True, can_export=True):
+        super().__init__(); self.repo, self.can_salary, self.can_sens = repo, can_salary, can_sens
+        self.setWindowTitle(T("سجل التعديلات بالقيم")); self.resize(1100, 640); v = QVBoxLayout(self)
+        top = QHBoxLayout(); self.kind = QComboBox(); [self.kind.addItem(T(n), k) for k, n in self.KINDS]
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث باسم الموظف أو المستخدم أو البيان"))
+        top.addWidget(QLabel(T("النوع"))); top.addWidget(self.kind); top.addWidget(self.q, 1)
+        if can_export:
+            top.addWidget(icon_btn("تصدير", self.export, "download", "#10b981", "#0ea5e9"))
+        v.addLayout(top)
+        self.t = make_table(["الوقت", "المستخدم", "الموظف", "البيان", "القيمة القبلية", "القيمة الجديدة"]); v.addWidget(self.t, 1)
+        hh = self.t.horizontalHeader()
+        for c in range(4):
+            hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
+        for c in (4, 5):
+            hh.setSectionResizeMode(c, QHeaderView.Stretch)            # القيم كاملة بدون «...»
+        self.kind.currentIndexChanged.connect(self.load); self.q.textChanged.connect(self.filter)
+        self.load()
+
+    def _show(self, field, val):
+        if not val:
+            return ""
+        money = {self.repo.CHG_LABELS.get(k, k) for k in self.repo.CHG_MONEY}
+        sens = {self.repo.CHG_LABELS.get(k, k) for k in self.repo.CHG_SENS}
+        if (field in money and not self.can_salary) or (field in sens and not self.can_sens):
+            return "••••"
+        return val
+
+    def load(self):
+        rows = self.repo.change_log(n=2000, entity=self.kind.currentData() or None)
+        self.all = [(r["ts"], r["usr"], ("%s — %s" % (r.get("emp_code") or "", r.get("emp_name") or "")) if r.get("emp_name") else "",
+                     r["field"], self._show(r["field"], r["old_val"]), self._show(r["field"], r["new_val"])) for r in rows]
+        self.filter()
+
+    def filter(self):
+        q = self.q.text().strip()
+        self.rows = [r for r in self.all if not q or any(q in str(x) for x in r[:4])]
+        fill(self.t, self.rows)
+        for i in range(self.t.rowCount()):
+            for c in (4, 5):
+                it = self.t.item(i, c)
+                if it is not None and it.text():
+                    it.setToolTip(it.text())
+
+    def export(self):
+        export_table(self, "سجل التعديلات", ["الوقت", "المستخدم", "الموظف", "البيان", "القيمة القبلية", "القيمة الجديدة"], self.rows, "changes")
 
 
 # ------------------------------------------------------------------ متابعة الموظفين
@@ -929,7 +985,7 @@ class FollowUpPage(Page):
                 e, s = x["emp"], x["s"]
                 if s["absent"] >= absth or s["late_days"] >= lateth:
                     late_rows.append((e["code"], e["name"], s["absent"], s["late_days"], s["late_min"], e))
-                for lbl, k in (("الإقامة", "iqama_exp"), ("جواز السفر", "passport_exp"), ("تصريح العمل", "permit_exp")):
+                for lbl, k in (("الإقامة", "iqama_exp"), ("جواز السفر", "passport_exp"), ("تصريح العمل", "permit_exp"), ("الفحص الطبي", "medical_exp")):
                     left = days_left(e.get(k) or "")
                     if left is not None and 0 <= left <= docd:
                         exp_rows.append((e["code"], e["name"], lbl, str(e.get(k))[:10], left, e))

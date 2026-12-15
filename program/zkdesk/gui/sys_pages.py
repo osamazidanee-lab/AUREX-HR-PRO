@@ -276,6 +276,7 @@ class AutoPage(Page):
         self.ts_status = QLabel(""); self.ts_status.setWordWrap(True); self.ts_status.setObjectName("hint"); rules.body.addWidget(self.ts_status)
         self.late = QCheckBox("تنبيه فوري عند تأخر موظف عن دوامه")
         self.forgot = QCheckBox("تنبيه عند نسيان البصمة (دخول بلا خروج) بعد نهاية الدوام بساعة")
+        self.docs = QCheckBox("تنبيه قبل انتهاء الوثائق (الهوية، الجواز، تصريح العمل، الفحص الطبي، العقد، فترة التجربة)")   # 100.37.3
         rules.body.addStretch(); h1.addWidget(rules, 2); self.stack.addWidget(p1)
         self.stack.addWidget(self._build_states())
         # ---- 2) التقارير المجدولة
@@ -306,9 +307,13 @@ class AutoPage(Page):
         # ---- 3) التنبيهات الفورية
         p3 = uikit.panel("التنبيهات الفورية"); g3 = rtl_form(QFormLayout())
         self.noshow = QSpinBox(); self.noshow.setRange(0, 8); self.noshow.setSpecialValueText("معطّل"); self.noshow.setSuffix(" ساعة")
-        for w_ in (self.late, self.forgot):
+        self.doc_days = QSpinBox(); self.doc_days.setRange(7, 180); self.doc_days.setValue(30); self.doc_days.setSuffix(" يوم")
+        for w_ in (self.late, self.forgot, self.docs):
             w_.setStyleSheet("QCheckBox{background:#fff;border:1px solid #E6ECFA;border-radius:12px;padding:10px;font-weight:700}"); g3.addRow(w_)
-        g3.addRow("تنبيه إن لم يحضر بعد مرور", self.noshow); p3.body.addLayout(g3)
+        g3.addRow("تنبيه إن لم يحضر بعد مرور", self.noshow)
+        g3.addRow("أول تنبيه للوثيقة قبل انتهائها بـ", self.doc_days)
+        dh = QLabel("رسالة الوثائق بتوصل مرة عند دخول المدة، ومرة قبل أسبوع، ومرة يوم الانتهاء (بعد الساعة 8 الصبح).")
+        dh.setWordWrap(True); dh.setObjectName("hint"); g3.addRow(dh); p3.body.addLayout(g3)
         b3 = QHBoxLayout(); b3.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="automation", primary=True)); b3.addStretch(); p3.body.addLayout(b3); p3.body.addStretch()
         self.stack.addWidget(p3)
         # ---- 4) البوت والأوامر
@@ -335,6 +340,7 @@ class AutoPage(Page):
         self.dt.setTime(QTime.fromString(c["daily_time"], "HH:mm")); self.wt.setTime(QTime.fromString(c["weekly_time"], "HH:mm"))
         self.monthly.setChecked(c["monthly"]); self.md.setValue(c["monthly_day"]); self.mt.setTime(QTime.fromString(c["monthly_time"], "HH:mm")); self.cmds.setChecked(c["commands"]); self.emp_req.setChecked(self.repo.setting("tg_emp_requests", "0") == "1")
         self.late.setChecked(self.repo.setting("tg_late_alert", "0") == "1"); self.noshow.setValue(int(self.repo.num_setting("tg_noshow_h", 0))); self.forgot.setChecked(self.repo.setting("tg_forgot_alert", "0") == "1")
+        self.docs.setChecked(self.repo.setting("tg_doc_alert", "0") == "1"); self.doc_days.setValue(int(float(self.repo.num_setting("tg_doc_days", 30) or 30)))
         from .. import automation as _au
         self.auto_on.setChecked(_au.auto_on(self.repo)); self.sync.setEnabled(self.auto_on.isChecked())
         self.sync.setValue(int(self.repo.num_setting("sync_min", 0)) or _au.DEFAULT_MIN)
@@ -457,6 +463,7 @@ class AutoPage(Page):
         r.set_setting("tg_daily_time", self.dt.time().toString("HH:mm")); r.set_setting("tg_weekly_time", self.wt.time().toString("HH:mm")); r.set_setting("tg_weekly_day", self.wd.currentData())
         r.set_setting("tg_monthly", "1" if self.monthly.isChecked() else "0"); r.set_setting("tg_monthly_day", self.md.value()); r.set_setting("tg_monthly_time", self.mt.time().toString("HH:mm")); r.set_setting("tg_commands", "1" if self.cmds.isChecked() else "0"); r.set_setting("tg_emp_requests", "1" if self.emp_req.isChecked() else "0")
         r.set_setting("tg_late_alert", "1" if self.late.isChecked() else "0"); r.set_setting("tg_noshow_h", self.noshow.value()); r.set_setting("tg_forgot_alert", "1" if self.forgot.isChecked() else "0")
+        r.set_setting("tg_doc_alert", "1" if self.docs.isChecked() else "0"); r.set_setting("tg_doc_days", self.doc_days.value())
         from .. import automation as _au
         _au.set_auto(r, self.auto_on.isChecked(), self.sync.value())
         if not self._save_states():

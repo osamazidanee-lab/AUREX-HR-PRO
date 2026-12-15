@@ -184,10 +184,77 @@ def tick(repo, limit=0, factory=None, opener=None, now=None):
     except Exception:
         pass
     try:
+        out["docs"] = doc_alerts(repo, now, opener)
+    except Exception:
+        pass
+    try:
         tgreport.poll_commands(repo, opener)
     except Exception:
         pass
     return out
+
+
+def _doc_bucket(left, days):
+    """مرحلة التنبيه: منتهية ← خلال أسبوع ← خلال المدة المختارة. كل وثيقة بتوصل رسالة مرة وحدة بكل مرحلة."""
+    if left < 0:
+        return "x"
+    if left <= 7:
+        return "7"
+    return "n" if left <= days else ""
+
+
+def doc_alerts(repo, now=None, opener=None):
+    """100.37.3: رسالة تيليجرام تلقائية قبل انتهاء الوثائق (الهوية/الإقامة، الجواز، تصريح العمل، الفحص الطبي، العقد،
+    نهاية التجربة). بتنبعت بعد الساعة 8 الصبح، وكل وثيقة بتنذكر مرة عند دخولها المدة، ومرة قبل أسبوع، ومرة لما تنتهي —
+    فلو البرنامج كان مسكّر يوم الموعد، الرسالة بتوصل أول ما ينفتح بدل ما تضيع."""
+    from . import hrx
+    repo = _unscoped(repo)
+    if repo.setting("tg_doc_alert", "0") != "1":
+        return []
+    c = tgreport.conf(repo); now = now or datetime.now()
+    if not (c["token"] and c["chat"]) or now.hour < 8:
+        return []
+    days = max(7, min(365, int(float(repo.num_setting("tg_doc_days", 30) or 30))))
+    try:
+        sent = json.loads(repo.setting("tg_doc_sent", "{}"))
+    except ValueError:
+        sent = {}
+    rows = hrx.doc_rows(repo, now.date(), days, extra=(("probation_end", "نهاية فترة التجربة"),))
+    new, keep = [], {}
+    for r in rows:
+        key = "%s:%s:%s" % (r["emp_id"], r["key"], r["date"]); b = _doc_bucket(r["left"], days)
+        if not b:
+            continue
+        keep[key] = sent.get(key, "")
+        if b not in keep[key]:
+            new.append((r, key, b))
+    if not new:
+        if keep != sent:
+            repo.set_setting("tg_doc_sent", json.dumps(keep))
+        return []
+    esc = lambda t: str(t).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    def line(r):
+        when = ("انتهت من %d يوم" % -r["left"]) if r["left"] < 0 else ("تنتهي اليوم" if r["left"] == 0 else "باقي %d يوم" % r["left"])
+        return "• %s — %s (%s) — %s" % (esc(r["name"]), esc(r["kind"]), r["date"], when)
+    gone = [x for x in new if x[0]["left"] < 0]; soon = [x for x in new if x[0]["left"] >= 0]
+    parts = []
+    if gone:
+        parts.append("⛔ <b>وثائق منتهية</b>\n" + "\n".join(line(r) for r, _, _ in gone))
+    if soon:
+        parts.append("📄 <b>وثائق قرّب انتهاؤها</b>\n" + "\n".join(line(r) for r, _, _ in soon))
+    text = "\n\n".join(parts)
+    if len(text) > 3800:
+        text = text[:3800] + "\n…"
+    try:
+        tgreport.send(c["token"], c["chat"], text, opener)
+    except tgreport.SendError as e:
+        repo.set_setting("tg_last_error", "%s تنبيه وثائق: %s" % (now.strftime("%Y-%m-%d %H:%M"), e))
+        return []
+    for r, key, b in new:
+        keep[key] = keep.get(key, "") + b
+    repo.set_setting("tg_doc_sent", json.dumps(keep))
+    return [("docs", len(new))]
 
 
 def attendance_alerts(repo, now=None, opener=None):
