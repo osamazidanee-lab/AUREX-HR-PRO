@@ -950,7 +950,10 @@ def manual_punch(repo, data, by):
     if not e:
         raise ApiError(404, "الموظف غير موجود")
     kind = 1 if data.get("kind") == "out" else 0
-    n = repo.add_punches(0, [(e["code"], ts.strftime("%Y-%m-%d %H:%M:%S"), kind, kind)], "manager-mobile")
+    try:
+        n = repo.add_punches(0, [(e["code"], ts.strftime("%Y-%m-%d %H:%M:%S"), kind, kind)], "manager-mobile")
+    except ValueError as ex:
+        raise ApiError(400, str(ex))
     _live_cache.clear()
     repo.audit("mobile", "بصمة يدوية %s للموظف %s %s من %s" % ("خروج" if kind else "دخول", e["name"], ts.strftime("%Y-%m-%d %H:%M"), by))
     return {"ok": True, "new": n}
@@ -2268,7 +2271,10 @@ def handle(st, method, raw_path, body, headers, ip):
         if not l or l["status"] != "pending":
             return J({"ok": True, "already": True})               # idempotent: مُعالج سابقاً
         _scope_need(repo, l["emp_id"])
-        repo.set_leave_status(lid, "approved" if act == "approve" else "rejected", "mobile:" + dev["name"])
+        try:
+            repo.set_leave_status(lid, "approved" if act == "approve" else "rejected", "mobile:" + dev["name"])
+        except ValueError as ex:
+            raise ApiError(400, str(ex))
         repo.audit("mobile", "%s طلب إجازة #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", lid, dev["name"]))
         return J({"ok": True})
     if method == "GET" and path == API + "/app/version":

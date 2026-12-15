@@ -554,12 +554,17 @@ class Repo:
                   (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), serial, serial, did))
 
     # ---------------- بصمات
+    HAND_SOURCES = ("manual", "manager-mobile", "mobile-fix")
+
     def add_punches(self, device_id, rows, source="sync", stats=None):
         """rows: [(code, 'YYYY-MM-DD HH:MM:SS', status, punch)] → عدد الجديد (يتجاهل المكرر).
         stats: قائمة اختيارية تُملأ بقيم punch للبصمات الجديدة فقط (لملخّص السحب حسب نوع الحركة)."""
         rows = [(str(c), t[:19], int(s or 0), int(p or 0)) for c, t, s, p in rows if c and t]
         if not rows:
             return 0
+        if source in self.HAND_SOURCES:                  # 100.35.4: بصمة يدوية/تصحيح ما بتنزل على شهر رواتبه مقفلة
+            for m in sorted({r[1][:7] for r in rows}):
+                self.guard_open_month(m, "إضافة بصمة يدوية")
         lo, hi = min(r[1] for r in rows), max(r[1] for r in rows)
         have = {(r["code"], r["ts"]) for r in self.db.q("SELECT code,ts FROM punches WHERE device_id=? AND ts>=? AND ts<=?", (device_id, lo, hi))}
         new, seen = [], set()
@@ -662,9 +667,13 @@ class Repo:
         return self.db.q("SELECT id,day,name FROM holidays ORDER BY day")
 
     def add_holiday(self, day, name=""):
+        self.guard_open_month(day, "إضافة عطلة")
         self.db.insert("holidays", {"day": day, "name": name})
 
     def delete_holiday(self, hid):
+        r = self.db.one("SELECT day FROM holidays WHERE id=?", (hid,))
+        if r:
+            self.guard_open_month(r["day"], "حذف عطلة")
         self.db.x("DELETE FROM holidays WHERE id=?", (hid,))
 
 
@@ -750,6 +759,9 @@ class Repo:
 
     def save_roster(self, cells, clear_from=None, clear_to=None, emp_ids=None):
         """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين."""
+        days = [str(c[1]) for c in cells] + ([str(clear_from), str(clear_to)] if clear_from and clear_to else [])
+        if days:
+            self.guard_open_range(min(days), max(days), "تعديل جدول الدوام")
         with self.db.tx():
             if clear_from and clear_to:
                 ids = list(emp_ids or {c[0] for c in cells})
@@ -763,6 +775,7 @@ class Repo:
         cur = self.db.raw.cursor(); cur.execute(sql, tuple(params)); return cur.rowcount
 
     def clear_roster(self, a, b, emp_ids=None):
+        self.guard_open_range(str(a), str(b), "تعديل جدول الدوام")
         if emp_ids:
             for i in emp_ids:
                 self.db.x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(a), str(b)))
@@ -797,6 +810,8 @@ class Repo:
             raise ValueError("تاريخ النهاية قبل البداية")
         if kind not in self.LEAVE_KINDS:
             raise ValueError("نوع إجازة غير معروف")
+        if status == "approved":                         # 100.35.4: الطلب المعلّق ما بيأثر على الرواتب، المعتمد بيأثر
+            self.guard_open_range(start_d, end_d, "تسجيل إجازة معتمدة")
         return self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": (b - a).days + 1, "status": status,
                                          "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": by if status != "pending" else ""})
 
@@ -805,9 +820,15 @@ class Repo:
         return self.db.q(sql, (emp_id,) if emp_id else ())
 
     def set_leave_status(self, lid, status, by=""):
+        l = self.db.one("SELECT start_d,end_d,status FROM leaves WHERE id=?", (lid,))
+        if l and "approved" in (status, l["status"]) and status != l["status"]:
+            self.guard_open_range(l["start_d"], l["end_d"], "اعتماد أو رفض إجازة")
         self.db.x("UPDATE leaves SET status=?, decided_by=? WHERE id=?", (status, by, lid))
 
     def delete_leave(self, lid):
+        l = self.db.one("SELECT start_d,end_d,status FROM leaves WHERE id=?", (lid,))
+        if l and l["status"] == "approved":
+            self.guard_open_range(l["start_d"], l["end_d"], "حذف إجازة معتمدة")
         self.db.x("DELETE FROM leaves WHERE id=?", (lid,))
 
     def leave_map(self):
@@ -881,9 +902,15 @@ class Repo:
 
     def stop_loan(self, lid, flag=True):
         from datetime import date
+        self.guard_open_month(date.today().strftime("%Y-%m"), "إيقاف أو استئناف سلفة")
         self.db.x("UPDATE loans SET stopped=?, stopped_month=? WHERE id=?", (1 if flag else 0, date.today().strftime("%Y-%m") if flag else "", lid))
 
     def delete_loan(self, lid):
+        ln = next((x for x in self.loans() if x["id"] == lid), None)
+        if ln:                                           # 100.35.4: سلفة انخصم منها قسط بشهر مقفل ما بتنحذف
+            for m in self.closed_months():
+                if self.loan_due(ln, m) > 0:
+                    self.guard_open_month(m, "حذف سلفة انخصم منها")
         self.db.x("DELETE FROM loans WHERE id=?", (lid,))
 
     @staticmethod
@@ -1034,7 +1061,12 @@ class Repo:
         if self.db.one("SELECT month FROM payroll_close WHERE month=?", (month,)):
             self.db.x("UPDATE payroll_close SET status=?, log=?, snap=? WHERE month=?", (status, json.dumps(log, ensure_ascii=False), snap_txt, month))
         else:
-            self.db.insert("payroll_close", {"month": month, "status": status, "log": json.dumps(log, ensure_ascii=False), "snap": snap_txt})
+            try:
+                self.db.insert("payroll_close", {"month": month, "status": status, "log": json.dumps(log, ensure_ascii=False), "snap": snap_txt})
+            except Exception as ex:                      # 100.35.4: جهازين سجّلوا نفس الشهر بنفس اللحظة: نحدّث بدل ما نفشل
+                if type(ex).__name__ != "IntegrityError":
+                    raise
+                self.db.x("UPDATE payroll_close SET status=?, log=?, snap=? WHERE month=?", (status, json.dumps(log, ensure_ascii=False), snap_txt, month))
 
     def month_closed(self, month):
         return self.payroll_state(month)["status"] == "closed"
@@ -1045,6 +1077,34 @@ class Repo:
         if len(m) == 7 and self.month_closed(m):
             from .i18n import T
             raise ValueError(T("رواتب شهر %s مقفلة — ما بينفع %s فيه. افتح الشهر من «إقفال رواتب الشهر» أول.") % (m, T(what)))
+
+    def closed_months(self):
+        return [r["month"] for r in self.db.q("SELECT month FROM payroll_close WHERE status='closed' ORDER BY month")]
+
+    def guard_open_range(self, a, b, what="تعديل"):
+        """100.35.4: أي تعديل بيلمس يوم من شهر رواتبه مقفلة بيترفض (الإجازات، العطل، جدول الدوام)."""
+        a, b = str(a)[:7], str(b)[:7]
+        for m in self.closed_months():
+            if a <= m <= b:
+                self.guard_open_month(m, what)
+
+    def record_salary_edit(self, emp_id, new_vals, by=""):
+        """100.35.4: تعديل الراتب من ملف الموظف بينحفظ بسجل الزيادات من أول الشهر الحالي، فالأشهر القديمة بتضل
+        برواتبها وقتها (قبل كان التعديل يغيّر كل الأشهر حتى المقفلة)."""
+        from datetime import date, datetime
+        e = self._employee_any(emp_id)
+        if not e or ("salary_type" in new_vals and new_vals["salary_type"] != e.get("salary_type")):
+            return None
+        field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
+        if field not in new_vals:
+            return None
+        old, new = round(float(e.get(field) or 0), 2), round(float(new_vals[field] or 0), 2)
+        if old == new:
+            return None
+        day = date.today().replace(day=1).isoformat()
+        self.guard_open_month(day, "تعديل الراتب")
+        return self.db.insert("salary_changes", {"emp_id": emp_id, "day": day, "old_val": self.f.enc("sal_old", old), "new_val": self.f.enc("sal_new", new),
+                                                 "kind": "edit", "reason": "تعديل من ملف الموظف", "applied": 1, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
 
     def _employee_any(self, eid):
         rows = self._emp_rows(" WHERE id=?", (eid,))
@@ -1088,6 +1148,9 @@ class Repo:
         return out
 
     def delete_adjustment(self, aid):
+        r = self.db.one("SELECT month FROM adjustments WHERE id=?", (aid,))
+        if r:
+            self.guard_open_month(r["month"], "حذف مكافأة أو خصم")
         self.db.x("DELETE FROM adjustments WHERE id=?", (aid,))
 
     # ---------------- المستخدمون والتدقيق

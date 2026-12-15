@@ -411,7 +411,7 @@ class RaisesPage(Page):
     def _hist(self):
         names = {e["id"]: e["name"] for e in self.repo.employees(active_only=False)}
         self._h = [(c["day"], names.get(c["emp_id"], "#%s" % c["emp_id"]), _money(c["old_val"]), _money(c["new_val"]),
-                    ("+ " if c["new_val"] >= c["old_val"] else "− ") + _money(abs(c["new_val"] - c["old_val"])), c["reason"],
+                    ("+ " if c["new_val"] >= c["old_val"] else "− ") + _money(abs(c["new_val"] - c["old_val"])), T(c["reason"]) if c["reason"] else "",
                     T("منطبقة") if c["applied"] else T("بتستنى يومها")) for c in reversed(self.repo.salary_changes())]
         fill(self.ht, self._h)
 
