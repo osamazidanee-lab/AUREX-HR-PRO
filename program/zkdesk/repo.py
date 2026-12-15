@@ -837,6 +837,7 @@ class Repo:
         amount, installment = float(amount), float(installment)
         if amount <= 0 or installment <= 0:
             raise ValueError("المبلغ والقسط يجب أن يكونا أكبر من صفر")
+        self.guard_open_month(start_month, "تسجيل سلفة تبدأ")
         return self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
                                         "start_month": start_month, "note": note, "stopped": 0})
 
@@ -879,7 +880,8 @@ class Repo:
         return out
 
     def stop_loan(self, lid, flag=True):
-        self.db.x("UPDATE loans SET stopped=? WHERE id=?", (1 if flag else 0, lid))
+        from datetime import date
+        self.db.x("UPDATE loans SET stopped=?, stopped_month=? WHERE id=?", (1 if flag else 0, date.today().strftime("%Y-%m") if flag else "", lid))
 
     def delete_loan(self, lid):
         self.db.x("DELETE FROM loans WHERE id=?", (lid,))
@@ -887,8 +889,10 @@ class Repo:
     @staticmethod
     def loan_due(loan, month):
         """القسط المستحق في شهر معيّن (0 قبل البداية/بعد السداد/عند الإيقاف) + المتبقي بعده."""
-        if loan["stopped"] or month < loan["start_month"]:
+        if month < loan["start_month"]:
             return 0.0
+        if loan["stopped"] and not (loan.get("stopped_month") and month < loan["stopped_month"]):
+            return 0.0                                   # 100.35.3: الأشهر قبل الإيقاف بتضل مخصومة
         ym = lambda m: int(m[:4]) * 12 + int(m[5:7]) - 1
         before = ym(month) - ym(loan["start_month"])
         left = loan["amount"] - loan["installment"] * before
@@ -918,6 +922,7 @@ class Repo:
         """حركات حساب موظف مرتّبة بالتاريخ: السلف (مدين يوم أخذها) وأقساطها المخصومة من الراتب لحد الشهر الحالي (دائن)،
         والحركات اليدوية/المستوردة. كل سطر: {day, memo, ref, debit, credit, bal, id(للحركة اليدوية فقط)}."""
         from datetime import date
+        from .i18n import T
         upto = upto or date.today().isoformat(); um = upto[:7]
         rows = []
         for ln in (self.loans() if loans is None else loans):
@@ -926,14 +931,14 @@ class Repo:
             st = str(ln["start_month"])[:7]
             if st > um:
                 continue                                     # سلفة بتبدأ بعد تاريخ الكشف
-            rows.append({"day": st + "-01", "memo": "سلفة" + ((" — " + ln["note"]) if ln.get("note") else ""), "ref": "SL-%d" % ln["id"],
+            rows.append({"day": st + "-01", "memo": T("سلفة") + ((" — " + ln["note"]) if ln.get("note") else ""), "ref": "SL-%d" % ln["id"],
                          "debit": round(float(ln["amount"]), 2), "credit": 0.0, "id": None})
             y, m = int(st[:4]), int(st[5:7])
             while "%04d-%02d" % (y, m) <= um:
-                ms = "%04d-%02d" % (y, m); due = self.loan_due({**ln, "stopped": 0}, ms)   # نفس حساب صفحة السلف (الموقوفة: المخصوم قبل)
+                ms = "%04d-%02d" % (y, m); due = self.loan_due(ln, ms)   # 100.35.3: نفس حساب الرواتب — الموقوفة: بس الأقساط قبل شهر الإيقاف
                 if due <= 0:
                     break
-                rows.append({"day": ms + "-28", "memo": "قسط سلفة من راتب %s" % ms, "ref": "SL-%d" % ln["id"], "debit": 0.0, "credit": due, "id": None})
+                rows.append({"day": ms + "-28", "memo": T("قسط سلفة من راتب %s") % ms, "ref": "SL-%d" % ln["id"], "debit": 0.0, "credit": due, "id": None})
                 m += 1
                 if m > 12:
                     y, m = y + 1, 1
@@ -962,6 +967,7 @@ class Repo:
         e = self.employee(emp_id)
         if not e:
             raise ValueError("الموظف غير موجود")
+        self.guard_open_month(str(day)[:7], "تسجيل زيادة تاريخها")
         field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
         old = float(e.get(field) or 0); new_val = round(float(new_val), 2)
         if new_val < 0:
@@ -985,10 +991,11 @@ class Repo:
         today = today or date.today().isoformat(); n = 0
         for r in self.salary_changes():
             if not r["applied"] and r["day"] <= today:
-                e = self.employee(r["emp_id"])
-                if e:
-                    field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
-                    self.update_employee(r["emp_id"], **{field: r["new_val"]}); n += 1
+                e = self._employee_any(r["emp_id"])            # 100.35.3: مش حسب أقسام المستخدم — وإلا الزيادة بتضيع
+                if not e:
+                    continue
+                field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
+                self.update_employee(r["emp_id"], **{field: r["new_val"]}); n += 1
                 self.db.x("UPDATE salary_changes SET applied=1 WHERE id=?", (r["id"],))
         return n
 
@@ -1032,6 +1039,37 @@ class Repo:
     def month_closed(self, month):
         return self.payroll_state(month)["status"] == "closed"
 
+    def guard_open_month(self, month, what="تعديل"):
+        """100.35.3: الشهر المقفل ما بيتغيّر — ما بنسجّل عليه سلفة/زيادة/تعديل لحد ما يرجع يتفتح."""
+        m = str(month or "")[:7]
+        if len(m) == 7 and self.month_closed(m):
+            from .i18n import T
+            raise ValueError(T("رواتب شهر %s مقفلة — ما بينفع %s فيه. افتح الشهر من «إقفال رواتب الشهر» أول.") % (m, T(what)))
+
+    def _employee_any(self, eid):
+        rows = self._emp_rows(" WHERE id=?", (eid,))
+        return self._dec(rows[0]) if rows else None
+
+    def salary_at(self, e, a, b, changes=None):
+        """100.35.3: الراتب (الأساسي أو سعر الساعة) لفترة [a..b] حسب سجل الزيادات: كل يوم بقيمته وقتها، والنتيجة
+        متوسط الأيام. الزيادة ما بتغيّر الأشهر قبل تاريخها، وزيادة بنص الشهر بتنحسب بالتناسب."""
+        from datetime import timedelta
+        field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
+        cur = float(e.get(field) or 0)
+        ch = sorted((c for c in (changes if changes is not None else self.salary_changes(e["id"])) if c["emp_id"] == e["id"]),
+                    key=lambda c: (c["day"], c["id"]))
+        if not ch:
+            return cur
+        def at(d):
+            for c in ch:
+                if c["day"] > d:
+                    return float(c["old_val"])
+            return cur
+        tot, n, d = 0.0, 0, a
+        while d <= b:
+            tot += at(d.isoformat()); n += 1; d += timedelta(days=1)
+        return round(tot / n, 4) if n else cur
+
     # ---------------- مكافآت / خصومات / ساعات إضافية يدوية
     def add_adjustment(self, emp_id, month, kind, amount=0.0, hours=0.0, note=""):
         from datetime import datetime
@@ -1039,6 +1077,7 @@ class Repo:
             raise ValueError("نوع غير معروف")
         if float(amount) < 0 or float(hours) < 0:
             raise ValueError("القيم يجب ألا تكون سالبة")
+        self.guard_open_month(month, "إضافة مكافأة أو خصم")
         return self.db.insert("adjustments", {"emp_id": emp_id, "month": month, "kind": kind, "hours": float(hours), "amount": self.f.enc("adj_amount", float(amount)),
                                               "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
 

@@ -2938,3 +2938,17 @@ for _l in _P350.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P353 = """
+سلفة|Loan
+قسط سلفة من راتب %s|Loan instalment from %s payroll
+رواتب شهر %s مقفلة — ما بينفع %s فيه. افتح الشهر من «إقفال رواتب الشهر» أول.|Payroll for %s is closed, so you can't %s in it. Reopen the month from «Close the month's payroll» first.
+تسجيل سلفة تبدأ|add a loan starting
+تسجيل زيادة تاريخها|record a raise dated
+إضافة مكافأة أو خصم|add a bonus or deduction
+ما عندك صلاحية الإجازات، فما بتقدر تشوف مين مجاز بكرة.|You don't have the leaves permission, so you can't see who is off tomorrow.
+"""
+for _l in _P353.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

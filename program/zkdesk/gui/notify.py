@@ -155,6 +155,9 @@ class Center(QObject):
         self.changed.emit(self.count())
 
     def _check_tomorrow(self, force=False):
+        w = self.win                                    # 100.35.3: أسماء المجازين ونوع إجازتهم بس لمين عنده صلاحية الإجازات
+        if w is not None and hasattr(w, "can_sec") and not w.can_sec("leaves"):
+            return None
         if cfg(self.repo, "notif_tmr") != "1" and not force:
             return None
         now = datetime.now(); today = now.date().isoformat()
@@ -341,6 +344,10 @@ class PanelDialog(QDialog):
         d = ReminderDialog(self.c, x, self); d.exec(); self._fill()
 
     def _now(self):
+        w = self.c.win                                  # 100.35.3: أسماء المجازين بس لمين عنده صلاحية الإجازات
+        if w is not None and hasattr(w, "can_sec") and not w.can_sec("leaves"):
+            from PySide6.QtWidgets import QMessageBox
+            QMessageBox.information(self, T("صلاحيات"), T("ما عندك صلاحية الإجازات، فما بتقدر تشوف مين مجاز بكرة.")); return
         day, rows = tomorrow_rows(self.c.repo)
         from .. import attendance as A
         d = ReminderDialog(self.c, {"id": "", "title": T("بكرة %s %s") % (T(A.DAYS_AR[day.weekday()]), day.strftime("%d-%m")), "rows": rows}, self)
