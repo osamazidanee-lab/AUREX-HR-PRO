@@ -25,6 +25,18 @@ def extend_end(s):
     return (datetime.strptime(s, FMT) + timedelta(hours=12)).strftime(FMT)
 
 
+def rates_for_month(hist, month, current):
+    """100.37.2: (تأمين، ضريبة) للشهر من سجل التغييرات [[من_شهر، تأمين، ضريبة], ...]؛ بلا سجل = النسب الحالية."""
+    got = None
+    for row in hist or ():
+        try:
+            if str(row[0]) <= str(month)[:7]:
+                got = (float(row[1]), float(row[2]))
+        except (TypeError, ValueError, IndexError):
+            continue
+    return got if got is not None else tuple(current)
+
+
 def next_month_start(month):
     d = month_range(month)[1] + timedelta(days=1)
     return d.isoformat() + " 00:00:00"
@@ -383,6 +395,9 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     if "loans" not in c:
         c["loans"] = repo.loans()
         c["ins_tax"] = (repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0))
+        # 100.37.2: نسب التأمين والضريبة حسب الشهر — تغييرها بيسري من الشهر الحالي، والأشهر السابقة (خصوصاً المقفلة)
+        # بتضل محسوبة بنسبها وقتها. بدون سجل (ما تغيّرت النسب من هالنسخة) = النسبة الحالية لكل الأشهر زي قبل.
+        c["ins_tax_hist"] = repo.ins_tax_hist() if hasattr(repo, "ins_tax_hist") else []
     loans = c["loans"]; adj = repo.adjustments(month)
     # 100.30.1: تجميع التعديلات والسلف حسب الموظف مرة واحدة بدل مسحهما لكل موظف (5000 × عدد البنود)
     adj_by, loans_by = {}, c.get("loans_by")
@@ -393,7 +408,7 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
         for l in loans:
             loans_by.setdefault(l["emp_id"], []).append(l)
         c["loans_by"] = loans_by
-    ins, tax = c["ins_tax"]
+    ins, tax = rates_for_month(c.get("ins_tax_hist"), month, c["ins_tax"])
     a, _ = month_range(month)
     ma, mb = month_range(month)
     custom = bool(d_from and d_to)

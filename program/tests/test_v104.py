@@ -194,8 +194,8 @@ def test_telegram_employee_requests_flow(monkeypatch):
     _press(fk, 5, "lk:annual"); tgreport.poll_commands(r, fk)
     _say(fk, 5, "٣"); tgreport.poll_commands(r, fk)
     _say(fk, 5, "2031-05-10"); tgreport.poll_commands(r, fk)
-    lv = r.leaves(eid); assert len(lv) == 1 and lv[0]["days"] == 3 and lv[0]["status"] == "pending"
-    mgr = [x for x in fk.sent if x[0] == "900"][-1]; assert "طلب إجازة" in mgr[1] and mgr[2]
+    lv = r.leaves(eid); assert len(lv) == 1 and lv[0]["days"] == 2 and lv[0]["status"] == "pending"   # 100.37.2: السبت عطلة ← يومين دوام
+    mgr = [x for x in fk.sent if x[0] == "900"][-1]; assert "طلب إجازة" in mgr[1] and "2 يوم" in mgr[1] and mgr[2]
     # المدير يوافق بالزر → الموظف يُبلَّغ
     _press(fk, 900, "ap:L:%d" % lv[0]["id"]); tgreport.poll_commands(r, fk)
     assert r.leaves(eid)[0]["status"] == "approved" and "تمت الموافقة" in fk.sent[-1][1] and fk.sent[-1][0] == "5"

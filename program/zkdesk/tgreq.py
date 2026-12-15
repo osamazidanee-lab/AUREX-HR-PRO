@@ -285,9 +285,10 @@ def _step(repo, conf, e, chat, st, text, opener, today):
                 mobile.do_leave_request(repo, e["id"], {"kind": st["kind"], "start": a.isoformat(), "end": b.isoformat(), "note": "عبر تيليجرام"})
             except mobile.ApiError as ex:
                 raise ValueError(getattr(ex, "msg", None) or str(ex))
-            rid = max(x["id"] for x in repo.leaves(e["id"]))
+            lv = max(repo.leaves(e["id"]), key=lambda x: x["id"]); rid = lv["id"]
             _set_state(repo, chat, None)
-            notify_manager(repo, token, conf["chat"], "L", rid, "📝 <b>طلب إجازة</b>\n%s\n%s — %s يوم\nمن %s إلى %s" % (_esc(e["name"]), LEAVE_AR[st["kind"]], st["days"], a, b), opener)
+            # 100.37.2: عدد الأيام المحسوب فعلاً (السنوية بأيام الدوام بدون العطل) — زي ما بينخصم من الرصيد
+            notify_manager(repo, token, conf["chat"], "L", rid, "📝 <b>طلب إجازة</b>\n%s\n%s — %s يوم\nمن %s إلى %s" % (_esc(e["name"]), LEAVE_AR[st["kind"]], lv.get("days", st["days"]), a, b), opener)
             return reply("✅ أُرسل طلب الإجازة للمدير بانتظار الرد.")
         if step == "loan_amount":
             amt = float(text)

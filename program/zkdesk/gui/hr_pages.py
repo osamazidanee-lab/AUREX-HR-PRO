@@ -1070,14 +1070,17 @@ class RulesPage(Page):
         f = rtl_form(QFormLayout()); self.days, self.ins, self.tax = QSpinBox(), QDoubleSpinBox(), QDoubleSpinBox()
         self.days.setRange(0, 90); self.ins.setRange(0, 50); self.tax.setRange(0, 60); self.ins.setDecimals(2); self.tax.setDecimals(2)
         f.addRow("رصيد الإجازة السنوية (يوم/سنة)", self.days); f.addRow("التأمين الاجتماعي على الموظف (%)", self.ins); f.addRow("ضريبة الدخل (%) — نسبة مبسّطة ثابتة", self.tax)
+        self.workdays = QCheckBox("الإجازة السنوية تنحسب بأيام الدوام (بدون العطلة الأسبوعية والعطل الرسمية)"); f.addRow("", self.workdays)
         self.v.addLayout(f); self.v.addWidget(icon_btn("حفظ", self.save, "save", "#2563EB", "#2563EB", perm="payroll.rules", primary=True))
-        self.v.addWidget(QLabel("التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك."))
+        self.v.addWidget(QLabel("التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك. تغيير النسب بيسري من الشهر الحالي، والأشهر السابقة بتضل بنسبها."))
         self.v.addStretch(); self.refresh()
 
     def refresh(self):
         self.days.setValue(int(self.repo.num_setting("annual_days", 21))); self.ins.setValue(self.repo.num_setting("ins_pct", 0)); self.tax.setValue(self.repo.num_setting("tax_pct", 0))
+        self.workdays.setChecked(self.repo.setting("leave_count", "work") != "calendar")
 
     def save(self):
         if self.need("payroll.rules"):
-            self.repo.set_setting("annual_days", self.days.value()); self.repo.set_setting("ins_pct", self.ins.value()); self.repo.set_setting("tax_pct", self.tax.value())
+            self.repo.set_setting("annual_days", self.days.value()); self.repo.set_ins_tax(self.ins.value(), self.tax.value())
+            self.repo.set_setting("leave_count", "work" if self.workdays.isChecked() else "calendar")
             self.log("تعديل قواعد الرواتب"); say(self, "تم الحفظ")

@@ -388,11 +388,15 @@ class ChartsPage(Page):
 
         def work():
             y, mo = int(month[:4]), int(month[5:7])
-            per, allres, ctx = [], [], {}             # 100.29.2: ctx = الورديات/الإجازات/الموظفون تُقرأ مرة لكل السنة
+            per, ctx = [], {}                         # 100.29.2: ctx = الورديات/الإجازات/الموظفون تُقرأ مرة لكل السنة
+            # 100.37.2: كانت تحتفظ بصفوف كل الموظفين لكل يوم لكل أشهر السنة مع بعض (~170MB مع 500 موظف بديسمبر) —
+            # هلق كل شهر يتلخّص ويُرمى، ويبقى بس الشهر الحالي والسابق (المطلوبين للخريطة والأقسام). نفس النتيجة.
+            prev_res = cur = None
             for k in range(1, mo + 1):
-                res = A.month_all(repo, "%04d-%02d" % (y, k), None, ctx=ctx); allres.append(res); per.append(stats(res))
-            cur = allres[-1]
-            prev_res = allres[-2] if mo > 1 else A.month_all(repo, "%04d-12" % (y - 1), None, ctx=ctx)
+                res = A.month_all(repo, "%04d-%02d" % (y, k), None, ctx=ctx); per.append(stats(res))
+                prev_res, cur = cur, res
+            if mo == 1:
+                prev_res = A.month_all(repo, "%04d-12" % (y - 1), None, ctx=ctx)
             names = {d["id"]: d["name_ar"] for d in repo.departments()}
 
             def by_dept(res):

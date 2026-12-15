@@ -1,7 +1,7 @@
 ; AUREX_HR_PRO - Windows installer (Inno Setup 6).  Compile: build.bat does it automatically,
 ; or open this file in Inno Setup and press F9.
 #define AppName "AUREX HR PRO"
-#define AppVer "100.37.1"
+#define AppVer "100.37.2"
 #define AppPub "Osama Zidan - IT & Communication Technology"
 #define ArabicIsl CompilerPath + "Languages\Arabic.isl"
 
@@ -74,9 +74,9 @@ Name: "netbranch"; Description: "{cm:NetBranch}"; GroupDescription: "{cm:NetGrou
 
 [Files]
 #ifdef LEGACY
-Source: "dist_legacy\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist_legacy\AUREX_HR_PRO\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #else
-Source: "dist\AUREX_HR_PRO.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "dist\AUREX_HR_PRO\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
 Source: "assets\oz_uninstall.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; 100.24.1: تطبيقا الموظف والمدير داخل البرنامج — يُنشران للجوالات تلقائياً عند تشغيل خادم الجوال
@@ -93,6 +93,8 @@ Name: "{autodesktop}\{cm:NetIcon} - {#AppName}"; Filename: "{app}\AUREX_HR_PRO.e
 Name: "{autodesktop}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\oz_uninstall.ico"; Tasks: uninstallicon
 
 [InstallDelete]
+; 100.37.2: البرنامج صار مجلد (_internal) — نحذف مكتبات النسخة السابقة قبل النسخ حتى لا يبقى ملف قديم
+Type: filesandordirs; Name: "{app}\_internal"
 Type: files; Name: "{app}\apk\*.apk"
 Type: files; Name: "{userdesktop}\ZKAttendancePro4.exe"
 Type: files; Name: "{commondesktop}\ZKAttendancePro4.exe"

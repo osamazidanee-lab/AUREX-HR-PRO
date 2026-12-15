@@ -23,13 +23,40 @@ def prev_month(m, k=1):
     return "%04d-%02d" % (y, mo)
 
 
+TTL = 600
+_CAP = 3                     # 100.37.2: أشهر خام بالذاكرة كحد أقصى (الحالي + السابق للخريطة) — باقي الأشهر ملخّصات صغيرة
+_scache = {}
+
+
+def _prune(c, cap):
+    """100.37.2: الذاكرة المؤقتة ما كانت تنمسح أبداً: كل يوم جديد (أو كل قاعدة) يضيف 6 أشهر خام كاملة لكل الموظفين
+    (عشرات الميجابايتات) — والسيرفر شغّال أسابيع بلا إغلاق ← الذاكرة تكبر كل يوم. هلق المنتهي يُمسح والعدد محدود."""
+    now = time.time()
+    for k in [k for k, v in c.items() if now - v[0] >= TTL]:
+        del c[k]
+    while len(c) > cap:
+        del c[min(c, key=lambda k: c[k][0])]
+
+
 def _month(repo, m, today=None, ctx=None):
     key = (id(repo), m, (today or date.today()).isoformat())
     c = _cache.get(key)
-    if c and time.time() - c[0] < 600:
+    if c and time.time() - c[0] < TTL:
         return c[1]
     data = A.month_all(repo, m, today=today, ctx=ctx)
-    _cache[key] = (time.time(), data)
+    _cache[key] = (time.time(), data); _prune(_cache, _CAP)
+    return data
+
+
+def _summary(repo, m, today=None, ctx=None):
+    """ملخّص شهر سابق (صغير) بدل الاحتفاظ بصفوف كل الموظفين لكل يوم — نفس النتيجة، ذاكرة أقل بكثير."""
+    key = (id(repo), m, (today or date.today()).isoformat())
+    c = _scache.get(key)
+    if c and time.time() - c[0] < TTL:
+        return c[1]
+    hit = _cache.get(key)
+    data = month_summary(hit[1] if hit and time.time() - hit[0] < TTL else A.month_all(repo, m, today=today, ctx=ctx))
+    _scache[key] = (time.time(), data); _prune(_scache, 64)
     return data
 
 
@@ -152,7 +179,7 @@ def build(repo, month=None, months_back=5, today=None):
     ctx = {}                                          # 100.29.2: البيانات الثابتة تُقرأ مرة واحدة لكل الأشهر
     cur_rows = _month(repo, month, today, ctx)
     cur = month_summary(cur_rows)
-    prevs = [month_summary(_month(repo, prev_month(month, k), today, ctx)) for k in range(months_back, 0, -1)]
+    prevs = [_summary(repo, prev_month(month, k), today, ctx) for k in range(months_back, 0, -1)]
     last = prevs[-1] if prevs else None
     el, tot = _workdays_progress(month, today)
     fc = forecast_ot([(p["ot_hours"], p["ot_cost"]) for p in prevs if p["ot_hours"] or p["ot_cost"]], cur["ot_hours"], cur["ot_cost"], el, tot)
