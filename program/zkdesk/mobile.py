@@ -8,7 +8,7 @@
   5) إلغاء أي جهاز فوراً، وكل عملية كتابة تُسجَّل في سجل التدقيق.
 لا علاقة لهذه الوحدة بالتفعيل/الترخيص إطلاقاً (لا تقرأ ولا تكتب أي شيء منه).
 """
-import copy, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, sys, threading, time
+import copy, gzip, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, sys, threading, time
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -20,6 +20,7 @@ from . import perms as _perms
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
+GZIP_MIN = 700                       # 100.36.0: ضغط الردود الأكبر من هذا الحجم
 CERT_APP_SHA256 = "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
 
 
@@ -376,7 +377,7 @@ class State:
             self._save(devs)
         self.repo.audit("mobile", "تعديل صلاحيات جوال: %s" % devs[did]["name"])
 
-    def _touch(self, load, save, did, ip):
+    def _touch(self, load, save, did, ip, rtt=None):
         """100.17.1: تحديث «آخر ظهور» لجهاز واحد فقط على نسخة حديثة من القائمة وتحت القفل. قبل هذا كان كل طلب من
         الجوال يحمّل القائمة كاملة ثم يكتبها كاملة — فإن ضغط المدير «إلغاء الربط» بين التحميل والكتابة، رجعت النسخة
         القديمة وظهر الجوال مربوطاً من جديد. يرجع None إن أُلغي ربط الجهاز."""
@@ -385,6 +386,12 @@ class State:
             if not d or not d.get("active"):
                 return None
             d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+            try:                                                 # 100.36.0: زمن استجابة آخر طلب من هذا الجوال (مللي ثانية)
+                r = int(str(rtt or "").strip() or 0)
+                if 0 < r < 60000:
+                    d["rtt"] = r
+            except ValueError:
+                pass
             seen = list(d.get("ips") or [])
             if ip not in seen:                                   # 100.21.0: دخول من عنوان خارجي جديد = إشعار حماية
                 d["ips"] = (seen + [ip])[-10:]
@@ -580,7 +587,7 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip, "replay"); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-        d = self._touch(self.emp_devices, self._save_emp, did, ip)
+        d = self._touch(self.emp_devices, self._save_emp, did, ip, headers.get("X-Rtt"))
         if d is None:
             raise ApiError(410, UNLINKED_MSG)
         why = device_policy_block(self.repo, d, ip)
@@ -787,7 +794,7 @@ class State:
             if nonce in self.nonces:
                 self.fail(ip, "replay"); raise ApiError(401, "طلب مكرر")
             self.nonces[nonce] = t + 2 * SKEW
-        d = self._touch(self.devices, self._save, did, ip)
+        d = self._touch(self.devices, self._save, did, ip, headers.get("X-Rtt"))
         if d is None:                                                # أُلغي الربط أثناء هذا الطلب
             raise ApiError(410, UNLINKED_MSG)
         return did, d
@@ -2041,7 +2048,7 @@ def handle(st, method, raw_path, body, headers, ip):
         raise ApiError(503, "الربط غير مفعّل")
     st.emp_lan_check(path, headers, ip)                                # 100.30.2: تطبيق الموظف من داخل شبكة الشركة فقط
     if method == "GET" and path == API + "/ping":
-        return J({"ok": True, "app": "OZ_HR"})
+        return J({"ok": True, "app": "OZ_HR", "live": 1})              # 100.36.0: التطبيقات 2.4.0 تستعمل /checkin/home و/checkin/wait فقط عند رؤية هذا
     if method == "GET" and path == "/checkin":
         return 200, "text/html; charset=utf-8", CHECKIN_PAGE.encode("utf-8")
     if path.startswith("/dash"):
@@ -2112,6 +2119,19 @@ def handle(st, method, raw_path, body, headers, ip):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         need(st.repo, info["emp_id"], "loan")
         return J(do_loan_request(st.repo, info["emp_id"], data))
+    if method == "GET" and path == API + "/checkin/wait":                  # 100.36.0: انتظار التغيير بدل السؤال كل دقيقة
+        st.verify_emp(method, raw_path, headers, body, ip)
+        return J({"v": livewait(q.get("v"))})
+    if method == "POST" and path == API + "/checkin/home":                  # 100.36.0: الشاشة الرئيسية بطلب واحد
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        e = st.repo.employee(info["emp_id"])
+        status = emp_day(st.repo, e) if e else {"count": 0, "first": "", "last": "", "state": "none", "errand": None}
+        try:
+            inbox = emp_inbox(st.repo, info["emp_id"], is_lan(ip, lan_nets(st.repo)))
+        except ApiError:
+            inbox = None
+        from . import livesig
+        return J({"status": status, "inbox": inbox, "v": livesig.version()})
     if method == "POST" and path == API + "/checkin_status":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         e = st.repo.employee(info["emp_id"])
@@ -2135,6 +2155,35 @@ def handle(st, method, raw_path, body, headers, ip):
             raise ApiError(404, "لا يوجد تحديث منشور")
         return 200, "application/vnd.android.package-archive", open(p, "rb").read()
     did, dev = st.verify(method, raw_path, headers, body, ip)
+    if method == "GET" and path == API + "/wait":                           # 100.36.0: انتظار التغيير (جوال المدير)
+        return J({"v": livewait(q.get("v"))})
+    if method == "GET" and path == API + "/batch":                          # 100.36.0: عدة شاشات بطلب واحد
+        out = {}
+        for sub in [x for x in (q.get("p") or "").split(",") if x][:8]:
+            su = urlparse(sub)
+            if not su.path.startswith(API + "/") or su.path in (API + "/batch", API + "/wait") or "/apk" in su.path:
+                out[sub] = {"error": "غير مسموح"}; continue
+            try:
+                out[sub] = json.loads(_mgr_route(st, did, dev, "GET", su.path, {k: v[0] for k, v in parse_qs(su.query).items()}, {}, J)[2].decode("utf-8"))
+            except ApiError as ex:
+                out[sub] = {"error": ex.msg, "status": ex.status}
+        from . import livesig
+        return J({"r": out, "v": livesig.version()})
+    return _mgr_route(st, did, dev, method, path, q, data, J)
+
+
+def livewait(v):
+    """100.36.0: ينتظر حتى 20 ثانية تغيّراً في بيانات البرنامج (انظر livesig). v = آخر نسخة رآها الجوال."""
+    from . import livesig
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return livesig.version()                                          # أول مرة: أعطه النسخة الحالية فوراً
+    return livesig.wait(v, 20)
+
+
+def _mgr_route(st, did, dev, method, path, q, data, J):
+    """طلبات تطبيق المدير بعد التحقق من التوقيع (فُصلت في 100.36.0 لتُستعمل أيضاً من /batch)."""
     repo = unscoped(st.repo, dev_scope(dev))                              # 100.30.1 (F16): جوال مقيّد بأقسام حسابه
     money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
     if method == "POST" and path == API + "/pin-reset/request":
@@ -2324,10 +2373,22 @@ class _H(BaseHTTPRequestHandler):
             code, ctype, out = e.status, "application/json; charset=utf-8", json.dumps(err, ensure_ascii=False).encode("utf-8")
         except Exception:
             code, ctype, out = 500, "application/json", b'{"error":"internal"}'
+        extra = []
+        if code == 200 and ctype.startswith("application/json"):
+            # 100.36.0 (السرعة): بصمة المحتوى — إن كان عند الجوال نفس الرد بالذاكرة يرجع 304 بلا جسم
+            tag = '"%s"' % hashlib.sha1(out).hexdigest()[:20]
+            extra.append(("ETag", tag))
+            if (self.headers.get("If-None-Match") or "").strip() == tag:
+                code, out = 304, b""
+        if out and len(out) >= GZIP_MIN and "gzip" in (self.headers.get("Accept-Encoding") or "") and (ctype.startswith("application/json") or ctype.startswith("text/")):
+            out = gzip.compress(out, 5); extra += [("Content-Encoding", "gzip"), ("Vary", "Accept-Encoding")]
         self.send_response(code)
         for k, v in (("Content-Type", ctype), ("Content-Length", str(len(out))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
-                     ("Referrer-Policy", "no-referrer"), ("Connection", "close")):
+                     ("Referrer-Policy", "no-referrer"), *extra):
             self.send_header(k, v)
+        if code >= 400:
+            self.close_connection = True                               # بعد خطأ نغلق؛ الطلبات الناجحة تُبقي الاتصال مفتوحاً (أسرع)
+            self.send_header("Connection", "close")
         self.end_headers(); self.wfile.write(out)
 
     def do_GET(self):
@@ -2339,9 +2400,9 @@ class _H(BaseHTTPRequestHandler):
 
 class _Srv(ThreadingHTTPServer):
     """100.29.2 (أمان): حد للاتصالات المتزامنة (للعنوان الواحد وللكل) حتى لا يستهلك اتصال بطيء متعمّد (slowloris)
-    خيوط البرنامج وذاكرته بلا حد. الجوال الحقيقي يفتح اتصالاً واحداً لكل طلب ويغلقه (Connection: close)."""
+    خيوط البرنامج وذاكرته بلا حد. 100.36.0: الجوال يُبقي اتصالاً واحداً مفتوحاً (keep-alive) ويغلقه الخادم بعد 10 ثوانٍ خمول."""
     daemon_threads = True
-    max_conns, max_per_ip = 96, 16
+    max_conns, max_per_ip = 400, 16                                    # 100.36.0: اتصالات دائمة/انتظار لكل جوال
 
     def __init__(self, *a, **kw):
         self._cl = threading.Lock(); self._active = {}; self._total = 0

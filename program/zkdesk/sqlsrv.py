@@ -126,6 +126,15 @@ def link_error(e):
     return any(k.lower() in m.lower() for k in LINK_ERRORS)
 
 
+def _sig(sql=None, table=None):
+    """100.36.0: أخبر الجوالات المنتظرة أن البيانات تغيّرت (انظر livesig). لا يؤثر أبداً على الكتابة نفسها."""
+    try:
+        from . import livesig
+        livesig.touched(sql, table)
+    except Exception:
+        pass
+
+
 class Db:
     """واجهة موحّدة: q(sql, params) -> list[dict]، x(sql, params) -> عدد الصفوف، insert(table, data) -> id.
     استعلامات المشروع تستعمل علامات ? وSQL قياسي فقط (بلا LIMIT/TOP) ليعمل على المحرّكين.
@@ -230,6 +239,7 @@ class Db:
             cur.execute(sql, tuple(params))
             n = cur.rowcount
             conn.commit()
+            _sig(sql=sql)
             return n
 
     def many(self, sql, rows):
@@ -247,6 +257,7 @@ class Db:
             except Exception:
                 conn.rollback()
                 raise
+            _sig(sql=sql)
             return len(rows)
 
     def insert(self, table, data):
@@ -263,6 +274,7 @@ class Db:
                 cur.execute(sql, tuple(data[c] for c in cols))
                 new_id = cur.lastrowid
             conn.commit()
+            _sig(table=table)
             return new_id
 
     @contextmanager

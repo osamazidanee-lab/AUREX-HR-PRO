@@ -103,6 +103,14 @@ def _years(d):
     return max(m, 0)
 
 
+def _shifts(dlg):
+    """100.37.0: الورديات تُقرأ مرة وحدة لكل شاشة موظف (كانت تُطلب من السيرفر مع كل ضغطة على يوم أو وردية)."""
+    v = getattr(dlg, "_shifts", None)
+    if v is None:
+        v = dlg._shifts = dlg.repo.shifts()
+    return v
+
+
 def refresh_summary(dlg):
     m = _years(dlg.hire.text())
     dlg.lbl_service.setText("—" if m is None else "%d %s %d %s" % (m // 12, _T("سنة"), m % 12, _T("شهر")))
@@ -205,7 +213,7 @@ def tab_work(dlg, e, pg):
         # 100.32.1: أيام الراحة من ملف الموظف، وإذا فاضية فمن عطلة ورديته (مثل ما كان البرنامج يحسبها) — مش الجمعة بس
         rd = str(e.get("rest_days") or "").strip()
         if not rd:
-            sh0 = next((x for x in dlg.repo.shifts() if x["id"] == e.get("shift_id")), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+            sh0 = next((x for x in _shifts(dlg) if x["id"] == e.get("shift_id")), None) or next((x for x in _shifts(dlg) if x.get("active", 1)), None)
             rd = str((sh0 or {}).get("weekend") or "4,5")
         off = set(x.strip() for x in rd.split(","))
         plan = {d: (ws, we) for d in range(7) if str(d) not in off}
@@ -245,7 +253,7 @@ def tab_work(dlg, e, pg):
     for d in range(7):
         dlg.rest[d].setChecked(not dlg.rest[d].isChecked())
     if not str(e.get("rest_days") or "").strip():
-        sh = next((x for x in dlg.repo.shifts() if x["id"] == e.get("shift_id")), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+        sh = next((x for x in _shifts(dlg) if x["id"] == e.get("shift_id")), None) or next((x for x in _shifts(dlg) if x.get("active", 1)), None)
         off = set(str((sh or {}).get("weekend") or "4,5").split(","))
         for d in range(7):
             dlg.rest[d].setChecked(str(d) not in off)
@@ -373,7 +381,7 @@ def _work_refresh(dlg):
         for d in range(7):
             c = dlg.rest[d]; c.setText(("💡 " if c.isChecked() else "💤 ") + _T(names[d]))
         sid = dlg.shift.currentData()
-        sh = next((x for x in dlg.repo.shifts() if x["id"] == sid), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+        sh = next((x for x in _shifts(dlg) if x["id"] == sid), None) or next((x for x in _shifts(dlg) if x.get("active", 1)), None)
         on = [d for d in DAY_ORDER if dlg.rest[d].isChecked()]
         if dlg.pat.currentData():
             dlg.work_sum.setText("🔄  " + _T("على نظام تناوب «%s» — الأيام والأوقات حسب دورة التناوب.") % dlg.pat.currentText())
@@ -850,7 +858,7 @@ def collect(dlg):
                 d["work_start"], d["work_end"] = dlg._legacy_hours     # 100.32.1: موظف تناوب بوقت خاص قديم: ما ينمسح وقته
             off = ",".join(str(x) for x in range(7) if not dlg.rest[x].isChecked())
             sid = dlg.shift.currentData()
-            sh = next((x for x in dlg.repo.shifts() if x["id"] == sid), None) or next((x for x in dlg.repo.shifts() if x.get("active", 1)), None)
+            sh = next((x for x in _shifts(dlg) if x["id"] == sid), None) or next((x for x in _shifts(dlg) if x.get("active", 1)), None)
             same = set(off.split(",")) - {""} == set(str((sh or {}).get("weekend") or "4,5").split(",")) - {""}
             d["rest_days"] = "" if same else off            # نفس عطلة الوردية = يتبع الوردية لو تغيّرت لاحقاً
     d["device_priv"] = int(d.get("device_priv") or 0)

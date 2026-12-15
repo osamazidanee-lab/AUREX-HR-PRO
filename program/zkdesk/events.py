@@ -39,6 +39,11 @@ def push(repo, kind, title, text="", now=None):
             cur = cur[-MAX:]
             repo.set_setting(KEY, json.dumps(cur, ensure_ascii=False))
             _pending.clear()
+            try:                                           # 100.36.0: إشعار جديد ← جوال المدير يعرف فوراً
+                from . import livesig
+                livesig.bump()
+            except Exception:
+                pass
             return nid
         except Exception:
             del _pending[:-50]

@@ -589,22 +589,38 @@ class UserDialog(QDialog):
             self.match.setText("")
 
     # ---------- الصلاحيات
+    def _quiet(self, on):
+        """100.37.0: أثناء تعبئة مئات المربعات نوقف إشاراتها — كان كل مربع يعيد حساب الملخص كامل (آلاف العمليات)."""
+        for c in list(self.cb.values()) + list(self.acb.values()):
+            c.blockSignals(on)
+
     def _group_set(self, keys, on):
-        for k in keys:
-            c = self.cb.get(perms.sec(k))
-            if c is not None and c.isEnabled():
-                c.setChecked(on)
-            for a, _ in perms.ACTIONS:
-                ac = self.acb.get((k, a))
-                if ac is not None:
-                    ac.setChecked(on)
+        self._quiet(True)
+        try:
+            for k in keys:
+                c = self.cb.get(perms.sec(k))
+                if c is not None and c.isEnabled():
+                    c.setChecked(on)
+                for a, _ in perms.ACTIONS:
+                    ac = self.acb.get((k, a))
+                    if ac is not None:
+                        ac.setChecked(on)
+                        if c is not None:
+                            ac.setEnabled(c.isChecked() and c.isEnabled())
+        finally:
+            self._quiet(False)
+        self._summary()
 
     def set_checks(self, have):
         eff = perms.effective(have); allp = "*" in have
-        for k, c in self.cb.items():
-            c.setChecked(allp or k in eff); c.setEnabled(not allp)
-        for (sk, a), ac in self.acb.items():
-            ac.setChecked(allp or perms.act_ok(have, sk, a)); ac.setEnabled(not allp and self.cb.get(perms.sec(sk)) is not None and self.cb[perms.sec(sk)].isChecked())
+        self._quiet(True)
+        try:
+            for k, c in self.cb.items():
+                c.setChecked(allp or k in eff); c.setEnabled(not allp)
+            for (sk, a), ac in self.acb.items():
+                ac.setChecked(allp or perms.act_ok(have, sk, a)); ac.setEnabled(not allp and self.cb.get(perms.sec(sk)) is not None and self.cb[perms.sec(sk)].isChecked())
+        finally:
+            self._quiet(False)
         self._summary()
 
     def apply_role(self):

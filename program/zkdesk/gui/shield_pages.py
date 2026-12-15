@@ -41,6 +41,13 @@ def qr_pixmap(payload, size=200):
         return None
 
 
+
+def seen_rtt(d):
+    """100.36.0: آخر ظهور + سرعة اتصال الجوال (زمن آخر طلب بالمللي ثانية)."""
+    t = d.get("last_seen") or "—"
+    r = d.get("rtt")
+    return "%s  ·  ⚡ %d ms" % (t, r) if isinstance(r, int) and r > 0 else t
+
 class CodeBox(QFrame):
     """كود التحقق بخانات كبيرة: K7M2 - Q9XT (كحلي وذهبي)."""
     def __init__(self, big=True):
@@ -725,7 +732,7 @@ class EmpLinkPage(_Base):
 
     def fill_mine(self):
         ds = self._status().get(self.eid, [])
-        put_rows(self.mydevs, [(d["name"], d.get("dev") or "—", d.get("last_seen") or "—", "⏸ متوقف" if d.get("paused") else "🟢") for did, d in ds], [did for did, _ in ds])
+        put_rows(self.mydevs, [(d["name"], d.get("dev") or "—", seen_rtt(d), "⏸ متوقف" if d.get("paused") else "🟢") for did, d in ds], [did for did, _ in ds])
 
     def _mode(self):
         return "lan" if netlink.emp_lan_only(self.repo) else "auto"
@@ -1071,7 +1078,7 @@ class MgrLinkPage(_Base):
         devs = st.devices(); rows, ids = [], []
         for did, d in devs.items():
             if d.get("active"):
-                rows.append(("📱 " + d["name"], d.get("user_name") or d.get("user") or "—", d.get("how", "QR + كود"), d.get("last_seen") or "—")); ids.append(did)
+                rows.append(("📱 " + d["name"], d.get("user_name") or d.get("user") or "—", d.get("how", "QR + كود"), seen_rtt(d))); ids.append(did)
         cur = sel_data(self.devs); put_rows(self.devs, rows, ids)
         if cur in ids:
             self.devs.selectRow(ids.index(cur))

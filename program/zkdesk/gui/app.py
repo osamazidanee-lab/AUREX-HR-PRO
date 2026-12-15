@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.35.6"
+VERSION = "100.37.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -140,6 +140,10 @@ class _LazyPages(dict):
 
     def built(self, key):
         return dict.__contains__(self, key)
+
+    def drop(self, key):
+        """100.37.0: ينسى صفحة مبنية فتنبنى من جديد عند فتحها (بالألوان الجديدة بعد تغيير المظهر)."""
+        return dict.pop(self, key, None)
 
 
 class UnlockDialog(QDialog):
@@ -511,11 +515,9 @@ class LicensePage(pages.Page):
         feats = "، ".join(dict(lf.FEATURES).get(k, k) for k in i.get("features", [])) or "—"
         mx = lc.limits()
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        pn, left = lc.plan_text() if hasattr(lc, "plan_text") else ("", None)
-        exp_txt = (i.get("exp") or "دائم") if not i.get("exp") else "%s  (%s)" % (i["exp"], "ينتهي اليوم" if left == 0 else "باقي %d يوم" % max(left or 0, 0))
-        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الخطة</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
+        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
                    "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>رقم الكود (تسلسلي)</td><td><b>%s</b></td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
-                   (lic.machine_id(), i.get("name", ""), pn or "—", exp_txt, feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
+                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
         w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
@@ -999,8 +1001,30 @@ class MainWindow(QMainWindow):
     def open_settings(self, start="appearance"):
         syscenter.SettingsCenter(self, self.repo, start).exec()
 
+    def _drop_hidden_pages(self):
+        """100.37.0: قبل تغيير الألوان: الصفحات المبنية والمخفية بتنشال (بتنبنى من جديد أول ما تنفتح، وبياناتها من
+        القاعدة أصلاً). هيك تغيير الألوان بيلمس الشاشة الظاهرة بس، بدل آلاف العناصر بكل الصفحات اللي انفتحت من أول
+        التشغيل (كان هذا سبب تعليقة ~30 ثانية). صفحة فيها تحميل شغّال بالخلفية ما بتنشال."""
+        for key in [k for k in self.index if k not in ("home", self.cur) and self.pages.built(k)]:
+            w = dict.get(self.pages, key)
+            try:
+                if any(getattr(x, "_ws", None) for x in [w] + w.findChildren(QWidget)):
+                    continue
+            except RuntimeError:
+                pass
+            i = self.index[key]; sc = self.stack.widget(i)
+            self.pages.drop(key)
+            self.stack.insertWidget(i, QWidget())
+            if sc is not None:
+                self.stack.removeWidget(sc); sc.deleteLater()
+
     def apply_appearance(self, dark):
         """يطبّق لوحة الألوان الحالية (theme.set_palette) والوضع الليلي/النهاري فوراً على كل البرنامج."""
+        if bool(dark) != bool(getattr(self, "dark_on", False)) or theme.DARK != bool(dark):
+            try:
+                self._drop_hidden_pages()
+            except Exception:
+                pass
         self.dark_on = bool(dark)
         theme.apply(QApplication.instance(), self.dark_on)
         self.theme_btn.setText("☀️" if self.dark_on else "🌙"); self.theme_btn.set_look("sun" if self.dark_on else "moon", "#D97706" if self.dark_on else "#7C3AED")
