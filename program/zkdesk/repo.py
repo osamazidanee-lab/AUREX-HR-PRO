@@ -424,7 +424,7 @@ class Repo:
     EMP_TABLES = (("punches", "بصمة"), ("leaves", "إجازة"), ("loans", "سلفة"), ("adjustments", "تعديل راتب"), ("contracts", "عقد"),
                   ("emp_ledger", "حركة كشف حساب"), ("salary_changes", "زيادة راتب"),
                   ("hr_warnings", "إنذار"), ("hr_custody", "عهدة"), ("hr_reviews", "تقييم"), ("hr_files", "ملف مرفق"),
-                  ("hr_loan_requests", "طلب سلفة"), ("errands", "مشوار"))
+                  ("hr_loan_requests", "طلب سلفة"), ("errands", "مشوار"), ("ot_requests", "طلب إضافي"))
     EMP_JSON_LISTS = (("fix_list", "طلب تصحيح بصمة"), ("swap_list", "طلب تبديل وردية"), ("ask_list", "طلب للإدارة"), ("settlements", "مخالصة"))
 
     def _json_setting(self, k, default):

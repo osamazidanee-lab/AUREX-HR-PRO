@@ -2987,3 +2987,61 @@ for _l in _P356.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.38.0: اعتماد الإضافي والانضباط الشهري
+_P380 = """
+اعتماد الإضافي|Overtime approval
+الانضباط الشهري|Monthly punctuality
+اشتغله بدون طلب|Worked without a request
+إضافي البصمة|Punched overtime
+المطلوب|Requested
+المعتمد|Approved
+الترتيب|Rank
+الدرجة|Score
+التقدير|Grade
+أيام الدوام|Work days
+ناقصة|Incomplete
+تأخير (أيام)|Late (days)
+دقائق التأخير|Late minutes
+خروج مبكر (أيام)|Left early (days)
+أيام الإضافي|Overtime days
+طلبات بانتظارك|Requests waiting for you
+إضافي بدون طلب|Overtime without a request
+ساعات معتمدة|Approved hours
+ساعات بانتظار الاعتماد|Hours waiting for approval
+الإضافي بيحتاج اعتماد قبل ما ينحسب بالراتب|Overtime needs approval before it counts in pay
+اللي بيستنى قرارك|Waiting for your decision
+المرفوض|Rejected
+اعتماد المحدد|Approve selected
+اعتماد بعدد ساعات|Approve set hours
+رفض المحدد|Reject selected
+موظف الشهر|Employee of the month
+متوسط الدرجة|Average score
+ممتاز (90+)|Excellent (90+)
+ضعيف (أقل من 60)|Weak (under 60)
+ممتاز|Excellent
+جيد جداً|Very good
+جيد|Good
+مقبول|Fair
+ضعيف|Weak
+بانتظار الاعتماد|Waiting for approval
+بدون طلب|No request
+معتمد|Approved
+مرفوض|Rejected
+طلب إضافي|Overtime request
+الإضافي ما بينحسب بالراتب إلا بعد ما تعتمده — طلبات الموظفين والإضافي اللي اشتغلوه بدون طلب|Overtime counts in pay only after you approve it: employee requests and overtime worked without a request
+درجة من 100 لكل موظف من الحضور والوصول بالوقت والانصراف، مع ترتيب وموظف الشهر|A score out of 100 for each employee from attendance, arriving on time and leaving on time, with a ranking and employee of the month
+اختار يوم أو أكثر بيستنى قرار (بانتظار الاعتماد أو بدون طلب).|Select one or more days that wait for a decision (waiting for approval or no request).
+اختار يوم واحد بس عشان تحدد عدد ساعاته.|Select one day only to set its hours.
+كم ساعة إضافي تعتمد لـ %s يوم %s؟|How many overtime hours to approve for %s on %s?
+ما في أيام دوام كفاية بهالشهر لاختيار موظف الشهر.|Not enough work days this month to pick an employee of the month.
+ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير.|You don't have permission to change this setting. Ask the manager.
+تعذّر تحميل الإضافي: %s|Couldn't load overtime: %s
+تعذّر حساب الانضباط: %s|Couldn't compute punctuality: %s
+إجازات وسلف وإضافي ومستندات|Leaves, loans, overtime and documents
+طلبات إضافي|Overtime requests
+"""
+for _l in _P380.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

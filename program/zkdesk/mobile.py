@@ -1115,6 +1115,9 @@ def inbox_data(repo, money=True):
     out = {"leaves": requests_data(repo), "errands": er["pending"], "out": er["out"], "loans": loans,
            "fixes": pick(mine(phonebox.fixes(repo, "pending")), "day", "t", "kind", "reason"), "swaps": pick(mine(phonebox.swaps(repo, "pending")), "with", "day", "note"),
            "asks": [{**x, "kind_label": phonebox.ASK_KINDS.get(x.get("kind"), x.get("kind", ""))} for x in pick(mine(phonebox.asks(repo, "pending")), "kind", "subject", "body")]}
+    from . import otreq                                 # 100.38.0: طلبات الإضافي (خارج count: تطبيقات المدير القديمة ما بتعرضها)
+    out["ots"] = [{"id": r["id"], "emp": names.get(r["emp_id"], "؟"), "day": r["day"], "hours": r["hours"], "note": r["note"], "created": r["created"]}
+                  for r in otreq.requests(repo, "pending") if r["emp_id"] in names]
     out["count"] = sum(len(out[k]) for k in ("leaves", "errands", "loans", "fixes", "swaps", "asks"))
     return out
 
@@ -1135,7 +1138,7 @@ def _errand_emp(repo, rid):
 def inbox_decide(repo, kind, rid, approve, by, reply=""):
     """قرار موحّد. يرجع False إن كان الطلب مُعالجاً من قبل (idempotent)."""
     from . import hrx
-    label = {"leaves": "طلب إجازة", "errands": "مشوار", "loans": "طلب سلفة", "fixes": "تصحيح بصمة", "swaps": "تبديل وردية", "asks": "طلب للإدارة"}.get(kind)
+    label = {"leaves": "طلب إجازة", "errands": "مشوار", "loans": "طلب سلفة", "fixes": "تصحيح بصمة", "swaps": "تبديل وردية", "asks": "طلب للإدارة", "ots": "طلب إضافي"}.get(kind)
     if not label:
         raise ApiError(404, "نوع طلب غير معروف")
     try:
@@ -1149,6 +1152,14 @@ def inbox_decide(repo, kind, rid, approve, by, reply=""):
             if _errand_emp(repo, rid) is not None:
                 _scope_need(repo, _errand_emp(repo, rid))
             if not errands.decide(repo, rid, approve, by):
+                return False
+        elif kind == "ots":
+            from . import otreq
+            x = otreq.get(repo, rid)
+            if not x or x["status"] != "pending":
+                return False
+            _scope_need(repo, x["emp_id"])
+            if not otreq.decide(repo, rid, approve, by):
                 return False
         elif kind == "loans":
             x = next((x for x in hrx.loan_requests(repo) if x["id"] == rid), None)
@@ -1719,6 +1730,22 @@ def do_loan_request(repo, eid, data):
     return {"ok": True}
 
 
+def do_ot_request(repo, eid, data):
+    """100.38.0: طلب إضافي من جوال الموظف: {day, hours, note}. list=1 يرجّع طلباته."""
+    from . import otreq
+    e = repo.employee(eid)
+    if not e or not e["active"]:
+        raise ApiError(404, "الموظف غير موجود أو معطَّل")
+    if data.get("list"):
+        return {"enabled": otreq.enabled(repo), "items": [{"day": r["day"], "hours": r["hours"], "status": r["status"], "status_ar": otreq.STATUS_AR[r["status"]]}
+                                                          for r in otreq.requests(repo, None, eid)[:10] if r["src"] != "manager"]}
+    try:
+        otreq.add(repo, e, data.get("day"), data.get("hours"), data.get("note", ""), "phone")
+    except (ValueError, TypeError) as ex:
+        raise ApiError(400, str(ex) if isinstance(ex, ValueError) else "بيانات غير صالحة")
+    return {"ok": True}
+
+
 def do_phone_request(repo, eid, what, data):
     e = repo.employee(eid)
     if not e or not e["active"]:
@@ -1755,8 +1782,11 @@ def emp_month(repo, eid, month=None):
     r = res[0]; s = r["s"]
     kinds = {"present": "g", "late": "y", "absent": "r", "leave": "l", "unpaid": "l", "off": "o", "offwork": "g", "holiday": "o", "incomplete": "y"}
     days = [{"d": int(str(row["date"])[8:10]) or i + 1, "k": kinds.get(row["kind"], "")} for i, row in enumerate(r["rows"])]
+    from . import discipline                            # 100.38.0: درجة الانضباط والإضافي غير المعتمد
+    sc = discipline.score_rows(r["rows"])
     return {"month": month, "present": s["present"], "absent": s["absent"], "late_days": s["late_days"], "leave_days": s["leave_days"],
-            "work_days": s["work_days"], "hours": s["hours"], "ot": s["ot"], "days": days}
+            "work_days": s["work_days"], "hours": s["hours"], "ot": s["ot"], "ot_wait": s.get("ot_wait", 0), "score": sc["score"],
+            "grade": discipline.grade(sc["score"]), "days": days}
 
 
 def emp_leaves(repo, eid):
@@ -1797,6 +1827,12 @@ def emp_inbox(repo, eid, internal=True):
         for r in hrx.loan_requests(repo, st):
             if r["emp_id"] == eid and str(r.get("created", ""))[:10] >= cut:
                 out.append({"i": "💰" if ok else "❌", "t": "%s طلب سلفتك (%s)" % ("وافق المدير على" if ok else "رفض المدير", r["amount"]), "d": str(r["created"])[:10]})
+    from . import otreq                                 # 100.38.0: قرار المدير على طلب الإضافي
+    for r in otreq.requests(repo, None, eid):
+        if r["status"] != "pending" and r["src"] != "manager" and str(r.get("decided", ""))[:10] >= cut:
+            ok = r["status"] == "approved"
+            out.append({"i": "⏱" if ok else "❌", "t": "%s طلب الإضافي ليوم %s (%s ساعة)" % ("وافق المدير على" if ok else "رفض المدير", r["day"], r["hours"]),
+                        "d": str(r["decided"])[:10]})
     e = repo.employee(eid)
     y = date.today() - timedelta(days=1)
     ts = _day_punches(repo, e["code"], y) if e else []
@@ -1835,7 +1871,7 @@ CHECKIN_PAGE = """<!doctype html>
   button{width:100%;padding:13px;margin:8px 0;border:none;border-radius:12px;font-size:16px;font-weight:700;cursor:pointer}
   .primary{background:linear-gradient(135deg,#7c3aed,#2563eb);color:#fff}
   .in{background:#16a34a;color:#fff} .out{background:#dc2626;color:#fff}
-  .msg{margin-top:14px;font-size:14px;min-height:20px} .ok{color:#059669} .err{color:#e11d48} .loan{background:#d97706;color:#fff}
+  .msg{margin-top:14px;font-size:14px;min-height:20px} .ok{color:#059669} .err{color:#e11d48} .loan{background:#d97706;color:#fff} .otb{background:#0f766e;color:#fff}
   .name{font-size:17px;font-weight:700;margin-bottom:2px} .times{color:var(--muted);font-size:13px;margin-bottom:16px}
   a.reset{color:var(--muted);font-size:12px;display:block;margin-top:14px;text-decoration:underline;cursor:pointer}
 </style></head><body>
@@ -1927,6 +1963,7 @@ function screenMain(msg, ok){
     <button class="out" onclick="punch()">⏹ تسجيل انصراف</button>
     <button class="primary" onclick="screenLeave()">📅 طلب إجازة</button>
     <button class="loan" onclick="screenLoan()">💰 طلب سلفة</button>
+    <button class="otb" onclick="screenOt()">⏱ طلب إضافي</button>
     <div class="msg ${ok===false?'err':ok===true?'ok':''}">${esc(msg)}</div>
     <a class="reset" onclick="doReset()">فصل هذا الجوال</a>`);
   refreshTimes();
@@ -1965,6 +2002,24 @@ window.sendLoan = async function(){
   if(!body.amount || !body.months) return screenLoan("أدخل المبلغ وعدد الأشهر");
   try{ await signedFetch(API+"/checkin/loan", body, {"X-EmpDevice": store.get("mh_id")}); screenMain("أُرسل طلب السلفة، بانتظار موافقة الإدارة", true); }
   catch(e){ screenLoan(e.message); }
+};
+window.screenOt = function(err){
+  render(`
+    <h1>طلب إضافي</h1>
+    <p class="sub">اليوم</p><input id="oday" type="date">
+    <input id="ohours" type="number" min="0.25" max="16" step="0.25" inputmode="decimal" placeholder="كم ساعة؟">
+    <input id="onote" placeholder="السبب (اختياري)" maxlength="200">
+    <button class="primary" onclick="sendOt()">إرسال الطلب</button>
+    <div class="msg ${err?'err':''}" id="lmsg"></div>
+    <a class="reset" onclick="screenMain()">رجوع</a>`);
+  $("#oday").value = new Date(Date.now() - new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+  if(err) $("#lmsg").textContent = err;
+};
+window.sendOt = async function(){
+  const body = {day:$("#oday").value, hours:Number($("#ohours").value), note:$("#onote").value};
+  if(!body.day || !body.hours) return screenOt("حدّد اليوم وعدد الساعات");
+  try{ await signedFetch(API+"/checkin/ot", body, {"X-EmpDevice": store.get("mh_id")}); screenMain("أُرسل طلب الإضافي، بانتظار موافقة الإدارة", true); }
+  catch(e){ screenOt(e.message); }
 };
 window.doReset = function(){ store.del("mh_id"); store.del("mh_secret"); store.del("mh_name"); store.del("mh_cred"); screenPair(); };
 async function refreshTimes(){
@@ -2200,6 +2255,10 @@ def handle(st, method, raw_path, body, headers, ip):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         need(st.repo, info["emp_id"], "loan")
         return J(do_loan_request(st.repo, info["emp_id"], data))
+    if method == "POST" and path == API + "/checkin/ot":                     # 100.38.0: طلب إضافي
+        did, info = st.verify_emp(method, raw_path, headers, body, ip)
+        need(st.repo, info["emp_id"], "ot")
+        return J(do_ot_request(st.repo, info["emp_id"], data))
     if method == "GET" and path == API + "/checkin/wait":                  # 100.36.0: انتظار التغيير بدل السؤال كل دقيقة
         st.verify_emp(method, raw_path, headers, body, ip)
         return J({"v": livewait(q.get("v"))})

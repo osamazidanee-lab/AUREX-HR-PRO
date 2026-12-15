@@ -1,4 +1,4 @@
-"""طلبات الموظفين عبر تيليجرام: إجازة، سلفة، مشوار.
+"""طلبات الموظفين عبر تيليجرام: إجازة، سلفة، مشوار، إضافي (100.38.0).
 
 الموظف يربط محادثته بالبوت مرة واحدة برقمه ورمزه الشخصي (نفس رمز تطبيق الجوال)، ثم يرسل /leave أو /loan أو /errand
 فيُنشأ طلب معلّق بنفس جداول طلبات الجوال (تظهر للمدير بالبرنامج كما هي)، وتصل المدير رسالة بزرّي «موافقة/رفض».
@@ -17,7 +17,7 @@ STATE_TTL = 30 * 60            # مهلة إكمال الطلب بالدقائق
 MAX_FAILS, LOCK_SEC = 5, 15 * 60
 _AR_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹", "01234567890123456789")
 
-EMP_HELP = ("🤖 <b>طلباتي</b>\n/leave — طلب إجازة\n/loan — طلب سلفة\n/errand — طلب مشوار\n/status — حالة طلباتي\n/cancel — إلغاء الطلب الجاري\n"
+EMP_HELP = ("🤖 <b>طلباتي</b>\n/leave — طلب إجازة\n/loan — طلب سلفة\n/errand — طلب مشوار\n/overtime — طلب إضافي\n/status — حالة طلباتي\n/cancel — إلغاء الطلب الجاري\n"
             "للربط أول مرة: <code>/link رقم_الموظف الرمز_الشخصي</code>")
 LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
 ERR_AR = {"work": "مشوار عمل", "private": "مشوار خاص"}
@@ -112,7 +112,7 @@ def _emp_chat(repo, eid):
 
 
 def decide(repo, kind, rid, approve, by="تيليجرام"):
-    """يطبّق قرار المدير. يرجع (نجح؟، emp_id، وصف). kind: L إجازة، N سلفة، E مشوار."""
+    """يطبّق قرار المدير. يرجع (نجح؟، emp_id، وصف). kind: L إجازة، N سلفة، E مشوار، O إضافي."""
     ok_s, bad_s = ("approved", "rejected")
     if kind == "L":
         r = next((x for x in repo.leaves() if x["id"] == rid), None)
@@ -129,6 +129,15 @@ def decide(repo, kind, rid, approve, by="تيليجرام"):
             return False, None, "الطلب غير موجود أو بُتّ فيه"
         hrx.decide_loan_request(repo, rid, approve, by)
         return True, r["emp_id"], "سلفة %.2f على %d شهر" % (r["amount"], r["months"])
+    if kind == "O":
+        from . import otreq
+        try:
+            r = otreq.decide(repo, rid, approve, by)
+        except ValueError as ex:
+            return False, None, str(ex)
+        if not r:
+            return False, None, "الطلب غير موجود أو بُتّ فيه"
+        return True, r["emp_id"], "إضافي %s ساعة ليوم %s" % (r["hours"], r["day"])
     if kind == "E":
         r = repo.db.one("SELECT * FROM errands WHERE id=?", (rid,))
         if not r or not errands.decide(repo, rid, approve, by):
@@ -246,7 +255,7 @@ def on_message(repo, conf, m, opener=None, today=None):
     st = _state(repo, chat)
     if cmd == "/cancel":
         _set_state(repo, chat, None); return reply("أُلغي الطلب الجاري.")
-    svc = {"/leave": "leave", "/loan": "loan", "/errand": "errand"}.get(cmd)
+    svc = {"/leave": "leave", "/loan": "loan", "/errand": "errand", "/overtime": "ot"}.get(cmd)
     if svc and _svc_off(repo, e["id"], svc):
         _set_state(repo, chat, None); return reply("⛔ " + _esc(_svc_off(repo, e["id"], svc)))
     if cmd == "/leave":
@@ -257,6 +266,11 @@ def on_message(repo, conf, m, opener=None, today=None):
     if cmd == "/errand":
         _set_state(repo, chat, {"step": "errand_kind"})
         return reply("نوع المشوار؟", [[{"text": v, "callback_data": "ek:" + k}] for k, v in ERR_AR.items()])
+    if cmd == "/overtime":
+        from . import otreq
+        if not otreq.enabled(repo):
+            _set_state(repo, chat, None); return reply("ℹ️ " + otreq.OFF_MSG)
+        _set_state(repo, chat, {"step": "ot_day"}); return reply("لأي يوم الإضافي؟ (مثل 2026-12-20 أو «اليوم»)")
     if cmd == "/status":
         return reply(status_text(repo, e))
     if cmd.startswith("/"):
@@ -269,7 +283,8 @@ def on_message(repo, conf, m, opener=None, today=None):
 def _step(repo, conf, e, chat, st, text, opener, today):
     token, step = conf["token"], st.get("step")
     reply = lambda t: (say(token, chat, t, opener), 1)[1]
-    svc = "leave" if str(step).startswith("leave") else "loan" if str(step).startswith("loan") else "errand" if str(step).startswith("errand") else ""
+    svc = "leave" if str(step).startswith("leave") else "loan" if str(step).startswith("loan") else "errand" if str(step).startswith("errand") else \
+        "ot" if str(step).startswith("ot_") else ""
     if svc and _svc_off(repo, e["id"], svc):                  # أُطفئت الخدمة أثناء إكمال الطلب
         _set_state(repo, chat, None); return reply("⛔ " + _esc(_svc_off(repo, e["id"], svc)))
     try:
@@ -301,6 +316,16 @@ def _step(repo, conf, e, chat, st, text, opener, today):
             _set_state(repo, chat, None)
             notify_manager(repo, token, conf["chat"], "N", rid, "💰 <b>طلب سلفة</b>\n%s\nالمبلغ %.2f على %d شهر" % (_esc(e["name"]), st["amount"], int(text)), opener)
             return reply("✅ أُرسل طلب السلفة للمدير بانتظار الرد.")
+        if step == "ot_day":
+            d = _parse_day(text, today)
+            _set_state(repo, chat, {"step": "ot_hours", "day": d.isoformat()}); return reply("كم ساعة إضافي؟ (مثل 2 أو 1.5)")
+        if step == "ot_hours":
+            from . import otreq
+            rid = otreq.add(repo, e, st["day"], text, "عبر تيليجرام", "telegram", today)
+            r = otreq.get(repo, rid)
+            _set_state(repo, chat, None)
+            notify_manager(repo, token, conf["chat"], "O", rid, "⏱ <b>طلب إضافي</b>\n%s\n%s ساعة ليوم %s" % (_esc(e["name"]), r["hours"], r["day"]), opener)
+            return reply("✅ أُرسل طلب الإضافي للمدير بانتظار الرد.")
         if step == "errand_place":
             if not text:
                 raise ValueError("اكتب الجهة")
@@ -330,6 +355,9 @@ def status_text(repo, e):
             lines.append("سلفة %.2f: %s" % (r["amount"], {"pending": "⏳ بانتظار الرد", "approved": "✅ معتمدة", "rejected": "❌ مرفوضة"}[st]))
     for r in repo.db.q("SELECT * FROM errands WHERE emp_id=? ORDER BY id DESC", (e["id"],))[:3]:
         lines.append("%s إلى %s: %s" % (ERR_AR.get(r["kind"], "مشوار"), r["place"], {"pending": "⏳ بانتظار الرد", "approved": "✅ معتمد", "rejected": "❌ مرفوض"}.get(r["status"], r["status"])))
+    from . import otreq
+    for r in [x for x in otreq.requests(repo, None, e["id"]) if x["src"] != "manager"][:3]:
+        lines.append("إضافي %s ساعة ليوم %s: %s" % (r["hours"], r["day"], {"pending": "⏳ بانتظار الرد", "approved": "✅ معتمد", "rejected": "❌ مرفوض"}[r["status"]]))
     return "📋 <b>طلباتي</b>\n" + ("\n".join(_esc(x) for x in lines) if lines else "لا توجد طلبات.")
 
 
@@ -344,4 +372,7 @@ def pending_text(repo):
         out.append("💰 %s — سلفة %.2f على %d شهر" % (names.get(r["emp_id"], "؟"), r["amount"], r["months"]))
     for r in repo.db.q("SELECT * FROM errands WHERE status='pending' AND day=?", (date.today().isoformat(),)):
         out.append("🚶 %s — %s إلى %s" % (names.get(r["emp_id"], "؟"), ERR_AR.get(r["kind"], "مشوار"), r["place"]))
+    from . import otreq
+    for r in otreq.requests(repo, "pending"):
+        out.append("⏱ %s — إضافي %s ساعة ليوم %s" % (names.get(r["emp_id"], "؟"), r["hours"], r["day"]))
     return "📋 <b>طلبات بانتظار القرار</b>\n" + ("\n".join(_esc(x) for x in out) if out else "لا يوجد.")

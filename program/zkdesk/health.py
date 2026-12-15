@@ -25,7 +25,9 @@ INDEXES = (("ix_punch_ts", "punches", "ts"), ("ix_punch_code_ts", "punches", "co
            # (code وsource من الفهرس نفسه بلا قراءة الجدول) فيصير كشف الشهر بحثاً في نطاق صغير بدل ملايين البصمات.
            ("ix_punch_kind_ts", "punches", "punch, ts, source, code"),
            # 100.37.1: الجدول الذكي (roster_map) بيقرأ مدى أيام لكل الموظفين — المفتاح (emp_id, day) ما بيخدم البحث بالتاريخ
-           ("ix_roster_day", "roster", "day"))
+           ("ix_roster_day", "roster", "day"),
+           # 100.38.0: اعتماد الإضافي بيقرأ مدى أيام الشهر مع كل كشف — بحث بالتاريخ والحالة
+           ("ix_otreq_day", "ot_requests", "day, status"))
 
 DEFAULTS = {"alert_latency_ms": 250, "alert_db_pct": 80, "alert_backup_days": 3, "alert_audit_rows": 500000,
             "alert_devices": 1, "alert_on_start": 1}

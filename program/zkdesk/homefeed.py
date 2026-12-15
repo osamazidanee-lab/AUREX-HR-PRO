@@ -94,6 +94,10 @@ def pending_panel(repo, today=None):
     loans = len(_safe(lambda: hrx.loan_requests(repo), []))
     if loans:
         out.append({"icon": "money", "title": "طلبات سلف", "sub": "من تطبيق الجوال", "value": loans, "target": "loans"})
+    from . import otreq                                     # 100.38.0: طلبات الإضافي بتستنى قرارك
+    ots = _safe(lambda: otreq.pending_count(repo) if otreq.enabled(repo) else 0, 0)
+    if ots:
+        out.append({"icon": "shift", "title": "طلبات إضافي", "sub": "بانتظار الاعتماد", "value": ots, "target": "overtime"})
     for level, text, n, target in _safe(lambda: smart_alerts(repo, today), []):
         if target != "devices":
             out.append({"icon": "alert", "title": text.split(":")[0], "sub": "تنبيه ذكي", "value": n, "target": target})

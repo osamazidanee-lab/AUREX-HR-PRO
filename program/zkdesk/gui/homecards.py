@@ -354,7 +354,7 @@ class WeekCard(Card):
 # ---------------------------------------------------------------- الصف السفلي
 class PendingCard(Card):
     open_section = Signal(str)
-    TINT = {"leave": "#0F766E", "report": "#7C3AED", "wallet": "#B8901F", "money": "#16A34A", "alert": "#DC2626", "timer": "#DC2626"}
+    TINT = {"leave": "#0F766E", "report": "#7C3AED", "wallet": "#B8901F", "money": "#16A34A", "alert": "#DC2626", "timer": "#DC2626", "shift": "#EA580C"}
 
     def __init__(self):
         super().__init__("بانتظار قرارك", "bell")
@@ -577,7 +577,7 @@ class AlertStrip(QWidget):
         super().__init__(); h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
         self.missing = MiniCard("بصمات ناقصة", "finger", "دخول بلا خروج (نسي البصمة؟)", "#E5484D")
         self.missing.add_btn("تصحيح", "attsearch"); self.missing.add_btn("الدوام المباشر", "liveboard", False)
-        self.requests = MiniCard("طلبات بانتظار موافقتك", "bell", "إجازات وسلف ومستندات من الجوال", "#3A6EE8")
+        self.requests = MiniCard("طلبات بانتظار موافقتك", "bell", "إجازات وسلف وإضافي ومستندات", "#3A6EE8")
         self.requests.add_btn("الإجازات", "leaves"); self.requests.add_btn("السلف", "loans", False)
         self.absent = MiniCard("غياب بدون إذن", "alert", "متوقَّعون اليوم ولم يبصموا", "#F59E0B")
         self.absent.add_btn("عرض", "liveboard"); self.absent.add_btn("المتابعة", "followup", False)
@@ -605,7 +605,7 @@ class AlertStrip(QWidget):
         miss = [i for i in items if i.get("forgot")]
         self.missing.num.setText(str(len(miss)))
         self.missing.set_rows([(str(i.get("name") or ""), (i["first"].strftime("%H:%M") if i.get("first") else ""), "") for i in miss])
-        reqs = [r for r in pending if r.get("target") in ("leaves", "loans", "esign") and not r.get("chip") and int(r.get("value") or 0) > 0 and can(r["target"])]
+        reqs = [r for r in pending if r.get("target") in ("leaves", "loans", "esign", "overtime") and not r.get("chip") and int(r.get("value") or 0) > 0 and can(r["target"])]
         self.requests.num.setText(str(sum(int(r["value"]) for r in reqs)))
         self.requests.set_rows([(T(r["title"]), str(r["value"]), "#3A6EE8") for r in reqs], "لا طلبات بانتظارك ✓")
         ab = [i for i in items if i.get("state") == "none"]
