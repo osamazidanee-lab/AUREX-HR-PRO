@@ -2048,7 +2048,7 @@ def handle(st, method, raw_path, body, headers, ip):
         raise ApiError(503, "الربط غير مفعّل")
     st.emp_lan_check(path, headers, ip)                                # 100.30.2: تطبيق الموظف من داخل شبكة الشركة فقط
     if method == "GET" and path == API + "/ping":
-        return J({"ok": True, "app": "OZ_HR"})
+        return J({"ok": True, "app": "OZ_HR", "live": 1})              # 100.36.0: التطبيقات 2.4.0 تستعمل /checkin/home و/checkin/wait فقط عند رؤية هذا
     if method == "GET" and path == "/checkin":
         return 200, "text/html; charset=utf-8", CHECKIN_PAGE.encode("utf-8")
     if path.startswith("/dash"):

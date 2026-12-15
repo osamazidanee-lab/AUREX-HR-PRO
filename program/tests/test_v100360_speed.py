@@ -83,3 +83,8 @@ def test_real_server_keepalive_gzip_and_etag(tmp_path, monkeypatch):
         assert c.sock is sock                                                 # نفس الاتصال المشفّر (بلا مصافحة جديدة)
     finally:
         srv.stop()
+
+
+def test_ping_advertises_live_for_new_apps():
+    repo = mk(); st = mobile.State(repo)
+    assert json.loads(mobile.handle(st, "GET", "/api/v1/ping", b"", {}, "192.168.1.9")[2])["live"] == 1
