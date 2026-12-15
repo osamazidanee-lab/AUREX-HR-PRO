@@ -202,7 +202,10 @@ class RosterPage(Page):
     def apply(self):
         if not self.plan:
             return
-        n = roster.apply(self.repo, self.plan)
+        try:
+            n = roster.apply(self.repo, self.plan)
+        except ValueError as ex:
+            return say(self, str(ex), True, "الجدول الذكي")
         try:
             self.repo.audit(getattr(self.repo, "user", "") or "", "اعتماد جدول أسبوع %s (%d خانة)" % (self.plan["days"][0], n))
         except Exception:
@@ -213,7 +216,11 @@ class RosterPage(Page):
     def clear(self):
         days = [d.isoformat() for d in self._week()]
         if ask(self, T("مسح جدول الأسبوع %s؟ يرجع كل موظف لورديته المعتادة.") % days[0], "الجدول الذكي"):
-            self.repo.clear_roster(days[0], days[-1]); self.show_saved()
+            try:
+                self.repo.clear_roster(days[0], days[-1])
+            except ValueError as ex:
+                return say(self, str(ex), True, "الجدول الذكي")
+            self.show_saved()
 
 
 # ============================================================ اسأل AUREX

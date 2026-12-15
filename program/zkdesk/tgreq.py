@@ -118,7 +118,10 @@ def decide(repo, kind, rid, approve, by="تيليجرام"):
         r = next((x for x in repo.leaves() if x["id"] == rid), None)
         if not r or r["status"] != "pending":
             return False, None, "الطلب غير موجود أو بُتّ فيه"
-        repo.set_leave_status(rid, ok_s if approve else bad_s, by)
+        try:
+            repo.set_leave_status(rid, ok_s if approve else bad_s, by)
+        except ValueError as ex:
+            return False, r["emp_id"], str(ex)
         return True, r["emp_id"], "إجازة %s من %s إلى %s" % (LEAVE_AR.get(r["kind"], ""), r["start_d"], r["end_d"])
     if kind == "N":
         r = next((x for x in hrx.loan_requests(repo) if x["id"] == rid), None)
