@@ -168,7 +168,7 @@ def templates(repo):
 # الافتراضي «مسموح» (نفس سلوك المستخدمين الحاليين)، والمدير يمنع عملية بعينها بتخزين «-act.<القسم>.<العملية>» بعمود perms_x،
 # أو «-act.*.<العملية>» لمنعها بكل الأقسام (أدوار جاهزة مثل «مشاهدة فقط» و«مدخل بيانات»).
 ACTIONS = (("add", "إضافة"), ("edit", "تعديل"), ("delete", "حذف"), ("approve", "اعتماد"), ("export", "طباعة وتصدير"))
-APPROVE_SECTIONS = ("leaves", "loans", "adjust", "esign", "payroll", "eos", "payclose")
+APPROVE_SECTIONS = ("leaves", "loans", "adjust", "esign", "payroll", "eos", "payclose", "overtime")
 
 
 def act_key(section, action):

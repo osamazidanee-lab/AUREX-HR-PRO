@@ -11,7 +11,7 @@ MAGIC3 = b"ZKBK3"                   # 100.30.1 (R3): بايت بعد المقد�
 LOGN_NEW = 17                       # 2^17 (128MB ذاكرة، توصية OWASP) للنسخ الجديدة
 MIN_PW = 8                          # الحد الأدنى لكلمة سر نسخ جديدة (القديمة بأي طول تبقى تفتح نسخها)
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
-TABLES = ["users", "departments", "shifts", "patterns", "employees", "roster", "devices", "holidays", "punches", "punches_archive", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts", "emp_ledger", "salary_changes", "payroll_close", "change_log"]
+TABLES = ["users", "departments", "shifts", "patterns", "employees", "roster", "devices", "holidays", "punches", "punches_archive", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts", "emp_ledger", "salary_changes", "payroll_close", "change_log", "ot_requests"]
 # اسم الحقل المشفّر لكل عمود (AAD)
 ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no",
                                     "hourly_rate", "base_salary", "allowances", "ot_rate")},
@@ -23,7 +23,7 @@ ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_accou
        "change_log": {"old_val": "chg_old", "new_val": "chg_new"}}
 # أقسام النسخة الجزئية: اسم القسم -> جداوله (الأب أولاً)
 SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays", "roster"], "leaves": ["leaves", "errands"], "loans": ["loans", "hr_loan_requests"],
-            "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches", "punches_archive"], "users": ["users"], "audit": ["audit", "change_log"],
+            "adjust": ["adjustments", "ot_requests"], "devices": ["devices"], "reports": ["punches", "punches_archive"], "users": ["users"], "audit": ["audit", "change_log"],
             "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"], "files": ["hr_files"], "contracts": ["contracts"],
             "ledger": ["emp_ledger"], "raises": ["salary_changes"], "payclose": ["payroll_close"]}
 

@@ -246,7 +246,8 @@ class RoyalNav(QFrame):
     def _badges_now(self):
         repo, out = self.win.repo, {}
         for key, sql in (("leaves", "SELECT COUNT(*) AS n FROM leaves WHERE status='pending'"),
-                         ("loans", "SELECT COUNT(*) AS n FROM hr_loan_requests WHERE status='pending'")):
+                         ("loans", "SELECT COUNT(*) AS n FROM hr_loan_requests WHERE status='pending'"),
+                         ("overtime", "SELECT COUNT(*) AS n FROM ot_requests WHERE status='pending'")):
             try:
                 n = int(repo.db.q(sql)[0]["n"] or 0)
                 if n:
@@ -394,7 +395,7 @@ class RoyalNav(QFrame):
         a1.start(); a2.start(); self._anims = (a1, a2)
 
 
-NEW_KEYS = ("ledger", "raises", "payclose", "paycost")
+NEW_KEYS = ("ledger", "raises", "payclose", "paycost", "overtime", "discipline")
 _CACHE = {}
 TTL = 60.0
 

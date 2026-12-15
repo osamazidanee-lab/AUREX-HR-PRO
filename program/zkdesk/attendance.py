@@ -252,7 +252,8 @@ def payroll(emp, shift, s, x=None):
             deduct_abs = round(deduct_abs + cola_part(emp, allow) * (s["absent"] + s.get("unpaid_days", 0)) / wd, 2)
         auto_rate = ot_rate or (daily / sched_h) * mult
     else:
-        gross = round(max(0.0, s["hours"] - s["ot"]) * rate + s.get("leave_days", 0) * sched_h * rate, 2)   # + الإجازة المدفوعة
+        # 100.38.0: الإضافي غير المعتمد (ot_wait) ما بينحسب لا إضافي ولا ساعات عادية
+        gross = round(max(0.0, s["hours"] - s["ot"] - s.get("ot_wait", 0)) * rate + s.get("leave_days", 0) * sched_h * rate, 2)   # + الإجازة المدفوعة
         deduct_abs = 0.0
         auto_rate = ot_rate or rate * mult
     ot_auto = round(s["ot"] * auto_rate, 2)
@@ -378,6 +379,16 @@ def _resolver(emp, shifts, patterns, dflt):
     return lambda d: fixed
 
 
+def _ot_approval(repo, c):
+    """100.38.0: هل الإضافي محتاج اعتماد؟ يُقرأ مرة لكل دفعة (ctx)."""
+    if "ot_appr" not in c:
+        try:
+            c["ot_appr"] = repo.setting("ot_approval", "0") == "1"
+        except Exception:
+            c["ot_appr"] = False
+    return c["ot_appr"]
+
+
 def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=None):
     """يحسب ملخص كل الموظفين النشطين (أو واحد) لشهر: [{emp, shift, rows, s, pay, x}]
     ctx (100.29.2): قاموس فارغ يُمرَّر لكل استدعاءات نفس الدفعة (تحليلات سنة كاملة، توقّعات، ملخص عدة أشهر) فتُقرأ
@@ -471,12 +482,24 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
             by = {}
         c["sal_ch"] = by
     sal_ch = c["sal_ch"]
+    # 100.38.0: اعتماد الإضافي — لما يكون مفعّل، إضافي كل يوم بينحسب بقدر المعتمد له بس (otreq)
+    amap = None
+    if emps and _ot_approval(repo, c):
+        akey = (w_a, w_b)
+        am = c.setdefault("ot_am", {})
+        if akey not in am:
+            from . import otreq
+            am[akey] = otreq.approved_map(repo, w_a.isoformat(), w_b.isoformat())
+        amap = am[akey]
     for e in emps:
         fn = resolver(e, shifts, pats, dflt, rmap.get(e["id"]))
         if custom:
             rows, s = range_rows(fn, allp.get(e["code"], []), ra, rb, hol, today, lm.get(e["id"]), em.get(e["id"]))
         else:
             rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]), em.get(e["id"]))
+        if amap is not None:
+            from . import otreq
+            otreq.apply(rows, s, amap.get(e["id"]))
         # تحسين أداء: كنا نستدعي fn(date) مرتين لكل يوم (بالشرط وبالقيمة) ونُعيد تحليل التاريخ من نص —
         # مع شركة فيها مئات الموظفين × أيام الشهر هذا يتضاعف بسرعة ويُبطئ فتح كشف الرواتب. نحسبها مرّة
         # واحدة فقط لكل يوم بدل تكرارها.

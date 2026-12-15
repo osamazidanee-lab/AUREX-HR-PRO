@@ -11,7 +11,7 @@ import json
 
 SERVICES = [("errand", "خروج بإذن ورجوع"), ("break", "الاستراحة"), ("leave", "طلب إجازة"), ("loan", "طلب سلفة"), ("payslip", "كشف الراتب"),
             ("month", "حضوري الشهري"), ("fix", "تصحيح بصمة"), ("swap", "تبديل وردية"), ("ask", "طلب للإدارة"), ("offline", "التسجيل دون اتصال"),
-            ("team", "فريقي (حضور القسم)")]
+            ("team", "فريقي (حضور القسم)"), ("ot", "طلب إضافي")]
 SVC = [k for k, _ in SERVICES]
 SVC_AR = dict(SERVICES)
 
@@ -20,6 +20,10 @@ ROLE_KEYS = [k for k, _ in ROLES]
 ROLE_AR = dict(ROLES)
 
 # الافتراضي يطابق سلوك الإصدارات السابقة: كل الخدمات لكل الموظفين، و«فريقي» (جديدة) للمشرف والإداري فقط
+# 100.38.0: خدمات أُضيفت بعد ما كان الحفظ يسجّل الخدمات المعروفة وقتها. صلاحيات محفوظة قبلها ما بتعرفها،
+# فبتاخد الافتراضي تبعها للدور (بدل ما تنقفل عن الكل بصمت) لحد ما المدير يحفظ الصلاحيات من جديد.
+LEGACY_SVC = [k for k in SVC if k != "ot"]
+
 DEFAULT_ROLES = {"employee": [k for k in SVC if k != "team"], "supervisor": list(SVC), "admin": list(SVC)}
 
 # (المفتاح، النص، النوع، الافتراضي، الحد الأدنى، الحد الأعلى، اللاحقة)
@@ -59,11 +63,20 @@ def _put(repo, key, v):
 def roles(repo):
     """{role: set(services)} — دور غير مخزّن يأخذ الافتراضي."""
     raw = _json(repo, "app_roles", {})
-    return {r: {s for s in raw.get(r, DEFAULT_ROLES[r]) if s in SVC} for r in ROLE_KEYS}
+    known = set(raw.get("_known") or LEGACY_SVC)
+    out = {}
+    for r in ROLE_KEYS:
+        got = {s for s in raw.get(r, DEFAULT_ROLES[r]) if s in SVC}
+        if r in raw:
+            got |= {s for s in DEFAULT_ROLES[r] if s not in known}
+        out[r] = got
+    return out
 
 
 def set_roles(repo, mapping):
-    _put(repo, "app_roles", {r: [s for s in SVC if s in set(mapping.get(r, ()))] for r in ROLE_KEYS})
+    d = {r: [s for s in SVC if s in set(mapping.get(r, ()))] for r in ROLE_KEYS}
+    d["_known"] = list(SVC)
+    _put(repo, "app_roles", d)
 
 
 def emp_role(repo, eid):
