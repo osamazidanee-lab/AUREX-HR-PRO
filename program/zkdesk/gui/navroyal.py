@@ -279,8 +279,8 @@ class RoyalNav(QFrame):
         fv.addLayout(row); self.side.addWidget(fav)
         act = box(); av = QVBoxLayout(act); av.setContentsMargins(14, 12, 14, 12); av.setSpacing(6)
         h2 = QLabel("🕘  " + T("آخر نشاط")); h2.setStyleSheet("color:#F3D98B;font-weight:900;font-size:14px"); av.addWidget(h2)
-        try:
-            rows = self.win.repo.audit_page(0, 5)
+        try:                                             # 100.35.3: آخر نشاط (سجل التدقيق) بس لمين عنده صلاحيته
+            rows = self.win.repo.audit_page(0, 5) if self.win.can_sec("audit") else []
         except Exception:
             rows = []
         for a in rows:
@@ -363,6 +363,9 @@ class RoyalNav(QFrame):
         except Exception:
             pg = None
         fn = getattr(pg, meth, None)
+        act = "delete" if meth.startswith("on_del") else "add" if meth.startswith(("on_add", "on_import")) else None
+        if fn and act and hasattr(pg, "need_act") and not pg.need_act(act):
+            return                                       # 100.35.3: الاختصار ما بيتخطّى منع العملية بالقسم
         if fn:
             QTimer.singleShot(50, fn)
 

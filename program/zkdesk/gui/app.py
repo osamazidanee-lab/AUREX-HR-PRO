@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.35.3"
+VERSION = "100.35.5"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -911,7 +911,10 @@ class MainWindow(QMainWindow):
         w = make()
         # 100.32.0: فوق صلاحية القسم، المدير يقدر يمنع عملية بعينها داخله (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)
         w.can = (lambda k, _s=key: k == "guide" or (perms.page_can(self.granted, _s, k) and perms.act_ok(self.granted, _s, perms.action_of(k))))
-        w.can_act = (lambda a, _s=key: perms.act_ok(self.granted, _s, a)); w.section_key = key
+        # 100.35.3: منع «اعتماد» على القسم الأب (مثلاً الرواتب) بيسري كمان على صفحاته الفرعية (إقفال الشهر، كشف الحساب)
+        _par = str(perm or "").split(".")[0]
+        w.can_act = (lambda a, _s=key, _p=_par: perms.act_ok(self.granted, _s, a)
+                     and (a != "approve" or not _p or _p == _s or perms.act_ok(self.granted, _p, a))); w.section_key = key
         w.username = self.user["username"]; w.max_amount = self.max_amount; w.apply_perms()
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):

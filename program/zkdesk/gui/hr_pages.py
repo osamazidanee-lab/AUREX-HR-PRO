@@ -119,7 +119,11 @@ class LeavesPage(Page):
     def _set(self, st):
         l = self.cur()
         if l and self.need("leaves.approve"):
-            self.repo.set_leave_status(l["id"], st, self.username); self.log("%s إجازة #%d" % (STATUS_AR[st], l["id"])); self.refresh()
+            try:
+                self.repo.set_leave_status(l["id"], st, self.username)
+            except ValueError as ex:
+                return say(self, str(ex), True)
+            self.log("%s إجازة #%d" % (STATUS_AR[st], l["id"])); self.refresh()
 
     def approve(self):
         self._set("approved")
@@ -130,7 +134,11 @@ class LeavesPage(Page):
     def rm(self):
         l = self.cur()
         if l and self.need("leaves.approve") and ask(self, "حذف الإجازة؟"):
-            self.repo.delete_leave(l["id"]); self.log("حذف إجازة #%d" % l["id"]); self.refresh()
+            try:
+                self.repo.delete_leave(l["id"])
+            except ValueError as ex:
+                return say(self, str(ex), True)
+            self.log("حذف إجازة #%d" % l["id"]); self.refresh()
 
 
 # ------------------------------------------------------------------ السلف
@@ -220,12 +228,20 @@ class LoansPage(Page):
     def toggle(self):
         l = self.cur()
         if l and self.need("loans"):
-            self.repo.stop_loan(l["id"], not l["stopped"]); self.log("إيقاف/استئناف سلفة #%d" % l["id"]); self.refresh()
+            try:
+                self.repo.stop_loan(l["id"], not l["stopped"])
+            except ValueError as ex:
+                return say(self, str(ex), True)
+            self.log("إيقاف/استئناف سلفة #%d" % l["id"]); self.refresh()
 
     def rm(self):
         l = self.cur()
         if l and self.need("loans") and ask(self, "حذف السلفة نهائياً؟"):
-            self.repo.delete_loan(l["id"]); self.log("حذف سلفة #%d" % l["id"]); self.refresh()
+            try:
+                self.repo.delete_loan(l["id"])
+            except ValueError as ex:
+                return say(self, str(ex), True)
+            self.log("حذف سلفة #%d" % l["id"]); self.refresh()
 
 
 # ------------------------------------------------------------------ مكافآت / خصومات / إضافي
@@ -313,7 +329,11 @@ class AdjustPage(Page):
     def rm(self):
         i = self.t.currentRow()
         if 0 <= i < len(self.rows) and self.need("adjust") and ask(self, "حذف البند؟"):
-            self.repo.delete_adjustment(self.rows[i]["id"]); self.log("حذف بند رواتب"); self.refresh()
+            try:
+                self.repo.delete_adjustment(self.rows[i]["id"])
+            except ValueError as ex:
+                return say(self, str(ex), True)
+            self.log("حذف بند رواتب"); self.refresh()
 
 
 # ------------------------------------------------------------------ المستخدمون والصلاحيات

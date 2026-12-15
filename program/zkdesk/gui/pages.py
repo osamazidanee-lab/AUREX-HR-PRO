@@ -970,6 +970,8 @@ class EmployeeDialog(QDialog):
                 new_code = self.code.text().strip()
                 if new_code and new_code != self.emp["code"]:
                     self.repo.update_employee_code(self.emp["id"], new_code)
+                if self.can_salary:                      # 100.35.4: الأشهر القديمة بتضل برواتبها وقتها
+                    self.repo.record_salary_edit(self.emp["id"], d, getattr(self, "username", "") or "")
                 self.repo.update_employee(self.emp["id"], **d)
             else:
                 self.repo.add_employee(code=self.code.text(), **d)
@@ -1451,6 +1453,8 @@ class HolidaysDialog(QDialog):
     def add(self):
         try:
             self.repo.add_holiday(self.d.date().toString("yyyy-MM-dd"), self.n.text().strip())
+        except ValueError as ex:
+            return say(self, str(ex), True)
         except Exception:
             return say(self, "هذا التاريخ مسجّل مسبقاً", True)
         self.n.clear(); self.load()
@@ -1458,7 +1462,11 @@ class HolidaysDialog(QDialog):
     def rm(self):
         i = self.t.currentRow()
         if 0 <= i < len(self.rows):
-            self.repo.delete_holiday(self.rows[i]["id"]); self.load()
+            try:
+                self.repo.delete_holiday(self.rows[i]["id"])
+            except ValueError as ex:
+                return say(self, str(ex), True)
+            self.load()
 
 
 # ------------------------------------------------------------------ الأجهزة
@@ -2223,7 +2231,11 @@ class ManualPunchDialog(QDialog):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
         ts = self.d.date().toString("yyyy-MM-dd") + " " + self.t.time().toString("HH:mm") + ":00"
-        self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, self.kind.currentData())], "manual"); self.accept()
+        try:
+            self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, self.kind.currentData())], "manual")
+        except ValueError as ex:
+            return say(self, str(ex), True)
+        self.accept()
 
 
 class DailyBars(QWidget):
@@ -2549,20 +2561,22 @@ class PayrollPage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب — يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         self.c_n = hero_stat(self, "موظفين"); self.c_gross = hero_stat(self, "المستحقات"); self.c_ded = hero_stat(self, "الخصومات"); self.c_net = hero_stat(self, "إجمالي الصافي")
-        top = QHBoxLayout(); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
-        top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
+        from .app import FlowLayout                      # 100.35.4: الأزرار بتلتف لسطر تاني بدل ما الصفحة تطلع أعرض من الشاشة
+        top_w = QWidget(); top = FlowLayout(top_w, hspacing=8, vspacing=6)
+        self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
+        top.addWidget(QLabel(T("الشهر"))); top.addWidget(self.m)
         from . import hrplus
         self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
-        self.total = QLabel(""); top.addWidget(self.total); top.addStretch()
         for text, fn, ic in (("طباعة", self.print_, "print"), ("PDF", self.pdf, "download"), ("Excel", self.xlsx, "list")):
             top.addWidget(icon_btn(text, fn, ic, "", "", perm="export", primary=True))
-        self.v.addLayout(top)
+        self.v.addWidget(top_w)
+        self.total = QLabel(""); self.total.setWordWrap(True); self.v.addWidget(self.total)
         flt = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث بالاسم أو رقم الموظف ...")); self.q.setClearButtonEnabled(True); debounce(self.q, self._filter, 250, lambda: len(getattr(self, "data", [])) <= 300); flt.addWidget(self.q, 1)
         self.dep = QComboBox(); self.dep.addItem(T("كل الأقسام (مجموعة)"), None); [self.dep.addItem(d["name_ar"], d["id"]) for d in repo.departments()]; self.dep.currentIndexChanged.connect(self._filter); flt.addWidget(self.dep)
         for text, fn in (("تحديد الظاهر", lambda: self._mark(True)), ("إلغاء التحديد", lambda: self._mark(False))):
             b_ = QPushButton(T(text)); b_.setObjectName("seg"); b_.clicked.connect(lambda _=False, f=fn: f()); flt.addWidget(b_)
         self.sel_lbl = QLabel(""); self.sel_lbl.setObjectName("hint"); flt.addWidget(self.sel_lbl); self.v.addLayout(flt)
-        acts = QHBoxLayout()
+        acts_w = QWidget(); acts = FlowLayout(acts_w, hspacing=8, vspacing=6)
         for text, fn, ic, perm in (("تفاصيل الراتب", self.details, "money", None), ("قسيمة شهرية", self.slip, "wallet", "export"), ("قسيمة أسبوعية", self.weekly, "cal", "export"),
                                    ("قسيمة سنوية", self.annual, "chart", "export"), ("مقارنة شهرية", self.compare, "chart", None), ("واتساب", self.whatsapp, "telegram", "export")):
             acts.addWidget(icon_btn(text, fn, ic, "", "", perm=perm))
@@ -2570,16 +2584,17 @@ class PayrollPage(Page):
         acts.addWidget(icon_btn("تحقق من قسيمة", self.verify, "check", "", ""))
         acts.addWidget(icon_btn("تقرير الموظف الكامل", self.emp_report, "emp", "", ""))
         acts.addWidget(icon_btn("ملف تحويل البنك", self.bank_file, "money", "#059669", "#047857", perm="payroll_approve"))
-        acts.addStretch(); self.v.addLayout(acts)
+        self.v.addWidget(acts_w)
         self.t = make_table(self.HEAD, False); self.t.horizontalHeader().setStretchLastSection(False); self.t.setMinimumHeight(260)
         self.t.setHorizontalHeader(GroupHeader(self.t, self.GROUPS)); self.t.setHorizontalHeaderLabels([T(h) for h in self.HEAD])
         self.t.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch); self.t.verticalHeader().setDefaultSectionSize(40)
         self.v.addWidget(self.t, 1)
-        self.foot = QLabel(); self.foot.setProperty("royal_fixed", True)
+        self.foot = QLabel(); self.foot.setProperty("royal_fixed", True); self.foot.setWordWrap(True)
         self.foot.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0B1430,stop:1 #1A2A66);color:#FFFFFF;border-radius:12px;padding:10px 16px;font-weight:900;font-size:14px")
         self.v.addWidget(self.foot)
         self.t.setSelectionMode(QAbstractItemView.ExtendedSelection); self.t.cellClicked.connect(self._clicked); self.t.itemSelectionChanged.connect(self._sel_count)
-        self.v.addWidget(QLabel(T("انقر اسم الموظف لفتح تقريره الكامل (حضور، غياب، راتب، خصومات) — حدّد عدة صفوف بـ Ctrl/Shift أو ابحث/اختر قسماً ثم اطبع المحدد.")))
+        hint_ = QLabel(T("انقر اسم الموظف لفتح تقريره الكامل (حضور، غياب، راتب، خصومات) — حدّد عدة صفوف بـ Ctrl/Shift أو ابحث/اختر قسماً ثم اطبع المحدد.")); hint_.setWordWrap(True)
+        self.v.addWidget(hint_)
         self.data = []; self.res = []; self.loading = Loading(self)        # 100.11.1: لافتة القسم ظاهرة (التصميم المتفق عليه: لافتة بكل قسم)
 
     def refresh(self):

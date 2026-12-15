@@ -2,7 +2,7 @@
 from datetime import date, timedelta
 from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QCheckBox, QDateEdit, QHBoxLayout, QLabel, QSpinBox
+from PySide6.QtWidgets import QCheckBox, QDateEdit, QHBoxLayout, QLabel, QSpinBox, QWidget
 from .. import anomalies
 from .pages import Page, export_table, fill, hero_stat, icon_btn, make_table, run_bg, say
 
@@ -19,7 +19,8 @@ class TamperPage(Page):
         self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B91C1C);border:none;border-radius:22px}")
         self.h_all, self.h_high, self.h_buddy, self.h_tele = (hero_stat(self, "حالات"), hero_stat(self, "عالية الخطورة"),
                                                               hero_stat(self, "بصمة عن زميل"), hero_stat(self, "تنقّل مستحيل"))
-        bar = uikit.panel(); top = QHBoxLayout(); top.setSpacing(8)
+        from .app import FlowLayout                      # 100.35.4: الإعدادات بتلتف لسطر تاني على الشاشات الصغيرة
+        bar = uikit.panel(); top_w = QWidget(); top = FlowLayout(top_w, hspacing=8, vspacing=6)
         self.d1, self.d2 = QDateEdit(QDate.currentDate().addDays(-6)), QDateEdit(QDate.currentDate())
         for d in (self.d1, self.d2):
             d.setCalendarPopup(True); d.setDisplayFormat("yyyy-MM-dd"); d.setLayoutDirection(Qt.LeftToRight); d.setMinimumHeight(36)
@@ -29,10 +30,9 @@ class TamperPage(Page):
         self.mx = self._spin(0, 50, c["max_per_day"], " بصمة", "معطّل"); self.rp = self._spin(1, 30, c["pair_repeat"], " يوم", "")
         for lab, w in (("زميل خلال", self.bs), ("جهازين خلال", self.tm), ("أكثر من", self.mx), ("خطورة عالية إذا تكرر الزوج", self.rp)):
             l_ = QLabel(lab); l_.setStyleSheet("font-weight:800;color:#334155"); top.addWidget(l_); top.addWidget(w)
-        top.addStretch()
         top.addWidget(icon_btn("فحص", self.refresh, "shield", "#DC2626", "#B91C1C", perm="reports", primary=True))
         top.addWidget(icon_btn("تصدير", self.export, "download", "", "", perm="export"))
-        bar.body.addLayout(top)
+        bar.body.addWidget(top_w)
         r2 = QHBoxLayout(); self.alert = QCheckBox("تنبيه فوري على تيليجرام بالحالات عالية الخطورة بعد كل سحب تلقائي")
         self.alert.setChecked(repo.setting("tamper_alert", "1") == "1"); self.alert.toggled.connect(lambda v: self.repo.set_setting("tamper_alert", "1" if v else "0"))
         r2.addWidget(self.alert); r2.addStretch(); bar.body.addLayout(r2); self.v.addWidget(bar)

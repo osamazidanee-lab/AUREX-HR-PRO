@@ -2938,3 +2938,37 @@ for _l in _P350.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P353 = """
+سلفة|Loan
+قسط سلفة من راتب %s|Loan instalment from %s payroll
+رواتب شهر %s مقفلة — ما بينفع %s فيه. افتح الشهر من «إقفال رواتب الشهر» أول.|Payroll for %s is closed, so you can't %s in it. Reopen the month from «Close the month's payroll» first.
+تسجيل سلفة تبدأ|add a loan starting
+تسجيل زيادة تاريخها|record a raise dated
+إضافة مكافأة أو خصم|add a bonus or deduction
+ما عندك صلاحية الإجازات، فما بتقدر تشوف مين مجاز بكرة.|You don't have the leaves permission, so you can't see who is off tomorrow.
+"""
+for _l in _P353.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.35.4: الشهر المقفل ما بيتغيّر بالبصمات اليدوية والإجازات والعطل وجدول الدوام وتعديل الراتب
+_P354 = """
+إضافة بصمة يدوية|add a manual punch
+إضافة عطلة|add a holiday
+حذف عطلة|delete a holiday
+تعديل جدول الدوام|change the work schedule
+تسجيل إجازة معتمدة|record an approved leave
+اعتماد أو رفض إجازة|approve or reject a leave
+حذف إجازة معتمدة|delete an approved leave
+إيقاف أو استئناف سلفة|stop or resume a loan
+حذف سلفة انخصم منها|delete a loan with instalments deducted
+حذف مكافأة أو خصم|delete a bonus or deduction
+تعديل الراتب|change the salary
+تعديل من ملف الموظف|Edited from the employee file
+"""
+for _l in _P354.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
