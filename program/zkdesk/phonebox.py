@@ -153,6 +153,7 @@ def decide_fix(repo, fid, approve, by=""):
         if not e:
             raise ValueError("الموظف صاحب الطلب غير موجود (ربما حُذف أو خارج أقسامك) — لا يمكن اعتماده")
         repo.add_punches(0, [(e["code"], "%s %s:00" % (x["day"], x["t"]), 0, 0)], "mobile-fix")
+        repo.log_manual_punch(e["code"], "%s %s:00" % (x["day"], x["t"]), "", "تصحيح بصمة (طلب الموظف)", by)
     x["status"] = "approved" if approve else "rejected"; x["by"] = by
     _save(repo, "fix_list", items)
     repo.audit(by or "system", "%s طلب تصحيح بصمة: %s %s %s" % ("اعتماد" if approve else "رفض", x["name"], x["day"], x["t"]))

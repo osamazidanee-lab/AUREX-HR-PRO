@@ -130,11 +130,36 @@ def letter_html(kind, emp, company, to="", today=None):
 
 
 # ------------------------------------------------------------------ تنبيهات الرئيسية
+# 100.37.3: كل الوثائق اللي بنتابع انتهاءها بمكان واحد (الرئيسية، المتابعة، تيليجرام)
+DOC_KINDS = (("iqama_exp", "الهوية / الإقامة"), ("passport_exp", "جواز السفر"), ("permit_exp", "تصريح العمل"),
+             ("medical_exp", "الفحص الطبي"), ("contract_end", "العقد"))
+
+
+def doc_rows(repo, today=None, days=30, extra=()):
+    """[(الموظف، نوع الوثيقة، التاريخ، الأيام المتبقية — سالب = منتهية)] للموظفين الفعّالين، الأقرب أولاً.
+    الوثائق المنتهية من أكثر من 30 يوم ما بتطلع (حتى ما تضل التنبيهات تتكرر على موظف قديم)."""
+    today = today or date.today(); kinds = tuple(DOC_KINDS) + tuple(extra); out = []
+    cols = ", ".join(k for k, _ in kinds)
+    for r in repo.db.q("SELECT id, code, name_ar, %s FROM employees WHERE active=1" % cols):
+        for k, lbl in kinds:
+            v = str(r.get(k) or "").strip()[:10]
+            if len(v) != 10:
+                continue
+            try:
+                left = (date.fromisoformat(v) - today).days
+            except ValueError:
+                continue
+            if -30 <= left <= days:
+                out.append({"emp_id": r["id"], "code": r.get("code"), "name": r.get("name_ar") or "", "key": k, "kind": lbl, "date": v, "left": left})
+    out.sort(key=lambda x: x["left"])
+    return out
+
+
 def alerts(repo, today=None, days=60):
     """(وثائق منتهية، وثائق تنتهي خلال المدة، طلبات إجازة معلّقة) — استعلام خفيف بلا فك تشفير."""
     today = today or date.today(); limit = (today + timedelta(days=days)).isoformat(); now = today.isoformat()
     gone = soon = 0
-    for r in repo.db.q("SELECT iqama_exp, passport_exp, contract_end FROM employees WHERE active=1"):
+    for r in repo.db.q("SELECT %s FROM employees WHERE active=1" % ", ".join(k for k, _ in DOC_KINDS)):
         for v in r.values():
             if v and len(v) == 10:
                 if v < now:

@@ -72,6 +72,10 @@ MSSQL = [
     """IF OBJECT_ID('salary_changes') IS NULL CREATE TABLE salary_changes(id INT IDENTITY PRIMARY KEY, emp_id INT NOT NULL, day NVARCHAR(10) NOT NULL,
         old_val NVARCHAR(200) NOT NULL DEFAULT '', new_val NVARCHAR(200) NOT NULL DEFAULT '', kind NVARCHAR(20) NOT NULL DEFAULT 'raise', reason NVARCHAR(200) NOT NULL DEFAULT '',
         applied INT NOT NULL DEFAULT 0, created NVARCHAR(20) NOT NULL DEFAULT '', by_user NVARCHAR(60) NOT NULL DEFAULT '')""",
+    # 100.37.3: سجل التعديلات بالقيمة القبلية والجديدة (مشفّرتين) — بيانات الموظف والإجازات والبصمات اليدوية
+    """IF OBJECT_ID('change_log') IS NULL CREATE TABLE change_log(id INT IDENTITY PRIMARY KEY, ts NVARCHAR(20) NOT NULL DEFAULT '', usr NVARCHAR(60) NOT NULL DEFAULT '',
+        entity NVARCHAR(20) NOT NULL DEFAULT '', ref_id INT NOT NULL DEFAULT 0, emp_id INT NOT NULL DEFAULT 0, field NVARCHAR(60) NOT NULL DEFAULT '',
+        old_val NVARCHAR(MAX) NOT NULL DEFAULT '', new_val NVARCHAR(MAX) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('payroll_close') IS NULL CREATE TABLE payroll_close(month NVARCHAR(7) NOT NULL PRIMARY KEY, status NVARCHAR(12) NOT NULL DEFAULT 'open',
         log NVARCHAR(MAX) NOT NULL DEFAULT '', snap NVARCHAR(MAX) NOT NULL DEFAULT '')""",
 ]
@@ -127,6 +131,9 @@ SQLITE = [
     """CREATE TABLE IF NOT EXISTS salary_changes(id INTEGER PRIMARY KEY AUTOINCREMENT, emp_id INTEGER NOT NULL, day TEXT NOT NULL, old_val TEXT NOT NULL DEFAULT '',
         new_val TEXT NOT NULL DEFAULT '', kind TEXT NOT NULL DEFAULT 'raise', reason TEXT NOT NULL DEFAULT '', applied INTEGER NOT NULL DEFAULT 0,
         created TEXT NOT NULL DEFAULT '', by_user TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS change_log(id INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT NOT NULL DEFAULT '', usr TEXT NOT NULL DEFAULT '',
+        entity TEXT NOT NULL DEFAULT '', ref_id INTEGER NOT NULL DEFAULT 0, emp_id INTEGER NOT NULL DEFAULT 0, field TEXT NOT NULL DEFAULT '',
+        old_val TEXT NOT NULL DEFAULT '', new_val TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS payroll_close(month TEXT NOT NULL PRIMARY KEY, status TEXT NOT NULL DEFAULT 'open', log TEXT NOT NULL DEFAULT '', snap TEXT NOT NULL DEFAULT '')""",
 ]
 
@@ -255,6 +262,9 @@ EMP_NEW8 = [
     ('device_priv', 'INT NOT NULL DEFAULT 0', 'INTEGER NOT NULL DEFAULT 0'),
     ('fp_fingers', "NVARCHAR(30) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
+# 100.37.3: تاريخ انتهاء الفحص الطبي / الشهادة الصحية — ضمن تنبيهات الوثائق
+EMP_NEW10 = [("medical_exp", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
+
 EMP_NEW6 = [("birth_date", "NVARCHAR(10) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''")]
 
 # أعمدة جديدة على جدول الأجهزة: دعم ماركة الجهاز (ZKTeco الافتراضي أو Hikvision عبر ISAPI) وبيانات اعتماد HTTP
@@ -309,7 +319,7 @@ def stamp():
     """100.17.8: بصمة شكل القاعدة (الجداول + الأعمدة + الفهارس). تتغيّر تلقائياً مع أي تعديل على الشكل."""
     import hashlib
     from . import netsys, health
-    parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9,
+    parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9, EMP_NEW10,
              USER_NEW, DEPT_NEW, DEV_NEW, AUDIT_NEW, LOAN_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
     return hashlib.sha1(repr(parts).encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
@@ -351,6 +361,7 @@ def _create(db):
     _upgrade(db, "employees", EMP_NEW7)
     _upgrade(db, "employees", EMP_NEW8)
     _upgrade(db, "employees", EMP_NEW9)
+    _upgrade(db, "employees", EMP_NEW10)
     _upgrade(db, "users", USER_NEW)
     _upgrade(db, "departments", DEPT_NEW)
     _upgrade(db, "devices", DEV_NEW)

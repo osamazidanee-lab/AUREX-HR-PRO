@@ -1022,6 +1022,7 @@ def manual_punch(repo, data, by):
     except ValueError as ex:
         raise ApiError(400, str(ex))
     _live_cache.clear()
+    repo.log_manual_punch(e["code"], ts.strftime("%Y-%m-%d %H:%M:%S"), "خروج" if kind else "دخول", "بصمة يدوية من جوال المدير", by)
     repo.audit("mobile", "بصمة يدوية %s للموظف %s %s من %s" % ("خروج" if kind else "دخول", e["name"], ts.strftime("%Y-%m-%d %H:%M"), by))
     return {"ok": True, "new": n}
 

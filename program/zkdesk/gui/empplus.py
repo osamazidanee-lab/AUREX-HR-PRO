@@ -19,7 +19,7 @@ DEDUCT_TINT = {"health": "#16A34A", "social": "#0891B2", "tax": "#64748B"}
 FP_COLORS = ("#2563EB", "#10B981", "#F59E0B", "#EF4444", "#7C3AED", "#EC4899", "#0EA5E9", "#64748B")
 FINGERS = ("إبهام", "سبابة", "وسطى", "بنصر", "خنصر")
 CURRENCIES = (("₪ شيكل", "ILS"), ("$ دولار", "USD"), ("د.أ دينار", "JOD"), ("€ يورو", "EUR"))
-DATE_KEYS = (("confirm_date", "تاريخ التثبيت"), ("next_review", "موعد التقييم القادم"), ("permit_exp", "انتهاء تصريح العمل"), ("salary_from", "تاريخ سريان الراتب"))
+DATE_KEYS = (("confirm_date", "تاريخ التثبيت"), ("next_review", "موعد التقييم القادم"), ("permit_exp", "انتهاء تصريح العمل"), ("medical_exp", "انتهاء الفحص الطبي"), ("salary_from", "تاريخ سريان الراتب"))
 SPLIT_COLORS = ("#0284C7", "#059669", "#D97706", "#7C3AED", "#DB2777", "#64748B")
 
 
@@ -405,7 +405,7 @@ def tab_job(dlg, e, pg):
                    ("نهاية العقد", dlg.contract_end), ("تاريخ آخر ترقية", dlg.lastprom)):
         s2.form.addRow(_T(lbl), w)
     s3 = section("الهوية والتصاريح", "key")
-    for lbl, w in (("رقم تصريح العمل", R.line("permit_no")), ("انتهاء التصريح", R.date("permit_exp")), ("انتهاء الإقامة", dlg.iqama_exp), ("انتهاء جواز السفر", dlg.passport_exp),
+    for lbl, w in (("رقم تصريح العمل", R.line("permit_no")), ("انتهاء التصريح", R.date("permit_exp")), ("انتهاء الفحص الطبي", R.date("medical_exp")), ("انتهاء الإقامة", dlg.iqama_exp), ("انتهاء جواز السفر", dlg.passport_exp),
                    ("رخصة القيادة / رخص أخرى", R.line("license_info")), ("رقم التأمين / الضمان", dlg.ins_no)):
         s3.form.addRow(_T(lbl), w)
     s4 = section("المهارات واللغات", "emp")
