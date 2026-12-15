@@ -102,7 +102,7 @@ def test_month_all_one_employee_reads_only_that_employee(monkeypatch):
     r = mk(6)
     spy = Spy(monkeypatch)
     A.month_all(r, MONTH, 3, today=TODAY)
-    assert spy.count("SELECT * FROM employees WHERE id=?") == 1
+    assert spy.count("FROM employees WHERE id=?") == 1
     assert spy.count("SELECT * FROM employees ORDER BY") == 0 and spy.count("SELECT id, code FROM employees") == 0
     assert all("code=?" in s for _, s, _ in spy.sql if "FROM punches" in s)
 

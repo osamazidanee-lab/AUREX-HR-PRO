@@ -260,6 +260,15 @@ class Repo:
         return ok
 
     @staticmethod
+    def _photo_fp_sqlite(c):
+        """100.37.2: بصمة الصورة على SQLite (ما فيها MD5): الطول بالبايت + 5 مقاطع من مواضع مختلفة من نص الصورة. صورتان
+        مختلفتان بنفس الطول بالبايت ونفس الـ120 بايت بالمواضع الخمسة (ومنها وسط بيانات الصورة المضغوطة) غير ممكن عملياً.
+        CAST AS BLOB: القص بالبايت مباشرة بدل عدّ الحروف من أول النص (أسرع ~3 مرات)."""
+        b = "CAST([%s] AS BLOB)" % c
+        return ("CAST(length({b}) AS TEXT) || ':' || hex(substr({b}, 1, 24)) || hex(substr({b}, length({b}) / 4 + 1, 24)) || "
+                "hex(substr({b}, length({b}) / 2 + 1, 24)) || hex(substr({b}, (3 * length({b})) / 4 + 1, 24)) || hex(substr({b}, -24, 24))").format(b=b)
+
+    @staticmethod
     def _photo_hash_sql(c):
         """بصمة الصورة على السيرفر: الطول بالبايت + MD5 (نص قصير بدل ~200KB)."""
         return "CAST(DATALENGTH([%s]) AS VARCHAR(20)) + ':' + CONVERT(VARCHAR(40), HASHBYTES('MD5', [%s]), 2)" % (c, c)
@@ -267,18 +276,25 @@ class Repo:
     def _emp_rows(self, where="", params=(), order=""):
         """= db.q("SELECT * FROM employees" + where + order, params) بنفس النتيجة، بلا نقل الصور كل مرة على SQL Server."""
         plain = "SELECT * FROM employees" + where + order
-        if self.db.kind != "mssql" or not self._photo_hash_ok():
+        mssql = self.db.kind == "mssql"
+        if (mssql and not self._photo_hash_ok()) or (not mssql and self.__dict__.get("_photo_fp_off")):
             return self.db.q(plain, params)
         try:
             cols = self._emp_columns()
             pc = [c for c in self.PHOTO_COLS if c in cols]
             if not pc:
                 return self.db.q(plain, params)
-            hx = self._photo_hash_sql
+            # 100.37.2: على القاعدة المحلية (SQLite) كمان — كل قراءة للموظفين كانت تنشئ نسخة جديدة من كل الصور (~50KB لكل
+            # موظف)، وكل صفحة تحتفظ بقائمتها ← 500 موظف = 25MB زيادة مع كل صفحة تنفتح (البرنامج يوصل 800MB).
+            # هلق كل صورة نسخة وحدة بالذاكرة يتشاركها الكل، وتنقرأ من القاعدة بس لما تتغيّر.
+            hx = self._photo_hash_sql if mssql else self._photo_fp_sqlite
             sel = ",".join(("%s AS [%s]" % (hx(c), c)) if c in pc else "[%s]" % c for c in cols)
             rows = self.db.q("SELECT %s FROM employees%s%s" % (sel, where, order), params)
         except Exception:
-            self.__dict__["_photo_ok"] = False
+            if mssql:
+                self.__dict__["_photo_ok"] = False
+            else:
+                self.__dict__["_photo_fp_off"] = True
             return self.db.q(plain, params)
         cache = self.__dict__.setdefault("_photo_cache", {})
         need = sorted({r["id"] for r in rows for c in pc if r.get(c) is not None and r[c] not in cache})
@@ -772,6 +788,32 @@ class Repo:
         else:
             self.db.insert("meta", {"k": "sec_" + name, "v": v})
 
+    def ins_tax_hist(self):
+        """100.37.2: سجل نسب التأمين والضريبة [[من_شهر، تأمين، ضريبة], ...] مرتّب بالشهر."""
+        h = [r for r in self._json_setting("ins_tax_hist", []) if isinstance(r, list) and len(r) == 3]
+        return sorted(h, key=lambda r: str(r[0]))
+
+    def set_ins_tax(self, ins, tax, today=None):
+        """100.37.2: حفظ نسب التأمين والضريبة. قبل كانت النسبة الجديدة تتطبّق على كل الأشهر حتى المقفلة — كشف شهر مقفل
+        أو كشف حساب الموظف يطلع بأرقام غير اللي انصرفت. هلق التغيير بيسري من أول شهر مفتوح (الحالي أو بعده)، والأشهر
+        القبل بتضل بنسبها القديمة."""
+        from datetime import date
+        ins, tax = round(float(ins), 2), round(float(tax), 2)
+        with SHARED_LOCK:
+            old = (round(self.num_setting("ins_pct", 0), 2), round(self.num_setting("tax_pct", 0), 2))
+            if (ins, tax) != old:
+                hist = self.ins_tax_hist() or [["0000-00", old[0], old[1]]]
+                m = (today or date.today()).strftime("%Y-%m")
+                for _ in range(120):                       # الشهر الحالي مقفل؟ التغيير من أول شهر مفتوح بعده
+                    if not self.month_closed(m):
+                        break
+                    y, mo = int(m[:4]), int(m[5:7])
+                    m = "%04d-%02d" % (y + mo // 12, mo % 12 + 1)
+                hist = [r for r in hist if str(r[0]) < m] + [[m, ins, tax]]
+                self._set_json_setting("ins_tax_hist", hist)
+            self.set_setting("ins_pct", ins)
+            self.set_setting("tax_pct", tax)
+
     def num_setting(self, k, default=0.0):
         try:
             return float(self.setting(k, default))
@@ -849,8 +891,40 @@ class Repo:
             raise ValueError("نوع إجازة غير معروف")
         if status == "approved":                         # 100.35.4: الطلب المعلّق ما بيأثر على الرواتب، المعتمد بيأثر
             self.guard_open_range(start_d, end_d, "تسجيل إجازة معتمدة")
-        return self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": (b - a).days + 1, "status": status,
+        days = (b - a).days + 1
+        if kind == "annual" and self.setting("leave_count", "work") != "calendar":
+            days = self.leave_work_days(emp_id, a, b, days)
+        return self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status,
                                          "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": by if status != "pending" else ""})
+
+    def leave_work_days(self, emp_id, a, b, fallback=None):
+        """100.37.2: أيام الإجازة السنوية = أيام دوام الموظف بالفترة (بدون عطلته الأسبوعية حسب ورديته/تناوبه/دوامه الخاص/
+        الجدول الذكي، وبدون العطل الرسمية). قبل كانت تنعدّ أيام تقويم: إجازة من الخميس للأحد تنخصم 4 أيام بدل يومين.
+        لو ما قدرنا نحدّد الدوام (موظف محذوف، خطأ بالبيانات) نرجع لعدد أيام التقويم."""
+        from datetime import timedelta
+        from . import attendance as A
+        cal = (b - a).days + 1
+        try:
+            e = self._employee_any(emp_id)
+            if not e:
+                return cal if fallback is None else fallback
+            shifts = {s["id"]: s for s in self.shifts()}
+            dflt = next((s for s in shifts.values() if s.get("active", 1)), None)
+            hol = {h["day"] for h in self.holidays()}
+            try:
+                over = (self.roster_map(a.isoformat(), (b + timedelta(days=1)).isoformat()) or {}).get(emp_id)
+            except Exception:
+                over = None
+            fn = A.resolver(e, shifts, {p["id"]: p for p in self.patterns()}, dflt, over)
+            n, d = 0, a
+            while d <= b:
+                sh = fn(d)
+                if sh is not None and d.isoformat() not in hol and not A.is_weekend(d, sh):
+                    n += 1
+                d += timedelta(days=1)
+            return n
+        except Exception:
+            return cal if fallback is None else fallback
 
     def leaves(self, emp_id=None):
         sql = "SELECT * FROM leaves" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY start_d DESC"

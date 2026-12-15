@@ -151,7 +151,7 @@ def test_month_all_ctx_same_results_fewer_queries(monkeypatch):
     shared = [_strip(A.month_all(r, m, today=today, ctx=ctx)) for m in months]
     assert shared == plain
     # 100.30.1: خصم الإذن يُقرأ لنافذة كل شهر فقط (استعلام صغير لكل شهر بدل كل التاريخ مرة) — الباقي مرة واحدة
-    assert spy.count("punch IN (4,5)") == len(months) and spy.count("SELECT * FROM employees") == 1 and spy.count("FROM loans") == 1
+    assert spy.count("punch IN (4,5)") == len(months) and spy.count("FROM employees ORDER BY") == 1 and spy.count("FROM loans") == 1
     res = A.month_all(r, "2026-11", today=today, ctx=ctx)
     res[0]["emp"]["name"] = "تغيير"                                            # نسخة لكل شهر: لا تسرّب بين الأشهر
     assert A.month_all(r, "2026-11", today=today, ctx=ctx)[0]["emp"]["name"] != "تغيير"
