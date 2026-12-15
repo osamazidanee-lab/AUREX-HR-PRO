@@ -122,6 +122,16 @@ class Licensing:
             self._put(k, "")
         return False
 
+    def plan_text(self):
+        """100.35.6: اسم خطة التفعيل (تجريبي/سنوي/دائم/مخصص) والأيام المتبقية — للعرض فقط."""
+        from datetime import date
+        i = self.info or {}
+        if not i:
+            return "", None
+        plan = i.get("plan") or ("perm" if not i.get("exp") else "")
+        left = (i["exp"] - date.today()).days if i.get("exp") else None
+        return lf.plan_name(plan), left
+
     def has(self, feature):
         return bool(self.info and feature in self.info["features"])
 

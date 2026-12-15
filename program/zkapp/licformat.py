@@ -4,6 +4,8 @@
   رقم الجهاز 6 بايت | تاريخ الانتهاء 3 بايت (أيام منذ 2020-01-01، 0 = بلا انتهاء) | الميزات 2 بايت
   | حد الموظفين 2 بايت (0 = بلا حد) | حد الأجهزة 1 بايت (0 = بلا حد) | رقم تسلسلي عشوائي 8 بايت (يُستعمل مرة واحدة)
   | طول الاسم 1 بايت | اسم العميل UTF-8
+100.19.0: نوع الخطة (تجريبي/سنوي/دائم/مخصص) يُحفظ في البتات 13-15 من «الميزات» (كانت فارغة دائماً)، فالصيغة نفسها لم تتغيّر:
+النسخ القديمة من البرنامج تقرأ الكود الجديد عادي وتتجاهل البتات، والأكواد القديمة تُقرأ بخطة «غير محددة».
 كود التفعيل هو الكود الوحيد: كلمة سر قاعدة البيانات يضعها المستخدم داخل البرنامج.
 (make_dbcode/verify_dbcode تبقيان فقط لنسخة الويب 3.1 القديمة.)
 """
@@ -24,6 +26,17 @@ FKEYS = [k for k, _ in FEATURES]
 PRESETS = {"basic": ("أساسي", ["reports", "export", "devices", "shifts"]),
            "standard": ("قياسي", ["reports", "export", "devices", "shifts", "hr", "biometrics", "backup", "users"]),
            "full": ("كامل", FKEYS)}
+
+# 100.19.0: خطط التفعيل — تُحمل داخل الكود الموقّع (لا يقدر أحد يغيّرها)
+PLANS = [("trial", "تجريبي"), ("annual", "سنوي"), ("perm", "دائم"), ("custom", "مخصص")]
+PLAN_NAMES = dict(PLANS)
+PLAN_CODE = {"trial": 1, "annual": 2, "perm": 3, "custom": 4}
+_CODE_PLAN = {v: k for k, v in PLAN_CODE.items()}
+PLAN_SHIFT = 13
+
+
+def plan_name(plan):
+    return PLAN_NAMES.get(plan or "", "")
 
 
 class LicError(Exception):
@@ -92,8 +105,8 @@ def _name(customer):
 
 
 # ------------------------------------------------------------------ توقيع (المالك)
-def make_activation(priv, mid, expiry, features, max_emp=0, max_dev=0, customer="", serial=None):
-    """expiry: كائن date أو None (بلا انتهاء)."""
+def make_activation(priv, mid, expiry, features, max_emp=0, max_dev=0, customer="", serial=None, plan=None):
+    """expiry: كائن date أو None (بلا انتهاء). plan: trial/annual/perm/custom أو None (غير محددة)."""
     if expiry is not None:
         n = (expiry - EPOCH).days
         if n <= 0 or n >= 1 << 24:
@@ -107,7 +120,10 @@ def make_activation(priv, mid, expiry, features, max_emp=0, max_dev=0, customer=
     serial = serial if serial is not None else os.urandom(8)
     if len(serial) != 8:
         raise LicError("الرقم التسلسلي 8 بايت")
-    payload = (mid_bytes(mid) + n.to_bytes(3, "big") + feat_mask(features).to_bytes(2, "big")
+    if plan is not None and plan not in PLAN_CODE:
+        raise LicError("نوع الخطة غير معروف")
+    mask = feat_mask(features) | (PLAN_CODE.get(plan, 0) << PLAN_SHIFT)
+    payload = (mid_bytes(mid) + n.to_bytes(3, "big") + mask.to_bytes(2, "big")
                + int(max_emp).to_bytes(2, "big") + int(max_dev).to_bytes(1, "big") + serial + bytes([len(nm)]) + nm)
     return group(payload + priv.sign(MAGIC + payload))
 
@@ -141,8 +157,10 @@ def parse_activation(text, pub, mid=None):
     if len(payload) != 23 + ln:
         raise LicError("كود التفعيل تالف")
     days = int.from_bytes(payload[6:9], "big")
-    info = {"mid": fmt_mid(payload[:6]), "exp": (EPOCH + timedelta(days=days)) if days else None,
-            "features": feat_set(int.from_bytes(payload[9:11], "big")), "max_emp": int.from_bytes(payload[11:13], "big"),
+    mask = int.from_bytes(payload[9:11], "big")
+    plan = _CODE_PLAN.get(mask >> PLAN_SHIFT & 7) or ("perm" if not days else None)
+    info = {"mid": fmt_mid(payload[:6]), "exp": (EPOCH + timedelta(days=days)) if days else None, "plan": plan,
+            "features": feat_set(mask), "max_emp": int.from_bytes(payload[11:13], "big"),
             "max_dev": payload[13], "serial": payload[14:22].hex().upper(), "customer": payload[23:23 + ln].decode("utf-8", "replace")}
     if mid is not None and payload[:6] != mid_bytes(mid):
         raise LicError("هذا الكود مخصص لجهاز آخر")

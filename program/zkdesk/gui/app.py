@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.35.4"
+VERSION = "100.35.6"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -511,9 +511,11 @@ class LicensePage(pages.Page):
         feats = "، ".join(dict(lf.FEATURES).get(k, k) for k in i.get("features", [])) or "—"
         mx = lc.limits()
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
+        pn, left = lc.plan_text() if hasattr(lc, "plan_text") else ("", None)
+        exp_txt = (i.get("exp") or "دائم") if not i.get("exp") else "%s  (%s)" % (i["exp"], "ينتهي اليوم" if left == 0 else "باقي %d يوم" % max(left or 0, 0))
+        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الخطة</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
                    "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>رقم الكود (تسلسلي)</td><td><b>%s</b></td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
-                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
+                   (lic.machine_id(), i.get("name", ""), pn or "—", exp_txt, feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
         w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
