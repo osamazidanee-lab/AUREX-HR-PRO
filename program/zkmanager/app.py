@@ -14,7 +14,35 @@ app.jinja_env.loader = DictLoader(ui.T)
 app.secret_key = secrets.token_bytes(32)
 app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_NAME="zkm_session", MAX_CONTENT_LENGTH=20 * 1024 * 1024)
 V = store.Vault()
-STATE = {"last_ping": 0.0, "seen": False, "bye": 0.0, "last_act": time.time(), "fails": 0, "block_until": 0.0}
+STATE = {"last_ping": 0.0, "seen": False, "bye": 0.0, "last_act": time.time(), "fails": 0, "block_until": 0.0,
+         "unl": set()}          # 100.37.1: رموز الجلسات التي فتحت الخزنة بكلمة السر (الفتح لم يعد عاماً لكل من يصل للمنفذ)
+UNL_MAX = 8
+
+
+def ceq(a, b):
+    """100.37.1: مقارنة ثابتة الزمن كبايتات — نص غير ASCII كان يرمي TypeError (خطأ 500)."""
+    return hmac.compare_digest(str(a or "").encode("utf-8"), str(b or "").encode("utf-8"))
+
+
+def bind_unlock():
+    """100.37.1: يربط فتح الخزنة بجلسة هذا المتصفح فقط."""
+    tok = secrets.token_hex(16)
+    if len(STATE["unl"]) >= UNL_MAX:
+        STATE["unl"].clear()
+    STATE["unl"].add(tok); session["unl"] = tok
+
+
+def unlocked_here():
+    """الخزنة مفتوحة ولهذه الجلسة تحديداً. قبل 100.37.1 كان V.unlocked عاماً: أي عملية/مستخدم آخر على نفس الجهاز
+    يفتح http://127.0.0.1:PORT بعد أن فتح المالك الخزنة يرى العملاء وينزّل النسخة الاحتياطية وأكواد التفعيل."""
+    if not V.unlocked:
+        return False
+    tok = session.get("unl") or ""
+    return bool(tok) and any(ceq(tok, t) for t in list(STATE["unl"]))
+
+
+def lock_vault():
+    V.lock(); STATE["unl"].clear()
 STL = {"active": "ساري", "soon": "قريب الانتهاء", "expired": "منتهي", "archived": "مؤرشف"}
 
 
@@ -41,19 +69,20 @@ def gate():
         return
     if request.method == "POST" and request.path != "/api/bye":
         tok = request.form.get("_csrf") or request.headers.get("X-ZKM") or ""
-        if not tok or not hmac.compare_digest(tok, session.get("_csrf", "")):
+        if not tok or not ceq(tok, session.get("_csrf", "")):                 # 100.37.1: كبايتات
             abort(400)
     if request.path in ("/api/ping", "/api/bye", "/api/id"):
         return
     if V.unlocked and time.time() - STATE["last_act"] > IDLE_LOCK:
-        V.lock()
-    STATE["last_act"] = time.time()
+        lock_vault()
     if not store.initialized():
+        STATE["last_act"] = time.time()
         return None if request.path == "/setup" else redirect("/setup")
     if request.path == "/setup":
         return redirect("/")
-    if not V.unlocked:
+    if not unlocked_here():                                             # 100.37.1: الفتح مربوط بالجلسة لا عام
         return None if request.path == "/unlock" else redirect("/unlock")
+    STATE["last_act"] = time.time()                                     # 100.37.1: نشاط الجلسة المفتوحة فقط يؤخر القفل التلقائي
     if request.path == "/unlock":
         return redirect("/")
 
@@ -105,7 +134,7 @@ def api_ping():
 
 @app.post("/api/bye")
 def api_bye():
-    if hmac.compare_digest(request.args.get("t", ""), session.get("_csrf", "-")):
+    if ceq(request.args.get("t", ""), session.get("_csrf", "-")):          # 100.37.1: كبايتات
         STATE["bye"] = time.time()
     return "", 204
 
@@ -120,6 +149,7 @@ def setup():
         else:
             try:
                 V.create(pw)
+                bind_unlock()                                           # 100.37.1
                 flash("تم إنشاء مفتاحك الخاص. احفظ نسخة احتياطية من «الإعدادات».", "ok")
                 return redirect("/")
             except ValueError as e:
@@ -135,7 +165,8 @@ def unlock():
         else:
             try:
                 V.unlock(request.form.get("pw", ""))
-                STATE["fails"] = 0
+                bind_unlock()                                           # 100.37.1: هذه الجلسة فقط
+                STATE["fails"] = 0; STATE["last_act"] = time.time()
                 return redirect("/")
             except store.BadPassword:
                 STATE["fails"] += 1
@@ -147,7 +178,7 @@ def unlock():
 
 @app.route("/lock")
 def lock():
-    V.lock()
+    lock_vault()
     return redirect("/unlock")
 
 
@@ -394,4 +425,4 @@ def restore():
 
 @app.errorhandler(404)
 def e404(e):
-    return page("error.html", "غير موجود", shell=V.unlocked, msg="الصفحة غير موجودة"), 404
+    return page("error.html", "غير موجود", shell=unlocked_here(), msg="الصفحة غير موجودة"), 404

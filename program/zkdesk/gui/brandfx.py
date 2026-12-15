@@ -1,9 +1,10 @@
 """مؤثرات الهوية (تصميم 10.10.0): حلقات متحركة أعلى بطاقات المصادقة (بطاقة التحميل صارت design2.CircleLoader منذ 100.29.0).
 ألوان البرنامج: أزرق #2563EB وبنفسجي #7C3AED على زجاج فاتح."""
 import math
-from PySide6.QtCore import QRectF, Qt, QTimer
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QConicalGradient, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
+from . import theme
 
 BLUE, VIOLET, INK = "#2563EB", "#7C3AED", "#0B1B3F"
 
@@ -13,7 +14,7 @@ class Rings(QWidget):
     def __init__(self, logo=None, size=120, parent=None):
         super().__init__(parent); self.setFixedSize(size, size); self.t = 0.0
         self.logo = logo if isinstance(logo, QPixmap) else None
-        self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.start(40)
+        self.timer = theme.vis_timer(self, 40, self._tick)              # 100.37.1: الحركة والحلقات ظاهرة بس
         self.setAttribute(Qt.WA_TranslucentBackground)
 
     def _tick(self):

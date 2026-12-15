@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.37.0"
+VERSION = "100.37.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -685,10 +685,12 @@ class FlowLayout(QLayout):
 class MainWindow(QMainWindow):
     """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
     data_changed_sig = Signal()
+    ui_call = Signal(object)                           # 100.37.1: تنفيذ دالة على خيط الواجهة من أي خيط خلفي
 
     def __init__(self, repo, lc, user):
         super().__init__()
         self.data_changed_sig.connect(self.data_changed)
+        self.ui_call.connect(self._run_ui_call)
         self.repo, self.lc, self.user = repo, lc, user
         self.user_name = (user or {}).get("full_name") or (user or {}).get("username", "")
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
@@ -1636,9 +1638,23 @@ class MainWindow(QMainWindow):
         pages.run_bg(self, self._status_data, show)
 
     def _status_dialog(self, key):
-        """قائمة الموظفين بالحالة المضغوطة — بنفس تصميم اللافتة الملكية."""
+        """قائمة الموظفين بالحالة المضغوطة — بنفس تصميم اللافتة الملكية.
+        100.37.1: الحساب بخيط خلفي ثم تُفتح القائمة (كان wait=True يجمّد الواجهة لحظة الضغط مع آلاف الموظفين أو سيرفر بطيء)."""
+        if getattr(self, "_sd_busy", False):
+            return
+        self._sd_busy = True
+
+        def done(res, err):
+            self._sd_busy = False
+            if not err and res is not None:
+                self._status_cache = res
+                for k, tile in getattr(self, "status_tiles", {}).items():
+                    tile.set_value(len(res.get(k, [])))
+            self._status_dialog_show(key)                  # لو فشل الحساب: آخر نتيجة محفوظة (نفس السلوك القديم)
+        pages.run_bg(self, self._status_data, done)
+
+    def _status_dialog_show(self, key):
         from PySide6.QtWidgets import QAbstractItemView, QTableWidget, QTableWidgetItem, QHeaderView
-        self._refresh_status(wait=True)
         meta = next(x for x in self.STATUS if x[0] == key); rows = getattr(self, "_status_cache", {}).get(key, [])
         d = QDialog(self); d.setObjectName("statusdlg"); d.setWindowTitle(T(meta[1])); d.resize(720, 520)
         v = QVBoxLayout(d); v.setContentsMargins(14, 14, 14, 14); v.setSpacing(10)
@@ -1734,7 +1750,7 @@ class MainWindow(QMainWindow):
     def _daily_pdf(self):
         if not self.can("export"):
             return pages.say(self, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
-        self.dash.refresh()
+        # 100.37.1: ما عاد نحدّث اللوحة المخفية هون — التقرير يُبنى من hrplus.daily_sheet_html مباشرة ولا يقرأ منها شي
         path, _ = QFileDialog.getSaveFileName(self, "تقرير اليوم", "daily_%s.pdf" % __import__("datetime").date.today().isoformat(), "PDF (*.pdf)")
         if path:
             try:
@@ -1792,6 +1808,15 @@ class MainWindow(QMainWindow):
         tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن — افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع — يعيد الاتصال تلقائياً"}
         self.netb.setToolTip(txt.strip() + "\n" + (T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال")))
 
+    def _run_ui_call(self, fn):
+        """100.37.1: QTimer.singleShot من خيط threading عادي (بلا حلقة أحداث Qt) ما كان يشتغل أبداً — فطلب استرجاع
+        كلمة السر ولون مؤشر الشبكة وعرض تحديث الفروع ما كانوا يظهروا. الخيوط الخلفية تبعت الدالة بإشارة ui_call
+        (اتصال Queued تلقائياً) فتنفَّذ هون على خيط الواجهة."""
+        try:
+            fn()
+        except Exception:
+            pass
+
     def _pwreset_tick(self):
         """100.16.2: ينبّه مدير المستخدمين (على أي جهاز) عند وصول طلب استرجاع كلمة سر من شاشة دخول — مرة لكل طلب."""
         if not self.can("users") or getattr(self, "_pwr_busy", False):
@@ -1807,7 +1832,7 @@ class MainWindow(QMainWindow):
                 rows = None
             self._pwr_busy = False
             if rows:
-                QTimer.singleShot(0, lambda: self._pwreset_show(rows))
+                self.ui_call.emit(lambda: self._pwreset_show(rows))      # 100.37.1: بدل singleShot من خيط عادي
         threading.Thread(target=work, daemon=True).start()
 
     def _pwreset_show(self, rows):
@@ -1867,7 +1892,7 @@ class MainWindow(QMainWindow):
                 pass
             finally:
                 self._beat_busy = False
-            QTimer.singleShot(0, lambda: self._paint_net(ok, sql))
+            self.ui_call.emit(lambda: self._paint_net(ok, sql))      # 100.37.1
             upd = None
             try:
                 if not ok:
@@ -1885,7 +1910,7 @@ class MainWindow(QMainWindow):
             except Exception:
                 upd = None
             if upd:
-                QTimer.singleShot(0, lambda: self._net_update_prompt(upd))
+                self.ui_call.emit(lambda: self._net_update_prompt(upd))      # 100.37.1
         threading.Thread(target=work, daemon=True).start()
 
     def _auto_backup_fn(self):
@@ -2339,7 +2364,7 @@ def _loading_steps(repo):
         return n
     def db_ok():
         repo.db.one("SELECT 1 AS n"); return T("SQL Server • متصل") if repo.db.kind == "mssql" else T("متصلة")
-    return [("قاعدة البيانات", db_ok), ("الموظفون", lambda: len(repo.employees())), ("بصمات اليوم", lambda: cnt("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
+    return [("قاعدة البيانات", db_ok), ("الموظفون", lambda: pages.emp_count(repo)), ("بصمات اليوم", lambda: cnt("SELECT COUNT(*) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
             ("الحضور اليوم", lambda: cnt("SELECT COUNT(DISTINCT code) AS n FROM punches WHERE ts>=? AND ts<?", (a, b))),
             ("الأجهزة", lambda: len(repo.devices())), ("التنبيهات", alerts)]
 

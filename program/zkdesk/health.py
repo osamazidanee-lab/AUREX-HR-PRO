@@ -23,7 +23,9 @@ INDEXES = (("ix_punch_ts", "punches", "ts"), ("ix_punch_code_ts", "punches", "co
            ("ix_punch_kind", "punches", "punch, source"),
            # 100.30.1 (5000 موظف): الخصم صار يُقرأ لأيام المدى المطلوب فقط (punch + نافذة ts)؛ فهرس يغطي الاستعلامين كلياً
            # (code وsource من الفهرس نفسه بلا قراءة الجدول) فيصير كشف الشهر بحثاً في نطاق صغير بدل ملايين البصمات.
-           ("ix_punch_kind_ts", "punches", "punch, ts, source, code"))
+           ("ix_punch_kind_ts", "punches", "punch, ts, source, code"),
+           # 100.37.1: الجدول الذكي (roster_map) بيقرأ مدى أيام لكل الموظفين — المفتاح (emp_id, day) ما بيخدم البحث بالتاريخ
+           ("ix_roster_day", "roster", "day"))
 
 DEFAULTS = {"alert_latency_ms": 250, "alert_db_pct": 80, "alert_backup_days": 3, "alert_audit_rows": 500000,
             "alert_devices": 1, "alert_on_start": 1}
@@ -418,14 +420,14 @@ def archive_punches(db, before, dest_db=None):
     100.15.2: على SQL Server كان SELECT * INTO ينسخ خاصية IDENTITY فيفشل الإدراج (خطأ 8101) — الجدول يُنشأ الآن
     بعمود id عادي، والنسخ+الحذف معاملة واحدة ذرّية على المحرّكين (لا نسخ بلا حذف ولا حذف بلا نسخ)."""
     cut = "%s 00:00:00" % before
-    with db.lock:
-        cur = db.raw.cursor()
+    with db.admin() as raw:                                     # 100.37.1: اتصال متجدّد ومهلة أطول
+        cur = raw.cursor()
         try:
             ident = False
             if db.kind == "mssql":
                 cur.execute("IF OBJECT_ID('punches_archive') IS NULL CREATE TABLE punches_archive(id INT NOT NULL, "
                             "device_id INT NOT NULL DEFAULT 0, code NVARCHAR(30) NOT NULL, ts NVARCHAR(19) NOT NULL, "
-                            "status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(10) NOT NULL DEFAULT 'sync')")
+                            "status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(30) NOT NULL DEFAULT 'sync')")
                 cur.execute("SELECT COLUMNPROPERTY(OBJECT_ID('punches_archive'), 'id', 'IsIdentity')")
                 row = cur.fetchone()
                 ident = bool(row and row[0] == 1)          # أرشيف قديم أُنشئ بـ SELECT * INTO (بخاصية IDENTITY)
@@ -438,9 +440,9 @@ def archive_punches(db, before, dest_db=None):
                 cur.execute("SET IDENTITY_INSERT punches_archive OFF")
             cur.execute("DELETE FROM punches WHERE ts<?", (cut,))
             n = cur.rowcount
-            db.raw.commit()
+            raw.commit()
         except Exception:
-            db.raw.rollback()
+            raw.rollback()
             if ident:
                 try:
                     cur.execute("SET IDENTITY_INSERT punches_archive OFF")

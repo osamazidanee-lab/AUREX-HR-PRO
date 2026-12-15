@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QDialog, QFileDialog, QFrame, QGridLayout, QHBoxL
 from .. import netsys
 from ..i18n import T
 from . import uikit
-from .pages import Page, ask, fill, hero_stat, make_table, say
+from .pages import Page, ask, fill, hero_stat, make_table, run_bg, say
 
 ROLE_ICON = {"single": "device", "main": "db", "branch": "customers"}
 ROLE_COL = {"single": ("#64748B", "#F1F5F9"), "main": ("#1D4ED8", "#DBEAFE"), "branch": ("#047857", "#D1FAE5")}
@@ -341,7 +341,9 @@ class NetworkPage(Page):
         lst.body.addWidget(self.t, 1)
         self.note = QLabel(""); self.note.setWordWrap(True); self.note.setStyleSheet("color:#475569;font-size:11.5px"); lst.body.addWidget(self.note)
         body.addWidget(lst, 1); self.v.addLayout(body, 1)
-        self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_clients); self._timer.start(60000)
+        # 100.37.1: قائمة الأجهزة المتصلة كل دقيقة والصفحة ظاهرة بس، والاستعلام على SQL Server بخيط خلفي
+        from . import theme
+        self._timer = theme.vis_timer(self, 60000, self.refresh_clients)
 
     def _diag(self):
         if self.win and hasattr(self.win, "open"):
@@ -400,7 +402,17 @@ class NetworkPage(Page):
         if self.repo.db.kind != "mssql":
             fill(self.t, []); self.h_on.big.setText("—")
             self.note.setText(T("تظهر هنا الأجهزة المتصلة عند تشغيل البرنامج على SQL Server.")); return
-        rows = netsys.clients(self.repo.db)
+        if getattr(self, "_cl_busy", False):
+            return
+        self._cl_busy = True; db = self.repo.db
+
+        def done(rows, err):
+            self._cl_busy = False
+            if not err and rows is not None:
+                self._show_clients(rows)
+        run_bg(self, lambda: netsys.clients(db), done)
+
+    def _show_clients(self, rows):
         data = [(r["host"], r.get("site") or "—", T({"main": "رئيسي", "branch": "فرعي"}.get(r["role"], r["role"])), r["usr"], r["version"], r["ip"], str(r["last_seen"])[11:16] or "—",
                  T("● متصل") if r["online"] else T("○ غير متصل")) for r in rows]
         fill(self.t, data, ["#047857" if r["online"] else "#94A3B8" for r in rows])

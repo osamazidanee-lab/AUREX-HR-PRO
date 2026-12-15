@@ -89,7 +89,8 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
         end += 1440
     fm, lm = (f.date() - d).days * 1440 + f.hour * 60 + f.minute, (l.date() - d).days * 1440 + l.hour * 60 + l.minute
     # المشاوير الخاصة تُخصم: الجزء الواقع بين أول بصمة وآخر بصمة فقط
-    gone = sum(max(0.0, (min(b, l) - max(a, f)).total_seconds()) for a, b in (away or [])) / 60
+    # 100.37.1: الفترات المتداخلة (مشوار + خروج بإذن لنفس الطلعة مثلاً) تُدمج قبل الجمع — لا خصم مزدوج
+    gone = _union_sec(away, f, l) / 60
     r["errand"] = int(round(gone))
     worked = max(0, (l - f).total_seconds() / 60 - int(sh["break_min"]) - gone)
     r["hours"] = round(worked / 60, 2)
@@ -100,6 +101,22 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
     r["ot"] = min(round(max(0, lm - end) / 60, 2), r["hours"])   # الإضافي لا يتجاوز ساعات اليوم الفعلية (بعد الاستراحة)
     r.update(status="متأخر" if r["late"] else "حاضر", kind="late" if r["late"] else "present")
     return r
+
+
+def _union_sec(away, f, l):
+    """100.37.1: مجموع ثواني اتحاد الفترات بعد قصّها على [f, l] — المتداخل يُحسب مرة واحدة (غير المتداخل: نفس الجمع)."""
+    segs = sorted((max(a, f), min(b, l)) for a, b in (away or []) if min(b, l) > max(a, f))
+    tot, ca, cb = 0.0, None, None
+    for a, b in segs:
+        if cb is None or a > cb:
+            if cb is not None:
+                tot += (cb - ca).total_seconds()
+            ca, cb = a, b
+        elif b > cb:
+            cb = b
+    if cb is not None:
+        tot += (cb - ca).total_seconds()
+    return tot
 
 
 LEAVE_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
@@ -123,15 +140,33 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
     def overnight(day):
         sh = shift(day) if callable(shift) else shift
         return bool(sh) and _m(sh.get("end_t", "16:00")) <= _m(sh.get("start_t", "08:00")) if sh and sh.get("end_t") and sh.get("start_t") else False
+
+    def cutoff(day):
+        """دقيقة اليوم التي قبلها تُنسب بصمة الصباح لوردية الأمس الليلية (None = لا وردية ليلية أمس).
+        100.37.1: إن كان لليوم نفسه دوام صباحي (تناوب/جدول ذكي) يبدأ بعد نهاية ليلة الأمس، الفاصل منتصف المسافة بينهما —
+        فبصمة دخول الصباح ما تنزل على الليلة. غير ذلك (نفس الوردية كل يوم، راحة، عطلة): الظهر كما كان."""
+        pk = day - timedelta(days=1)
+        if not overnight(pk):
+            return None
+        if not callable(shift) or holidays.get(day.isoformat()):
+            return 720
+        sh = shift(day)
+        if not sh:
+            return 720
+        msh, wk = _merged(sh)
+        cs, ce, pe = _m(msh["start_t"]), _m(msh["end_t"]), _m(shift(pk)["end_t"])
+        if str(day.weekday()) in wk or ce <= cs or cs >= 720 or cs <= pe:
+            return 720
+        return (pe + cs) / 2.0
     for ts in punches:
         t = ts if isinstance(ts, datetime) else _parse_ts(ts)
         k = t.date()
         if t.hour < 12:                               # صباح بعد وردية ليلية الأمس → يُنسب للأمس
-            pk = k - timedelta(days=1)
-            if pk not in over:
-                over[pk] = overnight(pk)
-            if over[pk]:
-                k = pk
+            if k not in over:
+                over[k] = cutoff(k)
+            c_ = over[k]
+            if c_ is not None and t.hour * 60 + t.minute + t.second / 60.0 < c_:
+                k = k - timedelta(days=1)
         by.setdefault(k, []).append(t)
     # 100.30.1 (5000 موظف): الوردية المدموجة تُحسب مرة لكل كائن وردية (لا لكل يوم)، ونص التاريخ مرة لكل يوم،
     # و«اليوم» مرة واحدة، والملخص بمرور واحد على الأيام — نفس الأرقام حرفياً (نفس ترتيب الجمع).
@@ -149,7 +184,12 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
                 hit = pre[k] = (sh, _merged(sh))
             m = hit[1]
         iso = d.isoformat()
-        rows.append(day_row(d, sh, by.get(d, []), holidays.get(iso), today, leaves.get(iso), rest=rest, away=errands.get(iso), _pre=m, _iso=iso)); d += one
+        away = errands.get(iso)
+        if errands:                                   # 100.37.1: مشاوير/أذونات بعد منتصف الليل لوردية ليلية — تُقصّ على بصمات اليوم في day_row
+            nx = errands.get((d + one).isoformat())
+            if nx:
+                away = list(away or []) + list(nx)
+        rows.append(day_row(d, sh, by.get(d, []), holidays.get(iso), today, leaves.get(iso), rest=rest, away=away, _pre=m, _iso=iso)); d += one
     work_days = present = absent = late_days = late_min = early_min = hours = ot = incomplete = leave_days = unpaid_days = errand_min = 0
     for r in rows:
         k = r["kind"]
@@ -388,7 +428,8 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     ekey = (w_a, w_b, emp_id if emp_id else None)
     emc = c.setdefault("em_w", {})
     if ekey not in emc:
-        emc[ekey] = errands.private_map(repo, w_a, w_b, emps[0] if (emp_id and emps) else None) if (emps or not emp_id) else {}
+        # 100.37.1: +يوم بعد المدى — مشوار/إذن بعد منتصف ليل آخر يوم لوردية ليلية (يُقصّ على بصمات اليوم، فالدوام النهاري لا يتأثر)
+        emc[ekey] = errands.private_map(repo, w_a, w_b + timedelta(days=1), emps[0] if (emp_id and emps) else None) if (emps or not emp_id) else {}
     em = emc[ekey]
     allp = {}
     if emp_id and hasattr(repo, "punches_of"):
@@ -444,6 +485,30 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
             x = {**x, "bonus": 0, "deduction": 0, "ot_hours": 0, "ot_amount": 0, "loan": 0}
         out.append({"emp": e, "shift": rep, "rows": rows, "s": s, "x": x, "pay": payroll(pe, rep, s, x)})
     return out
+
+
+def range_ctx(repo, a, b, emp=None):
+    """100.37.1: مدخلات الحضور لمدى [a..b] كما يقرأها كشف الرواتب (month_all) — الجدول الذكي، المشاوير/الأذونات/الاستراحات
+    (+يوم للوردية الليلية)، العطل، الإجازات، ونافذة البصمات (+12 ساعة) — لتتطابق التقارير مع الراتب. emp: موظف واحد (أسرع)."""
+    shifts = {s["id"]: s for s in repo.shifts()}
+    try:
+        rmap = repo.roster_map(a.isoformat(), (b + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
+    except Exception:
+        rmap = {}
+    return {"shifts": shifts, "pats": {p["id"]: p for p in repo.patterns()}, "dflt": next((s for s in shifts.values() if s["active"]), None),
+            "hol": {h["day"]: h["name"] for h in repo.holidays()}, "lm": repo.leave_map(), "rmap": rmap or {},
+            "em": errands.private_map(repo, a, b + timedelta(days=1), emp),
+            "p_from": a.isoformat() + " 00:00:00", "p_to": extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00")}
+
+
+def ctx_resolver(c, emp):
+    """دالة d→وردية الموظف بنفس مدخلات الرواتب (مع الجدول الذكي)."""
+    return resolver(emp, c["shifts"], c["pats"], c["dflt"], c["rmap"].get(emp["id"]))
+
+
+def ctx_rows(c, emp, punches, a, b, today=None):
+    """range_rows للموظف بنفس مدخلات الرواتب (range_ctx) — 100.37.1."""
+    return range_rows(ctx_resolver(c, emp), punches, a, b, c["hol"], today, c["lm"].get(emp["id"]), c["em"].get(emp["id"]))
 
 
 def Repo_loan_due(loan, month):

@@ -30,7 +30,11 @@ MSSQL = [
         password INT NOT NULL DEFAULT 0, serial NVARCHAR(60) NOT NULL DEFAULT '', last_sync NVARCHAR(20) NOT NULL DEFAULT '', active BIT NOT NULL DEFAULT 1)""",
     """IF OBJECT_ID('punches') IS NULL CREATE TABLE punches(
         id INT IDENTITY PRIMARY KEY, device_id INT NOT NULL DEFAULT 0, code NVARCHAR(30) NOT NULL, ts NVARCHAR(19) NOT NULL,
-        status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(10) NOT NULL DEFAULT 'sync')""",
+        status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(30) NOT NULL DEFAULT 'sync')""",
+    # 100.37.1: «manager-mobile» و«mobile-offline» (14 حرف) ما كانت تنحفظ على SQL Server (العمود 10 أحرف) — بصمة المدير
+    # اليدوية من الجوال وكل بصمة جوال بدون نت كانت تفشل بوضع الشبكة. توسيع العمود (القواعد القديمة مرة وحدة).
+    """IF COL_LENGTH('punches','source')<60 ALTER TABLE punches ALTER COLUMN source NVARCHAR(30) NOT NULL""",
+    """IF OBJECT_ID('punches_archive') IS NOT NULL AND COL_LENGTH('punches_archive','source')<60 ALTER TABLE punches_archive ALTER COLUMN source NVARCHAR(30) NOT NULL""",
     """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ux_punch') CREATE UNIQUE INDEX ux_punch ON punches(device_id, code, ts)""",
     """IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_punch_ts') CREATE INDEX ix_punch_ts ON punches(ts)""",
     # 10.9.0: بحث البصمات برقم الموظف (ملف الموظف، آخر بصمة، الحذف، طرق التحقق) كان يمسح الجدول كله

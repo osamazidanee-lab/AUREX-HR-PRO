@@ -68,7 +68,7 @@ class LiveGrid(QWidget):
     def __init__(self, big=False):
         super().__init__(); self.items, self.rects, self.heads, self.group, self.big = [], [], [], False, big
         self.blink = False; self.cur = "₪"; self.setMouseTracking(True)
-        self._t = QTimer(self); self._t.timeout.connect(self._tick); self._t.start(1000)     # 100.20.0: مرة بالثانية (العدّاد بالثواني) بدل مرتين
+        self._t = theme.vis_timer(self, 1000, self._tick)     # 100.20.0: مرة بالثانية · 100.37.1: والشبكة ظاهرة بس
 
     def _tick(self):
         self.blink = not self.blink
@@ -315,7 +315,9 @@ class WallWindow(QDialog):
         x = QPushButton(T("خروج (Esc)")); x.clicked.connect(self.reject); top.addWidget(x); v.addLayout(top)
         self.grid = LiveGrid(big=True); sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.grid)
         sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent"); v.addWidget(sc, 1)
-        self._t = QTimer(self); self._t.timeout.connect(self.sync); self._t.start(1000); self.sync(True)
+        # 100.37.1: الساعة تدق وشاشة العرض مفتوحة بس، والنافذة تنحذف عند إغلاقها (كانت تضل بالذاكرة وعدّادها شغّال)
+        self.setAttribute(Qt.WA_DeleteOnClose, True)
+        self._t = theme.vis_timer(self, 1000, self.sync); self.sync(True)
 
     def sync(self, force=False):
         self.clock.setText(datetime.now().strftime("%H:%M:%S"))
@@ -375,11 +377,31 @@ class LivePage(Page):
         self.sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent")
         self.v.addWidget(self.sc, 1)
         self.status = QLabel(""); self.status.setObjectName("hint"); self.status.setWordWrap(True); self.status.setMinimumWidth(0); self.v.addWidget(self.status)
-        self._sec = QTimer(self); self._sec.timeout.connect(self._second); self._sec.start(1000)
-        self._min = QTimer(self); self._min.timeout.connect(self.reload); self._min.start(60000)
+        self._sec = theme.vis_timer(self, 1000, self._second)            # 100.37.1: والصفحة ظاهرة بس
+        self._min = QTimer(self); self._min.timeout.connect(self._minute); self._min.start(60000)
 
     def refresh(self):
         self.reload()
+
+    def _wall_open(self):
+        w = getattr(self, "_wall", None)
+        try:
+            return w is not None and w.isVisible()
+        except RuntimeError:                               # انحذفت بعد إغلاقها
+            return False
+
+    def _minute(self):
+        """100.37.1: إعادة الحساب كل دقيقة بس لو اللوحة (أو شاشة العرض) ظاهرة، أو لو تنبيهات تيليجرام للوحة مفعّلة
+        على هذا الجهاز (حتى تضل توصل والصفحة مسكّرة). غير هيك ما في داعي — فتح الصفحة يحدّثها فوراً."""
+        if self.isVisible() or self._wall_open():
+            return self.reload()
+        try:
+            alerts = (self.win is not None and getattr(self.win, "net_role", "") != "branch"
+                      and (self.repo.setting("live_telegram", "1") or "1") == "1" and bool(self.repo.setting("tg_chat", "")))
+        except Exception:
+            alerts = False
+        if alerts:
+            self.reload()
 
     def _seg(self, key):
         self.mode = key
@@ -434,6 +456,8 @@ class LivePage(Page):
             self.log("تعديل حد ساعات الشهر للموظف %s" % item["name"]); self.reload()
 
     def wall(self):
+        if self._wall_open():                              # 100.37.1: شاشة عرض وحدة بس
+            return self._wall.raise_()
         self._wall = WallWindow(self); self._wall.showFullScreen()
 
     def export(self, kind):

@@ -176,10 +176,20 @@ def _fails(repo, chat):
 
 
 def _bump_fail(repo, chat):
-    d = _load(repo, "tg_link_fails"); f = d.get(str(chat), {"n": 0, "until": 0}); f["n"] += 1
+    t = time.time(); d = _load(repo, "tg_link_fails")
+    # 100.37.1: العدّاد لنافذة LOCK_SEC من آخر خطأ، وتنظيف المحادثات القديمة (كان يبقى ويكبر الإعداد للأبد)
+    d = {k: v for k, v in d.items() if isinstance(v, dict) and ((v.get("until") or 0) > t or (v.get("t") or 0) > t - LOCK_SEC)}
+    f = dict(d.get(str(chat)) or {"n": 0, "until": 0}); f["n"] = int(f.get("n") or 0) + 1; f["t"] = t
     if f["n"] >= MAX_FAILS:
-        f = {"n": 0, "until": time.time() + LOCK_SEC}
+        f = {"n": 0, "until": t + LOCK_SEC, "t": t}
     d[str(chat)] = f; _save(repo, "tg_link_fails", d)
+
+
+def _clear_fail(repo, chat):
+    """100.37.1: ربط صحيح = يبدأ عدّاد هذه المحادثة من الصفر."""
+    d = _load(repo, "tg_link_fails")
+    if d.pop(str(chat), None) is not None:
+        _save(repo, "tg_link_fails", d)
 
 
 def _parse_day(txt, today=None):
@@ -225,7 +235,7 @@ def on_message(repo, conf, m, opener=None, today=None):
         if eid is None:
             _bump_fail(repo, chat); return reply("❌ رقم الموظف أو الرمز غير صحيح.")
         d = {k: v for k, v in _load(repo, "tg_links").items() if v != eid}
-        d[chat] = eid; _save(repo, "tg_links", d)
+        d[chat] = eid; _save(repo, "tg_links", d); _clear_fail(repo, chat)
         e = repo.employee(eid); repo.audit("تيليجرام", "ربط محادثة بالموظف %s" % e["name"])
         return reply("✅ تم الربط يا %s.\n%s" % (_esc(e["name"]), EMP_HELP))
     if cmd in ("/start", "/help"):

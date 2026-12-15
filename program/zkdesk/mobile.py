@@ -8,7 +8,7 @@
   5) إلغاء أي جهاز فوراً، وكل عملية كتابة تُسجَّل في سجل التدقيق.
 لا علاقة لهذه الوحدة بالتفعيل/الترخيص إطلاقاً (لا تقرأ ولا تكتب أي شيء منه).
 """
-import copy, gzip, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, sys, threading, time
+import copy, gzip, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, sys, threading, time, unicodedata
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -20,8 +20,14 @@ from . import perms as _perms
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
+PRUNE_EVERY, PRUNE_MAX, PAIR_IPB_MAX = 60, 20000, 4096   # 100.37.1: تنظيف قواميس العناوين بالذاكرة
 GZIP_MIN = 700                       # 100.36.0: ضغط الردود الأكبر من هذا الحجم
 CERT_APP_SHA256 = "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
+
+
+def ceq(a, b):
+    """100.37.1: مقارنة ثابتة الزمن كبايتات — compare_digest على نص فيه حرف غير ASCII يرمي TypeError (خطأ 500)."""
+    return hmac.compare_digest(str(a if a is not None else "").encode("utf-8"), str(b if b is not None else "").encode("utf-8"))
 
 
 def app_cert_ok(cert):
@@ -73,46 +79,75 @@ def _pin_fails(repo):
         return {}
 
 
-def pin_locked(repo, code, now=None):
-    """ثوانٍ متبقية على قفل الرمز الشخصي لهذا الموظف (0 = غير مقفل)."""
-    f = _pin_fails(repo).get(str(code or "").strip()[:32]) or {}
+def _pin_key(repo, code):
+    """100.37.1: مفتاح قفل الرمز الشخصي = معرّف الموظف الفعلي لا النص المكتوب. على SQL Server (ترتيب غير حساس لحالة
+    الأحرف) «abc» و«ABC» نفس الموظف، فكان كل شكل يأخذ عدّاداً جديداً. نفس استعلام check_employee_pin تماماً.
+    رقم لا يطابق أي موظف = "" (لا عدّاد: لا يوجد من يُحمى، ولا يكبر الإعداد بمفاتيح عشوائية)."""
+    c = str(code or "").strip()
+    if not c:
+        return ""
     try:
-        return max(0, int(float(f.get("until", 0) or 0) - (now or time.time())))
+        r = repo.db.one("SELECT id FROM employees WHERE code=?", (c,))
+    except Exception:
+        return "c:" + unicodedata.normalize("NFKC", c).casefold()[:32]      # تعذّر الاستعلام: نص موحَّد على الأقل
+    return "e:%s" % r["id"] if r else ""
+
+
+def _key_locked(d, key, t):
+    f = d.get(key) if key else None
+    try:
+        return max(0, int(float((f or {}).get("until", 0) or 0) - t))
     except (TypeError, ValueError, AttributeError):
         return 0
 
 
-def check_pin_guarded(repo, code, pin, now=None):
-    """100.29.2 (أمان): رقم الموظف + الرمز الشخصي مع قفل لكل موظف (لا لكل عنوان IP/محادثة فقط): 10 محاولات خاطئة
-    خلال ساعة على نفس رقم الموظف = قفل ساعة من كل الطرق (الجوال وتيليجرام). قبل هذا كان القفل لكل عنوان أو محادثة
-    فقط، فيمكن تخمين رمز من 4 أرقام بتبديل العناوين/المحادثات. يرجع (eid أو None، مقفل؟)."""
-    t = now or time.time(); key = str(code or "").strip()[:32]
-    if key and pin_locked(repo, key, t):
-        return None, True
-    eid = repo.check_employee_pin(code, pin)
-    if not key:
-        return eid, False
-    d = _pin_fails(repo)
-    if eid is not None:
-        if key in d:
-            d.pop(key, None)
-            try:
-                repo.set_setting("emp_pin_fails", json.dumps(d))
-            except Exception:
-                pass
-        return eid, False
-    f = d.get(key) if isinstance(d.get(key), dict) else {}
-    hits = [x for x in (f.get("n") or []) if isinstance(x, (int, float)) and x > t - PIN_WINDOW] + [t]
-    locked = len(hits) >= PIN_MAX_FAILS
-    d[key] = {"n": [] if locked else hits[-PIN_MAX_FAILS:], "until": (t + PIN_LOCK) if locked else 0}
+def pin_locked(repo, code, now=None):
+    """ثوانٍ متبقية على قفل الرمز الشخصي لهذا الموظف (0 = غير مقفل)."""
+    return _key_locked(_pin_fails(repo), _pin_key(repo, code), now or time.time())
+
+
+def _save_pin_fails(repo, d, t):
     d = {k: v for k, v in d.items() if isinstance(v, dict) and ((v.get("until") or 0) > t or any(isinstance(x, (int, float)) and x > t - PIN_WINDOW for x in (v.get("n") or [])))}
     try:
         repo.set_setting("emp_pin_fails", json.dumps(d))
     except Exception:
         pass
+
+
+def check_pin_guarded(repo, code, pin, now=None):
+    """100.29.2 (أمان): رقم الموظف + الرمز الشخصي مع قفل لكل موظف (لا لكل عنوان IP/محادثة فقط): 10 محاولات خاطئة
+    خلال ساعة على نفس رقم الموظف = قفل ساعة من كل الطرق (الجوال وتيليجرام). قبل هذا كان القفل لكل عنوان أو محادثة
+    فقط، فيمكن تخمين رمز من 4 أرقام بتبديل العناوين/المحادثات. يرجع (eid أو None، مقفل؟).
+    100.37.1: العدّاد على معرّف الموظف (_pin_key) لا على النص المكتوب، والمحاولة تُحتسب قبل فحص الرمز وتحت
+    SHARED_LOCK — كانت الطلبات المتوازية تقرأ نفس العدّاد قبل أن يكتبه أحد فتتجاوز حد العشر محاولات."""
+    from .repo import SHARED_LOCK
+    t = now or time.time(); key = _pin_key(repo, code)
+    if not key:
+        return repo.check_employee_pin(code, pin), False
+    with SHARED_LOCK:
+        d = _pin_fails(repo); f = d.get(key) if isinstance(d.get(key), dict) else {}
+        hits = [x for x in (f.get("n") or []) if isinstance(x, (int, float)) and x > t - PIN_WINDOW]
+        if _key_locked(d, key, t) or len(hits) >= PIN_MAX_FAILS:
+            return None, True
+        d[key] = {"n": hits + [t], "until": 0}                       # حجز المحاولة قبل الفحص
+        _save_pin_fails(repo, d, t)
+    eid = repo.check_employee_pin(code, pin)
+    with SHARED_LOCK:
+        d = _pin_fails(repo)
+        if eid is not None:
+            if key in d:
+                d.pop(key, None); _save_pin_fails(repo, d, t)
+            return eid, False
+        f = d.get(key) if isinstance(d.get(key), dict) else {}
+        hits = [x for x in (f.get("n") or []) if isinstance(x, (int, float)) and x > t - PIN_WINDOW]
+        if t not in hits:                                              # سُجّل نجاح بالتوازي فمُسح الحجز: نحتسب هذا الخطأ من جديد
+            hits.append(t); hits.sort()
+        locked = len(hits) >= PIN_MAX_FAILS
+        d[key] = {"n": [] if locked else hits[-PIN_MAX_FAILS:], "until": (t + PIN_LOCK) if locked else (f.get("until") or 0)}
+        _save_pin_fails(repo, d, t)
     if locked:
         try:
-            repo.audit("mobile", "قفل الرمز الشخصي لرقم الموظف %s ساعة بعد %d محاولات خاطئة" % (key, PIN_MAX_FAILS))
+            repo.audit("mobile", "قفل الرمز الشخصي لرقم الموظف %s ساعة بعد %d محاولات خاطئة" % (str(code or "").strip()[:32], PIN_MAX_FAILS))
         except Exception:
             pass
     return None, locked
@@ -294,7 +329,7 @@ class State:
 
     def _check_vcode(self, expect, given, bad, ip):
         """يرجع عدد الأخطاء الجديد أو None إن كان صحيحاً. يرمي ApiError برسالة توضح المحاولات المتبقية."""
-        if hmac.compare_digest(norm_vcode(given), expect):
+        if ceq(norm_vcode(given), expect):                         # 100.37.1: كبايتات (حرف عربي كان يعطي 500)
             return None
         bad += 1; r = self.fail(ip, "vcode", "%d من %d" % (bad, VC_MAX))
         left = VC_MAX - bad
@@ -358,7 +393,7 @@ class State:
             r = self.resets.get(did)
             if not r or not r.get("code") or t > r["exp"]:
                 raise ApiError(403, "لا يوجد كود استرجاع صالح — اطلب كوداً جديداً من مدير النظام")
-            if not hmac.compare_digest("".join(str(code or "").split()).replace("-", ""), r["code"]):     # «1234 5678» كما يُقرأ
+            if not ceq("".join(str(code or "").split()).replace("-", ""), r["code"]):     # «1234 5678» كما يُقرأ (100.37.1: كبايتات)
                 r["bad"] += 1
                 if r["bad"] >= 5:
                     self.resets.pop(did, None); raise ApiError(403, "محاولات كثيرة خاطئة — اطلب كوداً جديداً")
@@ -381,7 +416,8 @@ class State:
         """100.17.1: تحديث «آخر ظهور» لجهاز واحد فقط على نسخة حديثة من القائمة وتحت القفل. قبل هذا كان كل طلب من
         الجوال يحمّل القائمة كاملة ثم يكتبها كاملة — فإن ضغط المدير «إلغاء الربط» بين التحميل والكتابة، رجعت النسخة
         القديمة وظهر الجوال مربوطاً من جديد. يرجع None إن أُلغي ربط الجهاز."""
-        with self.lock:
+        from .repo import SHARED_LOCK
+        with self.lock, SHARED_LOCK:                             # 100.37.1: نفس قفل حذف الموظف وإلغاء الربط من الشاشة
             devs = load(); d = devs.get(did)
             if not d or not d.get("active"):
                 return None
@@ -578,7 +614,7 @@ class State:
         secret = self.repo.secret("medev_" + did) if d and d.get("active") else ""
         if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
             self.fail(ip, "unsigned"); raise ApiError(401, "غير مصرّح")
-        if not hmac.compare_digest(sig, sign(secret, method, path, ts, nonce, body)):
+        if not ceq(sig, sign(secret, method, path, ts, nonce, body)):     # 100.37.1: كبايتات (رأس بحرف غير ASCII كان 500)
             self.fail(ip, "sig"); raise ApiError(401, "توقيع غير صحيح")
         with self.lock:
             t = self.now()
@@ -615,18 +651,23 @@ class State:
             ipb = getattr(self, "pair_ip_bad", None)
             if ipb is None:
                 ipb = self.pair_ip_bad = {}
-            ipb = {k: v for k, v in ipb.items() if v[1] > t or v[0] < 5}; self.pair_ip_bad = ipb
+            # 100.37.1: العدّاد لنافذة 15 دقيقة من آخر خطأ (كان ما دون الخمسة يبقى للأبد فيتراكم ويكبر القاموس بلا حد)
+            ipb = {k: v for k, v in ipb.items() if v[1] > t}
+            if len(ipb) > PAIR_IPB_MAX:                                # سقف للذاكرة: نُبقي المقفلين أولاً ثم الأحدث
+                ipb = dict(sorted(ipb.items(), key=lambda kv: (kv[1][0] >= 5, kv[1][1]))[-PAIR_IPB_MAX:])
+            self.pair_ip_bad = ipb
             if t < self.locked_until or (ipb.get(ip, [0, 0])[0] >= 5 and t < ipb[ip][1]):
                 raise ApiError(429, "الاقتران مقفل مؤقتاً بسبب محاولات خاطئة")
             if not self.code or t > self.code_exp:
                 raise ApiError(403, "لا يوجد كود صالح — أنشئ كوداً جديداً من البرنامج")
-            if not hmac.compare_digest(str(code), self.code):
+            if not ceq(code, self.code):                             # 100.37.1: كبايتات
                 self.code_bad += 1
                 n = ipb.get(ip, [0, 0])[0] + 1
                 ipb[ip] = [n, t + 900]
                 if self.code_bad >= 30:
                     self.code = ""
                 self.fail(ip, "pair"); raise ApiError(403, "الكود غير صحيح")
+            ipb.pop(ip, None)                                            # 100.37.1: كود صحيح = يبدأ عدّاد هذا العنوان من الصفر
             if not app_cert_ok(app_cert):
                 self.fail(ip, "app"); raise ApiError(403, "نسخة التطبيق غير معتمدة")
         if self.vcode and self.vcode_needed(ip):                       # الطبقة 2: كود التحقق المنفصل
@@ -710,6 +751,8 @@ class State:
             p = self.pending.get(pid)
             if not p or p["status"] != "pending":
                 return False
+            if p.get("exp", 0) < self.now():                             # 100.37.1: الطلب صالح 3 دقائق (PAIR_TTL) — لا موافقة بعدها
+                self.pending.pop(pid, None); return False
             if not ok:
                 p["status"] = "rejected"; return True
             if perms is None:
@@ -731,8 +774,10 @@ class State:
     def poll(self, pid, poll):
         with self.lock:
             p = self.pending.get(pid)
-            if not p or not hmac.compare_digest(p["poll"], poll or ""):
+            if not p or not ceq(p["poll"], poll or ""):              # 100.37.1: كبايتات
                 raise ApiError(404, "طلب غير موجود أو انتهى")
+            if p["status"] == "pending" and p.get("exp", 0) < self.now():     # 100.37.1: انتهت مهلة الطلب بلا قرار
+                self.pending.pop(pid, None); raise ApiError(404, "طلب غير موجود أو انتهى")
             if p["status"] == "approved":
                 self.pending.pop(pid); return {"status": "approved", "device_id": p["device_id"], "secret": p["secret"]}     # يُسلَّم مرة واحدة
             if p["status"] == "rejected":
@@ -752,6 +797,7 @@ class State:
             raise ApiError(403, "هذا الاتصال محظور بسبب محاولات مشبوهة — تواصل مع مدير النظام")
         flood = False
         with self.lock:
+            self._prune(t)
             if self.blocked.get(ip, 0) > t:
                 raise ApiError(429, "محظور مؤقتاً")
             h = [x for x in self.hits.get(ip, []) if x > t - 60] + [t]; self.hits[ip] = h
@@ -759,6 +805,20 @@ class State:
         if flood:
             self.shield.record(ip, "flood", "%d طلب بالدقيقة" % len(h))
             raise ApiError(429, "طلبات كثيرة")
+
+    def _prune(self, t):
+        """100.37.1: تنظيف دوري (تحت self.lock) لقواميس العناوين: كانت hits/fails/blocked تحتفظ بكل عنوان مرّ يوماً
+        (قائمته لا تُفلتر إلا عند طلبه التالي) فتكبر الذاكرة بلا حد مع عناوين كثيرة متغيرة."""
+        if t - getattr(self, "_pruned", 0) < PRUNE_EVERY and len(self.hits) <= PRUNE_MAX:
+            return
+        self._pruned = t
+        self.hits = {k: v for k, v in self.hits.items() if v and v[-1] > t - 60}
+        self.fails = {k: v for k, v in self.fails.items() if v and v[-1] > t - 600}
+        self.blocked = {k: v for k, v in self.blocked.items() if v > t}
+        self.nonces = {k: v for k, v in self.nonces.items() if v >= t}
+        self.dash = {k: v for k, v in getattr(self, "dash", {}).items() if v.get("exp", 0) > t}
+        if len(self.hits) > PRUNE_MAX:                                   # فيضان عناوين حقيقي خلال دقيقة: نُبقي الأحدث فقط
+            self.hits = dict(sorted(self.hits.items(), key=lambda kv: kv[1][-1])[-PRUNE_MAX:])
 
     def fail(self, ip, kind="other", detail=""):
         """محاولة فاشلة: تُسجَّل في جدار الحماية (3 محاولات = حظر بالإعداد الافتراضي)."""
@@ -785,7 +845,7 @@ class State:
         secret = self.repo.secret("mdev_" + did) if d and d.get("active") else ""
         if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
             self.fail(ip, "unsigned"); raise ApiError(401, "غير مصرّح")
-        if not hmac.compare_digest(sig, sign(secret, method, path, ts, nonce, body)):
+        if not ceq(sig, sign(secret, method, path, ts, nonce, body)):     # 100.37.1: كبايتات (رأس بحرف غير ASCII كان 500)
             self.fail(ip, "sig"); raise ApiError(401, "توقيع غير صحيح")
         with self.lock:
             t = self.now()
@@ -1967,6 +2027,12 @@ def _account_gate(r):
         raise ApiError(403, "حسابك مسموح له بالدخول فقط بين %s." % str(r.get("login_hours")).replace("-", " و "))
 
 
+def dash_pw_fp(u):
+    """100.37.1: بصمة كلمة سر الحساب الحالية — الجلسة مربوطة بها، فتغيير كلمة السر (أو إعادة تعيينها) يُنهي كل جلسات
+    اللوحة المفتوحة بها فوراً. لا تُرسل للجوال ولا تُحفظ إلا بذاكرة الخادم."""
+    return hashlib.sha256(("aurex-dash|%s" % ((u or {}).get("pass_hash") or "")).encode("utf-8")).hexdigest()
+
+
 def dash_allowed(u):
     """لوحة المدير: مدير النظام، أو من يملك صلاحية تقارير الدوام."""
     from zkapp import security
@@ -2020,7 +2086,7 @@ def dash_route(st, method, path, body, headers, ip, J):
         tok = secrets.token_urlsafe(32)
         with st.lock:
             t = st.now(); st.dash = {k: v for k, v in getattr(st, "dash", {}).items() if v["exp"] > t}
-            st.dash[tok] = {"uid": r["id"], "user": u, "exp": t + DASH_TTL}
+            st.dash[tok] = {"uid": r["id"], "user": u, "exp": t + DASH_TTL, "pw": dash_pw_fp(r)}     # 100.37.1: مربوطة بكلمة السر الحالية
         try:
             st.repo.audit("mobile", "دخول لوحة المدير على الجوال: %s من %s" % (u, ip))
         except Exception:
@@ -2033,9 +2099,23 @@ def dash_route(st, method, path, body, headers, ip, J):
         if not ses or ses["exp"] < st.now():
             raise ApiError(401, "انتهت الجلسة — ادخل من جديد")
         r = st.repo.db.one("SELECT * FROM users WHERE id=? AND active=1", (ses["uid"],))
+        if r and not ceq(ses.get("pw", ""), dash_pw_fp(dict(r))):     # 100.37.1: تغيّرت كلمة السر بعد الدخول = الجلسة ملغاة
+            with st.lock:
+                getattr(st, "dash", {}).pop(tok, None)
+            raise ApiError(401, "تغيّرت كلمة السر — ادخل من جديد")
         if not r or not dash_allowed(dict(r)):
             raise ApiError(401, "الحساب لم يعد مسموحاً")
         return J(dashdata.today_summary(unscoped(st.repo, perms.scope(dict(r)))))   # نطاق أقسام مستخدم اللوحة نفسه، لا مستخدم سطح المكتب
+    if method == "POST" and path == "/dash/logout":                    # 100.37.1: خروج يلغي الرمز من الخادم نفسه (لا من المتصفح فقط)
+        tok = headers.get("X-Dash", "")
+        with st.lock:
+            ses = getattr(st, "dash", {}).pop(tok, None) if tok else None
+        if ses:
+            try:
+                st.repo.audit("mobile", "خروج من لوحة المدير على الجوال: %s من %s" % (ses.get("user", ""), ip))
+            except Exception:
+                pass
+        return J({"ok": True})
     raise ApiError(404, "غير موجود")
 
 

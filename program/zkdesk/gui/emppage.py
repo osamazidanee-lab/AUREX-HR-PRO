@@ -632,7 +632,7 @@ class EmployeesPage(Page):
         if not self.need("employees.add") or not self.need_act("add"):
             return
         mx = self.lc.limits()[0]
-        if mx and len(self.repo.employees(False)) >= mx:
+        if mx and P.emp_count(self.repo, False) >= mx:          # 100.37.1: عدّ رخيص
             return say(self, "بلغت حد الموظفين في ترخيصك (%d)" % mx, True)
         if EmployeeDialog(self.repo, None, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
             self.log("إضافة موظف"); self.refresh()

@@ -1,6 +1,25 @@
 """مستودع البيانات: موظفون، أقسام، ورديات. الحقول الحساسة تُشفَّر قبل الحفظ."""
 import re
+import threading
 from . import crypto
+
+# 100.37.1: قوائم JSON بالإعدادات (طلبات الجوال، التعاميم، التوقيعات، الجوالات المربوطة...) بتنقرأ وتتعدّل وتنكتب.
+# قفل واحد للبرنامج كله حول «قراءة-تعديل-كتابة»، وقراءتها دايماً من القاعدة مباشرة (مش من نسخة الـ 15 ثانية) —
+# قبل كان طلب من الجوال يكتب نسخة قديمة فوق قرار المدير (طلب معتمد يرجع «معلّق»، جوال ملغى ربطه يرجع).
+SHARED_LOCK = threading.RLock()
+FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_list", "bc_reads", "esign_docs", "mobile_devices",
+                        "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails"))
+
+
+def _sig_tables(*tables):
+    """100.37.1: كتابة داخل db.tx() (raw_x) ما بتمرّ على db.x — نخبّر الجوالات المنتظرة إن البيانات تغيّرت."""
+    try:
+        from .sqlsrv import _sig
+        for t in tables:
+            _sig(table=t)
+    except Exception:
+        pass
+
 
 SENSITIVE_TEXT = ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no")
 SENSITIVE_NUM = ("hourly_rate", "base_salary", "allowances", "ot_rate")
@@ -445,11 +464,24 @@ class Repo:
         if not r:
             return None
         code = str(r["code"])
-        for t, _ in self.EMP_TABLES:
-            if t == "punches":
-                self.db.x("DELETE FROM punches WHERE code=?", (code,))
-            else:
-                self.db.x("DELETE FROM %s WHERE emp_id=?" % t, (eid,))
+        # 100.37.1: الحذف صار معاملة وحدة (كله أو ولا إشي) — قبل كان ~15 أمر منفصل، ولو انقطع السيرفر بالنص تنحذف
+        # البصمات والإجازات والموظف يضل موجود. وكمان أيامه بالجدول الذكي (roster) ما كانت تنحذف.
+        with self.db.tx():
+            for t, _ in self.EMP_TABLES:
+                if t == "punches":
+                    self.raw_x("DELETE FROM punches WHERE code=?", (code,))
+                else:
+                    self.raw_x("DELETE FROM %s WHERE emp_id=?" % t, (eid,))
+            self.raw_x("DELETE FROM roster WHERE emp_id=?", (eid,))
+            self.raw_x("DELETE FROM employees WHERE id=?", (eid,))
+        _sig_tables("punches", "employees")
+        with SHARED_LOCK:
+            return self._forget_employee_settings(eid, code, r)
+
+    def _forget_employee_settings(self, eid, code, r):
+        blocked = self.deleted_codes()
+        if code not in blocked:
+            self._set_json_setting("deleted_codes", sorted(blocked | {code}))
         for k, _ in self.EMP_JSON_LISTS:
             items = self._json_setting(k, [])
             keep = [x for x in items if not (isinstance(x, dict) and x.get("emp_id") == eid)]
@@ -476,10 +508,6 @@ class Repo:
         groups = self._json_setting("emp_groups", {})
         if any(eid in (v or []) for v in groups.values()):
             self._set_json_setting("emp_groups", {k: [x for x in (v or []) if x != eid] for k, v in groups.items()})
-        self.db.x("DELETE FROM employees WHERE id=?", (eid,))
-        blocked = self.deleted_codes()
-        if code not in blocked:
-            self._set_json_setting("deleted_codes", sorted(blocked | {code}))
         return {"id": eid, "code": code, "device_uid": int(r["device_uid"] or 0), "name": r["name_ar"] or r["name_en"] or code}
 
     def deleted_codes(self):
@@ -683,6 +711,15 @@ class Repo:
     def setting(self, k, default=""):
         """100.20.0: على SQL Server كل الإعدادات تُقرأ باستعلام واحد كل 15 ثانية (كانت رحلة شبكة لكل إعداد —
         عشرات الرحلات لكل صفحة). تغيير إعداد من هذا الجهاز يظهر فوراً، ومن جهاز آخر خلال 15 ثانية."""
+        if self.db.kind == "mssql" and k in FRESH_KEYS:      # 100.37.1: قوائم مشتركة بتتعدّل من أكثر من مكان
+            r = self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_" + k,))
+            c = self.__dict__.get("_cfg")
+            if c is not None:
+                if r:
+                    c[1][k] = r["v"]
+                else:
+                    c[1].pop(k, None)
+            return r["v"] if r else default
         if self.db.kind == "mssql":
             import time as _t
             c = self.__dict__.get("_cfg")
@@ -883,8 +920,8 @@ class Repo:
                 sy, sm = map(int, str(ln["start_month"])[:7].split("-"))
             except ValueError:
                 continue
-            paid_months = max(0, (y - sy) * 12 + (m - sm))
-            left += max(0.0, float(ln["amount"]) - float(ln["installment"]) * paid_months)
+            # 100.37.1: نفس حساب الرواتب (loan_due) — الموقوفة وأشهر الإيقاف ما بتنحسب مسدّدة
+            left += max(0.0, float(ln["amount"]) - self.loan_paid(ln, "%04d-%02d" % (y, m), inclusive=False))
         return round(left, 2)
 
     def add_settlement(self, rec):
@@ -898,12 +935,23 @@ class Repo:
         out = []
         for r in self.db.q("SELECT * FROM loans ORDER BY start_month DESC"):
             r["amount"] = self.f.dec_num("loan_amount", r["amount"]); r["installment"] = self.f.dec_num("loan_inst", r["installment"]); out.append(r)
+        pauses = self._json_setting("loan_pauses", {}) if out else {}          # 100.37.1: فترات الإيقاف السابقة لكل سلفة
+        for r in out:
+            r["pauses"] = [list(x) for x in pauses.get(str(r["id"]), []) if isinstance(x, (list, tuple)) and len(x) == 2]
         return out
 
     def stop_loan(self, lid, flag=True):
         from datetime import date
         self.guard_open_month(date.today().strftime("%Y-%m"), "إيقاف أو استئناف سلفة")
-        self.db.x("UPDATE loans SET stopped=?, stopped_month=? WHERE id=?", (1 if flag else 0, date.today().strftime("%Y-%m") if flag else "", lid))
+        now = date.today().strftime("%Y-%m")
+        if not flag:                                     # 100.37.1: الاستئناف بيحفظ فترة الإيقاف — أشهرها ما بتنحسب مسدّدة ولا بتنخصم بأثر رجعي
+            ln = next((x for x in self.db.q("SELECT id, stopped, stopped_month FROM loans WHERE id=?", (lid,))), None)
+            if ln and ln["stopped"] and ln.get("stopped_month") and ln["stopped_month"] < now:
+                with SHARED_LOCK:
+                    pauses = self._json_setting("loan_pauses", {})
+                    pauses.setdefault(str(lid), []).append([ln["stopped_month"], now])
+                    self._set_json_setting("loan_pauses", pauses)
+        self.db.x("UPDATE loans SET stopped=?, stopped_month=? WHERE id=?", (1 if flag else 0, now if flag else "", lid))
 
     def delete_loan(self, lid):
         ln = next((x for x in self.loans() if x["id"] == lid), None)
@@ -912,6 +960,10 @@ class Repo:
                 if self.loan_due(ln, m) > 0:
                     self.guard_open_month(m, "حذف سلفة انخصم منها")
         self.db.x("DELETE FROM loans WHERE id=?", (lid,))
+        with SHARED_LOCK:                                # 100.37.1: تنظيف فترات الإيقاف
+            pauses = self._json_setting("loan_pauses", {})
+            if pauses.pop(str(lid), None) is not None:
+                self._set_json_setting("loan_pauses", pauses)
 
     @staticmethod
     def loan_due(loan, month):
@@ -920,10 +972,36 @@ class Repo:
             return 0.0
         if loan["stopped"] and not (loan.get("stopped_month") and month < loan["stopped_month"]):
             return 0.0                                   # 100.35.3: الأشهر قبل الإيقاف بتضل مخصومة
+        if Repo.loan_paused(loan, month):
+            return 0.0                                   # 100.37.1: شهر ضمن فترة إيقاف سابقة
         ym = lambda m: int(m[:4]) * 12 + int(m[5:7]) - 1
         before = ym(month) - ym(loan["start_month"])
+        for a, b in loan.get("pauses") or ():            # 100.37.1: أشهر الإيقاف ما بتنحسب أقساط مدفوعة
+            lo, hi = max(ym(a), ym(loan["start_month"])), min(ym(b), ym(month))
+            before -= max(0, hi - lo)
         left = loan["amount"] - loan["installment"] * before
         return round(max(0.0, min(loan["installment"], left)), 2)
+
+    @staticmethod
+    def loan_paused(loan, month):
+        """100.37.1: هل الشهر ضمن فترة إيقاف سابقة [من، إلى)."""
+        return any(a <= month < b for a, b in (loan.get("pauses") or ()))
+
+    @staticmethod
+    def loan_paid(loan, month, inclusive=True):
+        """100.37.1: مجموع الأقساط المخصومة فعلاً من بداية السلفة حتى الشهر (نفس loan_due)."""
+        st = str(loan["start_month"])[:7]; y, m = int(st[:4]), int(st[5:7]); total = 0.0
+        while True:
+            ms = "%04d-%02d" % (y, m)
+            if ms > month or (ms == month and not inclusive):
+                break
+            total += Repo.loan_due(loan, ms)
+            if total >= float(loan["amount"]) - 0.005:
+                break
+            m += 1
+            if m > 12:
+                y, m = y + 1, 1
+        return round(min(total, float(loan["amount"])), 2)
 
     # ---------------- 100.33.0: كشف حساب الموظف (مدين = على الموظف · دائن = للموظف)
     def ledger_add(self, emp_id, day, memo="", ref="", debit=0.0, credit=0.0, by=""):
@@ -963,9 +1041,10 @@ class Repo:
             y, m = int(st[:4]), int(st[5:7])
             while "%04d-%02d" % (y, m) <= um:
                 ms = "%04d-%02d" % (y, m); due = self.loan_due(ln, ms)   # 100.35.3: نفس حساب الرواتب — الموقوفة: بس الأقساط قبل شهر الإيقاف
-                if due <= 0:
+                if due <= 0 and not self.loan_paused(ln, ms):
                     break
-                rows.append({"day": ms + "-28", "memo": T("قسط سلفة من راتب %s") % ms, "ref": "SL-%d" % ln["id"], "debit": 0.0, "credit": due, "id": None})
+                if due > 0:                                  # 100.37.1: أشهر الإيقاف السابقة بلا قسط
+                    rows.append({"day": ms + "-28", "memo": T("قسط سلفة من راتب %s") % ms, "ref": "SL-%d" % ln["id"], "debit": 0.0, "credit": due, "id": None})
                 m += 1
                 if m > 12:
                     y, m = y + 1, 1

@@ -1,7 +1,7 @@
 """صفحات الميزات الإضافية: نهاية الخدمة، الإنذارات، العُهد، تقييم الأداء، الرسوم البيانية."""
 import os
 from datetime import date, timedelta
-from PySide6.QtCore import QDate, QRectF, Qt
+from PySide6.QtCore import QDate, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextDocument
 from PySide6.QtWidgets import (QStyledItemDelegate, QAbstractItemView, QHeaderView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
@@ -523,7 +523,9 @@ class LettersPage(Page):
         self.to = QLineEdit(); self.to.setPlaceholderText("مثال: بنك فلسطين (اتركه فارغاً: إلى من يهمه الأمر)")
         f.addRow("الموظف", self.emp); f.addRow("نوع الخطاب", self.kind); f.addRow("الجهة", self.to); self.v.addLayout(f)
         self.view = QTextBrowser(); self.view.setObjectName("paper"); self.v.addWidget(self.view, 1); self.html = ""
-        self.emp.currentIndexChanged.connect(self.build); self.kind.currentIndexChanged.connect(self.build); self.to.textChanged.connect(self.build)
+        # 100.37.1: الكتابة بخانة «الجهة» تعيد بناء الخطاب بعد توقّف قصير (مرة وحدة) بدل كل حرف
+        self._deb = QTimer(self); self._deb.setSingleShot(True); self._deb.setInterval(250); self._deb.timeout.connect(self.build)
+        self.emp.currentIndexChanged.connect(self.build); self.kind.currentIndexChanged.connect(self.build); self.to.textChanged.connect(self._deb.start)
         self.build()
 
     def refresh(self):
@@ -531,7 +533,12 @@ class LettersPage(Page):
 
     def build(self, *_):
         self.html = ""
-        e = next((e for e in self.repo.employees() if e["id"] == self.emp.currentData()), None)
+        # 100.37.1: سطر الموظف المختار بس (كان يحمّل ويفك تشفير كل الموظفين مع كل حرف يُكتب)
+        eid = self.emp.currentData(); e = None
+        if eid is not None:
+            e = self.repo.employee(eid) if hasattr(self.repo, "employee") else next((x for x in self.repo.employees() if x["id"] == eid), None)
+            if e is not None and not e.get("active", 1):
+                e = None                                         # مثل القديم: الموظفون النشطون فقط
         if not e:
             return self.view.setPlainText("اختر موظفاً")
         try:
@@ -545,7 +552,13 @@ class LettersPage(Page):
     def _doc(self):
         d = QTextDocument(); d.setHtml(self.html); return d
 
+    def _flush(self):
+        """100.37.1: لو في كتابة بخانة الجهة لسا ما انبنت — نبني الخطاب فوراً قبل الحفظ/الطباعة."""
+        if self._deb.isActive():
+            self._deb.stop(); self.build()
+
     def pdf(self):
+        self._flush()
         if not self.html or not self.need("export"):
             return
         path, _ = QFileDialog.getSaveFileName(self, "حفظ الخطاب", "letter.pdf", "PDF (*.pdf)")
@@ -555,6 +568,7 @@ class LettersPage(Page):
             self.log("خطاب PDF"); say(self, "تم الحفظ:\n%s" % path)
 
     def print_(self):
+        self._flush()
         if not self.html or not self.need("export"):
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter

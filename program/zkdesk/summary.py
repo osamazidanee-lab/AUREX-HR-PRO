@@ -5,12 +5,11 @@ from . import attendance as A
 
 def _inst_state(loan, month):
     """(قسط الشهر، المسدّد حتى نهاية الشهر، المتبقي) لسلفة."""
-    due = loan_due(loan, month)
-    if loan["stopped"] or month < loan["start_month"]:
-        return 0.0, 0.0, (0.0 if loan["stopped"] else loan["amount"])
-    ym = lambda m: int(m[:4]) * 12 + int(m[5:7]) - 1
-    paid = min(loan["amount"], loan["installment"] * (ym(month) - ym(loan["start_month"]) + 1))
-    return due, round(paid, 2), round(max(0.0, loan["amount"] - paid), 2)
+    if month < loan["start_month"]:
+        return 0.0, 0.0, loan["amount"]
+    from .repo import Repo                     # 100.37.1: نفس حساب الرواتب — الموقوفة بيضل متبقيها ظاهر، وأشهر الإيقاف مش مسدّدة
+    paid = Repo.loan_paid(loan, month)
+    return loan_due(loan, month), paid, round(max(0.0, loan["amount"] - paid), 2)
 
 
 def loan_due(loan, month):

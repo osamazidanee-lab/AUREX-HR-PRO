@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QRadioButton, QScrollArea, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from .. import appctl, extaccess, netlink, netsys, shield as SH
 from ..i18n import T
-from . import glassui
+from . import glassui, theme
 from .pages import Page, ask, icon_btn, run_bg, say
 
 NAVY, GOLD, GOLD2, IVORY = "#0B1530", "#C9A24A", "#E3C77F", "#FFFBF0"
@@ -624,7 +624,11 @@ class EmpLinkPage(_Base):
         body = QHBoxLayout(); body.setSpacing(12)
         # ---- قائمة الموظفين
         f, v = glassui.section("👥 الموظفون", None)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎 ابحث بالاسم أو الرقم…")); self.q.textChanged.connect(self.fill); v.addWidget(self.q)
+        # 100.37.1: البحث يفلتر قائمة الموظفين المحمّلة بالذاكرة بعد توقّف قصير بالكتابة (كان يحمّل ويفك تشفير كل الموظفين
+        # ويقرأ سجل الجدار مع كل حرف)
+        self._emps = None
+        self._deb = QTimer(self); self._deb.setSingleShot(True); self._deb.setInterval(200); self._deb.timeout.connect(self.fill)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎 ابحث بالاسم أو الرقم…")); self.q.textChanged.connect(self._deb.start); v.addWidget(self.q)
         self.flt = QComboBox(); [self.flt.addItem(T(t), k) for k, t in (("all", "الكل"), ("on", "مربوط"), ("no", "بدون جوال"), ("pause", "متوقف"))]; self.flt.currentIndexChanged.connect(self.fill); v.addWidget(self.flt)
         self.lst = QListWidget(); self.lst.setMinimumWidth(300); self.lst.currentItemChanged.connect(self.pick)
         self.lst.setStyleSheet("QListWidget{background:transparent;border:none}QListWidget::item{background:#fff;border:1px solid #E5DFD0;border-radius:12px;padding:8px;margin:3px}"
@@ -681,13 +685,19 @@ class EmpLinkPage(_Base):
         side.addWidget(p); side.addStretch()
         sw = QWidget(); sw.setLayout(side); body.addWidget(sw, 3)
         self._tabs(("🔗  ① ربط الجوال", "🌐  ② الشبكة والموقع GPS"), (body, self._netgps))
-        self.tm = QTimer(self); self.tm.timeout.connect(self.tick); self.tm.start(1000)
+        self.tm = theme.vis_timer(self, 1000, self.tick)      # 100.37.1: العدّاد والصفحة ظاهرة بس (فتح الصفحة ينادي refresh)
 
     def refresh(self):
         from .. import mobile
         self.lan_l.setText("📶 " + (T("الربط من داخل الشركة فقط — الرمز يحمل العنوان الداخلي %s") % mobile.lan_ip() if netlink.emp_lan_only(self.repo)
                                     else T("الربط من داخل الشركة ومن خارجها (اختيار المدير)")))
-        self.fill(); self.tick(); self._netgps_refresh()
+        self._emps = None; self.fill(); self.tick(); self._netgps_refresh()
+
+    def _emp_list(self):
+        """100.37.1: الموظفون يُحمَّلون مرة عند فتح/تحديث الصفحة، والبحث والفلتر من الذاكرة."""
+        if self._emps is None:
+            self._emps = self.repo.employees()
+        return self._emps
 
     def _status(self):
         devs = self.state().emp_devices(); by = {}
@@ -697,9 +707,10 @@ class EmpLinkPage(_Base):
         return by
 
     def fill(self):
+        self._deb.stop()
         by = self._status(); k = self.flt.currentData(); q = self.q.text().strip().lower()
         cur = self.eid; self.lst.blockSignals(True); self.lst.clear(); on = no = pause = 0
-        for e in self.repo.employees():
+        for e in self._emp_list():
             ds = by.get(e["id"], []); paused = any(d.get("paused") for _, d in ds)
             st = "⏸ متوقف" if paused else ("🟢 مربوط" if ds else "⚪ بدون جوال")
             on += bool(ds) and not paused; no += not ds; pause += paused
@@ -868,7 +879,8 @@ class EmpLinkPage(_Base):
         self.gps.get(r.setting("geo_mode", "off") or "off", self.gps["off"]).setChecked(True)
         self.g_lat.setText(r.setting("geo_lat", "")); self.g_lon.setText(r.setting("geo_lon", "")); self.g_rad.setValue(int(float(r.setting("geo_radius", "150") or 150)))
         self.t_fake.setChecked(r.setting("geo_nofake", "1") == "1")
-        names = [e["name_ar"] for e in r.employees() if e["id"] in netlink.gps_exempt(r)]
+        ex_ids = set(netlink.gps_exempt(r))                     # 100.37.1: مرة وحدة (كانت تُقرأ لكل موظف) ومن قائمة الصفحة المحمّلة
+        names = [e["name_ar"] for e in self._emp_list() if e["id"] in ex_ids]
         self.ex_l.setText("، ".join(names[:4]) + (" …(+%d)" % (len(names) - 4) if len(names) > 4 else "") if names else T("لا أحد"))
 
     def save_net(self):
@@ -1011,7 +1023,8 @@ class MgrLinkPage(_Base):
         side.addWidget(xf); side.addStretch()
         sw = QWidget(); sw.setLayout(side); body.addWidget(sw, 4)
         self._tabs(("🌐  ① الاتصال والبورتات", "🔗  ② الربط والجوالات"), (self._conn, body))
-        self.tm = QTimer(self); self.tm.timeout.connect(self.tick); self.tm.start(1000)
+        # 100.37.1: كل ثانية بس والصفحة ظاهرة (كان يعيد بناء جدولي الطلبات والجوالات كل ثانية حتى والصفحة مسكّرة)
+        self.tm = theme.vis_timer(self, 1000, self.tick)
 
     def refresh(self):
         cur = self.user.currentData(); self.user.blockSignals(True); self.user.clear(); self.user.addItem(T("— أي حساب (يكتبه المدير على الجوال) —"), "")
@@ -1101,7 +1114,8 @@ class MgrLinkPage(_Base):
             return say(self, "اختر طلباً من القائمة.", False)
         p = s.state.pending.get(pid, {})
         self._pair_defaults(s.state, pid)
-        s.state.decide(pid, ok, [k for k, c in self.perm.items() if c.isChecked()] if ok else None)     # 100.30.1: تُحفظ مع الربط نفسه
+        if not s.state.decide(pid, ok, [k for k, c in self.perm.items() if c.isChecked()] if ok else None):     # 100.30.1: تُحفظ مع الربط نفسه
+            self.tick(); return say(self, "انتهت مهلة طلب الربط (3 دقائق) — اطلب من الجوال المحاولة من جديد.", False)     # 100.37.1
         by = getattr(self.win, "user_name", "") or "المالك"
         if ok:
             self._pd_for = None

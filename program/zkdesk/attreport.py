@@ -1,6 +1,6 @@
 """تقارير فهرس الحضور (بلا واجهة): يوم بيوم، ملخص لكل موظف، مصفوفة ساعات، سجل بصمات — لموظف أو مجموعة أو الكل."""
 from datetime import timedelta
-from . import attendance as A, errands
+from . import attendance as A
 
 DETAIL = ["التاريخ", "اليوم", "الوردية", "دخول", "خروج", "الساعات", "تأخير (د)", "خروج مبكر (د)", "إضافي (س)", "الحالة"]
 SUMMARY = ["الرقم", "الموظف", "أيام حضور", "غياب", "أيام تأخير", "تأخير (د)", "خروج مبكر (د)", "الساعات", "إضافي (س)", "إجازات"]
@@ -21,18 +21,17 @@ def build(repo, kind, ids, a, b):
         wanted = set(ids); emps = [e for e in emps if e["id"] in wanted]
     start, end = a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00"
     devs = {d["id"]: d["name"] for d in repo.devices()}; dev_col = {i: DEV_PALETTE[n % len(DEV_PALETTE)] for n, i in enumerate(sorted(devs))}
-    shifts = {s["id"]: s for s in repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
-    pats = {p["id"]: p for p in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}; leaves = repo.leave_map()
-    emap = errands.private_map(repo)
+    # 100.37.1: نفس مدخلات كشف الرواتب (الجدول الذكي + المشاوير بعد منتصف الليل) — التقرير يطابق الراتب
+    c = A.range_ctx(repo, a, b, emps[0] if len(emps) == 1 else None)
     by_code, flags = {}, {}
-    for p in repo.punches(start, A.extend_end(end)):
+    for p in repo.punches(c["p_from"], c["p_to"]):
         by_code.setdefault(p["code"], []).append(p["ts"])
         flags.setdefault((p["code"], str(p["ts"])[:10]), []).append((str(p["ts"])[:19], p.get("source") == "manual", p.get("device_id")))
     multi = len({f[2] for v in flags.values() for f in v if not f[1]}) > 1
     totals = dict.fromkeys(("present", "absent", "late_days", "hours", "ot"), 0)
     per = []
     for e in emps:
-        rows, s = A.range_rows(A.resolver(e, shifts, pats, dflt), by_code.get(e["code"], []), a, b, hol, None, leaves.get(e["id"]), emap.get(e["id"]))
+        rows, s = A.ctx_rows(c, e, by_code.get(e["code"], []), a, b)
         for k in totals:
             totals[k] += s[k]
         per.append((e, rows, s))

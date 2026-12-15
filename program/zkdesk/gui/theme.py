@@ -893,3 +893,32 @@ def apply(app, dark=False):
         for t in tops:
             t.setUpdatesEnabled(True); t.update()
 
+
+
+# 100.37.1: مؤقّت يشتغل بس والودجت ظاهر — كانت مؤقّتات صفحات وحركات مخفية تصحى كل ثانية/دقيقة وتستعلم من القاعدة
+# على خيط الواجهة حتى والصفحة مسكّرة. يبدأ مع حدث Show ويوقف مع Hide (تبديل الصفحات بالـ QStackedWidget يبعث الاثنين).
+class _VisGate(QObject):
+    def __init__(self, owner, timer, on_show):
+        super().__init__(owner); self.t, self.on_show = timer, on_show
+        owner.installEventFilter(self)
+
+    def eventFilter(self, o, e):
+        et = e.type()
+        if et == QEvent.Show:
+            if not self.t.isActive():
+                self.t.start()
+            if self.on_show is not None:
+                self.on_show()
+        elif et == QEvent.Hide:
+            self.t.stop()
+        return False
+
+
+def vis_timer(owner, ms, fn, on_show=None):
+    """100.37.1: QTimer يتبع ظهور owner: يدق كل ms وهو ظاهر، ويوقف وهو مخفي. on_show (اختياري) يُنادى عند كل ظهور."""
+    from PySide6.QtCore import QTimer
+    t = QTimer(owner); t.setInterval(int(ms)); t.timeout.connect(fn)
+    t._gate = _VisGate(owner, t, on_show)
+    if owner.isVisible():
+        t.start()
+    return t

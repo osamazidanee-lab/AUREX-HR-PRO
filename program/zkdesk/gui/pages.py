@@ -6,7 +6,7 @@ from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, Q
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
-from .. import attendance as A, errands, export, hrx, perms, repo as repo_mod, zkdevice
+from .. import attendance as A, export, hrx, perms, repo as repo_mod, zkdevice
 from ..i18n import T
 from . import pdf, theme
 
@@ -388,6 +388,29 @@ class _Worker(QThread):
                 lst.remove(self)
 
 
+def emp_count(repo, active_only=True):
+    """100.37.1: عدد الموظفين باستعلام أعمدة قليلة (employee_names: بلا صور وبلا فك تشفير) بدل len(repo.employees())
+    اللي كان يحمّل ويفك تشفير كل الموظفين بس ليعدّهم. نفس نطاق الأقسام ونفس شرط النشطين."""
+    f = getattr(repo, "employee_names", None)
+    if callable(f):
+        try:
+            return len(f(active_only))
+        except Exception:
+            pass
+    return len(repo.employees(active_only))
+
+
+def emp_names(repo, active_only=False):
+    """100.37.1: {id: الاسم} رخيص (employee_names) مع رجوع للطريقة القديمة."""
+    f = getattr(repo, "employee_names", None)
+    if callable(f):
+        try:
+            return f(active_only)
+        except Exception:
+            pass
+    return {e["id"]: e["name"] for e in repo.employees(active_only=active_only)}
+
+
 def run_bg(owner, fn, cb):
     """ينفّذ fn في خيط ثم يستدعي cb(result, error) في الواجهة."""
     if SYNC:
@@ -637,7 +660,8 @@ class DashboardPage(Page):
             left = QVBoxLayout(); left.addWidget(QLabel("<b>آخر البصمات</b>")); self.t = make_table(["الموظف", "الوقت", "الجهاز"]); left.addWidget(self.t)
             right = QVBoxLayout(); right.addWidget(QLabel("<b>حالة الأجهزة</b>")); self.d = make_table(["الجهاز", "العنوان", "آخر سحب"], False); self.d.horizontalHeader().setStretchLastSection(True); right.addWidget(self.d)
             row.addLayout(left, 3); row.addLayout(right, 2); self.v.addLayout(row, 1)
-        self.timer = QTimer(self); self.timer.timeout.connect(self.refresh); self.timer.start(30000)
+        # 100.37.1: كل 30 ثانية بس واللوحة ظاهرة — نسخة الرئيسية مخفية دائماً وكانت تفك تشفير كل الموظفين كل 30 ثانية بلا فايدة
+        self.timer = theme.vis_timer(self, 30000, self.refresh)
 
     def refresh(self):
         """الحساب الثقيل (فك تشفير كل الموظفين وحساب دوام اليوم) بخيط خلفي — كان يعمل على خيط الواجهة كل 30
@@ -1126,11 +1150,9 @@ class EmployeeCardDialog(QDialog):
         y, mo = (int(x) for x in self.m.currentText().split("-"))
         a = date(y, mo, 1); b = date(y, mo, calendar.monthrange(y, mo)[1])
         e = self.repo.employee(self.emp["id"])
-        shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
-        pats = {p["id"]: p for p in self.repo.patterns()}; fn = A.resolver(e, shifts, pats, dflt)
-        punches = [p["ts"] for p in self.repo.punches(a.isoformat() + " 00:00:00", (b + timedelta(days=1)).isoformat() + " 00:00:00") if p["code"] == e["code"]]
-        hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map().get(self.emp["id"])
-        rows, s = A.range_rows(fn, punches, a, b, hol, None, lm, errands.private_map(self.repo).get(self.emp["id"]))
+        c = A.range_ctx(self.repo, a, b, e)             # 100.37.1: نفس مدخلات الرواتب (الجدول الذكي، +12 ساعة لليلة آخر يوم)
+        punches = [p["ts"] for p in self.repo.punches(c["p_from"], c["p_to"]) if p["code"] == e["code"]]
+        rows, s = A.ctx_rows(c, e, punches, a, b)
         d = QDialog(self); d.setWindowTitle(T("تفاصيل الدوام اليومية — %s (%s)") % (e["name"], self.m.currentText())); fit_window(d, 860, 600, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(d)
         v.addWidget(QLabel(T("أيام حضور %d  •  غياب %d  •  تأخير %d يوم  •  الساعات %.2f  •  الإضافي %.2f") % (s["present"], s["absent"], s["late_days"], s["hours"], s["ot"])))
