@@ -406,6 +406,15 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     settled = c["settled"]
     past = mb < (today or date.today())
     emps = [e for e in emps if e.get("active") or (past and e["code"] in allp and month < (settled.get(e["id"]) or "9999-99"))]
+    if "sal_ch" not in c:
+        by = {}
+        try:
+            for r in (repo.salary_changes() if hasattr(repo, "salary_changes") else []):
+                by.setdefault(r["emp_id"], []).append(r)
+        except Exception:
+            by = {}
+        c["sal_ch"] = by
+    sal_ch = c["sal_ch"]
     for e in emps:
         fn = resolver(e, shifts, pats, dflt, rmap.get(e["id"]))
         if custom:
@@ -427,8 +436,11 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
              "ot_hours": sum(z["hours"] for z in mine if z["kind"] == "overtime"), "ot_amount": sum(z["amount"] for z in mine if z["kind"] == "overtime"),
              "loan": sum(Repo_loan_due(l, month) for l in loans_by.get(e["id"], ())), "ins_pct": ins, "tax_pct": tax}
         pe = e
+        if sal_ch.get(e["id"]):         # 100.35.3: الراتب حسب تاريخ الزيادة — الزيادة ما بتغيّر الأشهر قبلها، وبنص الشهر بالتناسب
+            fld = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
+            pe = {**e, fld: repo.salary_at(e, ra if custom else ma, rb if custom else mb, sal_ch[e["id"]])}
         if custom:                      # مدى مخصص: الأساسي والبدلات بالتناسب، ولا سلف/تعديلات يدوية (هي للشهر الكامل)
-            pe = {**e, "base_salary": float(e.get("base_salary") or 0) * frac, "allowances": float(e.get("allowances") or 0) * frac}
+            pe = {**pe, "base_salary": float(pe.get("base_salary") or 0) * frac, "allowances": float(e.get("allowances") or 0) * frac}
             x = {**x, "bonus": 0, "deduction": 0, "ot_hours": 0, "ot_amount": 0, "loan": 0}
         out.append({"emp": e, "shift": rep, "rows": rows, "s": s, "x": x, "pay": payroll(pe, rep, s, x)})
     return out

@@ -140,7 +140,7 @@ class LedgerPage(Page):
 
     # ---- الحركات
     def on_add(self, emp=None):
-        if not self.need("payroll"):
+        if not self.need("payroll") or not self.need_act("add"):
             return
         d = MoveDialog(self, self.emps, emp)
         if d.exec() == QDialog.Accepted:
@@ -152,7 +152,7 @@ class LedgerPage(Page):
 
     def on_del_move(self):
         r = self.st.currentRow()
-        if not (0 <= r < len(self._stmt)) or not self.need("payroll"):
+        if not (0 <= r < len(self._stmt)) or not self.need("payroll") or not self.need_act("delete"):
             return
         mv = self._stmt[r]
         if not mv.get("id"):
@@ -168,7 +168,7 @@ class LedgerPage(Page):
 
     def on_import(self):
         """استيراد حركات من Excel: الرقم · التاريخ · البيان · مدين · دائن · المرجع (أي ترتيب، حسب عناوين الأعمدة)."""
-        if not self.need("payroll"):
+        if not self.need("payroll") or not self.need_act("add"):
             return
         path, _ = QFileDialog.getOpenFileName(self, T("استيراد Excel"), "", "Excel (*.xlsx)")
         if not path:
@@ -204,10 +204,12 @@ def import_moves(repo, heads, rows, by=""):
     """يقرأ صفوف Excel لحركات كشف الحساب. العناوين المقبولة: الرقم/رقم الموظف، التاريخ، البيان، مدين، دائن، المرجع."""
     alias = {"code": ("الرقم", "رقم الموظف", "code", "Code", "No"), "day": ("التاريخ", "date", "Date"), "memo": ("البيان", "الوصف", "memo", "Description"),
              "debit": ("مدين", "debit", "Debit"), "credit": ("دائن", "credit", "Credit"), "ref": ("المرجع", "ref", "Ref")}
+    from .. import i18n
     idx = {}
-    for k, names in alias.items():
+    for k, names in alias.items():                    # 100.35.3: كمان عناوين النسخة الإنجليزية (اللي البرنامج نفسه بيصدّرها)
+        names = {str(n).strip().lower() for n in names} | {str(i18n.T(n, "en")).strip().lower().rstrip(".") for n in names}
         for i, h in enumerate(heads):
-            if str(h or "").strip() in names:
+            if str(h or "").strip().lower().rstrip(".") in names:
                 idx[k] = i; break
     out = {"added": 0, "failed": []}
     if "code" not in idx or ("debit" not in idx and "credit" not in idx):
@@ -384,6 +386,10 @@ class RaisesPage(Page):
             return say(self, "«راتب جديد» لموظف واحد بس — للقسم أو للكل استعمل نسبة أو مبلغ.", True)
         from .pages import ask
         day = self.day.date().toString("yyyy-MM-dd")
+        try:                                             # 100.35.3: زيادة بتاريخ داخل شهر مقفل بتغيّر رواتبه — ممنوعة
+            self.repo.guard_open_month(day[:7], "تسجيل زيادة تاريخها")
+        except ValueError as ex:
+            return say(self, str(ex), True)
         if not ask(self, T("اعتماد الزيادة لـ %d موظف من %s؟") % (len(ts), day)):
             return
         n = 0
@@ -391,7 +397,10 @@ class RaisesPage(Page):
             old, new = self.new_value(e)
             if abs(new - old) < 0.005:
                 continue
-            self.repo.salary_change(e["id"], day, new, "raise", self.reason.currentText(), self.username); n += 1
+            try:
+                self.repo.salary_change(e["id"], day, new, "raise", self.reason.currentText(), self.username); n += 1
+            except ValueError as ex:
+                say(self, str(ex), True); break
         self.log("زيادة رواتب: %d موظف من %s (%s)" % (n, day, self.reason.currentText()))
         say(self, T("تم: %d زيادة. %s") % (n, T("انطبقت على ملف الموظف.") if day <= date.today().isoformat() else T("رح تنطبق يوم %s.") % day))
         w = self.window()
@@ -522,8 +531,8 @@ class CloseMonthPage(Page):
         nxt = self.NEXT.get(self.state["status"])
         if not nxt or not self.res:
             return
-        if nxt[0] == "approved" and not self.need_act("approve"):
-            return
+        if nxt[0] in ("approved", "paid", "closed") and not self.need_act("approve"):
+            return                                       # 100.35.3: الدفع والإقفال كمان بدهم صلاحية الاعتماد
         from .pages import ask
         if nxt[0] == "approved" and any(not ok for ok, _, _ in getattr(self, "_checks", [])):
             if not ask(self, T("في ملاحظات بالفحص. بدك تعتمد الكشف مع هيك؟")):
@@ -544,7 +553,7 @@ class CloseMonthPage(Page):
         self.log("رواتب %s: %s" % (self.m.currentText(), nxt[0])); self.refresh()
 
     def reopen(self):
-        if not self.need("payroll"):
+        if not self.need("payroll") or not self.need_act("approve"):
             return
         from .pages import ask
         order = ["open", "reviewed", "approved", "paid", "closed"]; cur = self.state["status"]

@@ -629,7 +629,7 @@ class EmployeesPage(Page):
             EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=self.rows.index(e)).exec()
 
     def on_add(self):
-        if not self.need("employees.add"):
+        if not self.need("employees.add") or not self.need_act("add"):
             return
         mx = self.lc.limits()[0]
         if mx and len(self.repo.employees(False)) >= mx:
@@ -707,7 +707,7 @@ class EmployeesPage(Page):
 
     def on_import_xlsx(self):
         """استيراد Excel (نفس صيغة التصدير الكامل): يحدّث الموظف إن كان رقمه موجوداً، أو يضيفه جديداً."""
-        if not self.need("employees.edit"):
+        if not self.need("employees.edit") or not self.need_act("edit"):
             return
         path, _ = QFileDialog.getOpenFileName(self, T("استيراد Excel"), "", "Excel (*.xlsx)")
         if not path:
