@@ -1,6 +1,7 @@
 """تعاميم الموظفين وطلبات التصحيح والتبديل وحدود الموقع — تُخزَّن كقوائم JSON بجدول الإعدادات (لا تغيير بمخطط القاعدة)."""
-import json, math
+import functools, json, math
 from datetime import datetime, timedelta
+from .repo import SHARED_LOCK
 
 CAP = 200
 
@@ -22,6 +23,15 @@ def _save(repo, key, items):
         pass
 
 
+def _locked(fn):
+    """100.37.1: قراءة-تعديل-كتابة القائمة كلها تحت قفل واحد (خيوط سيرفر الجوال + شاشة البرنامج)."""
+    @functools.wraps(fn)
+    def run(*a, **kw):
+        with SHARED_LOCK:
+            return fn(*a, **kw)
+    return run
+
+
 def _next_id(items):
     return max([int(x.get("id", 0)) for x in items] + [0]) + 1
 
@@ -31,6 +41,7 @@ def now_s():
 
 
 # ------------------------------------------------------------ التعاميم
+@_locked
 def send_broadcast(repo, text, via="both", scope="all", target="", sound=True, by=""):
     """via: lan = لمن يتصل من داخل الشبكة، ext = من الإنترنت، both = الكل. scope: all | dept | emp (target = معرّف القسم أو الموظف)."""
     text = str(text or "").strip()
@@ -80,6 +91,7 @@ def _sent_to(b, emp):
     return sc == "emp" and str(emp.get("id")) == str(b.get("target", ""))
 
 
+@_locked
 def ack(repo, emp_id, bid, emp=None):
     """الموظف قرأ التعميم. 100.30.1 (F20): فقط تعميم أُرسل له فعلاً (للكل أو لقسمه أو له) — قبل هذا كان جوال أي موظف
     يستطيع تعليم أي تعميم (حتى المرسل لقسم آخر أو لموظف آخر) كمقروء فتفسد إحصاءات القراءة. نفس الرسالة للحالتين."""
@@ -110,6 +122,7 @@ def broadcast_report(repo, emps):
 
 
 # ------------------------------------------------------------ طلبات تصحيح بصمة
+@_locked
 def add_fix(repo, emp, day, t, kind, reason):
     try:
         d = datetime.strptime(str(day), "%Y-%m-%d"); datetime.strptime(str(t), "%H:%M")
@@ -130,6 +143,7 @@ def fixes(repo, status=None, emp_id=None):
     return [x for x in _load(repo, "fix_list") if (status is None or x["status"] == status) and (emp_id is None or x["emp_id"] == emp_id)]
 
 
+@_locked
 def decide_fix(repo, fid, approve, by=""):
     items = _load(repo, "fix_list"); x = next((i for i in items if i["id"] == fid and i["status"] == "pending"), None)
     if not x:
@@ -145,6 +159,7 @@ def decide_fix(repo, fid, approve, by=""):
 
 
 # ------------------------------------------------------------ تبديل وردية
+@_locked
 def add_swap(repo, emp, with_name, day, note):
     try:
         datetime.strptime(str(day), "%Y-%m-%d")
@@ -163,6 +178,7 @@ def swaps(repo, status=None, emp_id=None):
     return [x for x in _load(repo, "swap_list") if (status is None or x["status"] == status) and (emp_id is None or x["emp_id"] == emp_id)]
 
 
+@_locked
 def decide_swap(repo, sid, approve, by=""):
     items = _load(repo, "swap_list"); x = next((i for i in items if i["id"] == sid and i["status"] == "pending"), None)
     if not x:
@@ -176,6 +192,7 @@ def decide_swap(repo, sid, approve, by=""):
 ASK_KINDS = {"general": "طلب عام", "doc": "طلب مستند", "shift": "تعديل دوام", "complaint": "شكوى / ملاحظة", "other": "أخرى"}
 
 
+@_locked
 def add_ask(repo, emp, kind, subject, body):
     kind = kind if kind in ASK_KINDS else "general"
     subject = str(subject or "").strip()
@@ -193,6 +210,7 @@ def asks(repo, status=None, emp_id=None):
     return [x for x in _load(repo, "ask_list") if (status is None or x["status"] == status) and (emp_id is None or x["emp_id"] == emp_id)]
 
 
+@_locked
 def decide_ask(repo, aid, approve, by="", reply=""):
     items = _load(repo, "ask_list"); x = next((i for i in items if i["id"] == aid and i["status"] == "pending"), None)
     if not x:

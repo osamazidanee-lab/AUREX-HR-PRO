@@ -14,6 +14,7 @@ DRIVERS = ("ODBC Driver 18 for SQL Server", "ODBC Driver 17 for SQL Server", "SQ
 
 POOL_SIZE = int(os.environ.get("ZK_DB_POOL_SIZE", "6") or 6)           # عدد الاتصالات الفعلية المتوازية مع SQL Server
 QUERY_TIMEOUT = int(os.environ.get("ZK_DB_QUERY_TIMEOUT", "20") or 20)  # ثانية: مهلة أي استعلام مفرد قبل ما يرمي خطأ بدل ما يعلّق للأبد
+ADMIN_TIMEOUT = 600                                                         # 100.37.1: ثانية: مهلة العمليات الإدارية الطويلة (استرجاع/أرشفة)
 POOL_WAIT = int(os.environ.get("ZK_DB_POOL_WAIT", "30") or 30)          # ثانية: أقصى انتظار لدور اتصال لو كل المجمع مشغول فعلياً
 
 
@@ -277,11 +278,57 @@ class Db:
             _sig(table=table)
             return new_id
 
+    def ensure_raw(self):
+        """100.37.1: الاتصال الإداري (self.raw) ما كان يتجدّد أبداً بعد انقطاع السيرفر — المجمع بيتعافى لحاله لكن
+        الاسترجاع والأرشفة والجدول الذكي ظلّوا يفشلوا لحد إعادة تشغيل البرنامج. فحص خفيف قبل كل عملية إدارية
+        ولو الاتصال ميت بنفتح واحد جديد (SQLite: ولا إشي)."""
+        if self._pool is None:
+            return self.raw
+        with self.lock:
+            try:
+                cur = self.raw.cursor(); cur.execute("SELECT 1"); cur.fetchall()
+                return self.raw
+            except Exception:
+                pass
+            try:
+                self.raw.close()
+            except Exception:
+                pass
+            import pyodbc
+            self.raw = pyodbc.connect(self._pool.connstr, autocommit=False, timeout=15)
+            try:
+                self.raw.timeout = QUERY_TIMEOUT
+            except Exception:
+                pass
+            return self.raw
+
+    @contextmanager
+    def admin(self, seconds=ADMIN_TIMEOUT):
+        """100.37.1: عملية إدارية طويلة (استرجاع نسخة/أرشفة ملايين البصمات) على الاتصال الإداري بمهلة أطول من
+        20 ثانية — كانت تنقطع بالمنتصف وتتراجع على القواعد الكبيرة."""
+        with self.lock:
+            raw = self.ensure_raw()
+            old = None
+            if self._pool is not None:
+                try:
+                    old = raw.timeout; raw.timeout = seconds
+                except Exception:
+                    old = None
+            try:
+                yield raw
+            finally:
+                if old is not None:
+                    try:
+                        raw.timeout = old
+                    except Exception:
+                        pass
+
     @contextmanager
     def tx(self):
         """مجموعة عمليات ذرّية: كلها أو لا شيء. تعمل دائماً على self.raw (مطابقة تماماً للسلوك السابق على
         كِلا المحرّكين) — عملية نادرة وليست على مسار الاستعلامات العادي الذي يستفيد من المجمع."""
         with self.lock:
+            self.ensure_raw()
             try:
                 yield self
                 self.raw.commit()

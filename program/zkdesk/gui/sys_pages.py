@@ -1,7 +1,7 @@
 """صفحات النظام: النسخ الاحتياطي والإعدادات، دليل الاستخدام، الساعة، وحوارات النسخ/الاسترجاع."""
 import json, os
 from datetime import datetime
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
                                QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -615,7 +615,9 @@ class DoorGatesPage(Page):
         self.logp = uikit.panel("سجل الدخول المباشر", "● يتحدّث كل دقيقة"); self.logp.sub.setStyleSheet("color:#047857;font-weight:800;font-size:11px")
         self.logg = QGridLayout(); self.logg.setSpacing(8); self.logp.body.addLayout(self.logg); self.v.addWidget(self.logp); self.v.addStretch()
         self.diagram = DoorGatesDiagram([]); self.diagram.hide()        # توافق
-        self._timer = QTimer(self); self._timer.timeout.connect(self.refresh); self._timer.start(60000)
+        # 100.37.1: التحديث كل دقيقة بس والصفحة ظاهرة (كان يقرأ الأجهزة و3000 سطر تدقيق ويفك تشفير كل الموظفين على خيط
+        # الواجهة كل دقيقة حتى والصفحة مسكّرة)، والقراءة نفسها صارت بخيط خلفي
+        self._timer = theme.vis_timer(self, 60000, self.refresh)
         self.refresh()
 
     def _clear(self, lay):
@@ -624,22 +626,39 @@ class DoorGatesPage(Page):
             if it.widget():
                 it.widget().deleteLater()
 
-    def refresh(self):
-        import re
+    def _load(self):
+        """100.37.1: القراءة من القاعدة (بخيط خلفي): بوابات الأبواب، سجل التدقيق، وأسماء الموظفين — الأسماء بس لو في بوابات."""
         try:
             door_devs = [d for d in self.repo.devices() if (d.get("punch_mode") or "attendance") == "door"]
         except Exception:
             door_devs = []
+        if not door_devs:
+            return door_devs, [], {}
+        try:
+            log = self.repo.audit_list(3000)
+        except Exception:
+            log = []
+        return door_devs, log, {str(e["code"]): e["name"] for e in self.repo.employees(False)}
+
+    def refresh(self):
+        if getattr(self, "_busy", False):
+            return
+        self._busy = True
+
+        def done(res, err):
+            self._busy = False
+            if err or res is None:
+                return
+            self._paint(*res)
+        run_bg(self, self._load, done)
+
+    def _paint(self, door_devs, log, names):
+        import re
         self._clear(self.cards); self._clear(self.logg)
         if not door_devs:
             self.hint.setText(T("لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط»."))
             self.diagram.set_gates([]); self.h_g.big.setText("0"); self.h_o.big.setText("0"); self.h_p.big.setText("0"); self.logp.hide(); return
         self.hint.setText(""); self.hint.setVisible(False); self.logp.show()
-        try:
-            log = self.repo.audit_list(3000)
-        except Exception:
-            log = []
-        names = {str(e["code"]): e["name"] for e in self.repo.employees(False)}
         today = datetime.now().strftime("%Y-%m-%d"); rx = re.compile(r"رقم\s+(\S+)\s+الساعة\s+(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(?::\d{2})?)")
         events, gates, people, total = [], [], set(), 0
         for d in door_devs:
@@ -889,7 +908,7 @@ class ConnectionStatusPage(Page):
             dev_detail = " · ".join("%s (%s)" % (d["name"], d["ip"]) for d in devs[:3]) or "أضف جهازاً من «أجهزة البصمة»"
         db_ok = True if not live else live.get("db_ok", True)
         kind = "SQL Server" if r.db.kind == "mssql" else "SQLite"
-        n_emp = len(r.employees())
+        n_emp = pages.emp_count(r)                       # 100.37.1: عدّ رخيص بدل تحميل كل الموظفين
         mob = next((x for x in rows if x[0] == "ربط الجوال"), None); tg = next((x for x in rows if x[0] == "تقارير تيليجرام"), None)
         from .. import automation as _au
         sync_min = _au.interval(r); auto_on = sync_min > 0

@@ -1117,7 +1117,7 @@ class _ShowFoot(QWidget):
     """نقاط الصفحات وشريط ذهبي يتعبّى حتى القلبة التالية (مرسوم)."""
     def __init__(self, grid):
         super().__init__(); self.grid = grid; self.setFixedHeight(14); self.setMinimumWidth(160)
-        t = QTimer(self); t.setInterval(80); t.timeout.connect(self.update); t.start()
+        self._t = theme.vis_timer(self, 80, self.update)                # 100.37.1: الشريط يتعبّى والودجت ظاهر بس
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); n = min(self.grid.pages(), 12); cur = self.grid.page % max(1, n)

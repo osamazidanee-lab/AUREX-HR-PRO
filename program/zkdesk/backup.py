@@ -11,7 +11,7 @@ MAGIC3 = b"ZKBK3"                   # 100.30.1 (R3): بايت بعد المقد�
 LOGN_NEW = 17                       # 2^17 (128MB ذاكرة، توصية OWASP) للنسخ الجديدة
 MIN_PW = 8                          # الحد الأدنى لكلمة سر نسخ جديدة (القديمة بأي طول تبقى تفتح نسخها)
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
-TABLES = ["users", "departments", "shifts", "patterns", "employees", "devices", "holidays", "punches", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts", "emp_ledger", "salary_changes", "payroll_close"]
+TABLES = ["users", "departments", "shifts", "patterns", "employees", "roster", "devices", "holidays", "punches", "punches_archive", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts", "emp_ledger", "salary_changes", "payroll_close"]
 # اسم الحقل المشفّر لكل عمود (AAD)
 ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no",
                                     "hourly_rate", "base_salary", "allowances", "ot_rate")},
@@ -21,10 +21,18 @@ ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_accou
        "emp_ledger": {"debit": "led_debit", "credit": "led_credit"}, "salary_changes": {"old_val": "sal_old", "new_val": "sal_new"},
        "payroll_close": {"snap": "pay_snap"}}
 # أقسام النسخة الجزئية: اسم القسم -> جداوله (الأب أولاً)
-SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays"], "leaves": ["leaves", "errands"], "loans": ["loans", "hr_loan_requests"],
-            "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches"], "users": ["users"], "audit": ["audit"],
+SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays", "roster"], "leaves": ["leaves", "errands"], "loans": ["loans", "hr_loan_requests"],
+            "adjust": ["adjustments"], "devices": ["devices"], "reports": ["punches", "punches_archive"], "users": ["users"], "audit": ["audit"],
             "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"], "files": ["hr_files"], "contracts": ["contracts"],
             "ledger": ["emp_ledger"], "raises": ["salary_changes"], "payclose": ["payroll_close"]}
+
+
+# 100.37.1: جداول ممكن ما تكون موجودة بالقاعدة (الأرشيف بينعمل أول أرشفة) — ما بتوقف النسخة ولا الاسترجاع
+OPTIONAL = ("punches_archive",)
+# 100.37.1: على SQL Server المفاتيح الأجنبية شغّالة وقت الاسترجاع: مسح الموظفين بيمسح إجازاتهم وسلفهم وتسوياتهم (CASCADE)،
+# ومسح الأقسام/الورديات بيفضّي قسم ووردية كل موظف (SET NULL). لما يسترجع قسم لحاله، بنحفظ هالبيانات المرتبطة وبنرجعها.
+CASCADE_KIDS = {"employees": (("leaves", "emp_id"), ("loans", "emp_id"), ("adjustments", "emp_id"))}
+SETNULL_KIDS = {"departments": (("employees", "dept_id"),), "shifts": (("employees", "shift_id"),)}
 
 
 class BackupError(Exception):
@@ -50,6 +58,8 @@ def dump(repo, tables=None):
     tables = tables or TABLES
     db, out = repo.db, {}
     for t in tables:
+        if t in OPTIONAL and not _exists(db, t):
+            continue
         rows = db.q("SELECT * FROM %s ORDER BY 1" % t)
         for r in rows:
             for col, name in ENC.get(t, {}).items():
@@ -62,6 +72,39 @@ def dump(repo, tables=None):
         out[t] = rows
     cfg = db.q("SELECT k,v FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
     return {"v": 2, "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "tables": out, "cfg": cfg}
+
+
+def _exists(db, t):
+    try:
+        if db.kind == "mssql":
+            return bool(db.one("SELECT OBJECT_ID(?) AS i", (t,))["i"])
+        return bool(db.one("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (t,)))
+    except Exception:
+        return False
+
+
+def _ensure_optional(cur, kind, t):
+    """ينشئ جدولاً اختيارياً ناقصاً قبل استرجاعه (نفس شكل health.archive_punches)."""
+    if t != "punches_archive":
+        return
+    if kind == "mssql":
+        cur.execute("IF OBJECT_ID('punches_archive') IS NULL CREATE TABLE punches_archive(id INT NOT NULL, "
+                    "device_id INT NOT NULL DEFAULT 0, code NVARCHAR(30) NOT NULL, ts NVARCHAR(19) NOT NULL, "
+                    "status INT NOT NULL DEFAULT 0, punch INT NOT NULL DEFAULT 0, source NVARCHAR(30) NOT NULL DEFAULT 'sync')")
+    else:
+        cur.execute("CREATE TABLE IF NOT EXISTS punches_archive AS SELECT id,device_id,code,ts,status,punch,source FROM punches WHERE 0")
+
+
+def _is_identity(cur, t):
+    cur.execute("SELECT COLUMNPROPERTY(OBJECT_ID(?), 'id', 'IsIdentity')", (t,))
+    row = cur.fetchone()
+    return bool(row and row[0] == 1)
+
+
+def _fetch(cur, sql, params=()):
+    cur.execute(sql, params)
+    cols = [d[0] for d in cur.description]
+    return cols, [tuple(r) for r in cur.fetchall()]
 
 
 def seal(data, pw):
@@ -139,11 +182,23 @@ def restore(repo, blob, pw, tables=None, admin=True):
             if not isinstance(r, dict) or not all(isinstance(c, str) and _IDENT.match(c) for c in r):
                 raise BackupError("ملف النسخة الاحتياطية تالف أو معدّل")
     db, n = repo.db, 0
-    with db.lock:
-        cur = db.raw.cursor()
+    with db.admin() as raw:                                    # 100.37.1: اتصال متجدّد ومهلة أطول
+        cur = raw.cursor()
         try:
             if db.kind == "sqlite":
                 cur.execute("PRAGMA foreign_keys=OFF")
+            for t in tables:
+                if t in OPTIONAL:
+                    _ensure_optional(cur, db.kind, t)
+            kept, nulls = [], []                                # 100.37.1: بيانات مرتبطة مش ضمن الاسترجاع (SQL Server)
+            if db.kind == "mssql":
+                for t in tables:
+                    for kid, col in CASCADE_KIDS.get(t, ()):
+                        if kid not in tables:
+                            kept.append((kid, col, t) + _fetch(cur, "SELECT * FROM %s" % kid))
+                    for kid, col in SETNULL_KIDS.get(t, ()):
+                        if kid not in tables:
+                            nulls.append((kid, col, t, _fetch(cur, "SELECT id,%s FROM %s WHERE %s IS NOT NULL" % (col, kid, col))[1]))
             for t in reversed(tables):
                 cur.execute("DELETE FROM %s" % t)
             for t in tables:
@@ -151,7 +206,8 @@ def restore(repo, blob, pw, tables=None, admin=True):
                 if not rows:
                     continue
                 cols = list(rows[0])
-                if db.kind == "mssql" and "id" in cols:
+                ident = db.kind == "mssql" and "id" in cols and _is_identity(cur, t)
+                if ident:
                     cur.execute("SET IDENTITY_INSERT %s ON" % t)
                 sql = "INSERT INTO %s(%s) VALUES(%s)" % (t, ",".join(cols), ",".join("?" * len(cols)))
                 for r in rows:
@@ -162,16 +218,34 @@ def restore(repo, blob, pw, tables=None, admin=True):
                             v = repo.f.enc(ENC[t][c], v)
                         vals.append(v)
                     cur.execute(sql, tuple(vals)); n += 1
-                if db.kind == "mssql" and "id" in cols:
+                if ident:
                     cur.execute("SET IDENTITY_INSERT %s OFF" % t)
+            for kid, col, parent, cols, rows in kept:         # نرجع الإجازات/السلف/التسويات لموظفين لسا موجودين
+                ids = {r[0] for r in _fetch(cur, "SELECT id FROM %s" % parent)[1]}
+                ci = cols.index(col)
+                cur.execute("DELETE FROM %s" % kid)
+                ident = "id" in cols and _is_identity(cur, kid)
+                if ident:
+                    cur.execute("SET IDENTITY_INSERT %s ON" % kid)
+                ins = "INSERT INTO %s(%s) VALUES(%s)" % (kid, ",".join(cols), ",".join("?" * len(cols)))
+                for r in rows:
+                    if r[ci] in ids:
+                        cur.execute(ins, r)
+                if ident:
+                    cur.execute("SET IDENTITY_INSERT %s OFF" % kid)
+            for kid, col, parent, pairs in nulls:              # نرجع قسم/وردية كل موظف لو لسا موجودة
+                ids = {r[0] for r in _fetch(cur, "SELECT id FROM %s" % parent)[1]}
+                for rid, val in pairs:
+                    if val in ids:
+                        cur.execute("UPDATE %s SET %s=? WHERE id=?" % (kid, col), (val, rid))
             if full:
                 cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
                 for r in data.get("cfg", []):
                     if str(r.get("k", "")).startswith("cfg_"):     # 100.29.2: إعدادات cfg_ فقط (لا مفاتيح/أسرار أخرى)
                         cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"]))
-            db.raw.commit()
+            raw.commit()
         except Exception:
-            db.raw.rollback(); raise
+            raw.rollback(); raise
         finally:
             if db.kind == "sqlite":
                 cur.execute("PRAGMA foreign_keys=ON")

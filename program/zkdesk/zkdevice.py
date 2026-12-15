@@ -201,9 +201,16 @@ def store_punches(repo, dev, rows):
         rows = [r for r in rows if str(r[0]).strip() not in blocked]
     if (dev.get("punch_mode") or "attendance") == "door":
         who = "جهاز: %s" % (dev.get("name") or dev.get("ip") or "")
-        for code, ts, status, punch in rows:
+        # 100.37.1: جهاز ZKTeco بيرجّع كل سجله المخزّن مع كل سحب — كانت كل فتحة باب تنكتب بسجل التدقيق من جديد
+        # كل مرة (السجل بيكبر بلا حد والسحب بيبطأ). بنسجّل بس الأحدث من آخر حركة سجّلناها لهالجهاز.
+        key = "door_hw_%s" % dev.get("id")
+        hw = str(repo.setting(key, "") or "")
+        fresh = sorted((r for r in rows if str(r[1]) > hw), key=lambda r: str(r[1]))
+        for code, ts, status, punch in fresh:
             repo.audit(who, "فتح باب — الموظف رقم %s الساعة %s" % (code, ts))
-        return {"door": True, "count": len(rows)}
+        if fresh:
+            repo.set_setting(key, str(fresh[-1][1]))
+        return {"door": True, "count": len(fresh)}
     from . import punchkinds as PK
     if not _is_hikvision(dev):                          # Hikvision يرسل الحالة بالاسم (تُحوَّل في hikdevice)، فلا ربط أرقام
         tr = PK.translator(repo)

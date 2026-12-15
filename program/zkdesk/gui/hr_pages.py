@@ -211,9 +211,7 @@ class LoansPage(Page):
     def refresh(self):
         names = self.repo.employee_names(False); self.rows = self.repo.loans(); now = date.today().strftime("%Y-%m"); out = []
         for l in self.rows:
-            paid, m = 0.0, l["start_month"]
-            while m <= now:
-                paid += self.repo.loan_due({**l, "stopped": 0}, m); y, mo = int(m[:4]), int(m[5:7]); y, mo = (y + 1, 1) if mo == 12 else (y, mo + 1); m = "%04d-%02d" % (y, mo)
+            paid = self.repo.loan_paid(l, now)              # 100.37.1: الموقوفة ما بتنحسب مسدّدة بعد الإيقاف
             left = max(0.0, l["amount"] - paid)
             out.append((names.get(l["emp_id"], "؟"), "%.2f" % l["amount"], "%.2f" % l["installment"], l["start_month"], "%.2f" % paid, "%.2f" % left, "موقوفة" if l["stopped"] else ("مسدّدة" if left <= 0 else "جارية"), l["note"]))
         fill(self.t, out); self._disp = out

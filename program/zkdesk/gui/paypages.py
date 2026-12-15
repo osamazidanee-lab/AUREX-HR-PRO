@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDoubleSpinBox, QF
 
 from .. import attendance as A, export
 from ..i18n import T
-from .pages import Page, export_table, fill, hero_stat, make_table, month_choices, run_bg, rtl_form, say
+from .pages import Page, emp_names, export_table, fill, hero_stat, make_table, month_choices, run_bg, rtl_form, say
 
 
 def _money(v):
@@ -313,10 +313,15 @@ class RaisesPage(Page):
         for w in (self.scope, self.who, self.mode, self.rnd):
             w.currentIndexChanged.connect(self._preview)
         self.val.valueChanged.connect(self._preview); self.scope.currentIndexChanged.connect(self._fill_who)
-        self._fill_who(); self.refresh()
+        self.refresh()                                   # 100.37.1: كان _fill_who() قبله يحمّل كل الموظفين مرة زيادة
 
     def refresh(self):
-        self.emps = self.repo.employees(); self._fill_who(keep=True); self._hist()
+        # 100.37.1: الموظفون وسجل الزيادات يُقرآن مرة لكل تحديث — المعاينة مع كل تغيير بالقيمة صارت من الذاكرة
+        self.emps = self.repo.employees(); self._sal = self.repo.salary_changes(); self._fill_who(keep=True); self._hist()
+
+    def _changes(self):
+        sal = getattr(self, "_sal", None)
+        return sal if sal is not None else self.repo.salary_changes()
 
     def _fill_who(self, *_, keep=False):
         cur = self.who.currentData() if keep else None
@@ -361,7 +366,7 @@ class RaisesPage(Page):
             return
         rows, inc = [], 0.0
         last = {}
-        for c in self.repo.salary_changes():
+        for c in self._changes():
             last[c["emp_id"]] = c
         for e in self.targets():
             old, new = self.new_value(e); hourly = e.get("salary_type") == "hourly"
@@ -409,10 +414,10 @@ class RaisesPage(Page):
         self.refresh()
 
     def _hist(self):
-        names = {e["id"]: e["name"] for e in self.repo.employees(active_only=False)}
+        names = emp_names(self.repo, False)                    # 100.37.1: الأسماء بس (بلا فك تشفير كل الموظفين)
         self._h = [(c["day"], names.get(c["emp_id"], "#%s" % c["emp_id"]), _money(c["old_val"]), _money(c["new_val"]),
                     ("+ " if c["new_val"] >= c["old_val"] else "− ") + _money(abs(c["new_val"] - c["old_val"])), T(c["reason"]) if c["reason"] else "",
-                    T("منطبقة") if c["applied"] else T("بتستنى يومها")) for c in reversed(self.repo.salary_changes())]
+                    T("منطبقة") if c["applied"] else T("بتستنى يومها")) for c in reversed(self._changes())]
         fill(self.ht, self._h)
 
     def export_hist(self):

@@ -6,9 +6,21 @@
 وبصمة SHA-256 تربط نص المستند بالتوقيع: أي تعديل لاحق على النص أو الصورة يكشفه «تحقق».
 الطلب نفسه موقّع بمفتاح الجوال المربوط (HMAC) — لا يستطيع أحد التوقيع بدل الموظف من جهاز آخر."""
 import base64
+import functools
 import hashlib
 import json
 from datetime import datetime
+
+from .repo import SHARED_LOCK
+
+
+def _locked(fn):
+    """100.37.1: الإرسال والتوقيع والرفض كلهم قراءة-تعديل-كتابة لنفس القائمة — تحت قفل واحد (كان الرفض بلا قفل)."""
+    @functools.wraps(fn)
+    def run(*a, **kw):
+        with SHARED_LOCK:
+            return fn(*a, **kw)
+    return run
 
 MAX_SIG = 300_000          # حجم صورة التوقيع (PNG) بالبايت
 KINDS = {"contract": "عقد عمل", "warning": "إنذار", "custody": "استلام عهدة", "policy": "سياسة / تعميم", "other": "مستند"}
@@ -30,6 +42,7 @@ def digest(doc, sig_b64, signer, ts, dev):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+@_locked
 def send(repo, emp_ids, title, body, kind="other", by=""):
     title, body = str(title or "").strip()[:150], str(body or "").strip()[:20000]
     if not title or not body:
@@ -54,6 +67,7 @@ def get(repo, doc_id):
     return next((d for d in _all(repo) if d["id"] == int(doc_id)), None)
 
 
+@_locked
 def sign(repo, eid, doc_id, sig_b64, typed_name, ip="", dev=""):
     docs = _all(repo)
     d = next((x for x in docs if x["id"] == int(doc_id or 0)), None)
@@ -83,6 +97,7 @@ def sign(repo, eid, doc_id, sig_b64, typed_name, ip="", dev=""):
     return {"ok": True, "signed_at": ts, "hash": d["hash"][:16]}
 
 
+@_locked
 def reject(repo, eid, doc_id, reason=""):
     docs = _all(repo)
     d = next((x for x in docs if x["id"] == int(doc_id or 0)), None)

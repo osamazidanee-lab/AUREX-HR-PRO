@@ -2,7 +2,7 @@
 المجرّة: AUREX بالمركز، حلقتان من الأجزاء، خطوط ملوّنة حسب نوع الربط عليها نقاط مضيئة تتحرك باتجاه البيانات،
 وكل جزء قابل للضغط فتظهر لوحة جانبية: ما هو؟ كيف يرتبط؟ كيف تتحكم به؟ مع حالته الحيّة."""
 import math
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QRadialGradient
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QProgressBar, QVBoxLayout, QWidget
 from . import fonts, theme
@@ -50,7 +50,7 @@ class Galaxy(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent); self.t = 0.0; self.sel = "devices"; self.state = {}; self._hit = []
         self.setMinimumSize(620, 560); self.setMouseTracking(True)
-        self.timer = QTimer(self); self.timer.timeout.connect(self._tick); self.timer.start(45)
+        self.timer = theme.vis_timer(self, 45, self._tick)              # 100.37.1: الحركة والودجت ظاهر بس
 
     def _tick(self):
         self.t = (self.t + 0.012) % 1000; self.update()
@@ -162,7 +162,7 @@ class InfoPanel(QFrame):
 class Heartbeat(QWidget):
     def __init__(self):
         super().__init__(); self.setFixedSize(220, 50); self.t = 0
-        tm = QTimer(self); tm.timeout.connect(self._tick); tm.start(50)
+        self.tm = theme.vis_timer(self, 50, self._tick)                 # 100.37.1: الحركة والودجت ظاهر بس
 
     def _tick(self):
         self.t = (self.t + 4) % self.width(); self.update()
@@ -181,7 +181,7 @@ class PulseIcon(QWidget):
     """أيقونة بمربع متدرّج يتنفّس (توهّج متحرك) — لبطاقات الوضع الحالي."""
     def __init__(self, icon, c1, c2, size=52):
         super().__init__(); self.setFixedSize(size + 12, size + 12); self.icon, self.c1, self.c2, self.s, self.t = icon, c1, c2, size, 0.0
-        tm = QTimer(self); tm.timeout.connect(self._tick); tm.start(60)
+        self.tm = theme.vis_timer(self, 60, self._tick)                 # 100.37.1: الحركة والودجت ظاهر بس
 
     def _tick(self):
         self.t += 0.08; self.update()

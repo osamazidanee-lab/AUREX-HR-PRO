@@ -230,7 +230,7 @@ class EmployeeReportDialog(QDialog):
     def edit(self):
         e = self.repo.employee(self.emp["id"]) if hasattr(self.repo, "employee") else self.emp
         if pages.EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"), self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
-            self.emp = next((x for x in self.repo.employees() if x["id"] == self.emp["id"]), self.emp); self.load()
+            self.emp = _active_emp(self.repo, self.emp["id"]) or self.emp; self.load()
 
     def manual(self):
         if pages.ManualPunchDialog(self.repo).exec() == QDialog.Accepted:
@@ -245,14 +245,14 @@ def sheet_html(repo, emp, a, b):
     """كشف الدوام — تصميم 10.11.0: سطر الموظف والوردية، بطاقات (حضور، غياب، تأخير، إجازات، إضافي، ساعات)، جدول الأيام بشارات الحالة."""
     from . import pdf
     shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x["active"]), None)
-    pats = {x["id"]: x for x in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}
     devs = {d["id"]: d["name"] for d in repo.devices()}
-    ps = repo.punches(a.isoformat() + " 00:00:00", A.extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00"))
+    c = A.range_ctx(repo, a, b, emp)                  # 100.37.1: نفس مدخلات الرواتب (الجدول الذكي، المشاوير)
+    ps = repo.punches(c["p_from"], c["p_to"])
     mine = [p for p in ps if p["code"] == emp["code"]]
     src = {}
     for p in mine:
         src.setdefault(str(p["ts"])[:10], "يدوي" if p.get("source") == "manual" else ("جوال" if p.get("source") == "mobile" else devs.get(p.get("device_id"), "")))
-    rows, st = A.range_rows(A.resolver(emp, shifts, pats, dflt), [p["ts"] for p in mine], a, b, hol, None, repo.leave_map().get(emp["id"]))
+    rows, st = A.ctx_rows(c, emp, [p["ts"] for p in mine], a, b)
     sh = shifts.get(emp.get("shift_id")) or dflt or {}
     shift_txt = "%s \u200e%s – %s\u200e" % (sh.get("name", ""), sh.get("start_t", ""), sh.get("end_t", "")) if sh else ""
     try:
@@ -297,10 +297,9 @@ def daily_sheet_html(repo, day=None):
     from .more import _raw_table
     from .pages import _month_title
     day = day or date.today()
-    shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x["active"]), None)
-    pats = {x["id"]: x for x in repo.patterns()}; hol = {h["day"]: h["name"] for h in repo.holidays()}; lm = repo.leave_map()
     devs = {d["id"]: d["name"] for d in repo.devices()}; depts = {d["id"]: d["name_ar"] for d in repo.departments()}
-    ps = repo.punches(day.isoformat() + " 00:00:00", A.extend_end((day + timedelta(days=1)).isoformat() + " 00:00:00"))
+    c = A.range_ctx(repo, day, day)                   # 100.37.1: نفس مدخلات الرواتب (الجدول الذكي، المشاوير)
+    ps = repo.punches(c["p_from"], c["p_to"])
     by = {}
     for p in ps:
         by.setdefault(p["code"], []).append(p)
@@ -308,7 +307,7 @@ def daily_sheet_html(repo, day=None):
     emps = repo.employees()
     for i, e in enumerate(emps, 1):
         mine = by.get(e["code"], [])
-        r = A.range_rows(A.resolver(e, shifts, pats, dflt), [p["ts"] for p in mine], day, day, hol, None, lm.get(e["id"]))[0][0]
+        r = A.ctx_rows(c, e, [p["ts"] for p in mine], day, day)[0][0]
         k = r["kind"]; src = ""
         if mine:
             p0 = sorted(mine, key=lambda x: str(x["ts"]))[0]
@@ -337,8 +336,16 @@ def daily_sheet_html(repo, day=None):
     return pdf.page("تقرير الحضور اليومي", body, sub, "", "الأوقات من أجهزة البصمة والجوال")
 
 
+def _active_emp(repo, emp_id):
+    """100.37.1: سطر موظف نشط واحد (repo.employee) بدل تحميل وفك تشفير كل الموظفين للبحث عن واحد — نفس النتيجة القديمة."""
+    if hasattr(repo, "employee"):
+        e = repo.employee(emp_id)
+        return e if e is not None and e.get("active", 1) else None
+    return next((e for e in repo.employees() if e["id"] == emp_id), None)
+
+
 def open_employee_report(parent, repo, emp_id, a=None, b=None, lc=None, can=None):
-    emp = next((e for e in repo.employees() if e["id"] == emp_id), None)
+    emp = _active_emp(repo, emp_id)
     if emp:
         EmployeeReportDialog(parent, repo, emp, a, b, lc, can).exec()
 
