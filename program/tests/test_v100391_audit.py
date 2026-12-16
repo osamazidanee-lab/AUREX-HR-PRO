@@ -295,6 +295,7 @@ def test_menu_scrolls_instead_of_cutting_on_small_screen():
 def test_settings_nav_titles_fit_in_english():
     """«Language and region» و«Notifications and sounds» كانوا ينقصّوا بقائمة الإعدادات."""
     from PySide6.QtGui import QFont, QFontMetrics
+    from PySide6.QtWidgets import QWidget
     from test_v100350 import _win, _close
     from zkdesk.gui import setcenter
 
@@ -307,12 +308,22 @@ def test_settings_nav_titles_fit_in_english():
                 f = QFont(row.t.font()); px = float(row.t.styleSheet().split("font-size:")[1].split("px")[0])
                 f.setPixelSize(int(round(px))); f.setBold(True)
                 if QFontMetrics(f).horizontalAdvance(row.t.text()) > row.t.width() + 2:
-                    bad.append((row.t.text(), row.t.width()))
+                    bad.append((row.t.text(), row.t.width(), QFontMetrics(f).horizontalAdvance(row.t.text()), px, f.family(), row.width(),
+                                [(type(x).__name__, x.width()) for x in row.findChildren(QWidget) if x.isVisible()][:6]))
             b.hide()
             return bad
         finally:
             _close(w)
     assert not _with_lang("en", run)
+
+
+def _widest(root, n=14):
+    """تشخيص: أعرض العناصر الظاهرة (لمعرفة شو اللي بيفرض العرض لو فشل الاختبار على جهاز ثاني)."""
+    from PySide6.QtWidgets import QWidget, QApplication
+    xs = [x for x in root.findChildren(QWidget) if x.isVisible() and x.minimumSizeHint().width() > 250]
+    xs.sort(key=lambda x: -x.minimumSizeHint().width())
+    return [QApplication.font().family(), QApplication.font().pointSizeF()] + [
+        (type(x).__name__, x.objectName(), x.minimumSizeHint().width(), (x.text()[:30] if hasattr(x, "text") and callable(x.text) else "")) for x in xs[:n]]
 
 
 def test_employees_header_fits_1366():
@@ -331,7 +342,7 @@ def test_employees_header_fits_1366():
                 assert c.width() >= c.minimumWidth()
             hb = [b for b in pg.findChildren(QPushButton) if b.parentWidget() is not None and type(b.parentWidget()).__name__ == "_HeroBtns" and b.isVisible()]
             assert hb and all(b.width() + 2 >= b.sizeHint().width() for b in hb), [(b.text(), b.width(), b.sizeHint().width()) for b in hb]
-            assert pg.minimumSizeHint().width() <= 1366 - 80, pg.minimumSizeHint().width()   # بيساع شاشة 1366 بلا مسطرة أفقية
+            assert pg.minimumSizeHint().width() <= 1366 - 80, (pg.minimumSizeHint().width(), _widest(pg))   # بيساع شاشة 1366 بلا مسطرة أفقية
         finally:
             _close(w)
     _with_lang("ar", run); _with_lang("en", run)
