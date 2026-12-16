@@ -892,6 +892,52 @@ def dev_scope(dev):
     return ids or None
 
 
+# 100.39.1: جوال المدير المرتبط بحساب بيتبع صلاحيات الحساب الحالية مع كل طلب (قبل كانت تنسخ مرة وحدة وقت الربط:
+# حساب موقوف أو محذوف كان جواله يضل يوافق، وصلاحية «requests» كانت تسمح باعتماد السلف والإضافي حتى لو الحساب ممنوع منهم).
+ACCOUNT_OFF_MSG = "الحساب المرتبط بهذا الجوال موقوف أو محذوف — راجع المدير"
+# نوع الطلب ← (صلاحيات البرنامج، أي وحدة تكفي)، (أقسام لازم ما يكون ممنوع عنها «اعتماد»)
+KIND_NEED = {"leaves": (("leaves.approve",), ("leaves",)), "errands": (("leaves.approve",), ("leaves",)),
+             "loans": (("loans",), ("loans",)), "ots": (("adjust",), ("overtime", "adjust")),
+             "fixes": (("automation",), ()), "swaps": (("automation",), ()), "asks": (("automation",), ())}
+
+
+def dev_account(repo, dev):
+    """حساب البرنامج المرتبط بالجوال (قاموس) أو None لجوال بلا حساب. حساب موقوف/محذوف = 403."""
+    u = (dev or {}).get("account") or ""
+    if not u:
+        return None
+    try:
+        r = repo.db.one("SELECT * FROM users WHERE username=?", (u,))
+    except Exception:
+        return None                                    # القاعدة مش متاحة لحظياً: ما منقفل الجوال على خطأ اتصال
+    if not r or not int(r.get("active") or 0):
+        raise ApiError(403, ACCOUNT_OFF_MSG)
+    return dict(r)
+
+
+def cap_dev(dev, user):
+    """صلاحيات ونطاق الجوال ∩ صلاحيات ونطاق الحساب الحاليين."""
+    if user is None:
+        return dev
+    allow = set(account_mgr_perms(user))
+    d = dict(dev); d["perms"] = [k for k in dev_perms(dev) if k in allow]
+    us, ds = _perms.scope(user), dev_scope(dev)
+    if us:
+        d["depts"] = sorted(us & ds) if ds else sorted(us)
+        if not d["depts"]:                             # ما في تقاطع بين أقسام الجوال وأقسام الحساب الحالية
+            raise ApiError(403, "أقسام حسابك تغيّرت وما عاد في قسم مشترك مع هذا الجوال — راجع المدير")
+    return d
+
+
+def kind_ok(user, kind):
+    """هل الحساب بيقدر يعتمد هالنوع من الطلبات من البرنامج نفسه؟ جوال بلا حساب = حسب صلاحيات الجوال بس."""
+    if user is None:
+        return True
+    keys, secs = KIND_NEED.get(kind, ((), ()))
+    g = _perms.parse(user)
+    return any(_perms.can(g, k) for k in keys) and all(_perms.act_ok(g, x, "approve") for x in secs)
+
+
 def dev_perms(dev):
     """صلاحيات جوال المدير. بلا تحديد = كل شيء (الأجهزة المرتبطة قبل 100.16.1 تبقى كما هي)."""
     p = (dev or {}).get("perms")
@@ -1101,8 +1147,9 @@ def alerts_data(repo, now=None):
     return out
 
 
-def inbox_data(repo, money=True):
-    """كل ما ينتظر قرار المدير بمكان واحد: إجازات، مشاوير، سلف، تصحيح بصمة، تبديل وردية، طلبات للإدارة."""
+def inbox_data(repo, money=True, user=None):
+    """كل ما ينتظر قرار المدير بمكان واحد: إجازات، مشاوير، سلف، تصحيح بصمة، تبديل وردية، طلبات للإدارة.
+    user (100.39.1): حساب الجوال — الأنواع اللي ما بيقدر يعتمدها بتطلع فاضية."""
     from . import hrx
     names = {e["id"]: e["name"] for e in repo.employees(False)}
     er = errands.board(repo)
@@ -1118,6 +1165,9 @@ def inbox_data(repo, money=True):
     from . import otreq                                 # 100.38.0: طلبات الإضافي (خارج count: تطبيقات المدير القديمة ما بتعرضها)
     out["ots"] = [{"id": r["id"], "emp": names.get(r["emp_id"], "؟"), "day": r["day"], "hours": r["hours"], "note": r["note"], "created": r["created"]}
                   for r in otreq.requests(repo, "pending") if r["emp_id"] in names]
+    for k in KIND_NEED:
+        if not kind_ok(user, k):
+            out[k] = []
     out["count"] = sum(len(out[k]) for k in ("leaves", "errands", "loans", "fixes", "swaps", "asks"))
     return out
 
@@ -1135,12 +1185,14 @@ def _errand_emp(repo, rid):
     return r["emp_id"] if r else None
 
 
-def inbox_decide(repo, kind, rid, approve, by, reply=""):
+def inbox_decide(repo, kind, rid, approve, by, reply="", user=None):
     """قرار موحّد. يرجع False إن كان الطلب مُعالجاً من قبل (idempotent)."""
     from . import hrx
     label = {"leaves": "طلب إجازة", "errands": "مشوار", "loans": "طلب سلفة", "fixes": "تصحيح بصمة", "swaps": "تبديل وردية", "asks": "طلب للإدارة", "ots": "طلب إضافي"}.get(kind)
     if not label:
         raise ApiError(404, "نوع طلب غير معروف")
+    if not kind_ok(user, kind):
+        raise ApiError(403, "حسابك ما عنده صلاحية اعتماد %s" % label)
     try:
         if kind == "leaves":
             l = next((x for x in repo.leaves() if x["id"] == rid), None)
@@ -2324,6 +2376,8 @@ def livewait(v):
 
 def _mgr_route(st, did, dev, method, path, q, data, J):
     """طلبات تطبيق المدير بعد التحقق من التوقيع (فُصلت في 100.36.0 لتُستعمل أيضاً من /batch)."""
+    acct = dev_account(st.repo, dev)                                     # 100.39.1: صلاحيات الحساب الحالية مش وقت الربط
+    dev = cap_dev(dev, acct)
     repo = unscoped(st.repo, dev_scope(dev))                              # 100.30.1 (F16): جوال مقيّد بأقسام حسابه
     money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
     if method == "POST" and path == API + "/pin-reset/request":
@@ -2366,14 +2420,14 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
     if method == "POST" and path == API + "/backup":
         dev_need(dev, "backup"); return J(start_backup(repo, by))
     if method == "GET" and path == API + "/inbox":
-        dev_need(dev, "requests"); return J(inbox_data(repo, money))
+        dev_need(dev, "requests"); return J(inbox_data(repo, money, acct))
     if method == "POST" and path.startswith(API + "/inbox/"):
         dev_need(dev, "requests")
         parts = path[len(API) + 7:].split("/")
         act = data.get("action")
         if len(parts) != 2 or not parts[1].isdigit() or act not in ("approve", "reject"):
             raise ApiError(400, "طلب غير صالح")
-        ok = inbox_decide(repo, parts[0], int(parts[1]), act == "approve", by, data.get("reply", ""))
+        ok = inbox_decide(repo, parts[0], int(parts[1]), act == "approve", by, data.get("reply", ""), acct)
         return J({"ok": True} if ok else {"ok": True, "already": True})
     if method == "POST" and path == API + "/announce":
         dev_need(dev, "announce")
@@ -2440,6 +2494,8 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         act = data.get("action")
         if act not in ("approve", "reject"):
             raise ApiError(400, "إجراء غير معروف")
+        if not kind_ok(acct, "errands"):
+            raise ApiError(403, "حسابك ما عنده صلاحية اعتماد المشاوير")
         if getattr(repo, "scope", None) and _errand_emp(repo, rid) is not None:
             _scope_need(repo, _errand_emp(repo, rid))
         if not errands.decide(repo, rid, act == "approve", "mobile:" + dev["name"]):
