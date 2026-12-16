@@ -57,8 +57,7 @@ def test_royal_nav_tabs_search_badges_and_favorites():
         gi = next(i for i, (_n, items) in enumerate(w.nav_items) if any(k == "payroll" for k, *_ in items))
         nav = navroyal.RoyalNav(w, gi); nav.show_group(gi); qa.processEvents()
         items = w.nav_items[gi][1]
-        assert len(nav.tiles) == len(items) - 1                       # الكبيرة (كشف الرواتب) مش مكرّرة
-        assert all(t.key != "payroll" for t in nav.tiles)
+        assert [t.key for t in nav.tiles].count("payroll") == 1 and len(nav.tiles) == len(items)   # 100.39.0 (شكل 2): كل الصفحات أيقونات، بلا تكرار
         assert {t.key: t.badge.text() for t in nav.tiles}.get("ledger") == "جديد"
         nav._filter("الزيادات"); vis = [t.key for t in nav.tiles if not t.isHidden()]
         assert vis == ["raises"]
@@ -191,11 +190,14 @@ def test_royal_nav_hero_is_searchable_and_data_cached():
     try:
         gi = next(i for i, (_n, items) in enumerate(w.nav_items) if any(k == "payroll" for k, *_ in items))
         nav = navroyal.RoyalNav(w, gi); nav.show_group(gi); qa.processEvents()
-        assert nav.hero_key == "payroll"
-        nav.q.setText("كشف الرواتب"); assert not nav.hero.isHidden()
+        pay = next(t for t in nav.tiles if t.key == "payroll")
+        nav.q.setText("كشف الرواتب"); assert not pay.isHidden()
         opened = []; w.open = lambda k: opened.append(k); nav._enter(); assert opened == ["payroll"]
         nav2 = navroyal.RoyalNav(w, gi); nav2.show_group(gi)
-        nav2.q.setText("الزيادات"); assert nav2.hero.isHidden()
+        nav2.q.setText("الزيادات"); assert next(t for t in nav2.tiles if t.key == "payroll").isHidden()
+        # كل صفحة بالشريط لها قسم بالقائمة (لا صفحة ضايعة)
+        for g2, (_n, its) in enumerate(w.nav_items):
+            assert sum(len(x) for _s, x in navroyal.sections(its)) == len(its)
         n = []
         assert navroyal._cached(w, "x", lambda: n.append(1) or 5) == 5 and navroyal._cached(w, "x", lambda: n.append(1) or 6) == 5 and n == [1]
         nav2.close()
