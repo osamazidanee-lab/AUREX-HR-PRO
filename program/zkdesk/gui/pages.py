@@ -526,15 +526,32 @@ def QApplication_restore():
 
 
 # ------------------------------------------------------------------ تصدير
-def _table_html(title, headers, rows):
+def _table_html(title, headers, rows, widths=None):
     from . import pdf
     total = bool(rows) and "الإجمالي" in [str(c) for c in rows[-1][:3]]
-    return pdf.page(title, pdf.table(headers, rows, total))
+    return pdf.page(title, pdf.table(headers, rows, total, widths=widths))
 
 
-def save_pdf(path, title, headers, rows):
+def save_pdf(path, title, headers, rows, widths=None):
     from . import pdf
-    pdf.write(path, _table_html(title, headers, rows), len(headers) > 7)
+    pdf.write(path, _table_html(title, headers, rows, widths), len(headers) > 7)
+
+
+def report_layout(parent, title, headers, rows, name=""):
+    """100.41.0: شكل التقرير من إعدادات «التقارير» (الأعمدة وترتيبها وعرضها وسطر المجموع) + مين مسموح يشوفه.
+    يرجع (الأعمدة، الصفوف، العروض) أو None لو المستخدم ممنوع (وبيبيّن رسالة)."""
+    try:
+        from .. import replayout
+        key = replayout.key_for(name, title)
+        if key is None or _ACTIVE_REPO is None:
+            return headers, rows, None
+        if not replayout.allowed(_ACTIVE_REPO, key):
+            say(parent, "هذا التقرير غير مسموح لدورك — راجع مدير النظام (الإعدادات ← التقارير).", True, "صلاحيات"); return None
+        return replayout.apply(_ACTIVE_REPO, key, headers, rows)
+    except Exception:
+        import logging
+        logging.getLogger(__name__).exception("report layout")
+        return headers, rows, None
 
 
 def selected_only(parent, rows):
@@ -564,8 +581,12 @@ def print_table(parent, title, headers, rows):
     if not rows:
         return say(parent, "لا يوجد بيانات للطباعة.", True)
     rows = selected_only(parent, rows)
+    lay = report_layout(parent, title, headers, rows)
+    if lay is None:
+        return None
+    headers, rows, wd = lay
     from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-    doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows))
+    doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows, wd))
     pr = QPrinter(QPrinter.HighResolution); pick_printer(pr); pr.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
     dlg = QPrintDialog(pr, parent)
     if dlg.exec() == QPrintDialog.Accepted:
@@ -579,6 +600,10 @@ def export_pdf(parent, title, headers, rows, name="report"):
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
     rows = selected_only(parent, rows)
+    lay = report_layout(parent, title, headers, rows, name)
+    if lay is None:
+        IMAGE_MODE[0] = None; return None
+    headers, rows, wd = lay
     if IMAGE_MODE[0]:
         mode, IMAGE_MODE[0] = IMAGE_MODE[0], None
         from . import hrplus
@@ -587,15 +612,15 @@ def export_pdf(parent, title, headers, rows, name="report"):
     if not path:
         return None
     try:
-        path = path if path.lower().endswith(".pdf") else path + ".pdf"; save_pdf(path, title, headers, rows)
+        path = path if path.lower().endswith(".pdf") else path + ".pdf"; save_pdf(path, title, headers, rows, wd)
     except Exception as e:
         return say(parent, "تعذّر التصدير: %s" % e, True)
     say(parent, "تم الحفظ:\n%s" % path); return path
 
 
-def _xlsx(path, headers, rows, title):
+def _xlsx(path, headers, rows, title, widths=None):
     from . import pdf
-    export.to_xlsx(path, headers, rows, title, pdf.company())
+    export.to_xlsx(path, headers, rows, title, pdf.company(), widths)
 
 
 def export_xlsx(parent, title, headers, rows, name="report"):
@@ -605,11 +630,15 @@ def export_xlsx(parent, title, headers, rows, name="report"):
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
     rows = selected_only(parent, rows)
+    lay = report_layout(parent, title, headers, rows, name)
+    if lay is None:
+        return None
+    headers, rows, wd = lay
     path, _ = QFileDialog.getSaveFileName(parent, "تصدير Excel", name, "Excel (*.xlsx)")
     if not path:
         return None
     try:
-        path = path if path.lower().endswith(".xlsx") else path + ".xlsx"; _xlsx(path, headers, rows, title)
+        path = path if path.lower().endswith(".xlsx") else path + ".xlsx"; _xlsx(path, headers, rows, title, wd)
     except Exception as e:
         return say(parent, "تعذّر التصدير: %s" % e, True)
     say(parent, "تم الحفظ:\n%s" % path); return path
@@ -619,17 +648,21 @@ def export_table(parent, title, headers, rows, name="report"):
     """زر تصدير موحّد (صيغة واحدة تُختار من مربع الحفظ) — ما زال مستعملاً بأماكن لا تحتاج أزرار منفصلة."""
     if hasattr(parent, "can") and not parent.can("export"):
         say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات"); return None
+    lay = report_layout(parent, title, headers, rows, name)
+    if lay is None:
+        return None
+    headers, rows, wd = lay
     path, flt = QFileDialog.getSaveFileName(parent, "تصدير", name, "Excel (*.xlsx);;PDF (*.pdf);;CSV (*.csv)")
     if not path:
         return None
     try:
         low = path.lower()
         if low.endswith(".pdf") or "PDF" in flt and "." not in os.path.basename(path):
-            path = path if low.endswith(".pdf") else path + ".pdf"; save_pdf(path, title, headers, rows)
+            path = path if low.endswith(".pdf") else path + ".pdf"; save_pdf(path, title, headers, rows, wd)
         elif low.endswith(".csv"):
             export.to_csv(path, headers, rows)
         else:
-            path = path if low.endswith(".xlsx") else path + ".xlsx"; _xlsx(path, headers, rows, title)
+            path = path if low.endswith(".xlsx") else path + ".xlsx"; _xlsx(path, headers, rows, title, wd)
     except Exception as e:
         say(parent, "تعذّر التصدير: %s" % e, True); return None
     say(parent, "تم الحفظ:\n%s" % path); return path
@@ -1548,6 +1581,15 @@ class TimePick(QWidget):
         self.h.setCurrentIndex(t.hour()); self.m.setCurrentIndex(t.minute()); self._hint(t)
 
 
+def _ot_default():
+    """100.41.0: معامل الإضافي للوردية الجديدة من «النظام المالي» (افتراضي 1.5)."""
+    r = _ACTIVE_REPO
+    try:
+        return float(r.num_setting("ot_weekday_default", 1.5) or 1.5) if r is not None else 1.5
+    except Exception:
+        return 1.5
+
+
 class ShiftDialog(QDialog):
     def __init__(self, shift=None):
         super().__init__(); self.setWindowTitle(T("وردية")); fit_window(self, 420, 420, margin=24, min_w=0, min_h=0); s = shift or {}; f = rtl_form(QFormLayout(self))
@@ -1567,7 +1609,7 @@ class ShiftDialog(QDialog):
             self.info.setText(T("المدة: ") + T(hrplus.shift_info(self.start.time().toString("HH:mm"), self.end.time().toString("HH:mm"))))
         self.start.timeChanged.connect(upd); self.end.timeChanged.connect(upd)
         self.grace, self.brk = QSpinBox(), QSpinBox(); self.grace.setMaximum(240); self.brk.setMaximum(480); self.grace.setValue(int(s.get("grace_min", 10))); self.brk.setValue(int(s.get("break_min", 0)))
-        self.ot = QDoubleSpinBox(); self.ot.setRange(0, 5); self.ot.setSingleStep(0.25); self.ot.setDecimals(2); self.ot.setValue(float(s.get("ot_mult", 1.5) if s.get("ot_mult") is not None else 1.5))
+        self.ot = QDoubleSpinBox(); self.ot.setRange(0, 5); self.ot.setSingleStep(0.25); self.ot.setDecimals(2); self.ot.setValue(float(s.get("ot_mult", 1.5) if s.get("ot_mult") is not None else _ot_default()))
         self.ot.setSpecialValueText(T("0 — يدوي"))                 # 100.32.0: صفر = الإضافي لا يُحسب تلقائياً (يُدخل يدوياً بالرواتب)
         self.ot_hint = QLabel(T("0 = الإضافي ما بينحسب تلقائياً من البصمات (بتدخله يدوي بالرواتب) · 1.5 = ساعة الإضافي بساعة ونص من الأجر"))
         self.ot_hint.setObjectName("hint"); self.ot_hint.setWordWrap(True)
@@ -2852,7 +2894,7 @@ class PayrollPage(Page):
             self.res = res
             self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["absent"] + x["s"]["unpaid_days"], x["s"]["ot"],
                           x["pay"]["gross"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"],
-                          x["pay"]["deduct"], x["pay"]["other_deduct"], x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
+                          x["pay"]["deduct"], round(x["pay"]["other_deduct"] + x["pay"].get("late_ded", 0), 2), x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
             fill(self.t, self.data); self._paint_cols()
             lock = ""
             try:
@@ -3066,6 +3108,11 @@ class PayrollPage(Page):
         if not self.need("export"):
             return
         e = self.res[i]["emp"]; year = self.m.currentText()[:4]
+        try:                                             # 100.41.0: سنة مالية تبدأ بشهر غير كانون الثاني
+            from .. import finrules
+            year = str(finrules.fiscal_year(self.repo, date(int(year), int(self.m.currentText()[5:7]), 1))[0].year)
+        except Exception:
+            pass
         path, _ = QFileDialog.getSaveFileName(self, "قسيمة سنوية", "payslip_%s_%s.pdf" % (e["code"], year), "PDF (*.pdf)")
         if not path:
             return
@@ -3137,7 +3184,9 @@ def _slip_rows(x):
     مستخدمة في قسيمة PDF (save_slip) وفي جدول "تفاصيل الراتب الشهري" على الشاشة (PayrollPage.details) معاً."""
     s, p = x["s"], x["pay"]
     return [("الأساسي / أجر الساعات", p["gross"]), ("خصم الغياب والإجازة بدون راتب", -p["deduct"]), ("بدل غلاء معيشة", p.get("cola", 0)), ("البدلات", p["allow"] - p.get("cola", 0)), ("أجر الإضافي الآلي (%g س × %g)" % (s["ot"], p["ot_rate"]), p["ot_pay"]),
-            ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])]
+            ("إضافي يدوي (%g س)" % p["ot_manual_hours"], p["ot_manual"]), ("المكافآت", p["bonus"]), ("الخصومات", -p["other_deduct"]), ("قسط السلفة", -p["loan"]), ("التأمين", -p["ins"]), ("الضريبة", -p["tax"])] + \
+        ([("خصم التأخير (%d د)" % s.get("late_min", 0), -p["late_ded"])] if p.get("late_ded") else []) + \
+        ([("تقريب الصافي", p["round_diff"])] if p.get("round_diff") else [])        # 100.41.0: النظام المالي
 
 
 _DEPT_MEMO = [None, 0.0, None]                     # (repo, وقت القراءة، الأقسام)
@@ -3308,7 +3357,7 @@ def slip_html(month, x, company="", extra=None):
     body = pdf.grid([("اسم الموظف", e["name"]), ("رقم الموظف / البصمة", "%s / %s" % (e["code"], e.get("device_uid") or e["code"])),
                      ("القسم / المسمى", " / ".join(v for v in (_dept_name(e), e.get("job_title") or "") if v)),
                      ("تاريخ التعيين", e.get("hire_date") or ""), ("نوع الراتب", "شهري · %d يوم" % s.get("work_days", 0) if e.get("salary_type") == "monthly" else "بالساعة"),
-                     ("طريقة الصرف", {"bank": "تحويل بنكي", "cash": "نقداً", "cheque": "شيك"}.get(e.get("pay_method") or "bank", "تحويل بنكي"))])
+                     ("طريقة الصرف", {"bank": "تحويل بنكي", "cash": "نقداً", "cheque": "شيك", "wallet": "محفظة إلكترونية"}.get(e.get("pay_method") or "bank", "تحويل بنكي"))])
     body += pdf.tiles([("%d/%d" % (s["present"], s.get("work_days", 0)), "أيام الدوام", "blue"), (s["absent"], "غياب", "red"),
                        ("%d د" % s["late_min"], "تأخير (%d مرات)" % s.get("late_days", 0), "amber"), (s["leave_days"], "إجازة", "green"),
                        ("%g س" % s["ot"], "عمل إضافي", "violet")])
@@ -3430,8 +3479,16 @@ def payroll_html(month, items, title=None):
             ("الساعات", lambda x: x["s"]["hours"], True), ("إضافي (س)", lambda x: x["s"]["ot"], True), ("غياب", lambda x: x["s"]["absent"] + x["s"]["unpaid_days"], True),
             ("الأساسي", lambda x: x["pay"]["gross"], True), ("خصم الغياب", lambda x: x["pay"]["deduct"], True), ("أجر الإضافي", lambda x: x["pay"]["ot_pay"], True),
             ("إضافي يدوي", lambda x: x["pay"]["ot_manual"], True), ("بدلات", lambda x: x["pay"]["allow"], True), ("مكافآت", lambda x: x["pay"]["bonus"], True),
-            ("خصومات", lambda x: x["pay"]["other_deduct"], True), ("قسط سلفة", lambda x: x["pay"]["loan"], True), ("تأمين", lambda x: x["pay"]["ins"], True),
+            ("خصومات", lambda x: round(x["pay"]["other_deduct"] + x["pay"].get("late_ded", 0), 2), True), ("قسط سلفة", lambda x: x["pay"]["loan"], True), ("تأمين", lambda x: x["pay"]["ins"], True),
             ("ضريبة", lambda x: x["pay"]["tax"], True), ("الصافي", lambda x: x["pay"]["net"], True)]
+    try:                                                 # 100.41.0: الأعمدة وترتيبها من إعدادات «التقارير»
+        from .. import replayout
+        if _ACTIVE_REPO is not None:
+            cols = [cols[i] for i in replayout.apply_cols(_ACTIVE_REPO, "payroll", [c[0] for c in cols])]
+            if cols[0][0] != "الموظف" and any(c[0] == "الموظف" for c in cols):     # عمود الاسم أول دائماً (عناوين الأقسام والمجاميع فيه)
+                cols = [c for c in cols if c[0] == "الموظف"] + [c for c in cols if c[0] != "الموظف"]
+    except Exception:
+        pass
     keep = [c for c in cols if not c[2] or c[0] in ("الأساسي", "الصافي") or any(abs(float(c[1](x) or 0)) > 0.004 for x in items)]
     num = lambda v: "{:,.2f}".format(v) if isinstance(v, float) else str(v)
     groups = {}
@@ -3449,7 +3506,14 @@ def payroll_html(month, items, title=None):
             rows.append(tuple(("<b>%s</b>" % num(float(v))) if c[0] == "الصافي" else (num(float(v)) if c[2] and isinstance(v, (int, float)) and c[0] not in ("الساعات", "إضافي (س)", "غياب") else str(v))
                               for c, v in zip(keep, vals)))
         rows.append(("<b>مجموع %s (%d)</b>" % (pdf.esc(dn), len(groups[dn])),) + tuple(("<b>%s</b>" % num(sub[j])) if keep[j][2] else "" for j in range(1, len(keep))))
-    rows.append(("المجموع",) + tuple(num(grand[j]) if keep[j][2] else "" for j in range(1, len(keep))))
+    show_total = True
+    try:
+        from .. import replayout
+        show_total = _ACTIVE_REPO is None or replayout.layout(_ACTIVE_REPO, "payroll")["total"]
+    except Exception:
+        pass
+    if show_total:
+        rows.append(("المجموع",) + tuple(num(grand[j]) if keep[j][2] else "" for j in range(1, len(keep))))
     body = pdf.tiles([(len(items), "موظف", "blue"), ("{:,.0f}".format(sum(x["pay"]["gross"] for x in items)), "إجمالي الأساسي", "teal"),
                       ("{:,.0f}".format(sum(x["pay"]["deduct"] + x["pay"]["other_deduct"] + x["pay"]["loan"] + x["pay"]["ins"] + x["pay"]["tax"] for x in items)), "إجمالي الاستقطاعات", "red"),
                       ("{:,.0f}".format(sum(x["pay"]["net"] for x in items)), "إجمالي الصافي", "green")])
@@ -3461,11 +3525,17 @@ def payroll_html(month, items, title=None):
 def annual_slip_html(repo, year, emp, company=""):
     """قسيمة راتب سنوية: سطر لكل شهر (من يناير حتى الشهر الحالي) + المجاميع."""
     from . import pdf
-    today = date.today(); last = 12 if int(year) < today.year else today.month
+    today = date.today()
+    try:                                                 # 100.41.0: السنة المالية من «النظام المالي» (افتراضي كانون الثاني)
+        from .. import finrules
+        m0 = finrules.fiscal_start(repo)
+    except Exception:
+        m0 = 1
+    months = ["%04d-%02d" % (int(year) + (m0 - 1 + k) // 12, (m0 - 1 + k) % 12 + 1) for k in range(12)]
+    months = [m for m in months if m <= today.strftime("%Y-%m")]
     rows, tot, empty = [], [0.0] * 6, 0
     hired = str(emp.get("hire_date") or "")[:7]
-    for m in range(1, last + 1):
-        month = "%s-%02d" % (year, m)
+    for month in months:
         if hired and month < hired:                      # قبل التعيين: لا يُعرض أصلاً
             continue
         res = A.month_all(repo, month, emp["id"])
@@ -3490,7 +3560,8 @@ def annual_slip_html(repo, year, emp, company=""):
     if empty:
         body += "<p style='color:#64748B;font-size:7.5pt'>الأشهر المكتوب عندها «لا توجد بيانات دوام» لم تُحتسب بالمجموع (لا بصمات ولا إجازات مسجلة لها).</p>"
     body += "<br>" + pdf.net_box("صافي رواتب السنة", "{:,.2f}".format(tot[5]), pdf.words(tot[5])) + pdf.sig_lines(["توقيع الموظف", "المحاسب", "الختم والاعتماد"])
-    return pdf.page("قسيمة راتب سنوية", body, "سنة %s" % year, company, "هذه القسيمة سرية وخاصة بالموظف")
+    sub = ("سنة %s" % year) if m0 == 1 or not months else ("السنة المالية %s ← %s" % (months[0], months[-1]))
+    return pdf.page("قسيمة راتب سنوية", body, sub, company, "هذه القسيمة سرية وخاصة بالموظف")
 
 
 def save_slip(path, month, x, company=""):

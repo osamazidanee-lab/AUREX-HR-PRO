@@ -13,27 +13,44 @@ from . import theme
 from .empui import Switch
 
 # (المفتاح، أيقونة خطية من design2، العنوان، الشرح، جديد؟)
+# 100.41.0: الأقسام مرتّبة بأربع مجموعات (عام، العمل، الأمان، النظام) — رأس كل مجموعة فوق أول قسم فيها.
 SECTIONS = (("overview", "home", "نظرة عامة", "حالة النظام وأهم الإعدادات", False),
             ("customize", "grid", "تخصيص الواجهة", "رتّب الشاشة وأضف بطاقات", True),
             ("appearance", "sun", "المظهر والألوان", "نهاري، ليلي، التصاميم", False),
-            ("region", "globe", "اللغة والمنطقة", "اللغة، الوقت، العملة", True),
-            ("prefs", "lock", "الأمان والقفل", "القفل، الإغلاق، التشغيل", False),
+            ("region", "globe", "اللغة والمنطقة", "اللغة، الوقت، العملة", False),
             ("alerts", "bell", "الإشعارات والأصوات", "الصوت، التذكير، التأخير", False),
-            ("attendance", "clockin", "الدوام والحضور", "الورديات، الإجازات، السحب", True),
+            ("attendance", "clockin", "الدوام والحضور", "الورديات، الإجازات، السحب", False),
+            ("finance", "money", "النظام المالي", "العملة، الضريبة، الإضافي، السلف، الاعتماد", True),
             ("payroll", "wallet", "الرواتب", "القواعد، الإقفال، الزيادات", False),
+            ("reports", "chart", "التقارير", "الأعمدة، مين بيشوف، الإرسال التلقائي", True),
             ("company", "building", "الشركة والتقارير", "الاسم، الشعار، التواصل", False),
-            ("print", "report", "الطباعة", "قوالب التقارير والترويسة", True),
+            ("print", "report", "الطباعة", "قوالب التقارير والترويسة", False),
+            ("prefs", "lock", "الأمان والقفل", "القفل، الإغلاق، التشغيل", False),
+            ("security", "shield", "المستخدمون والأمان", "الصلاحيات، السجل، الترخيص", False),
             ("sql", "db", "قاعدة البيانات والنسخ", "SQL Server، النسخ", False),
-            ("network", "net", "الشبكة والسيرفر", "الفروع، البورتات، الحماية", True),
+            ("network", "net", "الشبكة والسيرفر", "الفروع، البورتات، الحماية", False),
             ("devices", "finger", "الأجهزة والربط", "السحب، الجوال، تيليجرام", False),
             ("health", "pulse", "الفحص والصيانة", "فحص الشبكة والسرعة وإصلاح", False),
-            ("security", "shield", "المستخدمون والأمان", "الصلاحيات، السجل، الترخيص", False),
             ("about", "flag", "عن البرنامج", "الإصدار والتحديث", False))
+# المجموعة: (العنوان، أول قسم فيها). الأقسام بعده لحد أول قسم بالمجموعة اللي بعدها تابعة إلها.
+GROUPS = (("عام", "overview"), ("العمل", "attendance"), ("الأمان", "prefs"), ("النظام", "sql"))
+NAV_H, HEAD_H = 44, 30
 
+
+def group_of(key):
+    keys = [k[0] for k in SECTIONS]; i = keys.index(key); out = GROUPS[0][0]
+    for g, first in GROUPS:
+        if keys.index(first) <= i:
+            out = g
+    return out
+
+HDR_SUB = {"finance": "كل قواعد الرواتب والعملة والسلف والاعتمادات بمكان واحد",
+           "reports": "شكل كل تقرير، أعمدته، ومين بيشوفه، وإرساله التلقائي"}
 LINKS = {"company": ("company", "contactus"),
          "print": ("reportdesign", "company"),
          "attendance": ("shifts", "schedule", "roster", "leaves", "overtime", "discipline", "auto"),
          "payroll": ("rules", "payclose", "raises", "ledger", "loans", "eos"),
+         "finance": ("rules", "loans", "adjust", "overtime", "paycost"),
          "sql": ("sqlserver", "dbsettings", "backup"),
          "network": ("network", "netdiag", "secsrv", "ports", "shield", "units"),
          "health": ("health", "status", "update"),
@@ -322,22 +339,52 @@ def make_alerts(repo, changed, start_sw):
 
 # ---------------------------------------------------------------- عنصر القائمة الجانبية
 class NavRow(QWidget):
-    """سطر بالقائمة الكحلية: أيقونة بمربع، العنوان، وشارة «جديد» أو عدّاد المفعّل."""
-    def __init__(self, icon, title, sub, new=False):
-        super().__init__(); self.setAttribute(Qt.WA_TransparentForMouseEvents); self.icon = icon
-        h = QHBoxLayout(self); h.setContentsMargins(8, 4, 8, 4); h.setSpacing(10)
+    """سطر بالقائمة الكحلية: أيقونة بمربع، العنوان، وشارة «جديد» أو عدّاد المفعّل.
+    100.41.0: أول قسم بكل مجموعة بيحمل رأسها (ذهبي فوق الكحلي — نفس الشكل بالوضعين)، والتحديد/التمرير بينرسم
+    على جسم السطر بس (مش على الرأس)، فعدد عناصر القائمة = عدد الأقسام زي قبل."""
+    def __init__(self, icon, title, sub, new=False, group=""):
+        super().__init__(); self.setAttribute(Qt.WA_TransparentForMouseEvents); self.icon = icon; self._hover = False
+        outer = QVBoxLayout(self); outer.setContentsMargins(0, 0, 0, 0); outer.setSpacing(0)
+        self.head = None
+        if group:
+            self.head = QLabel(T(group)); self.head.setFixedHeight(HEAD_H); self.head.setObjectName("navgroup")
+            self.head.setAlignment(Qt.AlignVCenter | Qt.AlignLeading)
+            self.head.setStyleSheet("QLabel#navgroup{color:#F3D98B;font-weight:900;font-size:12.5px;padding:8px 12px 0 12px;background:transparent;"
+                                    "letter-spacing:0.5px}")
+            outer.addWidget(self.head)
+        self.body = QFrame(); self.body.setObjectName("navbody"); self.body.setFixedHeight(NAV_H); outer.addWidget(self.body)
+        h = QHBoxLayout(self.body); h.setContentsMargins(8, 4, 8, 4); h.setSpacing(10)
         self.ic = QLabel(); self.ic.setFixedSize(34, 34); self.ic.setAlignment(Qt.AlignCenter)
         self.t = QLabel(T(title)); self.s = QLabel(T(sub)); self.s.hide(); self.setToolTip(T(sub))
         self.new = QLabel(T("جديد"), self); self.new.setFixedHeight(18)
         self.new.setStyleSheet("border-radius:7px;padding:0 7px;font-weight:900;font-size:10.5px;background:#047857;color:#FFFFFF")   # 100.39.1: أبيض فوق أخضر فاتح كان 2.5:1
         self.cnt = QLabel("", self); self.cnt.setAlignment(Qt.AlignCenter); self.cnt.hide()
         h.addWidget(self.ic); h.addWidget(self.t, 1); h.addWidget(self.new); h.addWidget(self.cnt); self.new.setVisible(bool(new))
-        for x in (self, self.ic, self.t, self.s, self.cnt, self.new):
+        for x in (self, self.ic, self.t, self.s, self.cnt, self.new, self.body) + ((self.head,) if self.head else ()):
             x.setProperty("royal_fixed", True)               # القائمة كحلية بالوضعين
         self.set_sel(False)
 
+    def head_h(self):
+        return HEAD_H if self.head is not None else 0
+
+    def set_hover(self, on):
+        if on != self._hover:
+            self._hover = on; self._paint_body()
+
+    def _paint_body(self):
+        sel = getattr(self, "_sel", False)
+        if sel:
+            bg = ("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 rgba(243,217,139,20),stop:1 rgba(243,217,139,62));"
+                  "border-right:3px solid #F3D98B;")
+        elif self._hover:
+            bg = "background:rgba(255,255,255,14);"
+        else:
+            bg = "background:transparent;"
+        self.body.setStyleSheet("QFrame#navbody{%sborder-radius:12px}" % bg)
+
     def set_sel(self, sel):
         from . import design2
+        self._sel = sel; self._paint_body()
         self.ic.setPixmap(design2.pix(self.icon, 19, "#F3D98B", 1.9))
         self.ic.setStyleSheet("border-radius:10px;background:%s" % ("rgba(243,217,139,46)" if sel else "rgba(255,255,255,20)"))
         self._sel = sel; self._fit()
@@ -516,15 +563,16 @@ class SettingsBody(QWidget):
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.nav.setProperty("no_scrollfx", True)
         self.nav.setResizeMode(QListWidget.Adjust)            # عرض السطر يتبع عرض القائمة (وإلا خرجت شارة «جديد» عن الحافة)
         self.nav.setStyleSheet("QListWidget#setnav2{outline:0;border:none;background:transparent}"
-                               "QListWidget#setnav2::item{border-radius:12px;margin:0}"
-                               "QListWidget#setnav2::item:hover{background:rgba(255,255,255,14)}"
-                               "QListWidget#setnav2::item:selected{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 rgba(243,217,139,20),stop:1 rgba(243,217,139,62));border-right:3px solid #F3D98B}")
+                               "QListWidget#setnav2::item{border:none;margin:0;background:transparent}"
+                               "QListWidget#setnav2::item:hover{background:transparent}"
+                               "QListWidget#setnav2::item:selected{background:transparent;border:none}")
+        self.nav.setMouseTracking(True); self.nav.itemEntered.connect(self._nav_hover); self.nav.viewport().installEventFilter(self)
         sv.addWidget(self.nav, 1); root.addWidget(side)
         right = QVBoxLayout(); right.setSpacing(14); root.addLayout(right, 1)
         # ---- الرأس الأبيض
         hdr = self.hdr = _card("sethdr"); hh = QHBoxLayout(hdr); hh.setContentsMargins(22, 14, 22, 14); hh.setSpacing(12)
         from . import design2
-        ic = QLabel(); ic.setFixedSize(52, 52); ic.setAlignment(Qt.AlignCenter); ic.setPixmap(design2.pix("settings", 28, "#0E1838", 1.9))
+        ic = self.h_ic = QLabel(); ic.setFixedSize(52, 52); ic.setAlignment(Qt.AlignCenter); ic.setPixmap(design2.pix("settings", 28, "#0E1838", 1.9))
         ic.setStyleSheet("border-radius:16px;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E)"); hh.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0)
         self.h_title = QLabel(T("الإعدادات")); self.h_title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F1F5F9" if dk else "#141B3A"))
@@ -559,11 +607,14 @@ class SettingsBody(QWidget):
         # ---- الأقسام: «الأمان والقفل» و«الإشعارات» تُبنيان فوراً (نظرة عامة تربط مفاتيحهما وشريط الحفظ يتابعهما)،
         # وباقي الأقسام تُبنى عند أول فتح أو أول بحث — ففتح الإعدادات صار أسرع بثلاث مرات.
         self.keys, self.rows, self.prefs, self.alerts, self._last = [k[0] for k in SECTIONS], [], None, None, None
+        self.fin = self.rep = None
         self._built, self._areas = {}, []
         self.pages = _Pages(self)
+        heads = {first: g for g, first in GROUPS}
         for key, icon, title, sub, new in SECTIONS:
-            it = QListWidgetItem(); it.setSizeHint(QSize(250, 44)); self.nav.addItem(it)
-            row = NavRow(icon, title, sub, new); self.nav.setItemWidget(it, row); self.rows.append(row)
+            row = NavRow(icon, title, sub, new, heads.get(key, ""))
+            it = QListWidgetItem(); it.setSizeHint(QSize(250, NAV_H + row.head_h())); self.nav.addItem(it)
+            self.nav.setItemWidget(it, row); self.rows.append(row)
             sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame)
             sc.setStyleSheet("QScrollArea{background:transparent}QScrollArea>QWidget>QWidget{background:transparent}")
             self.stack.addWidget(sc); self._areas.append(sc)
@@ -574,6 +625,30 @@ class SettingsBody(QWidget):
         # 100.39.1: أول حرف بالبحث كان يبني كل الأقسام دفعة وحدة (~400ms تعليق). هلق بتنبنى قسم قسم وقت الفراغ بعد الفتح.
         self._idle = QTimer(self); self._idle.setInterval(60); self._idle.timeout.connect(self._idle_build)
         QTimer.singleShot(1500, self._idle.start)
+
+    def _nav_hover(self, item):
+        r = self.nav.row(item)
+        for i, row in enumerate(self.rows):
+            row.set_hover(i == r)
+
+    def eventFilter(self, o, e):
+        """رأس المجموعة مش زر: الضغط عليه ما بيختار القسم اللي تحته، وطلوع الماوس بيشيل التمرير."""
+        from PySide6.QtCore import QEvent
+        try:
+            vp = self.nav.viewport()
+        except RuntimeError:
+            return False
+        if o is vp:
+            if e.type() == QEvent.Leave:
+                for row in self.rows:
+                    row.set_hover(False)
+            elif e.type() in (QEvent.MouseButtonPress, QEvent.MouseButtonDblClick, QEvent.MouseButtonRelease):
+                it = self.nav.itemAt(e.position().toPoint())
+                if it is not None:
+                    row = self.rows[self.nav.row(it)]
+                    if row.head_h() and e.position().y() - self.nav.visualItemRect(it).top() < row.head_h():
+                        return True
+        return super().eventFilter(o, e)
 
     def _idle_build(self):
         try:
@@ -615,7 +690,22 @@ class SettingsBody(QWidget):
             return self._customize()
         if k == "region":
             return self._region()
+        if k == "finance":
+            from . import setfin
+            self.fin = setfin.make_finance(self.win, self.repo, self._dirty)
+            return self._with_links(self.fin, k)
+        if k == "reports":
+            from . import setfin
+            self.rep = setfin.make_reports(self.win, self.repo, self._dirty); self.rep.go = self._go
+            return self.rep
         return self._links(k)
+
+    def _with_links(self, page, k):
+        """صفحة + اختصارات الأقسام المرتبطة تحتها (نفس بطاقات LinkTile)."""
+        lk = self._links(k)
+        page.layout().insertWidget(page.layout().count() - 1, lk)
+        page._secs = getattr(page, "_secs", []) + getattr(lk, "_secs", [])
+        return page
 
     def _overview(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14); dk = _dark()
@@ -781,8 +871,18 @@ class SettingsBody(QWidget):
         self._ensure(i); self.stack.setCurrentIndex(i)
         for k, r in enumerate(self.rows):
             r.set_sel(k == i)
+        key = self.keys[i]                                  # 100.41.0: الرأس بيحمل اسم القسم المفتوح وشرحه
+        from . import design2
+        self.h_ic.setPixmap(design2.pix("settings" if key == "overview" else next(x[1] for x in SECTIONS if x[0] == key), 28, "#0E1838", 1.9))
+        if key == "overview":
+            self.h_title.setText(T("الإعدادات")); self.h_sub.setText(T("حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد"))
+        else:
+            sec = next(x for x in SECTIONS if x[0] == key)
+            self.h_title.setText(T(sec[2])); self.h_sub.setText(T(HDR_SUB.get(key, sec[3])))
 
     def _count_row(self, i):
+        if self.keys[i] == "reports":                      # مفاتيح الأعمدة مش إعدادات «مفعّلة» — بلا عدّاد
+            self.rows[i].set_count(0, 0); return
         cbs = self._built[i].findChildren(QCheckBox)
         self.rows[i].set_count(sum(1 for c in cbs if c.isChecked()), len(cbs))
 
@@ -791,7 +891,7 @@ class SettingsBody(QWidget):
             self._count_row(i)
 
     def _eds(self):
-        return [e for e in (self.prefs, self.alerts) if e is not None and hasattr(e, "saved")]
+        return [e for e in (self.prefs, self.alerts, self.fin, self.rep) if e is not None and hasattr(e, "saved")]
 
     def _n_changed(self, e):
         return sum(1 for x, y in zip(_flat(e.snapshot()), _flat(e.saved)) if x != y)
@@ -809,8 +909,10 @@ class SettingsBody(QWidget):
         """بنحفظ بس اللي تغيّر (ما بنرجّع قيم قديمة فوق تغييرات انعملت من مكان ثاني)."""
         from .pages import say
         msgs = []
+        before = [(e, e.saved) for e in self._eds() if self._n_changed(e)]
+        if before:
+            self._last = before
         if self.alerts is not None and self._n_changed(self.alerts):
-            self._last = [(e, e.saved) for e in self._eds() if self._n_changed(e)]
             self.alerts.save(only=self.alerts.saved); self.alerts.saved = self.alerts.snapshot(); msgs.append(T("الإشعارات والتنبيهات"))
             w = self.win
             if w is not None and hasattr(w, "notify"):
@@ -821,6 +923,13 @@ class SettingsBody(QWidget):
         restart = False
         if self.prefs is not None and self._n_changed(self.prefs):
             restart = save_prefs(self.prefs); self.prefs.saved = self.prefs.snapshot(); msgs.append(T("التفضيلات"))
+        for ed, name in ((self.fin, "النظام المالي"), (self.rep, "التقارير")):      # 100.41.0
+            if ed is not None and self._n_changed(ed):
+                try:
+                    ed.save()
+                except Exception as ex:
+                    say(self, T("تعذّر حفظ %s: %s") % (T(name), ex), True, "الإعدادات"); continue
+                ed.saved = ed.snapshot(); msgs.append(T(name))
         self._dirty()
         if msgs and getattr(self, "last_bar", None) is not None and self._last:
             import time as _t
@@ -846,7 +955,7 @@ class SettingsBody(QWidget):
         for i in (range(len(self.keys)) if q else sorted(self._built)):      # البحث يبني كل الأقسام عند أول حرف فقط
             w = self._ensure(i); hit = False
             for c in w.findChildren(QWidget):
-                if isinstance(c, (SetCard, LinkTile)):
+                if isinstance(c, _SEARCHABLE()):
                     ok = c.matches(q); c.setVisible(ok); hit = hit or ok
             for t, g, cards in getattr(w, "_secs", ()):
                 vis = (not q) or any(c.matches(q) for c in cards)
@@ -860,7 +969,7 @@ class SettingsBody(QWidget):
             self.nav.setCurrentRow(first)
         elif first is not None and q:
             cur = self.nav.currentRow()
-            if not any(not c.isHidden() for c in self.pages[cur].findChildren(QWidget) if isinstance(c, (SetCard, LinkTile))):
+            if not any(not c.isHidden() for c in self.pages[cur].findChildren(QWidget) if isinstance(c, _SEARCHABLE())):
                 self.nav.setCurrentRow(first)
 
     def _undo_last(self):
@@ -999,6 +1108,11 @@ class SettingsBody(QWidget):
         except Exception:
             import logging
             logging.getLogger(__name__).exception("settings recommendations")
+
+
+def _SEARCHABLE():
+    from .setfin import FinRow, RepItem
+    return (SetCard, LinkTile, FinRow, RepItem)
 
 
 def _lang():

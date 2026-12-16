@@ -25,6 +25,29 @@ def send(token, chat_id, text, opener=None):
     return True
 
 
+def send_doc(token, chat_id, path, caption="", opener=None, filename=None):
+    """100.41.0: يرسل ملف (PDF) بـ sendDocument — multipart بدون مكتبات إضافية."""
+    import os
+    import uuid
+    with open(path, "rb") as f:
+        blob = f.read()
+    b = "----aurex%s" % uuid.uuid4().hex
+    name = (filename or os.path.basename(path)).replace('"', "")
+    parts = []
+    for k, v in (("chat_id", str(chat_id)), ("caption", caption[:1000]), ("parse_mode", "HTML")):
+        parts.append(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % (b, k, v)).encode("utf-8"))
+    parts.append(("--%s\r\nContent-Disposition: form-data; name=\"document\"; filename=\"%s\"\r\nContent-Type: application/pdf\r\n\r\n" % (b, name)).encode("utf-8"))
+    body = b"".join(parts) + blob + ("\r\n--%s--\r\n" % b).encode("utf-8")
+    req = urllib.request.Request("https://api.telegram.org/bot%s/sendDocument" % token, body, {"Content-Type": "multipart/form-data; boundary=%s" % b})
+    try:
+        r = json.loads((opener or (lambda q: urllib.request.urlopen(q, timeout=60).read()))(req).decode("utf-8"))
+    except Exception as e:
+        raise SendError("تعذّر الاتصال بتيليجرام (تحقق من الإنترنت): %s" % str(e)[:80])
+    if not r.get("ok"):
+        raise SendError("تيليجرام: %s" % r.get("description", "خطأ"))
+    return True
+
+
 def conf(repo):
     return {"token": repo.secret("tg_token"), "chat": repo.setting("tg_chat", ""), "daily": repo.setting("tg_daily", "0") == "1", "daily_time": repo.setting("tg_daily_time", "20:00"),
             "weekly": repo.setting("tg_weekly", "0") == "1", "weekly_time": repo.setting("tg_weekly_time", "20:00"), "weekly_day": int(repo.num_setting("tg_weekly_day", 3)),

@@ -716,7 +716,12 @@ class MainWindow(QMainWindow):
         self.repo, self.lc, self.user = repo, lc, user
         self.user_name = (user or {}).get("full_name") or (user or {}).get("username", "")
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
-        self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
+        self.granted = perms.parse(user); self.max_amount = self._limit(user) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
+        try:
+            from .. import replayout
+            replayout.set_user(user if hasattr(user, "get") else None)      # 100.41.0: مين بيشوف كل تقرير
+        except Exception:
+            pass
         repo.actor = (user or {}).get("username", "") if hasattr(user, "get") else ""   # 100.37.3: لسجل التعديلات
         self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
@@ -1359,7 +1364,7 @@ class MainWindow(QMainWindow):
                 self.user[k] = row.get(k)
         except Exception:
             pass
-        self.granted = perms.parse(row); self.max_amount = float(row.get("max_amount") or 0); self.repo.scope = perms.scope(row)
+        self.granted = perms.parse(row); self.max_amount = self._limit(row); self.repo.scope = perms.scope(row)
         for _k, w in list(dict.items(self.pages)):
             try:
                 w.max_amount = self.max_amount
@@ -1389,6 +1394,14 @@ class MainWindow(QMainWindow):
         if getattr(self, "foot_msg", None) is not None:
             self.foot_msg.setText("ℹ " + T("صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)"))
 
+    def _limit(self, user):
+        """100.41.0: حد المبلغ بدون اعتماد — الحد الشخصي للمستخدم، وإلا «حد الاعتماد» العام من النظام المالي."""
+        try:
+            from .. import finrules
+            return finrules.user_limit(self.repo, user)
+        except Exception:
+            return float((user or {}).get("max_amount") or 0)
+
     def can_sec(self, key):
         """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
         if key == "netdiag" and getattr(self, "net_role", "single") == "single":
@@ -1401,7 +1414,13 @@ class MainWindow(QMainWindow):
                 return False
         except Exception:
             pass
-        return perms.can_section(self.granted, key)
+        if not perms.can_section(self.granted, key):
+            return False
+        try:                                            # 100.41.0: «مين بيشوف هالتقرير» من إعدادات التقارير
+            from .. import replayout
+            return replayout.section_ok(self.repo, key, getattr(self, "user", None))
+        except Exception:
+            return True
 
     def section_title(self, key):
         return T(SECTIONS[key][0]) if key in SECTIONS else key

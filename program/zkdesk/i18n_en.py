@@ -4449,3 +4449,138 @@ for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+# 100.41.0 — النظام المالي والتقارير بمركز الإعدادات
+_P10041_FIN = """
+ · %d تغيير محفوظ| · %d saved changes
+ د سماح بالشهر| min free per month
+%d تقرير|%d reports
+%d عمود|%d columns
+PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح — ما في مرسِل بريد بالبرنامج.|PDF to the manager's Telegram (from «Automatic reports»). Email isn't available — the program has no email sender.
+أدخل توكن البوت ورقم المحادثة أولاً (من «تقارير آلية»)|Enter the bot token and chat ID first (from «Automatic reports»)
+أسبوعي|Weekly
+أقصى قسط للسلفة|Max loan installment
+أقصى مبلغ سلفة/مكافأة بدون اعتماد المدير (حد المستخدم الخاص بيغلب)|Max loan/bonus amount without manager approval (a user's own limit wins)
+أي تغيير بيسري من %s، والأشهر قبله بنسبها|Any change applies from %s; earlier months keep their rates
+إرسال الآن للتجربة|Send now (test)
+إرسال تلقائي|Automatic sending
+افتراضي الموظف الجديد|Default for new employees
+الأعمدة|Columns
+الأعمدة، مين بيشوف، الإرسال التلقائي|Columns, who sees it, auto-sending
+الأمان|Security
+الإضافي بده اعتماد|Overtime needs approval
+الإضافي والخصومات|Overtime and deductions
+التقارير|Reports
+التقريب|Rounding
+التقرير ما بيدعم الإرسال التلقائي|This report doesn't support automatic sending
+الحضور الشهري|Monthly attendance
+الدوام|Attendance
+الرمز والاسم والكسر للتفقيط|Symbol, name and fraction (for amounts in words)
+السلف والأقساط|Loans and installments
+السلف والدفع والاعتماد|Loans, payment and approval
+السنة المالية %s ← %s|Fiscal year %s → %s
+الشكل والترويسة|Layout and letterhead
+الضريبة والضمان|Tax and social security
+الضمان الاجتماعي|Social security
+العرض|Width
+العمل|Work
+العملة والتقريب|Currency and rounding
+العملة، الضريبة، الإضافي، السلف، الاعتماد|Currency, tax, overtime, loans, approvals
+العمود|Column
+القسط الشهري (%.2f) أكبر من الحد المسموح %g%% من الراتب (%.2f).|The monthly installment (%.2f) exceeds the allowed %g%% of salary (%.2f).
+القسيمة السنوية بتمشي عليها|The annual payslip follows it
+اللي بتظهر بملف الموظف|Shown in the employee file
+المكافآت والخصومات|Bonuses and deductions
+الموارد|HR
+النظام المالي|Financial system
+بتسري على كل الرواتب والتقارير|Applies to all payroll and reports
+بداية السنة المالية|Fiscal year start
+بلا اختيار = كل اللي عنده صلاحية الصفحة. مدير النظام دايماً.|None selected = everyone with access to the page. The system admin always.
+بلا تقريب|No rounding
+بلا حد|No limit
+تحويل بنكي|Bank transfer
+تعديل (%d)|Edit (%d)
+تعذّر حفظ %s: %s|Couldn't save %s: %s
+تقريب الصافي|Net rounding
+تم إرسال «%s» على تيليجرام.|«%s» was sent on Telegram.
+توزيع الرواتب على الأقسام والفروع — بتظهر اقتراحات بملف الموظف|Split payroll across departments and branches — shown as suggestions in the employee file
+حدود الاعتماد|Approval limits
+حصة الموظف من الأساسي والبدلات|Employee share of basic pay and allowances
+خصم التأخير|Late deduction
+خصم التأخير (%d د)|Late deduction (%d min)
+دورة الرواتب|Payroll cycle
+سعر ساعة الإضافي|Overtime hour rate
+شكل كل تقرير، أعمدته، ومين بيشوفه، وإرساله التلقائي|Each report's layout, columns, who sees it, and automatic sending
+شيك|Cheque
+ضريبة الدخل|Income tax
+ضيّق|Narrow
+طرق الدفع|Payment methods
+ظاهر|Shown
+عادي|Normal
+عريض|Wide
+عطلة|Holiday
+عملة التحويلات بملف الرواتب للبنك|Currency of transfers in the bank payroll file
+عملة ملف البنك|Bank file currency
+قفل النسب للأشهر المقفلة|Rates locked for closed months
+كل أسبوع|Every week
+كل شهر (الشهر الماضي)|Every month (last month)
+كل قواعد الرواتب والعملة والسلف والاعتمادات بمكان واحد|All payroll, currency, loan and approval rules in one place
+كل يوم|Every day
+لأقرب %s|To nearest %s
+لتحت|Down
+لفوق|Up
+للصافي — الفرق سطر بالقسيمة|Net pay — the difference shows as a payslip line
+للعرض فقط — تعديل إعدادات التقارير لمدير النظام.|View only — report settings are for the system admin.
+للعرض فقط — تعديل النظام المالي بده صلاحية «قواعد الرواتب».|View only — editing the financial system needs the «Payroll rules» permission.
+للموظف الشهري: دقائق التأخير بعد السماح × أجر الدقيقة × المعامل|Monthly staff: late minutes after the allowance × minute rate × factor
+ما بينحسب بالراتب إلا بعد موافقة المدير|Not paid until the manager approves it
+مالي|Finance
+مجموع آخر الجدول|Totals row
+محفظة إلكترونية|E-wallet
+مدير القسم (قسمه بس)|Department manager (own department only)
+مراكز التكلفة|Cost centres
+مركز تكلفة بكل سطر (مثال: الإدارة، المبيعات، فرع رام الله)|One cost centre per line (e.g. Management, Sales, Ramallah branch)
+معامل الأيام العادية / العطل — للورديات والموظفين الجداد|Weekday / holiday factor — for new shifts and employees
+مين بيشوف هالتقرير|Who sees this report
+نسب محفوظة لكل شهر|Rates saved per month
+نسبة من الدخل بعد الضمان|Share of income after social security
+نسبة من راتب الموظف الشهري|Share of the employee's monthly salary
+نصف شهري|Semi-monthly
+نقداً|Cash
+هالتقرير ما بيدعم الإرسال التلقائي — المدعوم: الحضور الشهري، كشف الرواتب، السلف.|This report doesn't support automatic sending — supported: monthly attendance, payroll, loans.
+هذا التقرير غير مسموح لدورك — راجع مدير النظام (الإعدادات ← التقارير).|This report isn't allowed for your role — ask the system admin (Settings → Reports).
+يوم |Day 
+يوم 28|Day 28
+عادي|Normal
+تعديل النظام المالي: |Financial system changed: 
+تعديل إعدادات التقارير (الأعمدة والصلاحيات)|Report settings changed (columns and permissions)
+تعديل الإرسال التلقائي للتقارير|Report auto-sending changed
+تقرير %s أُرسل PDF على تيليجرام|Report %s sent as PDF on Telegram
+الانضباط الشهري|Monthly discipline
+كشف حساب الموظفين|Employee statements
+قائمة الموظفين|Employee list
+الإجازات|Leaves
+الإضافي|Overtime
+كشف الرواتب|Payroll sheet
+كانون الثاني|January
+شباط|February
+آذار|March
+نيسان|April
+أيار|May
+حزيران|June
+تموز|July
+آب|August
+أيلول|September
+تشرين الأول|October
+تشرين الثاني|November
+كانون الأول|December
+مدير النظام (كل شيء)|System admin (everything)
+مدير موارد بشرية|HR manager
+محاسب رواتب|Payroll accountant
+مشرف حضور|Attendance supervisor
+مشاهدة فقط|View only
+مدخل بيانات|Data entry
+"""
+for _l in _P10041_FIN.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
