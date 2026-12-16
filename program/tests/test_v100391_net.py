@@ -157,7 +157,7 @@ def test_fast_fail_stays_until_background_probe_succeeds(monkeypatch):
 def test_gui_thread_uses_short_timeouts_workers_keep_long(monkeypatch):
     db, st = _fake_server(monkeypatch)
     db.q("SELECT 1")
-    assert st["connects"][-1] == min(sqlsrv.CONNECT_TIMEOUT, sqlsrv.GUI_TIMEOUT)    # فتح اتصال من الواجهة: مهلة قصيرة
+    assert st["connects"][-1] == min(sqlsrv.CONNECT_TIMEOUT, sqlsrv.GUI_CONNECT_TIMEOUT)    # فتح اتصال من الواجهة: مهلة قصيرة
     seen = []
     orig = db._pool._get
 
