@@ -1408,12 +1408,76 @@ class Repo:
         self.set_user_extra(uid, extra)
         return uid
 
-    def update_user(self, uid, full_name, role, perms, active, extra=None):
-        """extra: perms_x, dept_scope, max_amount, login_hours (اختياري)."""
+    USER_CONFLICT = "هالحساب تعدّل من جهاز تاني بعد ما فتحت النافذة — سكّرها وافتحها من جديد لتشوف آخر نسخة."
+
+    @staticmethod
+    def _user_norm(k, v):
+        if k == "active":
+            return 1 if (v and str(v) not in ("0", "False")) else 0
+        if k == "max_amount":
+            try:
+                return round(float(v or 0), 4)
+            except (TypeError, ValueError):
+                return 0.0
+        return "" if v is None else str(v).strip() if k == "full_name" else str(v)
+
+    def _raw_one(self, sql, params=()):
+        cur = self.db.raw.cursor(); cur.execute(sql, tuple(params))
+        rows = cur.fetchall()                       # كلها: مؤشر SQLite مفتوح بيضل ماسك قفل قراءة
+        return dict(zip([c[0] for c in cur.description], rows[0])) if rows else None
+
+    def _admins_left(self):
+        """عدد مدراء النظام النشطين، داخل نفس المعاملة (SQL Server: بقفل قراءة حتى لا تتزامن عمليتان على آخر مدير)."""
+        hint = " WITH (UPDLOCK, HOLDLOCK)" if self.db.kind == "mssql" else ""
+        cur = self.db.raw.cursor()
+        cur.execute("SELECT COUNT(*) FROM users%s WHERE active=1 AND (role='admin' OR perms='*')" % hint)
+        rows = cur.fetchall()
+        return int(rows[0][0] or 0) if rows else 0
+
+    def _user_tx(self, work):
+        """100.39.1: كتابة على المستخدمين بمعاملة وحدة، وبعدها نعدّ مدراء النظام النشطين بنفس المعاملة: لو صاروا صفر
+        (مديرين نزّلوا بعض بنفس اللحظة من جهازين) بنتراجع — قبل كان الفحص قبل الكتابة بس فيضل البرنامج بلا مدير."""
+        try:
+            with self.db.tx():
+                out = work()
+                if self._admins_left() < 1:
+                    raise ValueError("يجب أن يبقى مدير نظام نشط واحد على الأقل")
+        except ValueError:
+            raise
+        except Exception as e:
+            if "1205" in str(e) or "deadlock" in str(e).lower():          # SQL Server اختار هالعملية ضحية تعارض
+                raise ValueError("تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.") from e
+            raise
+        _sig_tables("users")
+        return out
+
+    def update_user(self, uid, full_name, role, perms, active, extra=None, orig=None):
+        """extra: perms_x, dept_scope, max_amount, login_hours (اختياري).
+        100.39.1: orig = نسخة الصف وقت فتح النافذة. بننكتب بس الحقول اللي غيّرها هالمستخدم، ولو حقل منها تغيّر بالقاعدة
+        من جهاز تاني بعد فتح النافذة بنرفض (قبل كانت النافذة القديمة تكتب كل الأعمدة فوق تعديل المدير التاني).
+        يرجع أسماء الحقول اللي انكتبت."""
         if not (active and (role == "admin" or perms == "*")):
             self._guard_admin(uid)
-        self.db.x("UPDATE users SET full_name=?, role=?, perms=?, active=? WHERE id=?", (full_name.strip(), role, perms, 1 if active else 0, uid))
-        self.set_user_extra(uid, extra)
+        new = {"full_name": full_name.strip(), "role": role, "perms": perms, "active": 1 if active else 0}
+        ex = extra or {}
+        new.update({k: ex[k] for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex})
+        nz = self._user_norm
+
+        def work():
+            cur = self._raw_one("SELECT * FROM users WHERE id=?", (uid,))
+            if cur is None:
+                raise ValueError("هالحساب انحذف من جهاز تاني.")
+            if orig is None:
+                keys = list(new)
+            else:
+                keys = [k for k in new if nz(k, new[k]) != nz(k, orig.get(k))]
+                if any(nz(k, cur.get(k)) != nz(k, orig.get(k)) for k in keys):
+                    raise ValueError(self.USER_CONFLICT)
+            keys = [k for k in keys if nz(k, new[k]) != nz(k, cur.get(k))]
+            if keys:
+                self.raw_x("UPDATE users SET " + ",".join("%s=?" % k for k in keys) + " WHERE id=?", tuple(new[k] for k in keys) + (uid,))
+            return keys
+        return self._user_tx(work)
 
     def set_user_extra(self, uid, extra):
         ex = extra or {}
@@ -1430,8 +1494,39 @@ class Repo:
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(password), uid))
 
     def delete_user(self, uid):
+        """100.39.1: الحذف بمعاملة مع فحص آخر مدير بعد الكتابة، وبعده بننسى «يغيّر كلمة السر أول ما يدخل» وبنلغي
+        ربط جوالات المدير المرتبطة بالحساب — حساب جديد بنفس الاسم ما بيورثهم."""
         self._guard_admin(uid)
-        self.db.x("DELETE FROM users WHERE id=?", (uid,))
+        row = self.db.one("SELECT username FROM users WHERE id=?", (uid,))
+        self._user_tx(lambda: self.raw_x("DELETE FROM users WHERE id=?", (uid,)))
+        if row:
+            self.forget_user_links(row["username"])
+
+    def forget_user_links(self, username):
+        u = str(username or "").strip().lower()
+        if not u:
+            return 0
+        n = 0
+        try:
+            if self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_pwforce_" + u,)):
+                self.db.x("DELETE FROM meta WHERE k=?", ("cfg_pwforce_" + u,))
+                c = self.__dict__.get("_cfg")
+                if c is not None:
+                    c[1].pop("pwforce_" + u, None)
+        except Exception:
+            pass
+        with SHARED_LOCK:
+            devs = self._json_setting("mobile_devices", {})
+            for did, d in devs.items():
+                if isinstance(d, dict) and u in (str(d.get("account") or "").lower(), str(d.get("user") or "").lower()) and d.get("active", True):
+                    d["active"] = False; d["account"] = ""; n += 1
+                    try:
+                        self.set_secret("mdev_" + did, "")
+                    except Exception:
+                        pass
+            if n:
+                self._set_json_setting("mobile_devices", devs)
+        return n
 
     def _guard_admin(self, excluding):
         """يمنع إلغاء/حذف/تنزيل آخر مدير نظام نشط."""

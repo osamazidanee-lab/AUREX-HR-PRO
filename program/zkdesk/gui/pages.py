@@ -666,6 +666,15 @@ class Page(QWidget):
         lbl.setPixmap(theme.lux(ic, size).pixmap(size, size)); lbl.setFixedSize(size, size); lbl.show()
 
     def need(self, key):
+        w = self.window()                     # 100.39.1: قبل الإجراء: هل الحساب لسا نشط وبنفس صلاحياته؟ (استعلام واحد، مرة كل 5 ثواني)
+        chk = getattr(w, "acct_recheck", None)
+        if chk is not None:
+            try:
+                chk(gate=True)
+            except Exception:
+                pass
+            if getattr(w, "_locked", False):
+                return False
         if self.can(key):
             return True
         say(self, "ليس لديك صلاحية لهذا الإجراء.", True, "صلاحيات")

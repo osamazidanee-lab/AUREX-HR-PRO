@@ -4333,3 +4333,23 @@ for _l in _P391_DEV.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.39.1: حسابات المستخدمين — حدود من يدير المستخدمين، تعارض التعديل من جهازين، ومتابعة الجلسة لحسابها
+_P391_USERS = """
+حسابك ممنوع من «%s» — ما بتقدر تعطيها لغيرك. خلّيها ممنوعة عنده كمان.|Your account is blocked from «%s» — you can't give it to someone else. Keep it blocked for them too.
+نطاق الأقسام لازم يكون ضمن أقسامك أنت بس (ما بتقدر تعطي «كل الأقسام» أو قسم مش إلك)|The department scope must stay within your own departments (you can't give «All departments» or a department that isn't yours)
+حد المبالغ لازم يكون %g أو أقل (حدّك أنت) — «بلا حد» لمدير النظام بس|The amount limit must be %g or less (your own limit) — «No limit» is for the system administrator only
+ساعات الدخول لازم تكون ضمن ساعاتك أنت (%s)|Login hours must stay within your own hours (%s)
+هالحساب تعدّل من جهاز تاني بعد ما فتحت النافذة — سكّرها وافتحها من جديد لتشوف آخر نسخة.|This account was changed from another computer after you opened this window — close it and open it again to see the latest version.
+هالحساب انحذف من جهاز تاني.|This account was deleted from another computer.
+تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.|Conflict with a change made from another computer at the same moment — try again.
+هذا حسابك: بتقدر تغيّر اسمك وكلمة سرك بس. الصلاحيات والقيود بيغيّرها مدير النظام.|This is your own account: you can change only your name and password. Permissions and restrictions are changed by the system administrator.
+حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.|Your account was disabled or deleted by the system administrator, so the program is locked. Contact the system administrator.
+كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.|Your account password was changed from another computer — sign in with the new password to continue.
+صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)|Your permissions were updated by the system administrator (new sections appear in the menu after signing in again)
+الحساب|Account
+"""
+for _l in _P391_USERS.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
