@@ -1139,6 +1139,13 @@ class DutyShow(QFrame):
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
         s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
         lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
+        # 100.39.0: «كل الموظفين | حسب الأقسام» — الأقسام هي العرض الافتراضي (بسطر العنوان حتى لا يزيد عرض اللوحة على الشاشات الصغيرة)
+        self.views = {}
+        sw = QFrame(); sw.setObjectName("viewsw"); sl = QHBoxLayout(sw); sl.setContentsMargins(2, 2, 2, 2); sl.setSpacing(0)
+        for key, text in (("all", "كل الموظفين"), ("dept", "حسب الأقسام")):
+            b = QPushButton(T(text)); b.setObjectName("viewtab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
+        h.addWidget(sw)
         v.addLayout(h); h = QHBoxLayout(); h.setSpacing(6)                       # 100.31.3: شريط الحالات بسطر خاص
         self.tabs = {}
         for key, text in (("in", "الموجودون الآن"), ("left", "غادروا"), ("late", "تأخروا"), ("none", "لم يبصموا"), ("leave", "إجازة"),
@@ -1146,13 +1153,7 @@ class DutyShow(QFrame):
             b = QPushButton(T(text)); b.setObjectName("dutytab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
         self.tabs["in"][0].setChecked(True); h.addStretch()
-        # 100.39.0: «كل الموظفين | حسب الأقسام» — الأقسام هي العرض الافتراضي
-        self.views = {}
-        sw = QFrame(); sw.setObjectName("viewsw"); sl = QHBoxLayout(sw); sl.setContentsMargins(2, 2, 2, 2); sl.setSpacing(0)
-        for key, text in (("all", "كل الموظفين"), ("dept", "حسب الأقسام")):
-            b = QPushButton(T(text)); b.setObjectName("viewtab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
-            b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
-        h.addWidget(sw); v.addLayout(h)
+        v.addLayout(h)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.grid, 1)
         self.board = DeptBoard(); self.board.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.board, 1)
         f = QHBoxLayout(); f.setSpacing(10)
