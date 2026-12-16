@@ -1013,10 +1013,18 @@ class MainWindow(QMainWindow):
         hb = getattr(self, "homebody", None)
         if hb is not None:
             hb.apply_prefs(p, self)
-        for key, tile in getattr(self, "dock_tiles", {}).items():
+        for key, tile in getattr(self, "status_tiles", {}).items():
             tile.setVisible(bool(p.get("dock", {}).get(key, True)))
         self._fit_home()
         return p
+
+    def _duty_view_saved(self, view):
+        """زر «كل الموظفين | حسب الأقسام» على الرئيسية يُحفظ لنفس المستخدم (إن سُمح له بالتخصيص)."""
+        from .. import uiprefs
+        p = getattr(self, "ui_prefs", None)
+        if p is None or p.get("duty_view") == view or not uiprefs.can(self.repo, self.user, "cards"):
+            return
+        p["duty_view"] = view; uiprefs.save(self.repo, self.user, p)
 
     def open_customizer(self):
         from .. import uiprefs
@@ -1606,6 +1614,8 @@ class MainWindow(QMainWindow):
         # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
         # 100.31.0 — التصميم المعتمد الأخير: شريط تنبيهات، «المداومون الآن» لوحة كحلية تتقلّب تلقائياً، الجوالات المتصلة برادار.
         self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); v.addWidget(hb, 1)
+        QTimer.singleShot(0, self.apply_ui_prefs)
+        hb.duty.view_changed.connect(self._duty_view_saved)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
         hb.open_section.connect(self._home_open)
         for c in (hb.pending, hb.security, hb.devices):

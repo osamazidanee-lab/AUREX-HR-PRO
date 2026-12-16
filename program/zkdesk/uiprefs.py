@@ -176,6 +176,32 @@ def add_custom(prefs, spec):
     return c
 
 
+def save_layout(prefs, name):
+    """يحفظ التخطيط الحالي باسم (حتى 8) — بلا التخطيطات المحفوظة نفسها."""
+    name = str(name or "").strip()[:40]
+    if not name:
+        return prefs
+    snap = {k: copy.deepcopy(v) for k, v in prefs.items() if k != "layouts"}
+    lay = dict(prefs.get("layouts") or {})
+    if name not in lay and len(lay) >= 8:
+        return prefs
+    lay[name] = snap; prefs["layouts"] = lay
+    return prefs
+
+
+def use_layout(prefs, name):
+    lay = prefs.get("layouts") or {}
+    if name not in lay:
+        return prefs
+    out = normalize(lay[name]); out["layouts"] = lay
+    return out
+
+
+def drop_layout(prefs, name):
+    prefs["layouts"] = {k: v for k, v in (prefs.get("layouts") or {}).items() if k != name}
+    return prefs
+
+
 def remove_custom(prefs, cid):
     prefs["custom"] = [c for c in prefs.get("custom", []) if c["id"] != cid]
     for r, o in list(prefs.get("order", {}).items()):
