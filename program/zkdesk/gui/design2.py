@@ -392,6 +392,11 @@ class HdrButton(QPushButton):
         if not self.solid and QApplication.palette().window().color().lightness() < 110 and QColor(fg).lightness() < 90:
             fg = "#C9D1E8"                                         # الوضع الليلي: الأيقونات الكحلية تصير فاتحة لتبقى واضحة
         if self.label:
+            if not self.solid and QApplication.palette().window().color().lightness() >= 110:
+                from .darkmap import fit
+                tint = QColor(fg); w_ = (52 if hv else 30) / 255.0          # 100.39.1: النص فوق خلفيته الملوّنة الشفافة لازم ≥ 4.5:1
+                bgc = "#%02X%02X%02X" % tuple(int(round(255 + (x - 255) * w_)) for x in (tint.red(), tint.green(), tint.blue()))
+                fg = fit(QColor(fg).name(), bgc, 4.6)
             p.setPen(QColor(fg)); p.setFont(_font(15)); p.drawText(r, Qt.AlignCenter, self.label)
         else:
             s = self.width() * .5; ic = pix(self.icon_name, s, fg, 2.0)
@@ -400,7 +405,7 @@ class HdrButton(QPushButton):
         if num:
             p.setFont(_font(10)); w = max(18, p.fontMetrics().horizontalAdvance(num) + 10)
             br = QRectF(1, 1, w, 18) if self.layoutDirection() == Qt.RightToLeft else QRectF(self.width() - w - 1, 1, w, 18)
-            p.setPen(QPen(QColor("#FFFFFF"), 1.6)); p.setBrush(QColor("#EF4444")); p.drawRoundedRect(br, 9, 9)
+            p.setPen(QPen(QColor("#FFFFFF"), 1.6)); p.setBrush(QColor("#DC2626")); p.drawRoundedRect(br, 9, 9)   # 100.39.1: أحمر أغمق شوي — الرقم الأبيض أوضح
             p.setPen(QColor("#FFFFFF")); p.drawText(br, Qt.AlignCenter, num)
         p.end()
 

@@ -4310,6 +4310,7 @@ myco.ddns.net,1433  أو  100.64.10.5|myco.ddns.net,1433  or  100.64.10.5
 ت1|Oct
 ت2|Nov
 ك1|Dec
+إزالة الشعار|Remove logo
 """
 for _l in _P391.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

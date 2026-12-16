@@ -143,12 +143,12 @@ class Tile(QPushButton):
             f = QFont(self.font()); f.setPixelSize(11); f.setBold(True); p.setFont(f)
             w = max(21, p.fontMetrics().horizontalAdvance(self._badge) + 12); br = QRectF(x - 7, y - 6, w, 20)
             new = self._badge in (T("جديد"), "جديد")
-            p.setPen(QPen(QColor("#111A36" if d else "#FFFFFF"), 2)); p.setBrush(QColor(GOLD_L if new else "#EF4444")); p.drawRoundedRect(br, 10, 10)
+            p.setPen(QPen(QColor("#111A36" if d else "#FFFFFF"), 2)); p.setBrush(QColor(GOLD_L if new else "#DC2626")); p.drawRoundedRect(br, 10, 10)
             p.setPen(QColor(NAVY if new else "#FFFFFF")); p.drawText(br, Qt.AlignCenter, self._badge)
         f, f2 = self._fonts(); th, _sh = self.text_h()
         p.setFont(f); p.setPen(QColor("#F1F5F9" if d else "#141B3A"))
         tr = QRectF(3, y + ICON + 8, self.width() - 6, th + 1); p.drawText(tr, _FL, self.title_)
-        p.setFont(f2); p.setPen(QColor("#94A3B8" if d else "#8A8FA3"))
+        p.setFont(f2); p.setPen(QColor("#A3B1C9" if d else "#5F6479"))   # 100.39.1: الشرح تحت الأيقونة أوضح (كان 3.2:1)
         sr = QRectF(3, tr.top() + th + 2, self.width() - 6, max(0.0, self.height() - (tr.top() + th + 2) - 3))
         p.setClipRect(sr); p.drawText(sr, _FL, self.sub); p.end()
 
@@ -225,7 +225,7 @@ class RoyalNav(QFrame):
             used += w + 18
             box = QWidget(); box.setStyleSheet("background:transparent"); bv = QVBoxLayout(box); bv.setContentsMargins(0, 6, 0, 0); bv.setSpacing(4)
             h = QLabel(T(sname)); h.setStyleSheet("color:%s;font-size:13.5px;font-weight:900;background:transparent;padding:0 4px 5px 4px;border-bottom:2px solid %s" % (
-                ("#E9C46A", "#2A3A7A") if d else ("#B8892E", "#F1E7CC")))
+                ("#E9C46A", "#2A3A7A") if d else ("#8A6D1F", "#F1E7CC")))   # 100.39.1: عنوان المجموعة الذهبي كان 3.2:1 فوق الأبيض
             bv.addWidget(h); tr = QHBoxLayout(); tr.setSpacing(4)
             mine = []
             for key, title, ic, c1, c2 in sitems:
@@ -285,7 +285,7 @@ class RoyalNav(QFrame):
             self.foot.addWidget(b)
         self.foot.addStretch()
         hint = QLabel("Esc " + T("للإغلاق") + " · Alt+1…%d " % len(self.tabs) + T("للمجموعات") + " · Enter " + T("للفتح"))
-        hint.setStyleSheet("color:%s;font-weight:700;font-size:12px;background:transparent" % ("#64748B" if d else "#9AA0B5")); self.foot.addWidget(hint)
+        hint.setStyleSheet("color:%s;font-weight:700;font-size:12px;background:transparent" % ("#94A3B8" if d else "#636A84")); self.foot.addWidget(hint)   # 100.39.1: تلميح الاختصارات كان باهت بالوضعين
 
     # ---------------------------------------------------------------- تفاعل
     def _filter(self, text):

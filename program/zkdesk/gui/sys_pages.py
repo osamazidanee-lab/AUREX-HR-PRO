@@ -4,7 +4,7 @@ from datetime import datetime
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QSizePolicy, QTableWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
@@ -1085,7 +1085,8 @@ class CompanyInfoPage(Page):
         row = QHBoxLayout(); self.logo_prev = QLabel(); self.logo_prev.setFixedSize(84, 84); self.logo_prev.setAlignment(Qt.AlignCenter)
         self.logo_prev.setStyleSheet("border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc")
         row.addWidget(self.logo_prev)
-        col = QVBoxLayout(); col.addWidget(btn("🖼 رفع شعار الشركة", self.pick_logo, perm="backup")); col.addWidget(btn("🗑 إزالة الشعار", self.rm_logo, perm="backup"))
+        # 100.39.1: أيقونات البرنامج الموحّدة بدل الإيموجي
+        col = QVBoxLayout(); col.addWidget(icon_btn("رفع شعار الشركة", self.pick_logo, "upload", "", "", perm="backup")); col.addWidget(icon_btn("إزالة الشعار", self.rm_logo, "trash", "", "", perm="backup"))
         row.addLayout(col); row.addStretch(); v1.addLayout(row)
         f1 = rtl_form(QFormLayout()); self.fields = {}
         for k, lbl in self.FIELDS:
@@ -1163,7 +1164,9 @@ class DbSettingsPage(Page):
         t = QLabel("🔒 " + T("أدخل كلمة سر قاعدة البيانات لفتح الإعدادات")); t.setStyleSheet("font-size:16px;font-weight:800"); gv.addWidget(t)
         self.gpw = QLineEdit(); self.gpw.setEchoMode(QLineEdit.Password); self.gpw.setPlaceholderText(T("كلمة سر قاعدة البيانات")); self.gpw.returnPressed.connect(self.unlock); gv.addWidget(self.gpw)
         gb = icon_btn("فتح الإعدادات", self.unlock, "lock", "#2563EB", "#2563EB", primary=True); gv.addWidget(gb); self.v.addWidget(self.gate)
+        self.gate.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)            # 100.39.1: بطاقة القفل بحجمها مش ممطوطة
         self.box = QWidget(); bv = QVBoxLayout(self.box); bv.setContentsMargins(0, 0, 0, 0); bv.setSpacing(10); self.v.addWidget(self.box, 1)
+        self.v.addStretch(0)                                       # 100.39.1: وهي مقفلة، الفراغ بيروح لتحت مش بين اللافتة والبطاقة
         # معلومات
         self.card_info = QFrame(); self.card_info.setObjectName("card"); fi = rtl_form(QFormLayout(self.card_info))
         self.l_kind, self.l_where, self.l_size, self.l_rows = QLabel(), QLabel(), QLabel(), QLabel()

@@ -3,9 +3,9 @@ import base64, os
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
 from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTextDocument
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, hrx, perms, repo as repo_mod, zkdevice
 from ..i18n import T, get_lang
 from . import pdf, theme
@@ -301,10 +301,13 @@ def head(title, hint=""):
     w = QFrame(); w.setObjectName("pagehead"); h = QHBoxLayout(w); h.setContentsMargins(20, 14, 20, 14); h.setSpacing(14)
     icon_lbl = QLabel(); icon_lbl.setFixedSize(0, 0); icon_lbl.hide(); h.addWidget(icon_lbl)
     tl = QVBoxLayout(); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(0)
-    t = QLabel(T(title)); t.setObjectName("pagetitle"); tl.addWidget(t)
+    # 100.39.1: محاذاة صريحة حسب لغة الواجهة — عنوان بيبدأ بإنجليزي («SQL Server — …») كان ينزاح لليسار بالعربي
+    side = Qt.AlignAbsolute | Qt.AlignVCenter | (Qt.AlignRight if QApplication.isRightToLeft() else Qt.AlignLeft)
+    t = QLabel(T(title)); t.setObjectName("pagetitle"); t.setAlignment(side); tl.addWidget(t)
     if hint:
-        hn = QLabel(T(hint)); hn.setObjectName("pagehint"); hn.setWordWrap(True); tl.addWidget(hn)
+        hn = QLabel(T(hint)); hn.setObjectName("pagehint"); hn.setWordWrap(True); hn.setAlignment(side); tl.addWidget(hn)
     h.addLayout(tl, 1); w._icon_lbl = icon_lbl
+    w.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)   # 100.39.1: اللافتة ما بتتمطّط لتحت لما الصفحة فاضية (إعدادات القاعدة المقفلة)
     try:                                              # 100.11.0: حركة أشكال فوق لافتة كل قسم
         from .bg import BannerFX
         w._fx = BannerFX(w)
@@ -351,11 +354,21 @@ def dialog_header(title, ic, c1, c2, sub=""):
     h.addLayout(tl, 1); return f
 
 
+def _no_emoji(t):
+    """100.39.1: الزر إله أيقونة البرنامج — الإيموجي بأول النص («🔳 …»، «✂ …») بيصير أيقونتين لازقتين ببعض، فبنشيله."""
+    import unicodedata
+    i = 0
+    while i < len(t) and (unicodedata.category(t[i]) == "So" or t[i] in " \ufe0f\u200d"):
+        i += 1
+    return t[i:] if i and t[i:].strip() else t
+
+
 def icon_btn(text, fn, ic, c1, c2, tip="", perm=None, primary=False, size=20):
     """زر بشارة أيقونة زجاجية بدل الإيموجي النصي بأول العنوان (طلب المستخدم المباشر: نظام أيقونات
     موحّد لكل الأزرار — طباعة/تصدير/استيراد/تعديل/حذف/تفعيل...)."""
-    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm); b.setProperty("role", _role(text))
-    b.setCursor(Qt.PointingHandCursor); b.setIcon(theme.lux(ic, size)); b.setIconSize(QSize(size, size))
+    b = QPushButton(_no_emoji(T(text))); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm); b.setProperty("role", _role(text))
+    # 100.39.1: الأيقونة كانت لازقة بأول النص — هامش 3px على جنبيها
+    b.setCursor(Qt.PointingHandCursor); b.setIcon(theme.lux_pad(ic, size, 3)); b.setIconSize(QSize(size + 6, size))
     if primary:
         b.setObjectName("primary")
     if tip:

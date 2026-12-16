@@ -83,7 +83,7 @@ def chip(text, fg="#1F7A55", bg="#E3F4EC"):
 
 
 def set_chip(l, text, kind="ok"):
-    fg, bg = {"ok": ("#1F7A55", "#E3F4EC"), "warn": ("#9A7212", "#FBF1D6"), "bad": ("#C0362C", "#FDECEC"), "info": ("#2F5FA8", "#E4EEFB"),
+    fg, bg = {"ok": ("#1F7A55", "#E3F4EC"), "warn": ("#7D5C0E", "#FBF1D6"), "bad": ("#C0362C", "#FDECEC"), "info": ("#2F5FA8", "#E4EEFB"),
               "gray": ("#4B5563", "#EEF0F3"), "navy": (GOLD2, NAVY)}[kind]
     l.setText(T(text)); l.setStyleSheet("background:%s;color:%s;border-radius:10px;padding:3px 10px;font-weight:800;font-size:12px" % (bg, fg))
 
@@ -643,7 +643,7 @@ class EmpLinkPage(_Base):
         c, cv = glassui.section("🔗 ربط الجوال", None)
         c.setStyleSheet(c.styleSheet() + "QFrame#gsec{border:2px solid %s}" % GOLD)
         hh = QHBoxLayout(); self.who = QLabel(T("اختر موظفاً من القائمة")); self.who.setTextFormat(Qt.RichText); self.who.setWordWrap(True); hh.addWidget(self.who, 1)
-        self.timer_chip = chip("—", "#9A7212", "#FBF1D6"); hh.addWidget(self.timer_chip); cv.addLayout(hh)
+        self.timer_chip = chip("—", "#7D5C0E", "#FBF1D6"); hh.addWidget(self.timer_chip); cv.addLayout(hh)
         self.steps = stepper([("اختيار الموظف", "من القائمة"), ("ما يُفتح له", "الخدمات ووقت الدوام"), ("الرمز + الكود", "على جواله الآن"), ("مربوط", "يظهر هنا تلقائياً")]); cv.addWidget(self.steps)
         self.lan_l = QLabel(""); self.lan_l.setTextFormat(Qt.RichText); self.lan_l.setWordWrap(True)
         self.lan_l.setStyleSheet("background:#F2FAF6;border:1px solid #CDEBDC;border-radius:12px;padding:6px 10px;color:#1F5F45;font-weight:700"); cv.addWidget(self.lan_l)
@@ -654,7 +654,7 @@ class EmpLinkPage(_Base):
         qcol = QVBoxLayout(); ql = chip("① امسح بتطبيق الموظف", "#2F5FA8", "#E4EEFB"); qcol.addWidget(ql, 0, Qt.AlignCenter)
         self.qr = QLabel(); self.qr.setFixedSize(220, 220); self.qr.setAlignment(Qt.AlignCenter); self.qr.setStyleSheet("background:#fff;border:2px solid %s;border-radius:18px" % GOLD2); qcol.addWidget(self.qr)
         qrw.addLayout(qcol)
-        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق (8 أحرف) — أعطه للموظف شفهياً", "#9A7212", "#FBF1D6"), 0, Qt.AlignCenter)
+        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق (8 أحرف) — أعطه للموظف شفهياً", "#7D5C0E", "#FBF1D6"), 0, Qt.AlignCenter)
         self.code = CodeBox(); ccol.addWidget(self.code)
         for ic, t in (("🗣", "أعطِ الكود للموظف شفهياً أو بالهاتف — لا تصوّره مع الرمز"), ("1️⃣", "يُستخدم مرة واحدة لهذا الموظف فقط"),
                       ("⛔", "3 أخطاء = يُلغى الكود ويُحظر العنوان ويُسجَّل السبب"), ("⏱", "صالح 10 دقائق فقط ثم ينتهي تلقائياً")):
@@ -977,7 +977,7 @@ class MgrLinkPage(_Base):
         c, cv = glassui.section("🔗 ربط جوال لمستخدم", None)
         c.setStyleSheet(c.styleSheet() + "QFrame#gsec{border:2px solid %s}" % NAVY)
         uh = QHBoxLayout(); uh.addWidget(QLabel(T("👤 حساب المستخدم:"))); self.user = QComboBox(); self.user.currentIndexChanged.connect(self._user_info); uh.addWidget(self.user, 1)
-        self.role_chip = chip("—", GOLD2, NAVY); uh.addWidget(self.role_chip); self.timer_chip = chip("—", "#9A7212", "#FBF1D6"); uh.addWidget(self.timer_chip); cv.addLayout(uh)
+        self.role_chip = chip("—", GOLD2, NAVY); uh.addWidget(self.role_chip); self.timer_chip = chip("—", "#7D5C0E", "#FBF1D6"); uh.addWidget(self.timer_chip); cv.addLayout(uh)
         self.steps = stepper([("الرمز" if get_lang() != "en" else "QR code", "يمسحه بتطبيق المدير"), ("كود 8 أحرف", "صالح 3 دقائق"), ("كلمة سر الحساب", "على الجوال"), ("موافقة المالك", "هنا")]); cv.addWidget(self.steps)
         mode = QHBoxLayout(); self.modes = {}
         for k, t in (("auto", "🔄 تلقائي"), ("lan", "📶 داخل الشركة"), ("ext", "🌐 من الخارج")):
@@ -987,7 +987,7 @@ class MgrLinkPage(_Base):
         qrw = QHBoxLayout(); qrw.setSpacing(18)
         qcol = QVBoxLayout(); qcol.addWidget(chip("① امسح بتطبيق المدير", GOLD2, NAVY), 0, Qt.AlignCenter)
         self.qr = QLabel(); self.qr.setFixedSize(220, 220); self.qr.setAlignment(Qt.AlignCenter); self.qr.setStyleSheet("background:#fff;border:2px solid %s;border-radius:18px" % NAVY); qcol.addWidget(self.qr); qrw.addLayout(qcol)
-        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق — للمدير فقط", "#9A7212", "#FBF1D6"), 0, Qt.AlignCenter)
+        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق — للمدير فقط", "#7D5C0E", "#FBF1D6"), 0, Qt.AlignCenter)
         self.code = CodeBox(); ccol.addWidget(self.code)
         for ic, t in (("🔒", "بعد الكود يُطلب اسم المستخدم وكلمة سر حسابه في البرنامج على الجوال"), ("👆", "ثم قفل التطبيق برمز وبالبصمة أو الوجه"),
                       ("⛔", "أي خطأ في الكود أو كلمة السر 3 مرات = حظر + إشعار فوري")):
@@ -1248,7 +1248,7 @@ class MgrLinkPage(_Base):
 
     def _conn_status(self):
         r = self.repo
-        box = lambda cap, val: "<span style='color:#5F6577;font-size:11.5px'>%s</span><br><b style='font-family:Consolas;font-size:15px'>%s</b>" % (T(cap), val)
+        box = lambda cap, val: "<span style='color:%s;font-size:11.5px'>%s</span><br><b style='font-family:Consolas;font-size:15px'>%s</b>" % (theme.ink("#5F6577"), T(cap), val)
         self.s_ip.setText(box("IP الخارجي", netlink.ext_host(r) or "—")); self.s_pt.setText(box("البورت الخارجي ← الداخلي", "\u200e%d → %d" % (netlink.ext_port(r), netlink.int_port(r))))
         self.s_last.setText(box("آخر فحص", (r.setting("nl_last_check", "") or "—")[5:16] or "—"))
         self.nlog.clear()
