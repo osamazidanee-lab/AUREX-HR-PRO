@@ -62,6 +62,20 @@ def lib_spec(key):
         return None
 
 
+def permitted(key, can_sec):
+    """مراجعة أمنية 100.41.0: هل المستخدم بيقدر يشوف هالأداة؟ (لوحة دور جهّزها المدير أو إعداد محفوظ ممكن يحمل أداة
+    من قسم ما إله صلاحيته — ما بتنحمّل بياناتها أبداً.) مفتاح مش معروف = لا."""
+    w = BY_KEY.get(key)
+    if w is None:
+        return False
+    if not w[6]:
+        return True
+    try:
+        return bool(can_sec(w[6]))
+    except Exception:
+        return False
+
+
 def available(can_sec):
     """الأدوات المسموحة لهذا المستخدم (can_sec(قسم) → صح/خطأ)."""
     return [meta(w[0]) for w in WIDGETS if not w[6] or can_sec(w[6])]

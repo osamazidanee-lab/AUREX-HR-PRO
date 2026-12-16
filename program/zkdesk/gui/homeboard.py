@@ -312,6 +312,21 @@ class GalleryCard(Card):
             self.note.setStyleSheet("QPlainTextEdit#cardnote{background:transparent;border:none;font-size:13px;color:%s}" % ("#E6EAF7" if _dark() else "#26314F"))
             self.body.addWidget(self.note, 1); self._save_t = QTimer(self); self._save_t.setSingleShot(True); self._save_t.timeout.connect(self._save_note)
             self.note.setPlainText(self._note_get()); self.note.textChanged.connect(lambda: self._save_t.start(1200))
+        cs = getattr(host, "can_sec", None)                                 # مراجعة أمنية: أداة من قسم ممنوع عنه ما بتنحمّل
+        self.denied = callable(cs) and not homewidgets.permitted(self.spec.get("wkey"), cs)
+        if self.denied:
+            self._deny()
+
+    def _deny(self):
+        msg = "ليس لديك صلاحية لهذه الأداة."
+        if self.kind in ("num", "clock"):
+            if self.kind == "clock":
+                self.tick.stop()
+            self.big.setText("—"); self.unit.setText(""); self.line.setText(T(msg))
+        elif self.kind in ("list", "approve"):
+            self.rows.set_rows([], msg)
+        elif self.kind in ("bars", "lib"):
+            lb = QLabel(T(msg)); lb.setObjectName("cardmuted"); lb.setWordWrap(True); self.body.insertWidget(0, lb)
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -348,6 +363,8 @@ class GalleryCard(Card):
     def feed(self, items, feed, force=False):
         """من تغذية الرئيسية: بطاقات الدوام تُحسب فوراً، والباقي يُعاد تحميله إذا صار قديماً."""
         self._feed = (items, feed)
+        if getattr(self, "denied", False):
+            return
         if self.kind == "lib":
             spec = homecustom.clean(homewidgets.lib_spec(self.spec["wkey"]) or {})
             self.view.set(spec["viz"], self.spec.get("color") or spec["color"], homecustom.compute(spec, items, feed)); self._at = time.time()
@@ -364,7 +381,7 @@ class GalleryCard(Card):
             QTimer.singleShot(0, self.refresh)
 
     def refresh(self, force=False):
-        if self.kind not in ("num", "list", "bars", "approve") or self._busy or self.host is None or not self.isVisible():
+        if self.kind not in ("num", "list", "bars", "approve") or self._busy or self.host is None or not self.isVisible() or getattr(self, "denied", False):
             return
         if not force and time.time() - self._at < homewidgets.ttl(self.spec["wkey"]):
             return

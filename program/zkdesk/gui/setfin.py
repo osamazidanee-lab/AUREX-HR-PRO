@@ -453,6 +453,8 @@ def make_reports(win, repo, changed):
     def test_send():
         from .pages import say, run_bg
         key = w.cur
+        if not w.can_edit:                                   # الزر معطّل لغير المدير — والدالة نفسها كمان ما بتبعت
+            return
 
         def work():
             from . import pdf as P

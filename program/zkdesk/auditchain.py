@@ -212,6 +212,53 @@ def _chg_row(db, row):
     return {k: v for k, v in row.items() if k not in ("pc", "reason", "undo_of", "meta", "prev", "mac")}
 
 
+# مراجعة أمنية 100.41.0: «مرساة» موقّعة لآخر سطر بالسلسلة (رقمه وبصمته) بجدول meta — حذف آخر الأسطر (الذيل) أو
+# نزع توقيع آخر سطر كان ما بيبيّن بالفحص لأنه ما في سطر بعده يشير له. الآن الفحص بيتأكد إن سطر المرساة لسا موجود
+# وبنفس البصمة، وإن المرساة نفسها موجودة طالما في أسطر موقّعة. (حدّ باقٍ: من يملك القاعدة ويرجّع نسخة قديمة من
+# المرساة مع حذف الذيل معها ما بينكشف بلا مرساة خارج القاعدة.)
+CHG_ANCHOR = "chg_anchor"
+
+
+def _anchor_sig(key, rid, m):
+    return hmac.new(key, ("ANCHOR1|%d|%s" % (int(rid), m)).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _anchor_get(db, key):
+    """(رقم، بصمة) من المرساة لو توقيعها سليم؛ None لو مش موجودة؛ False لو متلاعب فيها."""
+    r = db.one("SELECT v FROM meta WHERE k=?", (CHG_ANCHOR,))
+    if not r or not r["v"]:
+        return None
+    try:
+        d = json.loads(r["v"])
+        rid, m = int(d["id"]), str(d["mac"])
+        return (rid, m) if hmac.compare_digest(str(d.get("sig", "")), _anchor_sig(key, rid, m)) else False
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+def _anchor_set(db, key, rid, m):
+    """تتقدّم للأمام بس (جهازين بيكتبوا بنفس اللحظة ما بيرجّعوها لسطر أقدم)."""
+    if not rid:
+        return
+    cur = _anchor_get(db, key)
+    if cur and cur[0] >= int(rid):
+        return
+    v = json.dumps({"id": int(rid), "mac": m, "sig": _anchor_sig(key, rid, m)})
+    if cur is None and not db.one("SELECT k FROM meta WHERE k=?", (CHG_ANCHOR,)):
+        db.insert("meta", {"k": CHG_ANCHOR, "v": v})
+    else:
+        db.x("UPDATE meta SET v=? WHERE k=?", (v, CHG_ANCHOR))
+
+
+def chg_row_ok(db, row):
+    """سطر واحد سليم؟ (للتراجع: ما منرجّع شي من سطر متلاعب فيه أو مكتوب من برّا البرنامج.) بلا مفتاح = ما في فحص."""
+    key = key_of(db)
+    if not key or not _chg_has_cols(db):
+        return True
+    m = str(row.get("mac") or "")
+    return bool(m) and hmac.compare_digest(m, chg_mac(key, str(row.get("prev") or ""), row))
+
+
 def write_chg(db, row):
     """يكتب سطر تعديل (موقّعاً إن وُجد المفتاح). يرجع رقم السطر."""
     key = key_of(db)
@@ -219,7 +266,13 @@ def write_chg(db, row):
         try:
             with _lock:
                 prev = _chg_last(db)
-                return db.insert("change_log", dict(row, prev=prev, mac=chg_mac(key, prev, row)))
+                m = chg_mac(key, prev, row)
+                rid = db.insert("change_log", dict(row, prev=prev, mac=m))
+                try:
+                    _anchor_set(db, key, rid, m)
+                except Exception:
+                    pass
+                return rid
         except Exception:
             pass
     return db.insert("change_log", _chg_row(db, row))
@@ -244,7 +297,14 @@ def write_chg_many(db, rows):
             if signed:
                 r["prev"] = prev; r["mac"] = prev = chg_mac(key, prev, r)
             out.append(tuple(r.get(c, "") for c in cols))
-        return db.many(sql, out)
+        n = db.many(sql, out)
+        if signed:
+            try:
+                x = db.one("SELECT id FROM change_log WHERE mac=?", (prev,))
+                _anchor_set(db, key, x["id"] if x else 0, prev)
+            except Exception:
+                pass
+        return n
 
 
 def verify_chg(db, key=None, limit=20000):
@@ -282,5 +342,24 @@ def verify_chg(db, key=None, limit=20000):
             if not ok_prev:
                 out["broken"].append((r["id"], "سطر محذوف قبله"))
         seen.add(m)
+    _check_tail(db, key, out)
     out["ok"] = not out["broken"]
     return out
+
+
+def _check_tail(db, key, out):
+    """حذف الذيل: سطر المرساة لازم يكون موجود وبنفس البصمة، والمرساة لازم تكون موجودة طالما في أسطر موقّعة."""
+    try:
+        anc = _anchor_get(db, key)
+        if anc is None:
+            if db.one("SELECT TOP 1 id FROM change_log WHERE mac<>''" if db.kind == "mssql" else "SELECT id FROM change_log WHERE mac<>'' LIMIT 1"):
+                out["broken"].append((0, "مرساة السجل محذوفة — ممكن آخر الأسطر انحذفت"))
+            return
+        if anc is False:
+            out["broken"].append((0, "مرساة السجل متلاعب فيها"))
+            return
+        x = db.one("SELECT mac FROM change_log WHERE id=?", (anc[0],))
+        if not x or not hmac.compare_digest(str(x["mac"] or ""), anc[1]):
+            out["broken"].append((anc[0], "آخر الأسطر انحذفت أو انعدّلت"))
+    except Exception:
+        pass

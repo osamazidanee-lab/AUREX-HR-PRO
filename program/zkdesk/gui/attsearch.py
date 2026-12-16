@@ -152,6 +152,8 @@ class AttendanceSearchPage(Page):
     def _punch(self, mode):
         if not self.need("punch.edit"):
             return
+        if not self.need_act("delete" if mode == "delete" else "edit"):    # المنع التفصيلي (مثلاً «مدخل بيانات» ممنوع من الحذف)
+            return
         cur = self._punch_row()
         if not cur:
             return say(self, "اختر بصمة من «سجل البصمات» أولاً.", True)
@@ -165,8 +167,8 @@ class AttendanceSearchPage(Page):
         from PySide6.QtWidgets import QMenu
         m = QMenu(self)
         a1 = m.addAction(theme.lux("edit", 18), T("تعديل البصمة")); a2 = m.addAction(theme.lux("trash", 18), T("حذف البصمة"))
-        for a in (a1, a2):
-            a.setEnabled(bool(self.can("punch.edit")))
+        a1.setEnabled(bool(self.can("punch.edit") and self.can_act("edit")))
+        a2.setEnabled(bool(self.can("punch.edit") and self.can_act("delete")))
         got = m.exec(self.t.viewport().mapToGlobal(pos))
         if got is a1:
             self._punch("edit")

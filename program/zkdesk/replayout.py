@@ -7,6 +7,7 @@
 بلا إعداد لتقرير = شكله الأصلي بالضبط (كل الأعمدة بترتيبها، والمجموع زي ما كان).
 
 البريد الإلكتروني: ما في بالبرنامج مرسِل بريد (SMTP) — فالإرسال التلقائي على تيليجرام بس."""
+import html as _html
 import json
 from datetime import date, datetime, timedelta
 
@@ -301,6 +302,24 @@ def due(repo, now=None):
     return out
 
 
+def _channel_guard(repo, headers, rows, widths):
+    """مراجعة أمنية 100.41.0: التقرير المجدول بيروح لمجموعة تيليجرام — نفس «حقول تقارير تيليجرام» (fieldperms.channel)
+    اللي بتحكم رسائل البوت: العمود المخفي بينشال كله (والإجمالي معه)، والمقنّع بيصير ••••."""
+    from . import fieldperms
+    lv = fieldperms.channel(repo)
+    if lv is None:
+        return headers, rows, widths
+    fl = [fieldperms.header_field(h) for h in headers]
+    keep = [i for i, f in enumerate(fl) if not f or fieldperms.level(lv, f) >= fieldperms.MASK]
+    h2, r2 = fieldperms.table(lv, list(headers), rows)
+    if widths and len(widths) == len(headers):
+        ws = [widths[i] for i in keep]; tw = sum(ws) or 1.0
+        widths = [round(100.0 * x / tw, 1) for x in ws]
+    else:
+        widths = None
+    return h2, r2, widths
+
+
 def send_pdf(repo, key, render, opener=None, now=None, mark=True):
     """يبني التقرير PDF (بأعمدته المختارة) ويبعته لتيليجرام المدير. render(path, title, headers, rows, widths)."""
     import os
@@ -314,11 +333,12 @@ def send_pdf(repo, key, render, opener=None, now=None, mark=True):
     month = _month_for(s.get("freq", "monthly"), now.date())
     title, h, rows = data(repo, key, month)
     h2, rows2, w = apply(repo, key, h, rows)
+    h2, rows2, w = _channel_guard(repo, h2, rows2, w)
     fd, path = tempfile.mkstemp(prefix="aurex_%s_" % key, suffix=".pdf"); os.close(fd)
     try:
         render(path, title, h2, rows2, w)
-        tgreport.send_doc(c["token"], c["chat"], path, "📄 <b>%s</b>%s" % (title, (" — " + c["company"]) if c.get("company") else ""), opener,
-                          "%s_%s.pdf" % (key, month))
+        tgreport.send_doc(c["token"], c["chat"], path, "📄 <b>%s</b>%s" % (_html.escape(title), (" — " + _html.escape(c["company"])) if c.get("company") else ""),
+                          opener, "%s_%s.pdf" % (key, month))
     finally:
         try:
             os.remove(path)

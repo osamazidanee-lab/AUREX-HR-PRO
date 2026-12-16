@@ -403,7 +403,7 @@ class ChangesPage(Page):
         if not ask(self, T("ترجيع «%s» للموظف %s لقيمته القديمة؟\nالتراجع نفسه بينسجّل بالسجل.") % (r["field"], _emp_text(r))):
             return
         try:
-            self.repo.undo_change(r["id"], self.username)
+            changelog.undo(self.repo, r["id"], self.username, can=self.can)      # بنفس صلاحيات القسم اللي بيرجع له التعديل
         except ValueError as ex:
             return say(self, str(ex), True)
         self.log("تراجع عن تعديل #%d: %s" % (r["id"], r["field"]))
@@ -416,6 +416,8 @@ class ChangesPage(Page):
             if err:
                 return say(self, T("تعذّر الفحص: %s") % str(err)[:200], True)
             txt = T(changelog.verify_text(res)) if res["ok"] else T("تحذير: %d سطر فيه تلاعب أو حذف — أول واحد #%s") % (len(res["broken"]), res["broken"][0][0])
+            if not res["ok"] and not res["broken"][0][0]:                    # مرساة الذيل (حذف آخر الأسطر)
+                txt = T("تحذير:") + " " + T(res["broken"][0][1])
             self.lock.setText(txt)
             say(self, txt, not res["ok"])
         run_bg(self, lambda: repo.change_verify(50000), done)

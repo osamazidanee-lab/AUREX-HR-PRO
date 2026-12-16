@@ -255,6 +255,8 @@ def restore(repo, blob, pw, tables=None, admin=True):
                         except Exception:
                             if db.kind == "mssql":
                                 raise
+            if "change_log" in tables:                       # 100.41.0: الأسطر المسترجعة بلا توقيع — مرساة الذيل القديمة ما عادت إلها معنى
+                cur.execute("DELETE FROM meta WHERE k=?", ("chg_anchor",))
             if full:
                 cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
                 for r in data.get("cfg", []):

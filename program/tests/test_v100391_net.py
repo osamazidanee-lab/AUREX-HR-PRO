@@ -309,7 +309,8 @@ def test_bulk_activate_and_adjustments_batched():
     r.db.x = lambda *a, **k: n.__setitem__("x", n["x"] + 1) or ox(*a, **k)
     r.db.many = lambda *a, **k: n.__setitem__("many", n["many"] + 1) or om(*a, **k)
     r.set_employees_active(ids, False)
-    assert n["x"] == 3 and all(not e["active"] for e in r.employees(active_only=False))      # 1200 موظف = 3 دفعات
+    # 1200 موظف = 3 دفعات (+ تحديث واحد لمرساة سلسلة سجل التعديلات بعد الدفعة — 100.41.0)
+    assert n["x"] <= 4 and all(not e["active"] for e in r.employees(active_only=False))
     r.set_employees_active(ids[:5], True)
     assert sum(1 for e in r.employees(active_only=False) if e["active"]) == 5
     n["many"] = 0
