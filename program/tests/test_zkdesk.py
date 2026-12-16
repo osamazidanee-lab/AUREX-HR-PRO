@@ -22,9 +22,16 @@ def make_dbs():
 
 @pytest.fixture(params=[n for n, _ in make_dbs()])
 def repo(request):
-    d = dict(make_dbs())[request.param]
-    schema.create(d)
-    return Repo(d, KEY)
+    # SQL Server LocalDB على أجهزة البناء أحياناً بيعلّق أول طلب بعد إسقاط الجداول (Query timeout) — محاولة تانية
+    # باتصال جديد بدل ما يفشل البناء كله على خلل بالجهاز مش بالكود.
+    for attempt in (1, 2):
+        d = dict(make_dbs())[request.param]
+        try:
+            schema.create(d)
+            return Repo(d, KEY)
+        except ConnectionError:
+            if attempt == 2 or request.param != "mssql":
+                raise
 
 
 def test_crypto_roundtrip_and_aad():

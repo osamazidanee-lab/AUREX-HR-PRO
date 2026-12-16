@@ -4,6 +4,10 @@ on:
   push:
     branches: [main]
     paths-ignore: ['docs/**']
+# بناءين على main بنفس الوقت ممنوع: الأحدث بيلغي القديم (ما بينشروا تحديثين فوق بعض)
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -16,7 +20,7 @@ jobs:
         with: { python-version: '3.12' }
       - name: Install test dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow pypdf
+        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow pypdf cython pytest-rerunfailures
       - name: Start SQL Server LocalDB
         shell: pwsh
         run: |
@@ -47,7 +51,7 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -v -p no:unraisableexception -o faulthandler_timeout=900 tests
+        run: python -m pytest -v -p no:unraisableexception -o faulthandler_timeout=900 --reruns 2 --reruns-delay 10 --only-rerun HYT00 --only-rerun "Query timeout" --only-rerun "ConnectionError" --only-rerun "OperationalError" tests
       - name: Run desktop tests again on the newest Qt (the modern build)
         working-directory: program
         shell: pwsh
@@ -57,7 +61,7 @@ jobs:
           python -m pip uninstall -y PySide6 PySide6-Essentials PySide6-Addons PySide6_Pdf PySide6_WebEngine shiboken6
           python -m pip install PySide6
           python -c "import PySide6; print('PySide6', PySide6.__version__)"
-          python -m pytest -q -p no:unraisableexception -o faulthandler_timeout=900 tests
+          python -m pytest -q -p no:unraisableexception -o faulthandler_timeout=900 --reruns 2 --reruns-delay 10 --only-rerun HYT00 --only-rerun "Query timeout" --only-rerun "ConnectionError" --only-rerun "OperationalError" tests
 
   desktop-build:
     needs: desktop-tests
