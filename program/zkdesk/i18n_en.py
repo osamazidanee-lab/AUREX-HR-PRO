@@ -4458,3 +4458,566 @@ for _l in _P410_CHROME.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — النظام المالي والتقارير بمركز الإعدادات
+_P10041_FIN = """
+ · %d تغيير محفوظ| · %d saved changes
+ د سماح بالشهر| min free per month
+%d تقرير|%d reports
+%d عمود|%d columns
+PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح — ما في مرسِل بريد بالبرنامج.|PDF to the manager's Telegram (from «Automatic reports»). Email isn't available — the program has no email sender.
+أدخل توكن البوت ورقم المحادثة أولاً (من «تقارير آلية»)|Enter the bot token and chat ID first (from «Automatic reports»)
+أسبوعي|Weekly
+أقصى قسط للسلفة|Max loan installment
+أقصى مبلغ سلفة/مكافأة بدون اعتماد المدير (حد المستخدم الخاص بيغلب)|Max loan/bonus amount without manager approval (a user's own limit wins)
+أي تغيير بيسري من %s، والأشهر قبله بنسبها|Any change applies from %s; earlier months keep their rates
+إرسال الآن للتجربة|Send now (test)
+إرسال تلقائي|Automatic sending
+افتراضي الموظف الجديد|Default for new employees
+الأعمدة|Columns
+الأعمدة، مين بيشوف، الإرسال التلقائي|Columns, who sees it, auto-sending
+الأمان|Security
+الإضافي بده اعتماد|Overtime needs approval
+الإضافي والخصومات|Overtime and deductions
+التقارير|Reports
+التقريب|Rounding
+التقرير ما بيدعم الإرسال التلقائي|This report doesn't support automatic sending
+الحضور الشهري|Monthly attendance
+الدوام|Attendance
+الرمز والاسم والكسر للتفقيط|Symbol, name and fraction (for amounts in words)
+السلف والأقساط|Loans and installments
+السلف والدفع والاعتماد|Loans, payment and approval
+السنة المالية %s ← %s|Fiscal year %s → %s
+الشكل والترويسة|Layout and letterhead
+الضريبة والضمان|Tax and social security
+الضمان الاجتماعي|Social security
+العرض|Width
+العمل|Work
+العملة والتقريب|Currency and rounding
+العملة، الضريبة، الإضافي، السلف، الاعتماد|Currency, tax, overtime, loans, approvals
+العمود|Column
+القسط الشهري (%.2f) أكبر من الحد المسموح %g%% من الراتب (%.2f).|The monthly installment (%.2f) exceeds the allowed %g%% of salary (%.2f).
+القسيمة السنوية بتمشي عليها|The annual payslip follows it
+اللي بتظهر بملف الموظف|Shown in the employee file
+المكافآت والخصومات|Bonuses and deductions
+الموارد|HR
+النظام المالي|Financial system
+بتسري على كل الرواتب والتقارير|Applies to all payroll and reports
+بداية السنة المالية|Fiscal year start
+بلا اختيار = كل اللي عنده صلاحية الصفحة. مدير النظام دايماً.|None selected = everyone with access to the page. The system admin always.
+بلا تقريب|No rounding
+بلا حد|No limit
+تحويل بنكي|Bank transfer
+تعديل (%d)|Edit (%d)
+تعذّر حفظ %s: %s|Couldn't save %s: %s
+تقريب الصافي|Net rounding
+تم إرسال «%s» على تيليجرام.|«%s» was sent on Telegram.
+توزيع الرواتب على الأقسام والفروع — بتظهر اقتراحات بملف الموظف|Split payroll across departments and branches — shown as suggestions in the employee file
+حدود الاعتماد|Approval limits
+حصة الموظف من الأساسي والبدلات|Employee share of basic pay and allowances
+خصم التأخير|Late deduction
+خصم التأخير (%d د)|Late deduction (%d min)
+دورة الرواتب|Payroll cycle
+سعر ساعة الإضافي|Overtime hour rate
+شكل كل تقرير، أعمدته، ومين بيشوفه، وإرساله التلقائي|Each report's layout, columns, who sees it, and automatic sending
+شيك|Cheque
+ضريبة الدخل|Income tax
+ضيّق|Narrow
+طرق الدفع|Payment methods
+ظاهر|Shown
+عادي|Normal
+عريض|Wide
+عطلة|Holiday
+عملة التحويلات بملف الرواتب للبنك|Currency of transfers in the bank payroll file
+عملة ملف البنك|Bank file currency
+قفل النسب للأشهر المقفلة|Rates locked for closed months
+كل أسبوع|Every week
+كل شهر (الشهر الماضي)|Every month (last month)
+كل قواعد الرواتب والعملة والسلف والاعتمادات بمكان واحد|All payroll, currency, loan and approval rules in one place
+كل يوم|Every day
+لأقرب %s|To nearest %s
+لتحت|Down
+لفوق|Up
+للصافي — الفرق سطر بالقسيمة|Net pay — the difference shows as a payslip line
+للعرض فقط — تعديل إعدادات التقارير لمدير النظام.|View only — report settings are for the system admin.
+للعرض فقط — تعديل النظام المالي بده صلاحية «قواعد الرواتب».|View only — editing the financial system needs the «Payroll rules» permission.
+للموظف الشهري: دقائق التأخير بعد السماح × أجر الدقيقة × المعامل|Monthly staff: late minutes after the allowance × minute rate × factor
+ما بينحسب بالراتب إلا بعد موافقة المدير|Not paid until the manager approves it
+مالي|Finance
+مجموع آخر الجدول|Totals row
+محفظة إلكترونية|E-wallet
+مدير القسم (قسمه بس)|Department manager (own department only)
+مراكز التكلفة|Cost centres
+مركز تكلفة بكل سطر (مثال: الإدارة، المبيعات، فرع رام الله)|One cost centre per line (e.g. Management, Sales, Ramallah branch)
+معامل الأيام العادية / العطل — للورديات والموظفين الجداد|Weekday / holiday factor — for new shifts and employees
+مين بيشوف هالتقرير|Who sees this report
+نسب محفوظة لكل شهر|Rates saved per month
+نسبة من الدخل بعد الضمان|Share of income after social security
+نسبة من راتب الموظف الشهري|Share of the employee's monthly salary
+نصف شهري|Semi-monthly
+نقداً|Cash
+هالتقرير ما بيدعم الإرسال التلقائي — المدعوم: الحضور الشهري، كشف الرواتب، السلف.|This report doesn't support automatic sending — supported: monthly attendance, payroll, loans.
+هذا التقرير غير مسموح لدورك — راجع مدير النظام (الإعدادات ← التقارير).|This report isn't allowed for your role — ask the system admin (Settings → Reports).
+يوم |Day 
+يوم 28|Day 28
+عادي|Normal
+تعديل النظام المالي: |Financial system changed: 
+تعديل إعدادات التقارير (الأعمدة والصلاحيات)|Report settings changed (columns and permissions)
+تعديل الإرسال التلقائي للتقارير|Report auto-sending changed
+تقرير %s أُرسل PDF على تيليجرام|Report %s sent as PDF on Telegram
+الانضباط الشهري|Monthly discipline
+كشف حساب الموظفين|Employee statements
+قائمة الموظفين|Employee list
+الإجازات|Leaves
+الإضافي|Overtime
+كشف الرواتب|Payroll sheet
+كانون الثاني|January
+شباط|February
+آذار|March
+نيسان|April
+أيار|May
+حزيران|June
+تموز|July
+آب|August
+أيلول|September
+تشرين الأول|October
+تشرين الثاني|November
+كانون الأول|December
+مدير النظام (كل شيء)|System admin (everything)
+مدير موارد بشرية|HR manager
+محاسب رواتب|Payroll accountant
+مشرف حضور|Attendance supervisor
+مشاهدة فقط|View only
+مدخل بيانات|Data entry
+"""
+for _l in _P10041_FIN.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — «المداومون الآن»: طرق العرض، بطاقة الموظف، وإعداداتها
+_P10041_DUTY = """
+لا أحد الآن|Nobody now
+نقص|Short
+%d مداوم الآن من %d|%d on duty now of %d
+جارِ تحميل البيانات…|Loading data…
+تعذّر تحميل بيانات الموظف|Could not load the employee data
+ما بصم اليوم|No punch today
+لا تملك صلاحية رؤية البيانات الشخصية|You don't have permission to see personal data
+لا تملك صلاحية التقارير|You don't have permission for reports
+لا تملك صلاحية الإجازات والسلف|You don't have permission for leaves and loans
+لا تملك صلاحية لهذا|You don't have permission for this
+اختار الشكل اللي بيناسبك. بتقدر ترجع للشكل الحالي بأي وقت. التغيير بيتطبّق فوراً على الشاشة الرئيسية وبيتحفظ لحاله.|Pick the look that suits you. You can go back to the current look any time. Changes apply to the home screen at once and are saved automatically.
+معاينة على الرئيسية|Preview on home
+رجوع للإعدادات الأصلية|Back to original settings
+انحفظ لكل المستخدمين|Saved for all users
+انحفظ إلك|Saved for you
+%d من %d أقسام|%d of %d departments
+الشكل الحالي 100.40.0|Current look 100.40.0
+صفحة وحدة بتتمرّر|One scrolling page
+مربعات الأقسام|Department tiles
+قائمة مختصرة|Compact list
+صور ودوائر|Faces and circles
+صفحات بتتقلّب لحالها وأعمدة الأقسام ببطاقات الدائرة العدّادة|Auto-flipping pages and department columns with ring-timer cards
+نفس البطاقات، كل الأقسام تحت بعض، بتطلع وبتنزل بالماوس|Same cards, all departments stacked, scroll with the mouse
+كل قسم مربع: متصل أو لا وكم مداوم، كبسة بتفتح أسماءه|A tile per department: staffed or not and how many, click to see names
+جدول: الاسم، القسم، دخل، خرج، الساعات، الحالة|Table: name, department, in, out, hours, status
+دائرة صغيرة لكل موظف: المداوم مضيء والغايب باهت|A small circle per employee: on duty bright, absent dim
+تظهر رمادية|Show greyed
+تختفي|Hide
+الأكثر موظفين أول|Most employees first
+الأكثر مداومين أول|Most on duty first
+حسب الاسم|By name
+الأقل تغطية أول|Lowest coverage first
+الاسم + العائلة|First + family
+الاسم الأول|First name
+وقت الدخول|Check-in time
+ولا شي|Nothing
+الحرفين|Initials
+صورة الموظف|Employee photo
+الأطول دواماً أول|Longest on duty first
+حسب وقت الدخول|By check-in time
+حسب الحالة|By status
+الأكثر تأخيراً أول|Most late first
+يظهروا باهتين|Shown dimmed
+عادي|Normal
+ما يظهروا|Hidden
+بيانات الموظف كاملة|Full employee details
+ملف الموظف|Employee file
+4 ثواني|4 seconds
+6 ثواني|6 seconds
+10 ثواني|10 seconds
+الشاشة الرئيسية|Home screen
+المداومون الآن وطريقة عرضهم|On duty now and how it looks
+راحة اليوم|Day off today
+جوال|Mobile
+إضافي %s س (%s)|Overtime %s h (%s)
+بلا راتب|Unpaid
+مهمة|Errand
+مرّر بالماوس لفوق ولتحت · كبسة على اسم القسم بتطويه|Scroll with the mouse · click a department name to fold it
+كبسة على مربع القسم بتفتح أسماءه|Click a department tile to see its names
+مرّر بالماوس · كبسة على الاسم بتفتح بياناته|Scroll with the mouse · click a name to see details
+المضيء مداوم هلق والباهت مش موجود · مرّر الماوس على أي دائرة|Bright = on duty now, dim = not here · hover any circle
+خرج|Out
+الساعات لحد هلق|Hours so far
+الأسماء والبطاقات|Names and cards
+الحركة والتحديث|Motion and refresh
+شو يطلع|What shows
+شريط الأقسام فوق الأسماء (مين متصل الآن)|Department strip above names (who is on now)
+الأقسام اللي ما فيها حدا هلق|Departments with nobody now
+ترتيب الأقسام|Department order
+الأقسام المعروضة|Departments shown
+طي القسم بكبسة على اسمه|Fold a department by clicking its name
+شكل الاسم|Name format
+تحت الاسم|Under the name
+صورة الموظف أو الحرفين|Photo or initials
+حجم البطاقة|Card size
+ترتيب الموظفين|Employee order
+مدة التقليب (طريقة التقليب)|Flip interval (flipping look)
+توقف التقليب لما يكون الماوس فوقها|Pause flipping while the mouse is over it
+وميض لما حدا يبصم هلق|Blink when someone punches now
+المتأخرين بلون مختلف|Late employees in a different colour
+اللي غادروا|Those who left
+اللي بإجازة أو مهمة|On leave or errand
+كبسة على الاسم بتفتح|Clicking a name opens
+الإعداد لـ|Setting for
+كل المستخدمين|All users
+أنا بس|Just me
+هالشهر|This month
+أول بصمة|First punch
+ساعات لحد هلق|Hours so far
+المدير المباشر|Direct manager
+طريقة البصمة|Enrolled methods
+مرات التأخير|Late count
+إضافي معتمد|Approved overtime
+رصيد الإجازة السنوية|Annual leave balance
+طلبات معلّقة|Pending requests
+سلفة مفتوحة|Open loan
+فتح ملف الموظف|Open employee file
+بصماته اليوم|Today's punches
+تقرير الشهر|Month report
+"""
+for _l in _P10041_DUTY.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.41.0: صلاحيات الأعمدة والحقول
+_P41_COLPERMS = """
+الأعمدة والحقول|Columns & fields
+مخفي|Hidden
+مقنّع ••••|Masked ••••
+مقنّع|Masked
+عرض|View
+تعديل|Edit
+الحقل|Field
+بالتقارير والتصدير|In reports & exports
+الراتب الأساسي والأجر|Base salary & wage
+البدلات والعلاوات|Allowances
+الخصومات والاستقطاعات|Deductions
+أجر الإضافي|Overtime pay
+المكافآت والعمولات|Bonuses & commissions
+الحساب البنكي و IBAN|Bank account & IBAN
+السلف والأقساط|Loans & instalments
+صافي الراتب|Net pay
+رقم الهوية والجواز|National ID & passport
+رقم الهاتف|Phone number
+البريد الإلكتروني|Email
+العنوان|Address
+تاريخ الميلاد|Birth date
+صورة الهوية|ID photo
+محاسب|Accountant
+موارد بشرية|HR
+مدير قسم|Department manager
+مشرف|Supervisor
+دور جاهز:|Ready role:
+الافتراضي|Default
+حسب الصلاحيات العامة (نفس السلوك القديم)|Follows the general permissions (same as before)
+نسخ من مستخدم|Copy from user
+لكل حقل: «مخفي» ما بيطلع بالشاشة ولا بالتقارير ولا بالتصدير ولا بالجوال، «مقنّع» بيطلع ••••، «عرض» قراءة بس، «تعديل» كامل.|For each field: "Hidden" never appears on screen, in reports, exports or the mobile app; "Masked" shows ••••; "View" is read-only; "Edit" is full access.
+نتيجة حساب — ما في تعديل|Calculated result — not editable
+التقارير للقراءة بس|Reports are read-only
+بيطلع بالقيمة الحقيقية|Shows the real value
+بيطلع ••••|Shows ••••
+ما بيطلع أبداً|Never shown
+هالمستخدم|This user
+كل الحقول ظاهرة بقيمتها الحقيقية.|All fields show their real values.
+ما بيشوف:|Can't see:
+مقنّع:|Masked:
+حقول تقارير تيليجرام|Telegram report fields
+شو بيطلع برسائل البوت (كشف الرواتب وبطاقة الموظف)|What the bot messages show (payroll sheet and employee card)
+تقارير تيليجرام|Telegram reports
+حفظ|Save
+حقول تقارير تيليجرام بيضبطها مدير النظام بس.|Only the system administrator can set Telegram report fields.
+ليس لديك صلاحية تعديل هذا الحقل|You don't have permission to edit this field
+ليس لديك صلاحية رؤية هذا الحقل|You don't have permission to view this field
+هالمستند فيه حقول مش ظاهرة إلك (%s) — ما بيطلع. اطلب من مدير النظام «عرض» لهالحقول.|This document contains fields hidden from you (%s), so it can't be produced. Ask the system administrator for "View" on those fields.
+ما بتقدر تعطي حقول أوضح من حقولك أنت: %s|You can't give access to fields beyond your own: %s
+صلاحيات الحقول|Field permissions
+"""
+for _l in _P41_COLPERMS.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — سجل التعديلات (audit)
+_P41_AUDIT = """
+%s سجل — معروض %d|%s records — %d shown
+آخر 7 أيام|Last 7 days
+أجهزة|Devices
+أول N|First N
+اكتب السبب (إجباري)|Write the reason (required)
+التراجع عن تعديل من سجل التعديلات|Undo a change from the change log
+التعديل بينسجّل بسجل التعديلات باسمك واسم جهازك، وبتقدر ترجّعه من هناك.|The change is recorded in the change log with your name and computer, and can be undone from there.
+التعديلات|Changes
+السجل غير موقّع (قاعدة بدون مفتاح)|The log is not signed (database without a key)
+السجل محمي بتوقيع: ما حدا بيقدر يحذفه أو يعدّله، حتى المدير.|The log is signed: nobody can delete or edit it, not even the admin.
+السجل سليم: %d سطر موقّع|The log is intact: %d signed rows
+الوقت الجديد|New time
+انعمل تراجع عن هاد التعديل|This change was undone
+بحث: موظف، مستخدم، جهاز، سبب ...|Search: employee, user, computer, reason ...
+بصم عن زميل|Punched for a colleague
+بصمات|Punches
+بصمة مكررة|Duplicate punch
+بيانات|Data
+بيانات موظف|Employee data
+تحديد أول عدد من الموظفين الظاهرين|Select the first N shown employees
+تحذير: %d سطر فيه تلاعب أو حذف — أول واحد #%s|Warning: %d rows tampered with or deleted — first one #%s
+تصحيح بطلب الموظف|Correction requested by the employee
+تعديل البصمة|Edit punch
+تعديل بصمة|Edit punch
+تعديل وحذف البصمات (بسبب إجباري)|Edit and delete punches (reason required)
+تعذّر تحميل سجل التعديلات: %s|Couldn't load the change log: %s
+تفاصيل التعديل|Change details
+جارٍ العدّ ...|Counting ...
+حذف البصمة|Delete punch
+حذف بصمة|Delete punch
+خطأ بجهاز البصمة|Fingerprint device error
+رجّع القيمة القديمة — والتراجع نفسه بينسجّل|Restore the old value — the undo itself is recorded
+رواتب|Payroll
+سجل التعديلات|Change log
+سجل تعديلات الموظف|Employee change history
+سلف|Loans
+شو تغيّر|What changed
+عكس|Invert
+فلترة:|Filter:
+كل الأنواع|All types
+كل المستخدمين|All users
+كل تعديل على بيانات هالموظف وبصماته ورواتبه وإجازاته وسلفه — مين عمله وإمتى ومن أي جهاز.|Every change to this employee's data, punches, salary, leaves and loans — who made it, when and from which computer.
+كل تعديل على موظف أو بصمة أو راتب: مين، إمتى، من أي جهاز، وشو كان وشو صار|Every change to an employee, punch or salary: who, when, from which computer, before and after
+كل تعديلات %s|All changes of %s
+كل تعديلات الموظف|All changes of this employee
+مكافآت وخصومات|Bonuses & deductions
+مهمة عمل خارج الشركة|Work assignment outside the company
+مين غيّر إيش، إمتى، ومن أي جهاز — قبل وبعد|Who changed what, when and from which computer — before and after
+نسي يبصم|Forgot to punch
+هاد السطر تراجع عن تعديل سابق|This row undoes an earlier change
+هاد النوع من التعديلات ما بيدعم التراجع|This type of change can't be undone
+هذا الشهر|This month
+الموظف|Employee
+التعديل|Change
+عدّلها|Changed by
+من جهاز|From computer
+السبب|Reason
+فحص سلامة السجل|Check log integrity
+تراجع|Undo
+اختر بصمة من «سجل البصمات» أولاً.|Select a punch in “Punch log” first.
+هاد التعديل ما بيدعم التراجع أو انعمل تراجع عنه من قبل.|This change can't be undone or was already undone.
+البصمة غير موجودة (ربما انحذفت من جهاز آخر).|The punch no longer exists (maybe deleted from another computer).
+اكتب سبب التعديل — إجباري|Write the reason for the change — required
+اكتب سبب الحذف — إجباري|Write the reason for deleting — required
+تعذّر الفحص: %s|Couldn't check: %s
+انعمل تراجع عن هاد التعديل من قبل|This change was already undone
+هاد السطر هو نفسه تراجع — ما بينفع التراجع عنه|This row is itself an undo — it can't be undone
+هاد النوع من التعديلات ما بيدعم التراجع|This type of change can't be undone
+في بصمة لنفس الموظف بنفس الوقت|There is already a punch for this employee at the same time
+وقت البصمة غير صالح|Invalid punch time
+ما في تغيير|Nothing changed
+البصمة غير موجودة|The punch doesn't exist
+البصمة موجودة أصلاً|The punch already exists
+البصمة ما عادت موجودة|The punch no longer exists
+الوردية ما عادت موجودة|The shift no longer exists
+السلفة ما عادت موجودة|The loan no longer exists
+الإجازة ما عادت موجودة|The leave no longer exists
+السطر ما عاد موجود|The row no longer exists
+السطر غير موجود|Row not found
+الموظف غير موجود|Employee not found
+بصمة|Punch
+إجازة|Leave
+سلفة|Loan
+مكافأة|Bonus
+إضافي|Overtime
+وردية|Shift
+جهاز|Device
+راتب|Salary
+إجازات|Leaves
+ورديات|Shifts
+آخر 30 يوماً|Last 30 days
+آخر 3 أشهر|Last 3 months
+كل السجل|Entire log
+فترة مخصّصة|Custom period
+اليوم|Today
+الوقت|Time
+المستخدم|User
+الجهاز|Computer
+النوع|Type
+قبل|Before
+بعد|After
+بحث|Search
+كل الموظفين|All employees
+نوع البصمة|Punch type
+"""
+for _l in _P41_AUDIT.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))
+EXTRA.setdefault("ترجيع «%s» للموظف %s لقيمته القديمة؟\nالتراجع نفسه بينسجّل بالسجل.",
+                "Restore “%s” for employee %s to its old value?\nThe undo itself is recorded in the log.")
+for _a, _b in ((" · %d سطر غير موقّع", " · %d unsigned rows"), ("استرجاع إجازة", "Restore leave"),
+               ("تراجع عن التعديل #%d", "Undo of change #%d"), ("حذف حركة كشف حساب", "Delete ledger entry"),
+               ("حركة كشف حساب", "Ledger entry")):
+    EXTRA.setdefault(_a, _b)
+EXTRA.setdefault(" · %d سطر قديم قبل التوقيع", " · %d old rows from before signing")
+
+# 100.41.0: home edit mode, tools gallery, shortcut icons and multiple dashboards
+_P10041_HOME = """
+مربع مدوّر|Rounded square
+دائرة|Circle
+بطاقة عريضة|Wide card
+بدون|None
+طلبات إجازة بانتظار|Pending leave requests
+قائمة الموجودين الآن|Present now list
+قائمة الغائبين اليوم|Absent today list
+قائمة المتأخرين اليوم|Late today list
+طلبات السلف|Loan requests
+تعديل الشاشة|Edit screen
+لوحة فارغة|Blank dashboard
+تبنيها من معرض الأدوات|Build it from the tools gallery
+المالية|Finance
+الرواتب والسلف والإضافي والاعتمادات|Payroll, loans, overtime and approvals
+الدوام|Attendance
+المداومون والمتأخرون والأجهزة|On duty, late and devices
+الموظفين|Employees
+العقود والميلاد والتعيينات الجديدة|Contracts, birthdays and new hires
+مجلد|Folder
+اختصار|Shortcut
+لوحة|Dashboard
+تكلفة الأقسام|Department cost
+خصم / مكافأة|Deduction / bonus
+سحب البصمات|Pull punches
+بحث بصمة|Find a punch
+العقود|Contracts
+الاعتمادات|Approvals
+التقارير|Reports
+تكلفة رواتب الشهر|Payroll cost this month
+رقم + مقارنة بالشهر الماضي|Number + comparison with last month
+تكلفة الرواتب حسب القسم|Payroll cost by department
+أشرطة لكل قسم (الشهر الماضي)|Bars per department (last month)
+السلف المفتوحة|Open loans
+المجموع والمتبقي وقسط الشهر|Total, remaining and this month's instalment
+من تطبيق الجوال بانتظار الرد|From the mobile app, awaiting a reply
+موعد صرف الرواتب|Payday
+كم يوم باقي على الرواتب|Days left until payday
+حالة إقفال الشهر|Month closing status
+إضافي بانتظار الاعتماد|Overtime awaiting approval
+مع زر اعتماد سريع|With a quick approve button
+إجازات بانتظار الموافقة|Leaves awaiting approval
+آخر الطلبات المعلّقة|Latest pending requests
+عقود وتعهدات بانتظار الموظف|Contracts and pledges awaiting the employee
+الفعّالون الآن|Active now
+الموظفون حسب القسم|Employees by department
+أشرطة لكل قسم|Bars per department
+تعيينات هذا الشهر|Hires this month
+موظفون جدد|New employees
+أعياد ميلاد هذا الشهر|Birthdays this month
+مين عيد ميلاده هالشهر|Who has a birthday this month
+عقود تنتهي هذا الشهر|Contracts ending this month
+تنبيه قبل انتهاء العقد|Alert before a contract ends
+هويات وجوازات وتصاريح خلال 30 يوم|IDs, passports and permits within 30 days
+حالة أجهزة البصمة|Fingerprint devices status
+متصل / غير متصل وبصمات اليوم|Online / offline and today's punches
+أجهزة لم تُسحب|Devices not pulled
+أكثر من ساعتين بلا سحب|More than two hours without a pull
+عدد البصمات المسحوبة اليوم|Punches pulled today
+آخر التعديلات|Recent changes
+مين عدّل شو وإمتى|Who changed what and when
+عمليات اليوم|Today's operations
+عدد العمليات بسجل التدقيق اليوم|Operations in the audit log today
+العطل القادمة|Upcoming holidays
+أقرب العطل الرسمية|Nearest public holidays
+ساعة وتاريخ|Clock and date
+الوقت الآن والتاريخ|Current time and date
+نص حر لمكتبك|Free text for your desk
+أيقونات اختصار|Shortcut icons
+صمّم أيقوناتك بنفسك|Design your own icons
+صافي|net
+متبقٍّ|remaining
+قيد المراجعة|Under review
+بانتظار توقيع الموظف|Awaiting employee signature
+عملية|Action
+الفعّالون|Active
+من %d جهاز|of %d devices
+أضف أيقونة|Add icon
+صمّم أيقونة اختصار|Design a shortcut icon
+اللي بيطلع تحت الأيقونة|Shown under the icon
+شو بتعمل لما تكبسها|What it does when clicked
+تفتح صفحة، أو تقرير، أو تعمل عملية مباشرة|Opens a page or a report, or runs an action directly
+الأيقونة|Icon
+اللون والشكل|Colour and shape
+رقم صغير فوق الأيقونة|Small number on the icon
+مثلاً عدد الطلبات المعلّقة|e.g. number of pending requests
+اختصار كيبورد|Keyboard shortcut
+بدون مجلد|No folder
+اسم مجلد جديد…|New folder name…
+تجمع أكثر من أيقونة بمجلد واحد|Groups several icons in one folder
+حذف الأيقونة|Delete icon
+بالوضع النهاري:|In light mode:
+بالوضع الليلي:|In dark mode:
+بتقدر تجمع أكثر من أيقونة بمجلد واحد بالسحب فوق بعض بوضع التعديل|You can group icons into a folder by dragging one onto another in edit mode
+إضافة للشاشة|Add to screen
+حفظ الأيقونة|Save icon
+تعذّر التحميل|Could not load
+لا طلبات إضافي بانتظارك ✓|No overtime requests waiting for you ✓
+اكتب ملاحظتك هنا…|Write your note here…
+اعتماد الإضافي غير مفعّل — الإضافي بينحسب تلقائياً|Overtime approval is off — overtime is counted automatically
+اسحب لتكبير أو تصغير المربع|Drag to resize the block
+اسحبها لمكانها على الشاشة، أو اضغط +|Drag it to its place on the screen, or press +
+أضف أداة للشاشة|Add a tool to the screen
+اسحب أي مربع لمكان جديد، كبّره من الزاوية، الترس لإعداداته، × لإخفائه|Drag any block to a new place, resize from the corner, gear for settings, × to hide
+الأدوات|Tools
+إظهار/إخفاء معرض الأدوات|Show/hide the tools gallery
+رجوع للشكل الأصلي|Back to original layout
+البطاقات الأساسية تتبدّل مع بطاقات نفس صفّها فقط.|Core cards can only swap with cards in the same row.
+تغيير الاسم|Rename
+الاسم الجديد:|New name:
+تعديل الشاشة الرئيسية|Edit the home screen
+إخفاء|Hide
+ابحث بين %d أداة…|Search %d tools…
+لا توجد أداة بهذا الاسم|No tool with this name
+تغيير الاسم…|Rename…
+حذف من اللوحة|Remove from dashboard
+رجوع للشكل الأصلي؟ كل التعديلات على هذه الشاشة بتنشال (بعد «حفظ»).|Back to the original layout? All changes on this screen will be removed (after "Save").
+سحب ونقل وتكبير وإخفاء وإضافة أدوات وأيقونات|Drag, move, resize, hide and add tools and icons
+نقله للطرف الآخر|Move to the other side
+هذا الصف ممتلئ — اسحب الأداة فوق بطاقة لتحلّ مكانها، أو أخفِ بطاقة أولاً (×).|This row is full — drag the tool onto a card to replace it, or hide a card first (×).
+وصلت الحد الأقصى للأيقونات (%d).|You reached the maximum number of icons (%d).
+لوحة جهّزها المدير لدورك — للعرض فقط|Dashboard prepared by the admin for your role — view only
+لوحة جديدة|New dashboard
+وصلت الحد الأقصى لأدوات اللوحة (%d).|You reached the maximum number of tools on this dashboard (%d).
+حذف اللوحة|Delete dashboard
+إلغاء نشرها للدور|Unpublish from role
+إخراج من المجلد|Take out of folder
+نشرها لوحة مقفلة لدور…|Publish as a locked dashboard for a role…
+اسم اللوحة:|Dashboard name:
+نشر لوحة مقفلة|Publish locked dashboard
+الدور اللي بتظهر له اللوحة (للعرض فقط):|Role that will see the dashboard (view only):
+حذف هذه اللوحة؟ (الرئيسية ما بتتأثر)|Delete this dashboard? (Home is not affected)
+تم النشر — بتظهر لكل مستخدمي الدور مقفلة.|Published — it shows locked to every user in the role.
+الحد %d لوحات — احذف لوحة أولاً.|The limit is %d dashboards — delete one first.
+عملية: %s|Action: %s
+صفحة: %s|Page: %s
+"""
+for _l in _P10041_HOME.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

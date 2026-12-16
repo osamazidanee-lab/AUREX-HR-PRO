@@ -3,7 +3,8 @@ from datetime import date, datetime
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import (QCheckBox, QHeaderView, QPushButton, QComboBox, QCompleter, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFormLayout, QGroupBox, QHBoxLayout, QLabel,
                                QFrame, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
-from .. import attendance as A, hrx, perms
+from .. import attendance as A, fieldperms as FP, hrx, perms
+from . import theme
 from .pages import Page, ar, ask, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
 from ..i18n import T
 
@@ -504,6 +505,18 @@ class UserDialog(QDialog):
                 c = QCheckBox(T(t)); self.cb[k] = c; gg.addWidget(c); c.toggled.connect(self._summary)
             gil.addWidget(g)
         gil.addStretch(); tabs.addTab(gt, "🔐  " + T("صلاحيات عامة وحسّاسة"))
+        # (ج) 100.41.0: الأعمدة والحقول — درجة كل حقل حسّاس (مخفي/مقنّع/عرض/تعديل)
+        from .fieldperms_ui import FieldGrid
+        try:
+            all_users = repo.users()
+        except Exception:
+            all_users = []
+        own = FP.parse_json(u.get("field_perms") or "")
+        g0 = perms.parse(user) if user else set()
+        self.fgrid = FieldGrid(FP.levels(user) if user else None, FP.defaults(g0) if user else None, own, all_users,
+                               owner=(u.get("full_name") or u.get("username") or ""))
+        self.fgrid.changed.connect(self._summary)
+        tabs.addTab(self.fgrid, theme.lux("lock", 20), T("الأعمدة والحقول")); self.tabs = tabs
         # (ج) القيود — 100.33.0: بالعمود اليسار تحت الدور (مثل التصميم)
         f2 = QVBoxLayout(qt); f2.setContentsMargins(0, 0, 0, 0); f2.setSpacing(6)
         lbl = lambda t: (lambda l: (l.setStyleSheet("font-weight:800;color:#475569"), l)[1])(QLabel(T(t)))
@@ -665,9 +678,14 @@ class UserDialog(QDialog):
     def _summary(self, *_):
         if not hasattr(self, "sum"):
             return
+        fg = getattr(self, "fgrid", None)
         if self.role.currentData() == "admin":
+            if fg is not None:
+                fg.set_base(FP.defaults({"*"})); fg.setEnabled(False)
             self.sum.setText("✓ " + T("مدير النظام: بيشوف كل الأقسام وبيعمل كل شيء.")); return
         ch = self.checked(); g = set(ch)
+        if fg is not None:
+            fg.setEnabled(not self.self_locked); fg.set_base(FP.defaults(g))
         vis = [k[4:] for k in ch if k.startswith("sec.")]
         tot = len([k for k in self.cb if k.startswith("sec.")])
         can_ = []
@@ -683,6 +701,8 @@ class UserDialog(QDialog):
             deny.append(T("الرواتب والأجور"))
         if not perms.can(g, "employees.sensitive"):
             deny.append(T("الهوية والهاتف"))
+        if fg is not None:                                    # 100.41.0: الحقول المخفية من جدول «الأعمدة والحقول»
+            deny += [T(FP.LABEL[k]) for k, v in fg.levels().items() if v == FP.HIDDEN and T(FP.LABEL[k]) not in deny]
         txt = "✓ <b>%s</b> %s" % (T("بيشوف %d قسم من %d.") % (len(vis), tot), (T("بيقدر:") + " " + T("، ").join(can_) + ".") if can_ else "")
         if deny:
             txt += "  <b style='color:#B91C1C'>%s</b> %s." % (T("ممنوع:"), T("، ").join(deny))
@@ -718,12 +738,13 @@ class UserDialog(QDialog):
         if not self.dept_all.isChecked() and not scope:
             return say(self, "اختر قسماً واحداً على الأقل أو فعّل «كل الأقسام».", True)
         hours = "%02d:00-%02d:59" % (self.t1.value(), self.t2.value()) if self.hrs_on.isChecked() else ""
-        extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours}
+        fperm = "" if (allp or role == "admin") else FP.encode(self.fgrid.levels(), checked)
+        extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours, "field_perms": fperm}
         active = self.active.isChecked()
         if self.self_locked:                                 # 100.39.1: حسابه هو — الصلاحيات والقيود والحالة تبقى كما هي
             o = self.orig
             role, pstr, active = o.get("role"), o.get("perms") or "", bool(o.get("active", 1))
-            extra = {k: o.get(k) if o.get(k) is not None else ("" if k != "max_amount" else 0) for k in ("perms_x", "dept_scope", "max_amount", "login_hours")}
+            extra = {k: o.get(k) if o.get(k) is not None else ("" if k != "max_amount" else 0) for k in ("perms_x", "dept_scope", "max_amount", "login_hours", "field_perms")}
             xstr = extra["perms_x"]
         else:
             # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
@@ -770,6 +791,7 @@ class UsersPage(Page):
                 ("حذف", self.rm, "trash", "#ef4444", "#dc2626")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="users"))
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users"))
+        r.addWidget(icon_btn("حقول تقارير تيليجرام", self.tg_fields, "telegram", "#C99A2E", "#8A6A1E", perm="users"))     # 100.41.0
         # 100.17.4: الاسترجاع عبر مالك البرنامج فقط (كود جديد من برنامج التفعيل) — أزرار كود الـ 6 أرقام مخفية
         self.reset_btn = icon_btn("طلبات استرجاع كلمة السر", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); self.reset_btn.hide()
         self.code_btn = icon_btn("كود استرجاع للمحدد", self.reset_code, "lock", "#0ea5e9", "#0284c7", perm="users"); self.code_btn.hide()
@@ -777,6 +799,14 @@ class UsersPage(Page):
 
     def _by(self):
         w = self.window(); return (getattr(w, "user", None) or {}).get("username", "admin")
+
+    def tg_fields(self):
+        """100.41.0: شو بيطلع من الحقول الحسّاسة برسائل بوت تيليجرام (البوت بيبعت لمجموعة، مش لمستخدم)."""
+        if not self.need("users") or not perms.is_admin_user(self._actor() or {"role": "admin"}):
+            return say(self, "حقول تقارير تيليجرام بيضبطها مدير النظام بس.", True) if self.can("users") else None
+        from .fieldperms_ui import ChannelDialog
+        if ChannelDialog(self, self.repo).exec():
+            self.log("تعديل حقول تقارير تيليجرام")
 
     def reset_requests(self):
         """100.16.2: طلبات «نسيت كلمة السر؟» الواردة من شاشات الدخول على كل الأجهزة."""

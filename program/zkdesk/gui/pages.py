@@ -6,7 +6,7 @@ from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPageL
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
-from .. import attendance as A, export, hrx, perms, repo as repo_mod, zkdevice
+from .. import attendance as A, export, fieldperms, hrx, perms, repo as repo_mod, zkdevice
 from ..i18n import T, get_lang
 from . import pdf, theme
 
@@ -565,6 +565,18 @@ def selected_only(parent, rows):
     return rows
 
 
+def field_guard(parent, headers, rows):
+    """100.41.0: حارس واحد لكل طباعة/تصدير جدول — الأعمدة الحسّاسة المخفية عن هالمستخدم بتنشال، والمقنّعة بتصير ••••
+    (حسب عنوان العمود؛ انظر fieldperms.HEADER)."""
+    from .. import fieldperms
+    lv = fieldperms.for_page(parent) if parent is not None else None
+    if lv is None and getattr(parent, "repo", None) is None:
+        lv = fieldperms.of(globals().get("_ACTIVE_REPO"))
+    if lv is None:
+        return headers, rows
+    return fieldperms.table(lv, list(headers), rows)
+
+
 def pick_printer(pr):
     """100.32.0: الطابعة الحقيقية مختارة مسبقاً (مش «Microsoft Print to PDF»)."""
     try:
@@ -581,6 +593,7 @@ def print_table(parent, title, headers, rows):
     if not rows:
         return say(parent, "لا يوجد بيانات للطباعة.", True)
     rows = selected_only(parent, rows)
+    headers, rows = field_guard(parent, headers, rows)
     lay = report_layout(parent, title, headers, rows)
     if lay is None:
         return None
@@ -600,6 +613,7 @@ def export_pdf(parent, title, headers, rows, name="report"):
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
     rows = selected_only(parent, rows)
+    headers, rows = field_guard(parent, headers, rows)
     lay = report_layout(parent, title, headers, rows, name)
     if lay is None:
         IMAGE_MODE[0] = None; return None
@@ -630,6 +644,7 @@ def export_xlsx(parent, title, headers, rows, name="report"):
     if not rows:
         return say(parent, "لا يوجد بيانات للتصدير.", True)
     rows = selected_only(parent, rows)
+    headers, rows = field_guard(parent, headers, rows)
     lay = report_layout(parent, title, headers, rows, name)
     if lay is None:
         return None
@@ -648,6 +663,7 @@ def export_table(parent, title, headers, rows, name="report"):
     """زر تصدير موحّد (صيغة واحدة تُختار من مربع الحفظ) — ما زال مستعملاً بأماكن لا تحتاج أزرار منفصلة."""
     if hasattr(parent, "can") and not parent.can("export"):
         say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات"); return None
+    headers, rows = field_guard(parent, headers, rows)
     lay = report_layout(parent, title, headers, rows, name)
     if lay is None:
         return None
@@ -903,6 +919,15 @@ class EmployeeDialog(QDialog):
         super().__init__()
         from . import empplus, empui
         self.repo, self.emp, self.can_salary, self.can_sens, self.can_hours, self.can_enroll = repo, emp, can_salary, can_sens, can_hours, can_enroll
+        # 100.41.0: درجة كل حقل حسّاس (مخفي/مقنّع/عرض/تعديل) — من الجلسة، أو من صلاحيات الاستدعاء القديمة (نفس السلوك القديم)
+        from .. import fieldperms as FP
+        lv0 = getattr(repo, "fields", None)
+        self.flv = lv0 if isinstance(lv0, dict) else (None if (can_salary and can_sens) else FP.defaults(
+            lambda k: {"employees.salary": bool(can_salary), "employees.sensitive": bool(can_sens)}.get(k, False)))
+        sal_tab = all(FP.can_view(self.flv, f) for f in ("base_salary", "allowances", "deductions", "ot_pay", "bonuses"))
+        bank_tab = FP.can_view(self.flv, "bank")
+        self.can_salary = can_salary = FP.can_edit(self.flv, "base_salary")
+        self.can_sens = can_sens = all(FP.can_edit(self.flv, f) for f in ("phone", "email", "national_id", "address"))
         self.setObjectName("empdlg"); self.setStyleSheet(empui.QSS)
         theme._restyle(self)                 # 100.39.1: تحويل ألوان ستايل النافذة هلق وهي فاضية (بعد البناء كان يعيد تلوين 1200 عنصر)
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 1240, 780, margin=24, min_w=0, min_h=0)
@@ -976,7 +1001,8 @@ class EmployeeDialog(QDialog):
 
         def newpage(label, salary=False):
             pg = empui.Page(); pages_.append((label, pg, salary))
-            if salary and not can_salary:            # 100.32.0: صفحات الأجور المخفية تبقى حيّة مخفية (الحفظ بيقرأها)
+            show_ = {"الراتب": sal_tab, "البنك": bank_tab}.get(label, True)
+            if salary and not show_:                 # 100.32.0: صفحات الأجور المخفية تبقى حيّة مخفية (الحفظ بيقرأها)
                 pg.setParent(self); pg.hide()
             else:
                 self._sidebar_add(nav, stack, label, pg)
@@ -989,12 +1015,8 @@ class EmployeeDialog(QDialog):
         empplus.refresh_summary(self); empplus.refresh_salary(self)
         if emp is not None:
             self._mobile_page(newpage("جوال الحضور"), e)
-        if not can_sens:                                  # بلا صلاحية «الهوية والتواصل»: تُعرض مخفية ولا تُعدَّل ولا تُمحى عند الحفظ
-            self._sens = {"national_id": self.nid, "phone": self.phone, "email": self.email, "address": self.addr, "emergency_phone": self.em_phone, "passport_no": self.passport,
-                          "phone2": self.rx.w.get("phone2"), "whatsapp": self.rx.w.get("whatsapp")}
-            for w in self._sens.values():
-                if w is not None:
-                    w.setText("••••••"); w.setReadOnly(True); w.setToolTip(T("ليس لديك صلاحية رؤية هذا الحقل"))
+        self._sens = {}
+        self._apply_field_levels(pages_)
         in_tabs = set(stack.findChildren(QComboBox))       # 100.39.1: نفس الشكل القديم بالضبط — التبويبات كانت لسا برّا النافذة هون
         for cb_ in [c for c in self.findChildren(QComboBox) if c not in in_tabs]:   # قوائم طويلة النص لا تفرض عرضاً أدنى كبيراً على الصفحة
             cb_.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cb_.setMinimumContentsLength(6)
@@ -1004,6 +1026,60 @@ class EmployeeDialog(QDialog):
         sv = QPushButton("✓  " + T("حفظ")); sv.setObjectName("savebtn"); sv.setCursor(Qt.PointingHandCursor); sv.clicked.connect(self.save); sv.setDefault(True)
         cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.setCursor(Qt.PointingHandCursor); cn.clicked.connect(self.reject)
         foot.addWidget(sv); foot.addWidget(cn); foot.addStretch(); v.addLayout(foot)
+
+    def _field_widgets(self):
+        """عمود → ودجت التعديل (الحقول الحسّاسة بس)."""
+        w = {"phone": self.phone, "national_id": self.nid, "email": self.email, "address": self.addr, "emergency_phone": self.em_phone,
+             "passport_no": self.passport, "birth_date": self.birth_date, "base_salary": self.base, "hourly_rate": self.rate, "allowances": self.allow,
+             "ot_rate": self.otr, "salary_type": self.stype, "bank_name": self.bank_name, "bank_account": self.bank_acc, "bank_iban": self.bank_iban,
+             "bank_address": self.bank_addr}
+        from .. import fieldperms as FP
+        for c in FP.EDIT_COLS:
+            if c not in w and c in self.rx.w:
+                w[c] = self.rx.w[c]
+        return w
+
+    def _apply_field_levels(self, pages_):
+        """100.41.0: كل ودجت حسّاس حسب درجته — مخفي: بيختفي مع عنوانه · مقنّع: •••• للقراءة · عرض: للقراءة · تعديل: عادي.
+        صفحتا الراتب والبنك: بتظهر بس لما كل حقولها «عرض» أو أكثر، وبتتقفل لما في حقل منها أقل من «تعديل»."""
+        from .. import fieldperms as FP
+        lv = self.flv
+        if lv is None:
+            return
+        tip = T("ليس لديك صلاحية تعديل هذا الحقل")
+        for col, w in self._field_widgets().items():
+            f = FP.EDIT_COLS.get(col)
+            lvl = FP.level(lv, f)
+            if lvl >= FP.EDIT or w is None:
+                continue
+            self._sens[col] = w
+            holder = w.parentWidget()
+            if lvl == FP.HIDDEN:
+                if isinstance(w, QLineEdit):
+                    w.setText("")
+                if holder is not None and holder.findChild(QLabel, "flabel") is not None and holder.layout() is not None and holder.layout().count() == 2:
+                    holder.hide()
+                w.hide()
+            elif lvl == FP.MASK and isinstance(w, QLineEdit):
+                w.setText(FP.MASKED if w.text() else ""); w.setReadOnly(True); w.setToolTip(T("ليس لديك صلاحية رؤية هذا الحقل"))
+            elif isinstance(w, QLineEdit):
+                w.setReadOnly(True); w.setToolTip(tip)
+            else:
+                w.setEnabled(False); w.setToolTip(tip)
+        for label, pg, salary in pages_:
+            if label == "الراتب" and not all(FP.can_edit(lv, f) for f in ("base_salary", "allowances", "deductions", "ot_pay", "bonuses")):
+                for f in ("allowances", "deductions"):
+                    if not FP.can_edit(lv, f):
+                        for cb, sp in list(getattr(self, "_allow_rows" if f == "allowances" else "_deduct_rows", {}).values()):
+                            cb.setEnabled(False); sp.setEnabled(False)
+                if not FP.can_edit(lv, "allowances") and hasattr(self, "_cola_card"):
+                    self._cola_card.setEnabled(False)
+            elif label == "البنك" and not FP.can_edit(lv, "bank"):
+                pg.setEnabled(False); pg.setToolTip(tip)
+            elif label == "الصور" and FP.level(lv, "id_photo") < FP.EDIT:
+                blk = getattr(self, "_id_block", None)
+                if blk is not None:
+                    blk.setVisible(FP.can_view(lv, "id_photo")); blk.setEnabled(False)
 
     def _photo_page(self, pg, g):
         """صورة شخصية + صورة الهوية (Base64 بقاعدة البيانات) — طلب المستخدم: صورة لكل موظف وصورة للهوية."""
@@ -1046,7 +1122,7 @@ class EmployeeDialog(QDialog):
             box.box.addLayout(r)
             return box
         pg.add(photo_block("الصورة الشخصية", lambda: self._photo_b64, lambda v: setattr(self, "_photo_b64", v)), 0)
-        pg.add(photo_block("صورة الهوية", lambda: self._id_b64, lambda v: setattr(self, "_id_b64", v)), 1)
+        self._id_block = photo_block("صورة الهوية", lambda: self._id_b64, lambda v: setattr(self, "_id_b64", v)); pg.add(self._id_block, 1)
 
     def _mobile_page(self, pg, e):
         """تسجيل الدخول عبر الجوال: رمز شخصي (PIN) لربط جوال الموظف بصفحة /checkin — يُحفظ فوراً (إجراء أمني مستقل عن زر الحفظ العام)."""
@@ -1136,17 +1212,14 @@ class EmployeeDialog(QDialog):
                  work_location=self.work_loc.text().strip(), probation_end=self.probation_end.text().strip(), insurance_no=self.ins_no.text().strip(),
                  work_nature=self.work_nature.currentData())
         d.update(empplus_collect(self))
-        if not self.can_sens:
-            for k in self._sens:
-                d.pop(k, None)
+        if self.flv is not None:                     # 100.41.0: اللي مش «تعديل» ما بينكتب ولا بينمحى (مخفي/مقنّع/عرض)
+            from .. import fieldperms as FP
+            d = FP.editable(self.flv, d)
         if not self.can_hours:
             for k_ in ("work_start", "work_end", "day_hours", "rest_days"):
                 d.pop(k_, None)
         elif bool(d.get("work_start")) != bool(d.get("work_end")) or (d.get("work_start") and not A.custom_hours(d)):
             return say(self, "وقت الدوام الخاص: أدخل البداية والنهاية معاً بصيغة HH:MM (مثال 08:30) أو اتركهما فارغين.", True)
-        if not self.can_salary:                      # بلا صلاحية الأجور: لا نغيّرها
-            for k in ("hourly_rate", "base_salary", "allowances", "ot_rate", "salary_type", "bank_name", "bank_account", "bank_iban", "bank_address"):
-                d.pop(k, None)
         try:
             if self.emp:
                 new_code = self.code.text().strip()
@@ -1340,16 +1413,23 @@ class EmployeeCardDialog(QDialog):
         c = self.summary.employee_card(self.repo, self.emp["id"], self.m.currentText())
         if not c:
             return
-        hide = lambda x: ("%.2f" % x) if self.can_salary else "—"
+        # 100.41.0: كل مبلغ حسب درجة حقله (مخفي/مقنّع ••••) — بلا صلاحية الأجور القديمة كمان «—»
+        from .. import fieldperms as FP
+        lv0 = getattr(self.repo, "fields", None)
+        lv = lv0 if isinstance(lv0, dict) else (None if self.can_salary else FP.defaults(lambda k: False))
+
+        def hide(x, f="base_salary"):
+            lvl = FP.level(lv, f)
+            return ("%.2f" % x) if lvl >= FP.VIEW else FP.MASKED if lvl == FP.MASK else "—"
         cards = [("cal", "#2563EB", "أيام الدوام", "%d / %d" % (c["days_worked"], c["work_days"]), "إجازة: %d يوم" % c["leave_days"]),
                  ("late", "#DC2626", "الغياب والتأخير", "%d غياب" % c["absent"], "تأخر %d يوم" % c["late_days"]),
                  ("shift", "#0891B2", "ساعات العمل", "%.2f" % c["hours"], "إضافي %.2f س (يدوي %.2f)" % (c["ot_hours"], c["ot_hours_manual"])),
-                 ("money", "#059669", "الراتب الأساسي", hide(c["base_due"]), "%s %s — بدلات %s" % (hide(c["contract"]), "للساعة" if c["type"] == "hourly" else "شهرياً", hide(c["allow"]))),
-                 ("gift", "#7C3AED", "أجر الإضافي", hide(c["ot_pay"]), "من البصمات %.2f س" % c["ot_hours_auto"]),
-                 ("wallet", "#D97706", "السلف", hide(c["loan_remaining"]), "قسط الشهر %s — جديدة: %d" % (hide(c["loan_installment"]), c["loans_new_count"]))]
+                 ("money", "#059669", "الراتب الأساسي", hide(c["base_due"]), "%s %s — بدلات %s" % (hide(c["contract"]), "للساعة" if c["type"] == "hourly" else "شهرياً", hide(c["allow"], "allowances"))),
+                 ("gift", "#7C3AED", "أجر الإضافي", hide(c["ot_pay"], "ot_pay"), "من البصمات %.2f س" % c["ot_hours_auto"]),
+                 ("wallet", "#D97706", "السلف", hide(c["loan_remaining"], "loans"), "قسط الشهر %s — جديدة: %d" % (hide(c["loan_installment"], "loans"), c["loans_new_count"]))]
         for i, args in enumerate(cards):
             self.grid.addWidget(self.tile(*args), i // 3, i % 3)
-        self.net.setText("صافي راتب الشهر:  %s" % hide(c["net"]))
+        self.net.setText("صافي راتب الشهر:  %s" % hide(c["net"], "net_pay"))
 
 
 # تصدير/استيراد شامل لكل الموظفين (وليس فقط أعمدة الجدول المعروضة) — طلب المستخدم: "تصدير إكسل يكون
@@ -2895,20 +2975,21 @@ class PayrollPage(Page):
             self.data = [(x["emp"]["code"], x["emp"]["name"], "بالساعة" if x["emp"]["salary_type"] == "hourly" else "شهري", x["s"]["hours"], x["s"]["absent"] + x["s"]["unpaid_days"], x["s"]["ot"],
                           x["pay"]["gross"], x["pay"]["ot_pay"], x["pay"]["ot_manual"], x["pay"]["allow"], x["pay"]["bonus"],
                           x["pay"]["deduct"], round(x["pay"]["other_deduct"] + x["pay"].get("late_ded", 0), 2), x["pay"]["loan"], x["pay"]["ins"], x["pay"]["tax"], x["pay"]["net"]) for x in self.res]
-            fill(self.t, self.data); self._paint_cols()
+            fill(self.t, self.data); self._paint_cols(); self._apply_fields()
             lock = ""
             try:
                 st = self.repo.payroll_state(month)["status"] if hasattr(self.repo, "payroll_state") else "open"
                 lock = {"closed": "🔒 " + T("الشهر مقفل") + " · ", "paid": "💳 " + T("مدفوع") + " · ", "approved": "✍️ " + T("معتمد") + " · "}.get(st, "")
             except Exception:
                 pass
-            self.total.setText("<b>%s%s %.2f</b>" % (lock, T("إجمالي الصافي:"), sum(r[-1] for r in self.data))); self._filter()
+            tot = ("%.2f" % sum(r[-1] for r in self.data)) if self._sum_ok(16, 17) else fieldperms.MASKED
+            self.total.setText("<b>%s%s %s</b>" % (lock, T("إجمالي الصافي:"), tot)); self._filter()
         rg = self.rng.get()
         run_bg(self, lambda: A.month_all(self.repo, month, d_from=rg[0] if rg else None, d_to=rg[1] if rg else None), done)
 
     def bank_file(self):
         """ملف تحويل الرواتب للبنك (100.10.1): Excel أو CSV بأعمدة البنوك القياسية من نتائج الكشف الحالي."""
-        if not self.need("payroll_approve"):
+        if not self.need("payroll_approve") or not self._doc_ok(("bank", "net_pay")):
             return
         if not self.res:
             return say(self, "احسب كشف الرواتب أولاً.", True)
@@ -2950,6 +3031,25 @@ class PayrollPage(Page):
                 elif c == 1:
                     it.setFont(f)
 
+    def _apply_fields(self):
+        """100.41.0: عمود الحقل المخفي بيختفي، والمقنّع خلاياه ••••؛ والمجاميع اللي فيها حقل مش ظاهر بتطلع ••••."""
+        lv = fieldperms.for_page(self)
+        self._fcols = {}
+        for j, h in enumerate(self.HEAD):
+            f = fieldperms.header_field(h)
+            lvl = fieldperms.level(lv, f) if f else fieldperms.EDIT
+            self._fcols[j] = lvl
+            self.t.setColumnHidden(j, lvl == fieldperms.HIDDEN)
+            if lvl == fieldperms.MASK:
+                for r in range(self.t.rowCount()):
+                    it = self.t.item(r, j)
+                    if it is not None and str(it.text()).strip() not in ("", "0", "0.0", "0.00"):
+                        it.setText(fieldperms.MASKED)
+        self._totals()
+
+    def _sum_ok(self, a, b):
+        return all(self._fcols.get(j, fieldperms.EDIT) >= fieldperms.VIEW for j in range(a, b)) if getattr(self, "_fcols", None) else True
+
     def _totals(self):
         """الأرقام فوق والسطر الكحلي تحت — للظاهر (أو المحدد)."""
         if not hasattr(self, "foot"):
@@ -2958,12 +3058,13 @@ class PayrollPage(Page):
         idx = sel if len(sel) >= 2 else [i for i in range(len(self.data)) if not self.t.isRowHidden(i)]
         rows = [self.data[i] for i in idx if i < len(self.data)]
         sm = lambda a, b: sum(float(r[k] or 0) for r in rows for k in range(a, b))
-        earn = sm(6, 11); ded = sm(11, 16); net = sm(16, 17)
-        self.c_n.big.setText(str(len(rows))); self.c_gross.big.setText("{:,.2f}".format(earn)); self.c_ded.big.setText("{:,.2f}".format(ded))
-        self.c_net.big.setText("{:,.2f}".format(net))
+        fmt = lambda a, b: "{:,.2f}".format(sm(a, b)) if self._sum_ok(a, b) else fieldperms.MASKED     # 100.41.0
+        earn, ded, net = fmt(6, 11), fmt(11, 16), fmt(16, 17)
+        self.c_n.big.setText(str(len(rows))); self.c_gross.big.setText(earn); self.c_ded.big.setText(ded)
+        self.c_net.big.setText(net)
         self.foot.setText("%s %d   ·   %s %s   ·   %s %s   ·   %s %s   ·   💵 %s  %s" % (
-            T("المجموع لـ"), len(rows), T("الساعات"), "{:,.1f}".format(sm(3, 4)), T("المستحقات"), "{:,.2f}".format(earn),
-            T("الخصومات"), "{:,.2f}".format(ded), T("الصافي"), "{:,.2f}".format(net)))
+            T("المجموع لـ"), len(rows), T("الساعات"), "{:,.1f}".format(sm(3, 4)), T("المستحقات"), earn,
+            T("الخصومات"), ded, T("الصافي"), net))
 
     def _clicked(self, row, col):
         from PySide6.QtWidgets import QApplication
@@ -2996,7 +3097,7 @@ class PayrollPage(Page):
         if not items:
             return say(self, "لا يوجد بيانات للطباعة.", True)
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-        doc = QTextDocument(); doc.setHtml(payroll_html(self.m.currentText(), items))
+        doc = QTextDocument(); doc.setHtml(payroll_html(self.m.currentText(), items, None, fieldperms.for_page(self)))
         pr = QPrinter(QPrinter.HighResolution); pick_printer(pr); pr.setPageOrientation(QPageLayout.Landscape)
         if QPrintDialog(pr, self).exec() == QPrintDialog.Accepted:
             pdf.print_doc(doc, pr); self.log("طباعة كشف رواتب %s" % self.m.currentText())
@@ -3009,11 +3110,11 @@ class PayrollPage(Page):
             return say(self, "لا يوجد بيانات للتصدير.", True)
         path, _ = QFileDialog.getSaveFileName(self, "كشف الرواتب", "payroll_%s.pdf" % self.m.currentText(), "PDF (*.pdf)")
         if path:
-            save_payroll(path, self.m.currentText(), items); self.log("تصدير كشف رواتب %s" % self.m.currentText()); say(self, "تم الحفظ:\n" + path)
+            save_payroll(path, self.m.currentText(), items, fieldperms.for_page(self)); self.log("تصدير كشف رواتب %s" % self.m.currentText()); say(self, "تم الحفظ:\n" + path)
 
     def slips_all(self):
         """100.12.0: قسائم كل الموظفين الظاهرين/المحددين بملف PDF واحد (قسيمة لكل صفحة) — طباعة جماعية بكبسة."""
-        if not self.need("export"):
+        if not self.need("export") or not self._doc_ok():
             return
         items = self._items()
         if not items:
@@ -3043,12 +3144,22 @@ class PayrollPage(Page):
         if export_xlsx(self, "كشف الرواتب %s" % self.m.currentText(), self.HEAD, self._rows_with_total(), "payroll_%s" % self.m.currentText()):
             self.log("تصدير كشف رواتب %s" % self.m.currentText())
 
+    def _doc_ok(self, fields=None):
+        """100.41.0: القسيمة/التفاصيل مستند كامل — لو فيه بند مخفي أو مقنّع عن هالمستخدم ما بينطلع أصلاً."""
+        miss = fieldperms.missing(fieldperms.for_page(self), fieldperms.MONEY if fields is None else fields)
+        if miss:
+            say(self, T("هالمستند فيه حقول مش ظاهرة إلك (%s) — ما بيطلع. اطلب من مدير النظام «عرض» لهالحقول.") % T("، ").join(miss), True)
+            return False
+        return True
+
     def details(self):
         """تفاصيل الراتب الشهري لموظف واحد: جدول حركات مرقّم (استحقاق/استقطاع) + إجمالي، بنفس شكل
         "تفاصيل الراتب الشهري" بالبرنامج القديم المرجعي (كود حركة لكل بند + عمودي استحقاق/استقطاع)."""
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
             return say(self, "اختر موظفاً من الجدول أولاً")
+        if not self._doc_ok():
+            return
         x = self.res[i]
         d = QDialog(self); d.setWindowTitle(T("تفاصيل الراتب الشهري")); fit_window(d, 560, 460, margin=24, min_w=0, min_h=0); v = QVBoxLayout(d)
         e, s = x["emp"], x["s"]
@@ -3084,7 +3195,7 @@ class PayrollPage(Page):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
             return say(self, "اختر موظفاً من الجدول أولاً")
-        if not self.need("export"):
+        if not self.need("export") or not self._doc_ok():
             return
         x = self.res[i]; path, _ = QFileDialog.getSaveFileName(self, "قسيمة الراتب", "payslip_%s_%s.pdf" % (x["emp"]["code"], self.m.currentText()), "PDF (*.pdf)")
         if path:
@@ -3094,7 +3205,7 @@ class PayrollPage(Page):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
             return say(self, "اختر موظفاً من الجدول أولاً")
-        if not self.need("export"):
+        if not self.need("export") or not self._doc_ok():
             return
         from . import more
         company = self._company()
@@ -3105,7 +3216,7 @@ class PayrollPage(Page):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
             return say(self, "اختر موظفاً من الجدول أولاً")
-        if not self.need("export"):
+        if not self.need("export") or not self._doc_ok():
             return
         e = self.res[i]["emp"]; year = self.m.currentText()[:4]
         try:                                             # 100.41.0: سنة مالية تبدأ بشهر غير كانون الثاني
@@ -3129,7 +3240,7 @@ class PayrollPage(Page):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
             return say(self, "اختر موظفاً من الجدول أولاً")
-        if not self.need("export"):
+        if not self.need("export") or not self._doc_ok(fieldperms.MONEY + ("phone",)):
             return
         x = self.res[i]; e = x["emp"]
         number = hrx.wa_number(e.get("phone"), self.repo.setting("wa_country_code", "970"))
@@ -3149,6 +3260,8 @@ class PayrollPage(Page):
         i = self.t.currentRow()
         if not (0 <= i < len(self.res)):
             return say(self, "اختر موظفاً من الجدول أولاً")
+        if not self._doc_ok(("net_pay",)):
+            return
         emp = self.res[i]["emp"]
         months = month_choices(6)[::-1]
         self.loading.start("جارٍ حساب آخر 6 أشهر ...")
@@ -3469,8 +3582,10 @@ def attendance_month_html(month, items, title=None):
     return pdf.page(title or "تقرير الحضور الشهري", body, _month_title(month), "", "الأوقات من أجهزة البصمة والجوال")
 
 
-def payroll_html(month, items, title=None):
-    """كشف الرواتب الشهري (100.12.0): الأعمدة اللي كلها أصفار تختفي، خط أصغر بلا تكسير الأرقام، ومجموع لكل قسم."""
+def payroll_html(month, items, title=None, lv=None):
+    """كشف الرواتب الشهري (100.12.0): الأعمدة اللي كلها أصفار تختفي، خط أصغر بلا تكسير الأرقام، ومجموع لكل قسم.
+    100.41.0: lv = درجات الحقول — العمود المخفي بينشال كله (ومجموعه)، والمقنّع بيطلع •••• بلا مجموع."""
+    from .. import fieldperms as FP
     from . import pdf
     pdf._refresh()
     from .more import _raw_table
@@ -3490,6 +3605,11 @@ def payroll_html(month, items, title=None):
     except Exception:
         pass
     keep = [c for c in cols if not c[2] or c[0] in ("الأساسي", "الصافي") or any(abs(float(c[1](x) or 0)) > 0.004 for x in items)]
+    fof = lambda c: {"قسط سلفة": "loans", "إضافي (س)": None, "غياب": None, "الساعات": None}.get(c[0], FP.header_field(c[0]))
+    keep = [c for c in keep if not fof(c) or FP.visible(lv, fof(c))]
+    masked = {c[0] for c in keep if fof(c) and FP.level(lv, fof(c)) == FP.MASK}
+    if masked:                                            # المقنّع: نص ثابت •••• (مش رقم) فما بيدخل بالمجاميع
+        keep = [(c[0], (lambda x, _f=c[1]: FP.MASKED if _f(x) not in (0, 0.0, None, "") else "0"), False) if c[0] in masked else c for c in keep]
     num = lambda v: "{:,.2f}".format(v) if isinstance(v, float) else str(v)
     groups = {}
     for x in items:
@@ -3514,9 +3634,12 @@ def payroll_html(month, items, title=None):
         pass
     if show_total:
         rows.append(("المجموع",) + tuple(num(grand[j]) if keep[j][2] else "" for j in range(1, len(keep))))
-    body = pdf.tiles([(len(items), "موظف", "blue"), ("{:,.0f}".format(sum(x["pay"]["gross"] for x in items)), "إجمالي الأساسي", "teal"),
-                      ("{:,.0f}".format(sum(x["pay"]["deduct"] + x["pay"]["other_deduct"] + x["pay"]["loan"] + x["pay"]["ins"] + x["pay"]["tax"] for x in items)), "إجمالي الاستقطاعات", "red"),
-                      ("{:,.0f}".format(sum(x["pay"]["net"] for x in items)), "إجمالي الصافي", "green")])
+    tiles = [(len(items), "موظف", "blue"), ("{:,.0f}".format(sum(x["pay"]["gross"] for x in items)), "إجمالي الأساسي", "teal", ("base_salary",)),
+             ("{:,.0f}".format(sum(x["pay"]["deduct"] + x["pay"]["other_deduct"] + x["pay"]["loan"] + x["pay"]["ins"] + x["pay"]["tax"] for x in items)), "إجمالي الاستقطاعات", "red", ("deductions", "loans")),
+             ("{:,.0f}".format(sum(x["pay"]["net"] for x in items)), "إجمالي الصافي", "green", ("net_pay",))]
+    tiles = [t[:3] if len(t) < 4 or all(FP.can_view(lv, f) for f in t[3]) else (FP.MASKED,) + t[1:3] for t in tiles
+             if len(t) < 4 or all(FP.visible(lv, f) for f in t[3])]
+    body = pdf.tiles(tiles)
     body += _raw_table([c[0] for c in keep], rows).replace("font-size:8.5pt", "font-size:7.5pt")
     body += pdf.sig_lines(pdf.TH.get("sigs_payroll") or ["المحاسب", "المدير المالي", "المدير العام"])
     return pdf.page(title or "كشف الرواتب الشهري", body, _month_title(month), "", "كشف سري — للإدارة فقط")
@@ -3569,9 +3692,9 @@ def save_slip(path, month, x, company=""):
     pdf.write(path, slip_html(month, x, company))
 
 
-def save_payroll(path, month, items):
+def save_payroll(path, month, items, lv=None):
     from . import pdf
-    pdf.write(path, payroll_html(month, items), True)
+    pdf.write(path, payroll_html(month, items, None, lv), True)
 
 
 class PatternsDialog(QDialog):
