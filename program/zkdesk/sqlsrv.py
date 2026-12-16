@@ -19,7 +19,10 @@ POOL_WAIT = int(os.environ.get("ZK_DB_POOL_WAIT", "30") or 30)          # ثان
 # 100.39.1: خيط الواجهة ما بيستنى السيرفر متل خيوط الخلفية — لو الشبكة «بلعت» الاتصال (VPN/شبكة وقعت بلا رد) كانت
 # الشاشة تتجمّد ~26 ثانية (مهلة 20 + إعادة محاولة + 6 فتح اتصال). هلق: مهلة قصيرة لاستعلامات الواجهة، وانتظار قصير لدور
 # اتصال، والخلفية بتضل على المهلة الطويلة (تقارير كبيرة، سحب الأجهزة...).
-GUI_TIMEOUT = int(os.environ.get("ZK_DB_GUI_TIMEOUT", "4") or 4)          # ثانية: مهلة استعلام/فتح اتصال من خيط الواجهة
+GUI_TIMEOUT = int(os.environ.get("ZK_DB_GUI_TIMEOUT", "12") or 12)        # ثانية: مهلة استعلام من خيط الواجهة
+# 100.40.0: كانت 4 ثواني — قصيرة لاستعلام عادي بينتظر قفل من جهاز تاني (إقفال رواتب مثلاً) أو سيرفر بطيء شوي،
+# فكانت تطلع «انقطع الاتصال» على الفاضي. انقطاع الشبكة الحقيقي بيكلّف هالمهلة مرة وحدة، وبعدها رد فوري لحد ما يرجع.
+GUI_CONNECT_TIMEOUT = int(os.environ.get("ZK_DB_GUI_CONNECT_TIMEOUT", "4") or 4)   # فتح اتصال جديد من الواجهة
 GUI_POOL_WAIT = 3                                                           # ثانية: انتظار الواجهة لدور اتصال قبل رسالة واضحة
 PROBE_WAITS = (1.5, 3, 5, 8, 10)                                            # ثواني بين محاولات فحص رجوع السيرفر بالخلفية (آخرها بيتكرر)
 BUSY_MSG = "السيرفر مشغول هلّق بعمليات تانية (كل اتصالات قاعدة البيانات مستعملة) — استنى شوي وجرّب كمان مرة. البيانات سليمة."
@@ -80,7 +83,7 @@ class _ConnPool:
 
     def _new_conn(self):
         import pyodbc
-        c = pyodbc.connect(self.connstr, autocommit=False, timeout=min(CONNECT_TIMEOUT, GUI_TIMEOUT) if _gui() else CONNECT_TIMEOUT)
+        c = pyodbc.connect(self.connstr, autocommit=False, timeout=min(CONNECT_TIMEOUT, GUI_CONNECT_TIMEOUT) if _gui() else CONNECT_TIMEOUT)
         try:
             c.timeout = self.query_timeout
         except Exception:
@@ -368,7 +371,7 @@ class Db:
             except Exception:
                 pass
             import pyodbc
-            self.raw = pyodbc.connect(self._pool.connstr, autocommit=False, timeout=min(15, GUI_TIMEOUT) if gui else 15)
+            self.raw = pyodbc.connect(self._pool.connstr, autocommit=False, timeout=min(15, GUI_CONNECT_TIMEOUT) if gui else 15)
             try:
                 self.raw.timeout = QUERY_TIMEOUT
             except Exception:
