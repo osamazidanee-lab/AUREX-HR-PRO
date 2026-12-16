@@ -4,7 +4,7 @@ import copy
 
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QPushButton, QRadioButton, QScrollArea, QSpinBox, QStackedWidget,
+                               QListWidget, QListWidgetItem, QPushButton, QScrollArea, QSpinBox, QStackedWidget,
                                QVBoxLayout, QWidget)
 
 from .. import homecustom, uiprefs
@@ -404,6 +404,8 @@ class UiPermDialog(QDialog):
         self.setStyleSheet(_qss().replace("QFrame#czpanel", "QDialog"))
         root = QHBoxLayout(self); root.setContentsMargins(16, 16, 16, 16); root.setSpacing(14)
         self.users = QListWidget(); self.users.setFixedWidth(250); root.addWidget(self.users)
+        self.users.setStyleSheet("QListWidget{border:1.5px solid #E6DCC3;border-radius:14px;padding:6px;outline:0;font-size:14px;font-weight:800}"
+                                 "QListWidget::item{padding:9px 10px;border-radius:10px}QListWidget::item:selected{background:#141B3A;color:#F3D98B}")
         for u in self.repo.users():
             if uiprefs.is_admin(u):
                 continue
@@ -411,9 +413,11 @@ class UiPermDialog(QDialog):
         v = QVBoxLayout(); root.addLayout(v, 1)
         self.who = QLabel(""); self.who.setStyleSheet("font-size:17px;font-weight:900"); v.addWidget(self.who)
         lh = QLabel(T("مستوى السماح")); lh.setObjectName("czh"); v.addWidget(lh)
-        self.levels = QButtonGroup(self); self.level_btn = {}
+        self.levels = QButtonGroup(self); self.level_btn = {}; lr = QHBoxLayout(); lr.setSpacing(6)
         for k, t, d in uiprefs.LEVELS:
-            r = QRadioButton("%s — %s" % (T(t), T(d))); self.levels.addButton(r); self.level_btn[k] = r; v.addWidget(r); r.toggled.connect(self._sync)
+            r = _btn(t, checkable=True); r.setMinimumHeight(40); r.setToolTip(T(d)); self.levels.addButton(r); self.level_btn[k] = r; lr.addWidget(r, 1); r.toggled.connect(self._sync)
+        v.addLayout(lr)
+        self.level_hint = QLabel(""); self.level_hint.setObjectName("czhint"); v.addWidget(self.level_hint)
         ah = QLabel(T("المسموح بالتفصيل (للمستوى «مخصّص»)")); ah.setObjectName("czh"); v.addWidget(ah)
         self.allow = {}
         g = QGridLayout()
@@ -439,6 +443,7 @@ class UiPermDialog(QDialog):
         on = self.level_btn["custom"].isChecked()
         for c in self.allow.values():
             c.setEnabled(on)
+        self.level_hint.setText(next((T(d) for k, _t, d in uiprefs.LEVELS if self.level_btn[k].isChecked()), ""))
 
     def _load(self, *_):
         uid = self._uid()
