@@ -1004,7 +1004,45 @@ class MainWindow(QMainWindow):
         pages.run_bg(self, work, done)
 
     # ---------------------------------------------------------- 100.12.0: المظهر، الإعدادات، فحص النظام
-    def open_settings(self, start="appearance"):
+    # ---------------------------------------------------------- 100.39.0: تخصيص الواجهة لكل مستخدم
+    def apply_ui_prefs(self, prefs=None):
+        """يطبّق تخطيط المستخدم (أو تخطيطاً مؤقتاً أثناء التعديل) على الشاشة الرئيسية وشريط الحالة."""
+        from .. import uiprefs
+        p = prefs if prefs is not None else uiprefs.load(self.repo, self.user)
+        self.ui_prefs = p
+        hb = getattr(self, "homebody", None)
+        if hb is not None:
+            hb.apply_prefs(p, self)
+        for key, tile in getattr(self, "dock_tiles", {}).items():
+            tile.setVisible(bool(p.get("dock", {}).get(key, True)))
+        self._fit_home()
+        return p
+
+    def open_customizer(self):
+        from .. import uiprefs
+        from . import customizer
+        if not uiprefs.can_any(self.repo, self.user):
+            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+        if self.cur != "home":
+            self.open("home")
+        customizer.open_panel(self)
+
+    def open_ui_perms(self):
+        from .. import uiprefs
+        from . import customizer
+        if not uiprefs.is_admin(self.user):
+            return pages.say(self, "هذه الصلاحيات يحدّدها المدير فقط.", True, "صلاحيات")
+        customizer.UiPermDialog(self).exec()
+
+    def settings_go(self, key):
+        """انتقال من مركز الإعدادات: قسم عادي، أو تخصيص الواجهة، أو صلاحيات التخصيص."""
+        if key == "__customize__":
+            return self.open_customizer()
+        if key == "__uiperms__":
+            return self.open_ui_perms()
+        self.open(key)
+
+    def open_settings(self, start="overview"):
         syscenter.SettingsCenter(self, self.repo, start).exec()
 
     def _drop_hidden_pages(self):

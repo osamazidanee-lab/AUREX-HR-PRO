@@ -252,7 +252,7 @@ class AlertsPanel(QWidget):
 class SettingsCenter(QDialog):
     """زر الإعدادات لكل النظام — 100.35.0: مركز الإعدادات الجديد (setcenter.SettingsBody): بطاقات بمفاتيح تشغيل/إطفاء واضحة."""
     from .setcenter import SECTIONS as _S
-    SECTIONS = tuple((k, "%s  %s" % (e, t)) for k, e, t, _s in _S)
+    SECTIONS = tuple((x[0], x[2]) for x in _S)
     del _S
 
     def __init__(self, win, repo, start="appearance"):
@@ -267,7 +267,7 @@ class SettingsCenter(QDialog):
     def _go(self, key):                                      # السؤال عن التغييرات صار بـ SettingsBody._go
         self.accept()
         if self.win:
-            QTimer.singleShot(0, lambda: self.win.open(key))
+            QTimer.singleShot(0, lambda: self.win.settings_go(key))
 
     def reject(self):
         if not self.body.confirm_leave():
@@ -705,9 +705,16 @@ class SettingsHubPage(Page):
         super().__init__(repo, lc, "مركز الإعدادات", "كل إعدادات AUREX HR PRO بمكان واحد")
         self.win = win
         from .setcenter import SettingsBody
-        self.body = SettingsBody(win, repo, "prefs", go=lambda key: win.open(key) if win else None)
-        self._head.hide()                                   # الشريط الكحلي الجديد فيه العنوان والبحث
-        self.body.setMinimumHeight(760); self.v.addWidget(self.body, 1)
+        self.body = SettingsBody(win, repo, "overview", go=lambda key: win.settings_go(key) if win else None)
+        self._head.hide()                                   # رأس المركز الأبيض فيه العنوان والأزرار
+        self.body.setMinimumHeight(560); self.v.addWidget(self.body, 1)
+        if win is not None:                                 # 100.39.0: زر «رجوع» داخل رأس المركز نفسه
+            from . import backnav
+            b = backnav.BackButton(); b.setProperty("on_light", True); b.clicked.connect(win.go_back); b.menu_requested.connect(lambda: backnav.history_menu(win, b))
+            cap = QFrame(); cap.setObjectName("backhost"); cap.setProperty("royal_fixed", True)
+            cap.setStyleSheet("QFrame#backhost{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #1D2D6B,stop:1 #0E1838);border-radius:23px}")
+            cl = QHBoxLayout(cap); cl.setContentsMargins(0, 0, 0, 0); cl.addWidget(b)
+            self.body.hdr.layout().insertWidget(2, cap); self._backbtn = b
 
     def refresh(self):
         self.body.reload()
