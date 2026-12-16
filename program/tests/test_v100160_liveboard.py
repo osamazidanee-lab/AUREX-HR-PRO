@@ -94,10 +94,12 @@ def test_live_page_gui(qapp=None):
     pages.SYNC = True
     r = _repo(); L.set_limit(r, 1, 100)
     p = livepage.LivePage(r, None); p.resize(1300, 800); p.show(); p.reload()
+    assert p.bydept.isChecked() and p.board.groups and p.board.groups[0]["name"] == "المحاسبة"   # 100.39.0: الافتراضي أعمدة الأقسام
+    p.bydept.setChecked(False)
     assert len(p.items) == 3 and len(p.grid.rects) == 3 and p.k["month_over"].v.text() == "1"
     p._seg("in"); assert len(p._shown) == len([i for i in p.items if i["state"] == "in"])
     p._seg("out"); assert all(i["state"] != "in" for i in p._shown)
-    p._seg("all"); p.bydept.setChecked(True); assert p.grid.heads and p.grid.heads[0][1] == "المحاسبة"
+    p._seg("all"); p.bydept.setChecked(True); assert p.board.isVisible() and len(p.board.groups[0]["cards"]) + len(p.board.groups[0]["absent"]) == 3
     p.q.setText("منى"); assert [i["name"] for i in p._shown] == ["منى"]
     p.q.setText(""); p.grab()                                                          # الرسم لا يرمي خطأ
     assert livepage.accent(next(i for i in p.items if i["month_over"])) == livepage.RED

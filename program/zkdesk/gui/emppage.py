@@ -271,8 +271,35 @@ def fp_on_devices(repo):
     return out
 
 
+class NameCell(QStyledItemDelegate):
+    """100.39.0: خلية الاسم — الصورة، الاسم الكامل بخط عريض، وتحته القسم والمسمّى. العمود يأخذ عرضه براحته فلا يُقصّ الاسم."""
+    SUB = Qt.UserRole + 7
+
+    def paint(self, p, opt, idx):
+        from PySide6.QtCore import QRect
+        from PySide6.QtGui import QIcon
+        from PySide6.QtWidgets import QApplication, QStyle, QStyleOptionViewItem
+        o = QStyleOptionViewItem(opt); self.initStyleOption(o, idx); name, icon = o.text, idx.data(Qt.DecorationRole)
+        o.text = ""; o.icon = QIcon(); (opt.widget.style() if opt.widget else QApplication.style()).drawControl(QStyle.CE_ItemViewItem, o, p, opt.widget)
+        r = opt.rect; rtl = opt.direction == Qt.RightToLeft; av = 34
+        ir = QRect(r.right() - 8 - av if rtl else r.left() + 8, r.top() + (r.height() - av) // 2, av, av)
+        if isinstance(icon, QIcon) and not icon.isNull():
+            icon.paint(p, ir)
+        tr = r.adjusted(8, 0, -(av + 18), 0) if rtl else r.adjusted(av + 18, 0, -8, 0)
+        al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignAbsolute
+        sub = idx.data(self.SUB) or ""; p.save()
+        f = QFont(opt.font); f.setBold(True); f.setPixelSize(15); p.setFont(f)
+        fg = idx.data(Qt.ForegroundRole); p.setPen(fg.color() if fg is not None else QColor(theme.ink("#141B3A")))
+        fm = p.fontMetrics(); h1 = r.height() if not sub else int(r.height() * .58)
+        p.drawText(QRect(tr.left(), r.top() + (0 if not sub else 1), tr.width(), h1), al | Qt.AlignVCenter, fm.elidedText(name, Qt.ElideRight, tr.width()))
+        if sub:
+            f2 = QFont(opt.font); f2.setPixelSize(11); p.setFont(f2); p.setPen(QColor(theme.ink("#8A8FA3")))
+            p.drawText(QRect(tr.left(), r.top() + h1 - 3, tr.width(), r.height() - h1), al | Qt.AlignVCenter, p.fontMetrics().elidedText(sub, Qt.ElideRight, tr.width()))
+        p.restore()
+
+
 class FaintActions(QStyledItemDelegate):
-    """100.33.0: 🪪 ✎ 🗑 باهتة على كل سطر جنب الاسم (وبتوضح وبتنضغط لما يمرّ الماوس — RowActions)."""
+    """🪪 ✎ 🗑 باهتة بعمود «إجراءات» بآخر كل سطر (وبتوضح وبتنضغط لما يمرّ الماوس — RowActions). 100.39.0: كانت جنب الاسم وتاكل من عرضه."""
     COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"))
 
     def __init__(self, page):
@@ -288,21 +315,11 @@ class FaintActions(QStyledItemDelegate):
 
     def paint(self, p, opt, idx):
         from PySide6.QtCore import QRectF
-        from PySide6.QtGui import QColor, QPen
-        from PySide6.QtWidgets import QStyleOptionViewItem
-        cols = [self.COLS[k] for k in self._keys()]
-        rtl = opt.direction == Qt.RightToLeft; room = len(cols) * 32 + 8
-        o2 = QStyleOptionViewItem(opt)                     # الاسم ما بينكتب تحت الأيقونات
-        o2.rect = opt.rect.adjusted(room, 0, 0, 0) if rtl else opt.rect.adjusted(0, 0, -room, 0)
-        bg = QStyleOptionViewItem(opt); self.initStyleOption(bg, idx); bg.text = ""
-        from PySide6.QtGui import QIcon
-        from PySide6.QtWidgets import QApplication, QStyle
-        bg.icon = QIcon(); (opt.widget.style() if opt.widget else QApplication.style()).drawControl(QStyle.CE_ItemViewItem, bg, p, opt.widget)
-        super().paint(p, o2, idx)
-        r = opt.rect
-        p.save(); p.setRenderHint(p.RenderHint.Antialiasing); p.setOpacity(.38)
-        x = r.left() + 6 if rtl else r.right() - 6 - len(cols) * 32
-        y = r.top() + (r.height() - 26) // 2
+        from PySide6.QtGui import QPen
+        super().paint(p, opt, idx)
+        cols = [self.COLS[k] for k in self._keys()]; rtl = opt.direction == Qt.RightToLeft; r = opt.rect
+        p.save(); p.setRenderHint(p.RenderHint.Antialiasing); p.setOpacity(.45)
+        x = r.left() + (r.width() - (len(cols) * 32 - 6)) / 2; y = r.top() + (r.height() - 26) // 2
         for k, (bg, bd, fg, ch) in enumerate(cols[::-1] if rtl else cols):            # نفس ترتيب أزرار الماوس
             box = QRectF(x + k * 32, y, 26, 26)
             p.setPen(QPen(QColor(bd), 1)); p.setBrush(QColor(bg)); p.drawRoundedRect(box, 7, 7)
@@ -311,7 +328,7 @@ class FaintActions(QStyledItemDelegate):
 
 
 class RowActions(QFrame):
-    """100.32.0: أيقونات صغيرة جنب اسم الموظف بالسطر اللي تحت الماوس — 🪪 بطاقة · ✎ تعديل · 🗑 حذف."""
+    """أيقونات السطر اللي تحت الماوس بعمود «إجراءات» — 🪪 بطاقة · ✎ تعديل · 🗑 حذف."""
     QSS = ("QFrame#rowact{background:transparent;border:none}"
            "QPushButton{border-radius:8px;font-size:14px;font-weight:900;padding:0}"
            "QPushButton#ra_card{background:#EFF6FF;border:1px solid #BFDBFE;color:#1D4ED8}"
@@ -344,15 +361,14 @@ class RowActions(QFrame):
         self.row = row
         if row < 0 or row >= self.t.rowCount() or self.t.isRowHidden(row):
             return self.hide()
-        r = self.t.visualRect(self.t.model().index(row, 1))
+        r = self.t.visualRect(self.t.model().index(row, self.page.COL_ACT))
         if not r.isValid() or r.height() <= 0:
             return self.hide()
         pg = self.page
         self.btns["edit"].setEnabled(bool(pg.can("employees.edit")) and pg.can_act("edit"))
         self.btns["del"].setEnabled(bool(pg.can("employees.delete")) and pg.can_act("delete"))
-        rtl = self.t.layoutDirection() == Qt.RightToLeft
-        x = r.left() + 6 if rtl else r.right() - self.width() - 6
-        self.move(x, r.top() + (r.height() - self.height()) // 2); self.show(); self.raise_()
+        self.btns["edit"].setVisible(self.btns["edit"].isEnabled()); self.btns["del"].setVisible(self.btns["del"].isEnabled()); self.adjustSize()
+        self.move(r.left() + (r.width() - self.width()) // 2, r.top() + (r.height() - self.height()) // 2); self.show(); self.raise_()
 
     def _go(self, fn):
         row = self.row
@@ -368,6 +384,8 @@ class EmployeesPage(Page):
     # الاسم الإنجليزي انتقل للوحة التفاصيل لتخفيف الجدول.
     HEAD = ["الرقم", "الاسم", "رقم البصمة", "التحقق", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
     COL_SALARY = 8
+    COL_ACT = 10                  # عمود «إجراءات» (ليس ضمن التصدير)
+    WIDTHS = ((0, 70), (2, 104), (3, 150), (4, 150), (5, 130), (6, 110), (7, 128), (8, 112), (9, 92), (10, 116))
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وحذف الموظفين — الهاتف والهوية والأجور مشفّرة")
@@ -381,10 +399,12 @@ class EmployeesPage(Page):
         tcard = QFrame(); tcard.setObjectName("emptable")
         tcard.setStyleSheet("QFrame#emptable{background:#FFFFFF;border:1px solid #DBE4F5;border-radius:18px}")
         tv = QVBoxLayout(tcard); tv.setContentsMargins(8, 8, 8, 8)
-        self.t = make_table(self.HEAD); self.t.doubleClicked.connect(self.on_card)
+        self.t = make_table(self.HEAD + ["إجراءات"]); self.t.doubleClicked.connect(self.on_card)
+        self.t.horizontalHeaderItem(1).setText(T("الاسم الكامل")); self.t.horizontalHeaderItem(self.COL_ACT).setText(T("إجراءات"))
+        self.t.horizontalHeaderItem(1).setTextAlignment(Qt.AlignLeading | Qt.AlignVCenter)
         self.t.setStyleSheet("QTableWidget{border:none;background:transparent;alternate-background-color:#F8FAFF;selection-background-color:#DBEAFE;selection-color:#0F172A}"
                              "QTableWidget::item{border-bottom:1px solid #EEF2F7;padding:2px 4px}")
-        self.t.verticalHeader().setDefaultSectionSize(44); self.t.setIconSize(QSize(30, 30)); self.t.setMinimumHeight(360); self.t.setWordWrap(False)
+        self.t.verticalHeader().setDefaultSectionSize(48); self.t.setIconSize(QSize(30, 30)); self.t.setMinimumHeight(360); self.t.setWordWrap(False)
         self.t.itemSelectionChanged.connect(self._on_select)
         tv.addWidget(self.t, 1)
         body.addWidget(tcard, 1)
@@ -392,7 +412,8 @@ class EmployeesPage(Page):
         self.detail.hide()                         # 100.32.0: الجدول ياخد الشاشة؛ التفاصيل من «بطاقة الموظف» جنب الاسم
         self.v.addLayout(body, 1)
         self.rowact = RowActions(self)
-        self.t.setItemDelegateForColumn(1, FaintActions(self))
+        self.t.setItemDelegateForColumn(1, NameCell(self.t)); self.t.setItemDelegateForColumn(self.COL_ACT, FaintActions(self))
+        self.t.horizontalHeader().setStretchLastSection(False); self.t.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         QShortcut(QKeySequence.Delete, self.t, activated=self.on_del)
         self.detail.show_none()
         self.refresh()
@@ -536,13 +557,13 @@ class EmployeesPage(Page):
         data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._verify_text(e), self._dn.get(e["dept_id"], ""), e["job_title"],
                  self._sn.get(e["shift_id"], ""), e["phone"] if can_sens else ("••••••" if e["phone"] else ""),
                  ("—" if not can_sal else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))),
-                 "● نشط" if e["active"] else "● معطّل") for e in self.rows]
+                 "● نشط" if e["active"] else "● معطّل", "") for e in self.rows]
         self.t.blockSignals(True)
         fill(self.t, data, [None] * len(self.rows))
         for i, e in enumerate(self.rows):
             fc = self._color_of(e)
             name = self.t.item(i, 1); name.setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
-            name.setTextAlignment(Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter); f = name.font(); f.setBold(True); name.setFont(f)
+            name.setData(NameCell.SUB, " · ".join(x for x in (self._dn.get(e["dept_id"], ""), e["job_title"] or "") if x))
             if not e["active"]:
                 name.setForeground(QColor(theme.ink("#94A3B8")))
             code = self.t.item(i, 0); code.setForeground(QColor(theme.ink(BLUE))); f = code.font(); f.setBold(True); code.setFont(f)
@@ -552,15 +573,26 @@ class EmployeesPage(Page):
             if e["dept_id"] in self._dc:
                 self.t.item(i, 4).setForeground(QColor(theme.ink(self._dc[e["dept_id"]])))
             stc = self.t.item(i, 9); c = GREEN if e["active"] else RED; stc.setForeground(QColor(theme.ink(c))); f = stc.font(); f.setBold(True); stc.setFont(f)
-        hh = self.t.horizontalHeader()
-        for j, w in ((0, 70), (1, 300), (2, 90), (7, 120), (8, 110), (9, 90)):
-            hh.setSectionResizeMode(j, QHeaderView.Interactive); self.t.setColumnWidth(j, w)
-        self.t.blockSignals(False)
+        self.t.blockSignals(False); self._fit_name(True)
         on = sum(1 for e in self._all if e["active"])
         for c, n in zip(self.stat, (len(self._all), on, len(self._all) - on, len(self._dn), self._today)):
             c.big.setText(str(n))
         self.count.setText(T("يُعرض %d من %d موظف") % (len(self.rows), len(self._all)))
         self._on_select()
+
+    def _fit_name(self, measure=False):
+        """عمود الاسم يأخذ كل العرض الباقي، ولا يقل أبداً عن أطول اسم (فلا يظهر «…»)؛ باقي الأعمدة بمقاسات ثابتة مريحة."""
+        if measure:
+            f = QFont(self.t.font()); f.setBold(True); f.setPixelSize(15)
+            from PySide6.QtGui import QFontMetrics
+            fm = QFontMetrics(f); self._name_w = max([fm.horizontalAdvance(e["name"]) for e in self.rows] or [0]) + 74
+        for j, w in self.WIDTHS:
+            self.t.setColumnWidth(j, w)
+        left = self.t.viewport().width() - sum(w for _j, w in self.WIDTHS) - 2
+        self.t.setColumnWidth(1, max(240, getattr(self, "_name_w", 0), left))
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit_name()
 
     def _build_legend(self):
         while self.legend.count():
@@ -709,7 +741,7 @@ class EmployeesPage(Page):
         run_bg(self, work, done)
 
     def on_export(self):
-        export_table(self, "قائمة الموظفين", self.HEAD, [[self.t.item(i, j).text() for j in range(self.t.columnCount())] for i in range(self.t.rowCount())], "employees")
+        export_table(self, "قائمة الموظفين", self.HEAD, [[self.t.item(i, j).text() for j in range(len(self.HEAD))] for i in range(self.t.rowCount())], "employees")
 
     def on_export_full(self):
         """تصدير Excel لكامل بيانات كل الموظفين (نشطين ومعطَّلين) بصيغة تصلح للاستيراد لاحقاً."""

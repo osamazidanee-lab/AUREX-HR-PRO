@@ -54,12 +54,13 @@ def smart_alerts(repo, today=None):
 
 def week_attendance(repo, today=None):
     """حضور آخر 7 أيام: [(YYYY-MM-DD، عدد الموظفين الذين بصموا)] من الأقدم للأحدث."""
-    today = today or date.today(); start = today - timedelta(days=6); out = []
-    for k in range(7):
-        d = start + timedelta(days=k)
-        r = repo.db.one("SELECT COUNT(DISTINCT code) AS n FROM punches WHERE ts>=? AND ts<?", (d.isoformat(), (d + timedelta(days=1)).isoformat()))
-        out.append((d.isoformat(), int(r["n"]) if r else 0))
-    return out
+    today = today or date.today(); start = today - timedelta(days=6)
+    days = [start + timedelta(days=k) for k in range(8)]
+    # 100.39.0: استعلام واحد بدل سبعة (رحلة واحدة للسيرفر على الشبكة) — عدّ مميّز لكل يوم ضمن مسح واحد لنطاق الأسبوع.
+    cols = ", ".join("COUNT(DISTINCT CASE WHEN ts>=? AND ts<? THEN code END) AS d%d" % k for k in range(7))
+    args = [x for k in range(7) for x in (days[k].isoformat(), days[k + 1].isoformat())] + [days[0].isoformat(), days[7].isoformat()]
+    r = repo.db.one("SELECT %s FROM punches WHERE ts>=? AND ts<?" % cols, tuple(args)) or {}
+    return [(days[k].isoformat(), int(r["d%d" % k] or 0)) for k in range(7)]
 
 
 MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر")

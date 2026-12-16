@@ -18,7 +18,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.38.0"
+VERSION = "100.39.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -906,6 +906,7 @@ class MainWindow(QMainWindow):
                 cloudclient.mark_opened(lc)
         except Exception:
             pass
+        self._hist, self._fwd, self._customizer, self.ui_prefs = [], [], None, None      # 100.39.0: سجل التنقل لزر «رجوع» + لوحة التخصيص
         self.cur = "home"; self.open("home")
         self.apply_cloud_state()
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
@@ -955,7 +956,7 @@ class MainWindow(QMainWindow):
         name, items = self.nav_items[gi]
         if not items:
             return
-        # 100.35.0: القائمة «الملكية» — لوحة كحلي بإطار ذهبي، أيقونات لامعة، بطاقة حية، المفضلة وآخر نشاط (التصاميم ١٣–١٧)
+        # 100.39.0: القائمة المعتمدة «شكل 2» (navroyal.RoyalNav). القائمة البسيطة تحتها شبكة أمان فقط إن تعذّر بناؤها.
         from . import navroyal
         pop = None
         try:
@@ -1004,7 +1005,53 @@ class MainWindow(QMainWindow):
         pages.run_bg(self, work, done)
 
     # ---------------------------------------------------------- 100.12.0: المظهر، الإعدادات، فحص النظام
-    def open_settings(self, start="appearance"):
+    # ---------------------------------------------------------- 100.39.0: تخصيص الواجهة لكل مستخدم
+    def apply_ui_prefs(self, prefs=None):
+        """يطبّق تخطيط المستخدم (أو تخطيطاً مؤقتاً أثناء التعديل) على الشاشة الرئيسية وشريط الحالة."""
+        from .. import uiprefs
+        p = prefs if prefs is not None else uiprefs.load(self.repo, self.user)
+        self.ui_prefs = p
+        hb = getattr(self, "homebody", None)
+        if hb is not None:
+            hb.apply_prefs(p, self)
+        for key, tile in getattr(self, "status_tiles", {}).items():
+            tile.setVisible(bool(p.get("dock", {}).get(key, True)))
+        self._fit_home()
+        return p
+
+    def _duty_view_saved(self, view):
+        """زر «كل الموظفين | حسب الأقسام» على الرئيسية يُحفظ لنفس المستخدم (إن سُمح له بالتخصيص)."""
+        from .. import uiprefs
+        p = getattr(self, "ui_prefs", None)
+        if p is None or p.get("duty_view") == view or not uiprefs.can(self.repo, self.user, "cards"):
+            return
+        p["duty_view"] = view; uiprefs.save(self.repo, self.user, p)
+
+    def open_customizer(self):
+        from .. import uiprefs
+        from . import customizer
+        if not uiprefs.can_any(self.repo, self.user):
+            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+        if self.cur != "home":
+            self.open("home")
+        customizer.open_panel(self)
+
+    def open_ui_perms(self):
+        from .. import uiprefs
+        from . import customizer
+        if not uiprefs.is_admin(self.user):
+            return pages.say(self, "هذه الصلاحيات يحدّدها المدير فقط.", True, "صلاحيات")
+        customizer.UiPermDialog(self).exec()
+
+    def settings_go(self, key):
+        """انتقال من مركز الإعدادات: قسم عادي، أو تخصيص الواجهة، أو صلاحيات التخصيص."""
+        if key == "__customize__":
+            return self.open_customizer()
+        if key == "__uiperms__":
+            return self.open_ui_perms()
+        self.open(key)
+
+    def open_settings(self, start="overview"):
         syscenter.SettingsCenter(self, self.repo, start).exec()
 
     def _drop_hidden_pages(self):
@@ -1346,6 +1393,11 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+L"), self, activated=self.lock_now)
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.logout)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_search)
+        # 100.39.0: رجوع/تقدّم — Alt+الأسهم (بالاتجاهين حتى يطابق اتجاه اللغة)، Backspace خارج حقول الكتابة
+        back_key, fwd_key = ("Alt+Right", "Alt+Left") if QApplication.instance().layoutDirection() == Qt.RightToLeft else ("Alt+Left", "Alt+Right")
+        QShortcut(QKeySequence(back_key), self, activated=self.go_back); QShortcut(QKeySequence(fwd_key), self, activated=self.go_forward)
+        QShortcut(QKeySequence(Qt.Key_Back), self, activated=self.go_back); QShortcut(QKeySequence(Qt.Key_Forward), self, activated=self.go_forward)
+        QShortcut(QKeySequence(Qt.Key_Backspace), self, activated=self._back_key)
         self.foot_lock, self.foot_exit, self.foot_logout, self.avatar_btn = lk, pw, av, av
         return lk, pw, av
 
@@ -1563,6 +1615,8 @@ class MainWindow(QMainWindow):
         # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
         # 100.31.0 — التصميم المعتمد الأخير: شريط تنبيهات، «المداومون الآن» لوحة كحلية تتقلّب تلقائياً، الجوالات المتصلة برادار.
         self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); v.addWidget(hb, 1)
+        QTimer.singleShot(0, self.apply_ui_prefs)
+        hb.duty.view_changed.connect(self._duty_view_saved)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
         hb.open_section.connect(self._home_open)
         for c in (hb.pending, hb.security, hb.devices):
@@ -1768,6 +1822,9 @@ class MainWindow(QMainWindow):
             return self.apply_cloud_state()
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
+        prev = getattr(self, "cur", "home")
+        if prev != key and not getattr(self, "_going_back", False):      # 100.39.0: سجل التنقّل لزر «رجوع»
+            self._hist.append(prev); del self._hist[:-12]; self._fwd = []
         self.cur = key; self.bg.set_theme(key)
         if key != "home":
             from . import navroyal
@@ -1785,6 +1842,13 @@ class MainWindow(QMainWindow):
             self.pages[key]                                 # يبنيها إن لم تُبنَ بعد
         self.stack.setCurrentIndex(self.index[key])
         w = self.pages.get(key) or self.stack.currentWidget()
+        if key != "home" and isinstance(w, pages.Page):
+            try:
+                from . import backnav
+                backnav.attach(self, w, T(SECTIONS[key][0]))
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("back button attach failed")
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
             self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self._refresh_alerts()   # 100.28.0: اللوحة المخفية تُحدَّث عند الحاجة فقط (تقرير اليوم PDF)
@@ -1793,6 +1857,50 @@ class MainWindow(QMainWindow):
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
+
+    def go_back(self):
+        """الصفحة السابقة (أو الرئيسية إن لم يبقَ سجل). صفحة لم تعد متاحة تُتخطّى."""
+        h = self._hist
+        while h:
+            key = h.pop()
+            if key == self.cur or key not in self.index or (key != "home" and not self.can_sec(key)):
+                continue
+            self._fwd.append(self.cur)
+            self._going_back = True
+            try:
+                self.open(key)
+            finally:
+                self._going_back = False
+            return
+        if self.cur != "home":
+            self._going_back = True
+            try:
+                self.open("home")
+            finally:
+                self._going_back = False
+
+    def _back_key(self):
+        from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
+        fw = QApplication.focusWidget()
+        if isinstance(fw, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)) or (isinstance(fw, QComboBox) and fw.isEditable()):
+            return
+        self.go_back()
+
+    def go_forward(self):
+        f = self._fwd
+        if f:
+            key = f.pop(); keep = list(f); self.open(key); self._fwd = keep
+
+    def go_to(self, key):
+        if key in self.index and key != self.cur:
+            self.open(key)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.BackButton:
+            return self.go_back()
+        if e.button() == Qt.ForwardButton:
+            return self.go_forward()
+        super().mousePressEvent(e)
 
     def _paint_net(self, ok, ms=None):
         """زر الشبكة بالشريط العلوي = مؤشر اتصال مباشر (100.19.0): أخضر سريع، أصفر بطيء، أحمر منقطع، رمادي محلي + زمن الرد."""

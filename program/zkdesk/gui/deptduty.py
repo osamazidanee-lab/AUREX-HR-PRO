@@ -1,0 +1,360 @@
+"""100.39.0 — «المداومون حسب الأقسام»: لوحة مرسومة واحدة تُستعمل بالرئيسية (صغيرة، على الكحلي) وبلوحة الدوام المباشرة (كبيرة).
+
+كل قسم بعمود بلونه: رأس فيه اسم القسم وعدد المداومين من مجموع موظفيه ونسبة التغطية، وتحته بطاقات موظفيه. كل بطاقة:
+الاسم الأول + اسم العائلة، الدائرة العدّادة (الوقت يمشي داخلها ونقطة مضيئة على رأس القوس)، الحالة، ومستطيل «الدخول»
+بوقت البصمة الفعلي ومستطيل «الخروج» الذي يبقى فارغاً حتى يبصم الموظف خروجاً.
+
+الرسم يدوي (QPainter) وللظاهر فقط؛ العدّاد يتحدّث مرة بالثانية من الذاكرة بلا أي قراءة من القاعدة، فتبقى اللوحة سريعة
+مهما كبر عدد الموظفين. لو زاد موظفو قسم عن خانات عموده يتقلّب عموده وحده، ولو زادت الأقسام عن عرض الشاشة تتقلّب الأقسام."""
+import math
+import time
+from datetime import datetime
+
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from .. import liveboard as L
+from ..i18n import T
+from . import fonts, theme
+
+PALETTE = ("#22C55E", "#3B82F6", "#14B8A6", "#F59E0B", "#8B5CF6", "#EC4899", "#06B6D4", "#EF4444", "#84CC16", "#F97316")
+AVATARS = ("#2563EB", "#EA580C", "#DB2777", "#0891B2", "#7C3AED", "#16A34A", "#DC2626", "#0D9488")
+GREEN, AMBER, GREY, RED, GOLD = "#10B981", "#F59E0B", "#94A3B8", "#EF4444", "#E9C46A"
+PERIOD = 6.0                       # ثواني بين تقليب الصفحات
+_PRE = ("عبد", "أبو", "ابو", "أم", "ام", "بن", "ابن", "آل", "ال")
+_TAIL = ("الدين", "الله", "الرحمن", "الرحيم", "الهدى", "الزهراء", "الإسلام", "الاسلام")
+
+
+def short_name(n):
+    """الاسم الأول + اسم العائلة فقط. المركّب يبقى مع بعضه من الطرفين: «عبد الرحمن»، «عماد الدين»، «أبو زيد»، «عوض الله»، «آل ثاني»."""
+    w = str(n or "").split()
+    if len(w) <= 2:
+        return " ".join(w)
+    first = w[:2] if (w[0] in _PRE or w[1] in _TAIL) else w[:1]
+    last = w[-2:] if (w[-2] in _PRE or w[-1] in _TAIL) else w[-1:]
+    if len(first) + len(last) >= len(w):
+        return " ".join(w)
+    return " ".join(first + last)
+
+
+def _io(ar):
+    """تسمية شارة الدخول/الخروج — بالإنجليزي قصيرة (In/Out) حتى تتّسع بجانب الوقت."""
+    from .. import i18n
+    return ar if i18n.get_lang() != "en" else ("In" if ar == "دخول" else "Out")
+
+
+def initials(n):
+    s = short_name(n).split()
+    if not s:
+        return "؟"
+    a = s[0][:1]; b = s[-1][:1] if len(s) > 1 else ""
+    return (a + " " + b).strip()
+
+
+def status(i):
+    """(النص، اللون) لحالة الموظف الآن — الأهم أولاً."""
+    st = i.get("state")
+    if i.get("month_over"):
+        return T("تجاوز ساعات الشهر"), RED
+    if st == "in":
+        if i.get("forgot"):
+            return T("ما بصم خروج؟"), "#EA580C"
+        if i.get("day_done"):
+            return T("أكمل ساعات اليوم"), "#D4A017"
+        if i.get("late"):
+            return T("متأخر") + " %d " % int(i["late"]) + T("د"), AMBER
+        return T("على الوقت"), GREEN
+    if st == "left":
+        return T("غادر"), GREY
+    if st == "leave":
+        return T("إجازة"), "#3B82F6"
+    if st == "off":
+        return T("عطلة / راحة"), GREY
+    return T("لم يبصم"), RED
+
+
+def group(items, shown=None):
+    """[{name, id, color, total, now, cards, absent}] بترتيب ثابت (الأكثر موظفين أولاً ثم الاسم).
+    items = كل الموظفين (للمجموع والتغطية)، shown = المعروضون بعد الفلترة (None = الكل)."""
+    by, order = {}, []
+    for i in items:
+        k = i.get("dept") or T("بلا قسم")
+        if k not in by:
+            by[k] = {"name": k, "id": i.get("dept_id"), "total": 0, "now": 0, "cards": [], "absent": []}; order.append(k)
+        g = by[k]; g["total"] += 1; g["now"] += 1 if i.get("state") == "in" else 0
+    src = items if shown is None else shown
+    for i in src:
+        g = by.get(i.get("dept") or T("بلا قسم"))
+        if g is None:
+            continue
+        (g["cards"] if i.get("state") in ("in", "left") else g["absent"]).append(i)
+    out = sorted(by.values(), key=lambda g: (-g["total"], str(g["name"])))
+    for n, g in enumerate(out):
+        g["color"] = PALETTE[n % len(PALETTE)]
+        g["cards"].sort(key=lambda i: (0 if i.get("state") == "in" else 1, -L.live_seconds(i)))
+    if shown is not None:
+        out = [g for g in out if g["cards"] or g["absent"]] or out
+    return out
+
+
+class DeptBoard(QWidget):
+    """big=False: نسخة الرئيسية (دائماً على الكحلي). big=True: لوحة الدوام المباشرة (تتبع النهاري/الليلي)."""
+    clicked = Signal(object)
+    summary = Signal(str)
+
+    def __init__(self, big=False):
+        super().__init__(); self.big = big; self.groups = []; self.per_page = 15; self.period = PERIOD
+        self.setMouseTracking(True); self._hits = []; self._hover = None; self._t0 = time.monotonic(); self.paused = False
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding); self.setMinimumHeight(300 if big else 120)
+        self._tick = theme.vis_timer(self, 1000, self.update, on_show=self._shown)
+
+    # ------------------------------------------------------------ بيانات
+    def _shown(self):
+        self._t0 = time.monotonic()
+
+    def set_items(self, items, shown=None):
+        self.groups = group(list(items or []), shown); self.update()
+        n = sum(g["now"] for g in self.groups)
+        self.summary.emit(T("%d أقسام · %d مداومين الآن") % (len(self.groups), n))
+
+    def _step(self):
+        return 0 if (self.paused or self.period <= 0) else int((time.monotonic() - self._t0) // self.period)
+
+    # ------------------------------------------------------------ قياسات
+    def _metrics(self):
+        if self.big:
+            return {"colw": 430, "head": 66, "card": 222, "gap": 10, "foot": 62}
+        return {"colw": 350, "head": 30, "card": 96, "gap": 8, "foot": 0}
+
+    def _font(self, p, px, bold=True):
+        f = QFont(fonts.family()); f.setPixelSize(max(8, int(round(px)))); f.setBold(bold); p.setFont(f); return f
+
+    @staticmethod
+    def _sx(r, off, w, rtl):
+        """x لعنصر عرضه w يبعد off عن «بداية» المستطيل (اليمين بالعربي، اليسار بالإنجليزي)."""
+        return r.right() - off - w if rtl else r.left() + off
+
+    # ------------------------------------------------------------ تفاعل
+    def _at(self, pos):
+        for r, it in self._hits:
+            if r.contains(pos):
+                return it
+        return None
+
+    def mouseMoveEvent(self, e):
+        it = self._at(e.position())
+        if it is not self._hover:
+            self._hover = it; self.setCursor(Qt.PointingHandCursor if it is not None else Qt.ArrowCursor); self.update()
+
+    def leaveEvent(self, e):
+        self._hover = None; self.update(); super().leaveEvent(e)
+
+    def mouseReleaseEvent(self, e):
+        it = self._at(e.position())
+        if it is not None and e.button() == Qt.LeftButton:
+            self.clicked.emit(it)
+
+    def wheelEvent(self, e):
+        self._t0 -= self.period if e.angleDelta().y() < 0 else -self.period; self.update()
+
+    # ------------------------------------------------------------ الرسم
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
+        p.setLayoutDirection(Qt.LayoutDirectionAuto)          # المحاذاة هنا مطلقة (يمين/يسار محسوبان يدوياً) والنص يأخذ اتجاهه من محتواه
+        rtl = self.layoutDirection() == Qt.RightToLeft; now = datetime.now(); self._hits = []
+        dark = True if not self.big else bool(getattr(theme, "DARK", False))
+        if not self.groups:
+            p.setPen(QColor("#9FB0D4" if dark else "#64748B")); self._font(p, 14, False)
+            p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); return
+        m = self._metrics(); W, H = self.width(), self.height(); gap = 12 if not self.big else 14
+        ncol = max(1, min(len(self.groups), int((W + gap) // (m["colw"] + gap)) or 1))
+        pages = -(-len(self.groups) // ncol); step = self._step(); pg = step % pages if pages > 1 else 0
+        vis = self.groups[pg * ncol:(pg + 1) * ncol]
+        cw = (W - gap * (ncol - 1)) / ncol
+        for c, g in enumerate(vis):
+            x = W - (c + 1) * cw - c * gap if rtl else c * (cw + gap)
+            self._column(p, QRectF(x, 0, cw, H), g, m, now, rtl, dark, step)
+        p.end()
+
+    def _column(self, p, r, g, m, now, rtl, dark, step):
+        col = QColor(g["color"]); total = max(1, g["total"]); pct = g["now"] / total
+        if self.big:
+            hr = QRectF(r.x(), r.y(), r.width(), m["head"] - 14)
+            gr = QLinearGradient(hr.topLeft(), hr.topRight()); gr.setColorAt(0, col); c2 = QColor(col); c2.setAlpha(205); gr.setColorAt(1, c2)
+            path = QPainterPath(); path.addRoundedRect(hr, 14, 14); p.fillPath(path, gr)
+            p.setPen(QColor("#FFFFFF")); self._font(p, 17); al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
+            tr = QRectF(hr.x() + (66 if rtl else 14), hr.y() + 3, hr.width() - 80, 26)
+            p.drawText(tr, al, str(g["name"]))
+            self._font(p, 12); p.setPen(QColor(255, 255, 255, 235))
+            p.drawText(tr.translated(0, 24), al, T("%d مداومين الآن من %d") % (g["now"], g["total"]))
+            bw = 46; bx = self._sx(hr, hr.width() - bw - 12, bw, rtl); br = QRectF(bx, hr.y() + 6, bw, hr.height() - 12)
+            bp = QPainterPath(); bp.addRoundedRect(br, 11, 11); p.fillPath(bp, QColor(255, 255, 255, 56))
+            p.setPen(QColor("#FFFFFF")); self._font(p, 20); p.drawText(QRectF(br.x(), br.y() - 2, bw, 26), Qt.AlignCenter, str(g["now"]))
+            self._font(p, 10); p.drawText(QRectF(br.x(), br.bottom() - 16, bw, 14), Qt.AlignCenter, T("الآن"))
+            bar = QRectF(r.x() + 4, hr.bottom() + 5, r.width() - 8, 5)
+            top = hr.bottom() + 14
+        else:
+            path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
+            p.fillPath(path, QColor(255, 255, 255, 9)); p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 255, 255, 26), 1)); p.drawPath(path)
+            p.save(); p.setClipPath(path); p.fillRect(QRectF(r.x(), r.y(), r.width(), 3), col); p.restore()
+            y = r.y() + 7; x0 = 10
+            p.setPen(Qt.NoPen); p.setBrush(col); dx = self._sx(r, x0, 9, rtl); p.drawEllipse(QRectF(dx, y + 5, 9, 9)); x0 += 16
+            f = self._font(p, 15); fm = QFontMetricsF(f); chip = T("%d مداومين") % g["now"]; of = T("من %d") % g["total"]; pc = "%d%%" % round(pct * 100)
+            f2 = QFont(f); f2.setPixelSize(12); fm2 = QFontMetricsF(f2); cwid = fm2.horizontalAdvance(chip) + 16; ow = fm2.horizontalAdvance(of) + 4; pw = fm2.horizontalAdvance(pc) + 6
+            room = r.width() - x0 - cwid - ow - pw - 70
+            name = fm.elidedText(str(g["name"]), Qt.ElideRight, max(40, room)); nw = fm.horizontalAdvance(name) + 2
+            p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(self._sx(r, x0, nw, rtl), y, nw, 20), Qt.AlignCenter, name); x0 += nw + 8
+            cr = QRectF(self._sx(r, x0, cwid, rtl), y + 1, cwid, 18); cp = QPainterPath(); cp.addRoundedRect(cr, 6, 6); p.fillPath(cp, col)
+            p.setFont(f2); p.setPen(QColor("#0B1736")); p.drawText(cr, Qt.AlignCenter, chip); x0 += cwid + 6
+            p.setPen(QColor("#AEB6D3")); p.drawText(QRectF(self._sx(r, x0, ow, rtl), y, ow, 20), Qt.AlignCenter, of); x0 += ow + 8
+            p.setPen(QColor("#C9D0EA")); p.drawText(QRectF(self._sx(r, r.width() - pw - 8, pw, rtl), y, pw, 20), Qt.AlignCenter, pc)
+            bwid = max(0.0, r.width() - x0 - pw - 16); bar = QRectF(self._sx(r, x0, bwid, rtl), y + 8, bwid, 5)
+            top = r.y() + m["head"] + 4
+        if bar.width() > 12:
+            bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, QColor(255, 255, 255, 26) if dark and not self.big else QColor("#334155" if dark else "#E6E2D8"))
+            fw = bar.width() * min(1.0, pct)
+            if fw > 0:
+                fp = QPainterPath(); fp.addRoundedRect(QRectF(bar.right() - fw, bar.y(), fw, bar.height()) if rtl else QRectF(bar.x(), bar.y(), fw, bar.height()), 2.5, 2.5); p.fillPath(fp, col)
+        # ---- البطاقات (عمودان داخل القسم)
+        pad = 0 if self.big else 8; gap = m["gap"]; foot = m["foot"] if (self.big and g["absent"]) else 0
+        area = QRectF(r.x() + pad, top, r.width() - 2 * pad, r.bottom() - top - (pad if not self.big else 0) - foot)
+        rows = max(1, int((area.height() + gap) // (m["card"] + gap))); per = rows * 2
+        ch = min((area.height() - gap * (rows - 1)) / rows, m["card"] * 1.16); cwd = (area.width() - gap) / 2
+        cards = g["cards"]; pages = max(1, -(-len(cards) // per)); pg = step % pages
+        vis = cards[pg * per:(pg + 1) * per]
+        for k in range(per):
+            rr, cc = divmod(k, 2); x = area.right() - (cc + 1) * cwd - cc * gap if rtl else area.x() + cc * (cwd + gap)
+            cr = QRectF(x, area.y() + rr * (ch + gap), cwd, ch)
+            if k < len(vis):
+                self._card(p, cr, vis[k], now, col, rtl, dark); self._hits.append((cr, vis[k]))
+            elif k == len(vis) and not self.big and g["total"] - g["now"] > 0 and pages == 1:
+                pth = QPainterPath(); pth.addRoundedRect(cr.adjusted(.5, .5, -.5, -.5), 10, 10); pen = QPen(QColor(255, 255, 255, 34), 1, Qt.DashLine); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(pth)
+                p.setPen(QColor(255, 255, 255, 120)); self._font(p, 12.5); p.drawText(cr, Qt.AlignCenter, T("غير موجودين الآن: %d") % (g["total"] - g["now"]))
+        if pages > 1:                                                   # نقاط صفحات القسم
+            n = min(pages, 8); w = n * 10; x = r.center().x() - w / 2; y = area.bottom() + (2 if self.big else 1)
+            for k in range(n):
+                p.setPen(Qt.NoPen); p.setBrush(col if k == pg % n else QColor(148, 163, 184, 110)); p.drawEllipse(QRectF(x + k * 10, y, 5, 5))
+        if foot:
+            self._absent(p, QRectF(r.x(), r.bottom() - foot + 8, r.width(), foot - 8), g, rtl, dark)
+
+    def _absent(self, p, r, g, rtl, dark):
+        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12); p.fillPath(path, QColor("#111827" if dark else "#FFFFFF"))
+        p.setPen(QPen(QColor("#475569" if dark else "#D8D2C2"), 1.2, Qt.DashLine)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+        al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter; ar = (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter
+        self._font(p, 12); p.setPen(QColor("#94A3B8" if dark else "#8A8FA3")); ab = g["absent"]
+        p.drawText(QRectF(r.x() + 12, r.y() + 3, r.width() - 24, 18), al, T("لم يحضروا (%d)") % len(ab))
+        y = r.y() + 22; show = ab[:1] if len(ab) > 1 else ab[:1]
+        for i in show:
+            txt, c = status(i)
+            self._font(p, 13); p.setPen(QColor("#E2E8F0" if dark else "#141B3A")); nm = short_name(i.get("name")) + (" +%d" % (len(ab) - 1) if len(ab) > 1 else "")
+            p.drawText(QRectF(r.x() + 12, y, r.width() - 24, 20), al, nm)
+            self._font(p, 11.5); p.setPen(QColor(c)); p.drawText(QRectF(r.x() + 12, y, r.width() - 24, 20), ar, txt)
+
+    # ------------------------------------------------------------ الدائرة العدّادة
+    def _ring(self, p, c, R, w, i, now, col, dark, sub_px, big_px, full_sub):
+        on = i.get("state") == "in"; sec = L.live_seconds(i, now) if on else float(i.get("today_sec") or 0)
+        req = float(i.get("day_req") or 0) * 3600.0; pct = max(0.0, min(1.0, sec / req)) if req else 0.0
+        over = bool(i.get("month_over")); done = bool(i.get("day_done"))
+        k = QColor(RED if over else (GREY if not on else col))
+        if not on and done:
+            pct = 1.0
+        light = self.big and not dark
+        p.setPen(Qt.NoPen); p.setBrush(QColor("#F8FAFC") if light else QColor(255, 255, 255, 10)); p.drawEllipse(c, R + w * .9, R + w * .9)
+        tick = QColor("#CBD5E1") if light else QColor(255, 255, 255, 70)
+        for j in range(12):
+            a = math.radians(j * 30); o = R + w * .85; n = o - (w * .55 if j % 3 == 0 else w * .34)
+            p.setPen(QPen(tick, 1.5 if j % 3 == 0 else 1)); p.drawLine(QPointF(c.x() + o * math.sin(a), c.y() - o * math.cos(a)), QPointF(c.x() + n * math.sin(a), c.y() - n * math.cos(a)))
+        box = QRectF(c.x() - R, c.y() - R, 2 * R, 2 * R)
+        p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor("#EEF0F5") if light else QColor(255, 255, 255, 30), w)); p.drawEllipse(box)
+        if pct > 0:
+            if on and not over:
+                cg = QConicalGradient(c, 90); cg.setColorAt(0, QColor("#F3D98B")); cg.setColorAt(max(.02, 1 - pct * .5), k); cg.setColorAt(max(.01, 1 - pct), k); cg.setColorAt(1, QColor("#F3D98B"))
+                pen = QPen(cg, w)
+            else:
+                pen = QPen(k, w)
+            pen.setCapStyle(Qt.RoundCap); p.setPen(pen); p.drawArc(box, 90 * 16, -int(pct * 360 * 16))
+            if on:
+                a = math.radians(pct * 360); h = QPointF(c.x() + R * math.sin(a), c.y() - R * math.cos(a))
+                glow = QColor(k); glow.setAlpha(80); p.setPen(Qt.NoPen); p.setBrush(glow); p.drawEllipse(h, w * .95, w * .95)
+                p.setBrush(QColor("#FFFFFF")); p.setPen(QPen(k, max(1.2, w * .28))); p.drawEllipse(h, w * .58, w * .58)
+        blink = over and int(now.timestamp() * 2) % 2 == 0
+        ink = QColor("#FF6B7A" if blink else ("#0F172A" if light else "#FFFFFF"))
+        if i.get("state") in ("in", "left"):
+            big = L.fmt_hms(sec, on)
+        else:
+            big = "--:--"
+        self._font(p, big_px); p.setPen(ink); p.setLayoutDirection(Qt.LeftToRight)
+        p.drawText(QRectF(c.x() - R, c.y() - big_px * .95, 2 * R, big_px * 1.3), Qt.AlignCenter, big); p.setLayoutDirection(Qt.LayoutDirectionAuto)
+        if not on and done:
+            sub = T("اكتمل الدوام") if full_sub else T("اكتمل")
+        elif req:
+            sub = ("%d%% " % int(pct * 100) + T("من %g س") % (req / 3600.0)) if full_sub else "%d%%" % int(pct * 100)
+        else:
+            sub = ""
+        self._font(p, sub_px); p.setPen(k if (on or done) else QColor(GREY)); p.drawText(QRectF(c.x() - R, c.y() + big_px * .32, 2 * R, sub_px * 1.5), Qt.AlignCenter, sub)
+
+    def _badge(self, p, r, label, value, kind, rtl, dark, stacked):
+        """kind: in (أخضر) · out (برتقالي) · wait (منقّط رمادي)."""
+        light = self.big and not dark
+        if kind == "in":
+            bg, bd, fg = (QColor("#ECFDF5"), QColor("#86EFAC"), QColor("#047857")) if light else (QColor(16, 185, 129, 42), QColor(74, 222, 128, 150), QColor("#86EFAC"))
+        elif kind == "out":
+            bg, bd, fg = (QColor("#FFF7ED"), QColor("#FDBA74"), QColor("#C2410C")) if light else (QColor(249, 115, 22, 42), QColor(253, 186, 116, 160), QColor("#FDBA74"))
+        else:
+            bg, bd, fg = (QColor("#F8FAFC"), QColor("#CBD5E1"), QColor("#94A3B8")) if light else (QColor(0, 0, 0, 0), QColor(255, 255, 255, 70), QColor(255, 255, 255, 120))
+        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 7, 7); p.fillPath(path, bg)
+        p.setPen(QPen(bd, 1.2, Qt.DashLine if kind == "wait" else Qt.SolidLine)); p.setBrush(Qt.NoBrush); p.drawPath(path); p.setPen(fg)
+        if stacked:                                                     # الكبير: العنوان فوق والوقت تحت
+            self._font(p, 10.5); p.drawText(QRectF(r.x(), r.y() + 2, r.width(), 14), Qt.AlignCenter, label)
+            self._font(p, 14 if kind != "wait" else 12); p.setLayoutDirection(Qt.LeftToRight); p.drawText(QRectF(r.x(), r.y() + 15, r.width(), 19), Qt.AlignCenter, value); p.setLayoutDirection(Qt.LayoutDirectionAuto)
+        else:
+            self._font(p, 10); p.drawText(r.adjusted(6, 0, -6, 0), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, label)
+            self._font(p, 12); p.setLayoutDirection(Qt.LeftToRight); p.drawText(r.adjusted(6, 0, -6, 0), (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, value); p.setLayoutDirection(Qt.LayoutDirectionAuto)
+
+    def _times(self, i):
+        first, last = i.get("first"), i.get("last")
+        tin = first.strftime("%H:%M") if first is not None else "—"
+        if i.get("state") == "left" and last is not None:
+            return tin, last.strftime("%H:%M"), "out"
+        return tin, (T("لم يخرج") if self.big else "—"), "wait"
+
+    def _card(self, p, r, i, now, col, rtl, dark):
+        txt, sc = status(i); left = i.get("state") != "in"; hov = i is self._hover
+        tin, tout, okind = self._times(i); al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
+        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 14 if self.big else 10, 14 if self.big else 10)
+        p.save()
+        if self.big:
+            bg = QColor(("#0B1220" if left else "#111827") if dark else ("#F8FAFC" if left else "#FFFFFF"))
+            p.fillPath(path, bg); p.setPen(QPen(QColor(GOLD) if hov else QColor("#334155" if dark else "#E9E6DE"), 1.2 if hov else 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+            p.save(); p.setClipPath(path); p.fillRect(QRectF(r.x(), r.y(), r.width(), 4), col); p.restore()
+            pad = 10; av = 32; ax = self._sx(r, pad, av, rtl); ar = QRectF(ax, r.y() + 12, av, av)
+            ac = QColor(AVATARS[int(i.get("id") or 0) % len(AVATARS)]) if not left else QColor(GREY)
+            p.setPen(Qt.NoPen); p.setBrush(ac); p.drawEllipse(ar); p.setPen(QColor("#FFFFFF")); self._font(p, 11); p.drawText(ar, Qt.AlignCenter, initials(i.get("name")))
+            p.setBrush(QColor(sc)); p.setPen(QPen(bg, 2)); p.drawEllipse(QPointF(ar.left() + 4 if rtl else ar.right() - 4, ar.bottom() - 4), 5, 5)
+            tw = r.width() - 2 * pad - av - 8; tx = r.x() + pad if rtl else ar.right() + 8
+            f = self._font(p, 14.5); p.setPen(QColor(("#94A3B8" if left else "#F1F5F9") if dark else ("#64748B" if left else "#141B3A")))
+            p.drawText(QRectF(tx, r.y() + 9, tw, 22), al, QFontMetricsF(f).elidedText(short_name(i.get("name")), Qt.ElideRight, tw))
+            self._font(p, 11.5); p.setPen(QColor(sc)); p.drawText(QRectF(tx, r.y() + 29, tw, 17), al, "● " + txt)
+            bh = 36; by = r.bottom() - bh - 8
+            R = max(26.0, min((by - (r.y() + 50)) / 2 - 9, r.width() * .30)); c = QPointF(r.center().x(), r.y() + 50 + (by - r.y() - 50) / 2)
+            self._ring(p, c, R, max(5.0, R * .17), i, now, col, dark, max(9, R * .21), max(12, R * .36), True)
+            bw = (r.width() - 2 * 9 - 6) / 2
+            b1 = QRectF(self._sx(r, 9, bw, rtl), by, bw, bh); b2 = QRectF(self._sx(r, 9 + bw + 6, bw, rtl), by, bw, bh)
+            self._badge(p, b1, T("الدخول"), tin, "in" if i.get("first") is not None else "wait", rtl, dark, True)
+            self._badge(p, b2, T("الخروج"), tout, okind, rtl, dark, True)
+        else:
+            if left:
+                p.setOpacity(.74)
+            p.fillPath(path, QColor(255, 255, 255, 14)); p.setPen(QPen(QColor("#FFE08A") if hov else QColor(255, 255, 255, 46), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+            f = self._font(p, 13.5); p.setPen(QColor("#FFFFFF")); nr = QRectF(r.x() + 8, r.y() + 4, r.width() - 16, 20)
+            p.drawText(nr, Qt.AlignCenter, QFontMetricsF(f).elidedText(short_name(i.get("name")), Qt.ElideRight, nr.width()))
+            body = QRectF(r.x() + 6, r.y() + 25, r.width() - 12, r.height() - 30)
+            R = max(20.0, min(body.height() / 2 - 5, 30.0)); c = QPointF(self._sx(body, 4, 2 * R + 8, rtl) + R + 4, body.center().y())
+            self._ring(p, c, R, max(4.0, R * .2), i, now, col, True, max(8, R * .27), max(9.5, R * .36), False)
+            sw = body.width() - (2 * R + 18); sx = body.x() if rtl else body.right() - sw
+            bh = min(19.0, (body.height() - 18) / 2 - 2); y = body.center().y() - (16 + 2 * bh + 5) / 2
+            self._font(p, 10.5); p.setPen(QColor(sc if sc != GREEN else "#4ADE80")); p.drawText(QRectF(sx, y, sw, 15), Qt.AlignCenter, "● " + txt)
+            self._badge(p, QRectF(sx, y + 17, sw, bh), _io("دخول"), tin, "in" if i.get("first") is not None else "wait", rtl, True, False)
+            self._badge(p, QRectF(sx, y + 20 + bh, sw, bh), _io("خروج"), tout, okind, rtl, True, False)
+        p.restore()

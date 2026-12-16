@@ -6,7 +6,7 @@
 
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
@@ -591,7 +591,7 @@ class AlertStrip(QWidget):
     def resizeEvent(self, e):
         """100.31.3: على الشاشات الأضيق (1366 وما شابه) تختفي بطاقة النسخ الاحتياطي (موجودة بقائمة الإدارة) حتى لا تُقصّ
         عناوين باقي البطاقات."""
-        w = self.width(); self.backup.setVisible(w >= 1480)
+        w = self.width(); self.backup.setVisible(w >= 1480 and "backup" not in getattr(self, "hidden", ()))
         super().resizeEvent(e)
 
     def refill(self):
@@ -807,20 +807,7 @@ class DutyTip(QWidget):
             p.setPen(QColor("#FFD27A")); p.setFont(_f(12.5)); p.drawText(QRectF(c.x() - 80, c.y() + 42, 160, 20), Qt.AlignCenter, T("غادر"))
 
 
-_PRE = ("عبد", "أبو", "ابو", "أم", "ام", "بن", "ابن", "آل")
-_TAIL = ("الدين", "الله", "الرحمن", "الرحيم", "الهدى", "الزهراء")
-
-
-def short_name(n):
-    """100.37.0: الاسم الأول + اسم العائلة فقط لبطاقات «المداومون الآن» (عبد الله، أبو سنينة، عماد الدين تضل مع بعض)."""
-    w = str(n or "").split()
-    if len(w) <= 2:
-        return " ".join(w)
-    first = w[:2] if (w[0] in _PRE or w[1] in _TAIL) else w[:1]
-    last = w[-2:] if w[-2] in _PRE else w[-1:]
-    if len(w) - len(first) <= len(last):
-        return " ".join(w)
-    return " ".join(first + last)
+from .deptduty import DeptBoard, short_name  # noqa: E402  (100.39.0: مصدر واحد لاختصار الاسم)
 
 
 class DutyShowGrid(DutyGrid):
@@ -1109,6 +1096,9 @@ QFrame#dutyshow QPushButton#dutytab { background: rgba(255,255,255,0.06); color:
 QFrame#dutyshow QPushButton#dutytab:checked { color: #1B1404; border: none; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFE08A, stop:1 #E2A93B); }
 QFrame#dutyshow QPushButton#showctl { background: rgba(255,255,255,0.07); color: #FFD36B; border: 1px solid rgba(233,196,106,0.3); border-radius: 10px; min-width: 30px; max-width: 30px; min-height: 28px; max-height: 28px; padding: 0; font-weight: 900; }
 QFrame#dutyshow QPushButton#showctl:hover { border-color: #FFE08A; }
+QFrame#dutyshow QFrame#viewsw { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; }
+QFrame#dutyshow QPushButton#viewtab { background: transparent; color: #C9D0EA; border: none; border-radius: 12px; padding: 4px 14px; font-size: 12px; font-weight: 800; }
+QFrame#dutyshow QPushButton#viewtab:checked { color: #16224D; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F1D48A, stop:1 #CF9F3F); }
 QFrame#dutyshow QLabel#showpage { color: #C7D2EA; font-size: 12px; font-weight: 800; }
 """
 
@@ -1138,24 +1128,34 @@ class _ShowFoot(QWidget):
 class DutyShow(QFrame):
     """«المداومون الآن» — اللوحة الكحلية بإطار ذهبي (نفس واجهة DutyCard: fill، set_mode، grid، open_board)."""
     open_board = Signal()
+    view_changed = Signal(str)
 
     def __init__(self):
         super().__init__(); self.setObjectName("dutyshow"); self.setProperty("royal_fixed", True); self.setStyleSheet(SHOW_QSS)
-        self.mode = "in"; self.all = []
+        self.mode = "in"; self.all = []; self.view = "dept"
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
         h = QHBoxLayout(); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
         s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
         lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
+        # 100.39.0: «كل الموظفين | حسب الأقسام» — الأقسام هي العرض الافتراضي (بسطر العنوان حتى لا يزيد عرض اللوحة على الشاشات الصغيرة)
+        self.views = {}
+        sw = QFrame(); sw.setObjectName("viewsw"); sl = QHBoxLayout(sw); sl.setContentsMargins(2, 2, 2, 2); sl.setSpacing(0)
+        for key, text in (("all", "كل الموظفين"), ("dept", "حسب الأقسام")):
+            b = QPushButton(T(text)); b.setObjectName("viewtab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
+        h.addWidget(sw)
         v.addLayout(h); h = QHBoxLayout(); h.setSpacing(6)                       # 100.31.3: شريط الحالات بسطر خاص
         self.tabs = {}
         for key, text in (("in", "الموجودون الآن"), ("left", "غادروا"), ("late", "تأخروا"), ("none", "لم يبصموا"), ("leave", "إجازة"),
                           ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
             b = QPushButton(T(text)); b.setObjectName("dutytab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
-        self.tabs["in"][0].setChecked(True); h.addStretch(); v.addLayout(h)
+        self.tabs["in"][0].setChecked(True); h.addStretch()
+        v.addLayout(h)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.grid, 1)
+        self.board = DeptBoard(); self.board.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.board, 1)
         f = QHBoxLayout(); f.setSpacing(10)
         self.pg = QLabel(""); self.pg.setObjectName("showpage"); f.addWidget(self.pg)
         self.foot = _ShowFoot(self.grid); f.addWidget(self.foot, 1)
@@ -1167,6 +1167,20 @@ class DutyShow(QFrame):
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addLayout(f)
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
+        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل قسم يتقلّب لحاله إذا زاد عن خاناته")) if self.view == "dept" else None)
+        self.set_view("dept")
+
+    def set_view(self, view, user=False):
+        """all = الشبكة المتقلّبة القديمة، dept = أعمدة الأقسام."""
+        self.view = view if view in ("all", "dept") else "dept"; dept = self.view == "dept"
+        for k, b in self.views.items():
+            b.setChecked(k == self.view)
+        self.grid.setVisible(not dept); self.board.setVisible(dept)
+        for w in (self.foot, self.b_size, self.b_next, self.b_pause, self.b_prev):
+            w.setVisible(not dept)
+        self._apply()
+        if user:
+            self.view_changed.emit(self.view)
 
     def _toggle_size(self):
         g = self.grid; g.compact = not g.compact; g.page = 0; g.resizeEvent(None) if False else g.resize(g.size() + __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.resize(g.size() - __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.update()
@@ -1177,6 +1191,8 @@ class DutyShow(QFrame):
             self.grid.go(0)
 
     def _pg(self, page, pages):
+        if self.view == "dept":
+            return
         n = len(self.grid.items); per = self.grid.per()
         self.pg.setText(T("صفحة %d من %d · %d–%d من %d") % (page + 1, pages, page * per + 1 if n else 0, min(n, (page + 1) * per), n))
 
@@ -1202,7 +1218,11 @@ class DutyShow(QFrame):
         cnt = dict((k, len(v)) for k, v in pick.items()); cnt["all"] = len(self.all)
         for kk, (b, t) in self.tabs.items():
             b.setText("%s  %d" % (T(t), cnt[kk]))
-        self.grid.page = 0; self.grid.set_items(shown)
+        if self.view == "dept":
+            # «الموجودون الآن» بعرض الأقسام يُبقي من غادر باهتاً بجانب زملائه (وقت خروجه الفعلي ظاهر)
+            self.board.set_items(self.all, (ins + pick["left"]) if self.mode == "in" else shown)
+        else:
+            self.grid.page = 0; self.grid.set_items(shown)
 
 
 # ---------------------------------------------------------------- الجوالات المتصلة (مكان «حضور الأسبوع»)
@@ -1424,21 +1444,154 @@ class CoverageCard(Card):
         self.warn.setText(("⚠ " + T("نقص في %s: %d مطلوبين") % worst) if worst else "")
 
 
+# ======================================================================= 100.39.0 — بطاقات المستخدم («صانع البطاقات»)
+class VizView(QWidget):
+    """يرسم بيانات بطاقة مضافة بأحد عشرة أشكال (رقم، حلقة، شريط، قائمة، أعمدة، أشرطة أفقية، كبسولات، خط، عدّاد، جدول)."""
+    def __init__(self):
+        super().__init__(); self.viz, self.color, self.data = "number", "#C99A2E", {"value": 0, "total": 0, "rows": [], "alert": False}
+        self.setMinimumHeight(60); self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
+
+    def set(self, viz, color, data):
+        self.viz, self.color, self.data = viz, color, data; self.update()
+
+    @staticmethod
+    def _num(v):
+        return "{:,.1f}".format(v) if isinstance(v, float) and v != int(v) else "{:,}".format(int(v))
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setLayoutDirection(Qt.LayoutDirectionAuto)
+        rtl = self.layoutDirection() == Qt.RightToLeft
+        d, r = self.data, QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        col = QColor("#E5484D") if d.get("alert") else QColor(self.color); ink = QColor(_ink()); mute = QColor("#8A8FA3")
+        soft = QColor(255, 255, 255, 26) if _dark() else QColor("#EEF1F6")
+        val, tot, rows = d.get("value", 0), d.get("total", 0), list(d.get("rows") or [])
+        frac = min(1.0, float(val) / tot) if tot else 0.0
+        f = QFont(self.font()); lead, trail = (Qt.AlignRight, Qt.AlignLeft) if rtl else (Qt.AlignLeft, Qt.AlignRight)
+
+        def text(rect, t, size, color, flags, bold=True):
+            f.setPixelSize(int(size)); f.setBold(bold); p.setFont(f); p.setPen(color)
+            p.drawText(rect, int(flags), p.fontMetrics().elidedText(str(t), Qt.ElideRight, int(rect.width())))
+
+        v = self.viz
+        if v in ("list", "table", "pills", "hbars", "cols", "spark") and not rows:
+            text(r, T("لا شيء الآن ✓"), 13, mute, Qt.AlignCenter); p.end(); return
+        if v == "number":
+            text(r.adjusted(0, 0, 0, -18), self._num(val), min(46, r.height() * .62), col, Qt.AlignCenter)
+            if tot:
+                text(QRectF(r.left(), r.bottom() - 20, r.width(), 18), T("من %d") % tot, 12, mute, Qt.AlignCenter, False)
+        elif v in ("ring", "gauge"):
+            side = min(r.width(), r.height() * (1.7 if v == "gauge" else 1)) - 10; pw = max(6.0, side * .11)
+            if v == "ring":
+                box = QRectF(r.center().x() - side / 2, r.center().y() - side / 2, side, side); start, span = 90 * 16, -360 * 16
+            else:
+                box = QRectF(r.center().x() - side / 2, r.bottom() - side / 2 - 6, side, side); start, span = 180 * 16, -180 * 16
+            box = box.adjusted(pw / 2, pw / 2, -pw / 2, -pw / 2)
+            p.setPen(QPen(soft, pw, Qt.SolidLine, Qt.RoundCap)); p.drawArc(box, start, span)
+            p.setPen(QPen(col, pw, Qt.SolidLine, Qt.RoundCap)); p.drawArc(box, start, int(span * frac))
+            tr = box if v == "ring" else QRectF(box.left(), box.top() + box.height() * .18, box.width(), box.height() * .34)
+            text(tr, "%d%%" % round(frac * 100) if tot else self._num(val), max(12, side * .2), ink, Qt.AlignCenter)
+        elif v == "bar":
+            text(QRectF(r.left(), r.top(), r.width(), r.height() - 26), self._num(val) + (" / %d" % tot if tot else ""), min(34, r.height() * .45), col, Qt.AlignCenter)
+            b = QRectF(r.left() + 4, r.bottom() - 18, r.width() - 8, 10); p.setPen(Qt.NoPen); p.setBrush(soft); p.drawRoundedRect(b, 5, 5)
+            w = b.width() * frac; p.setBrush(col); p.drawRoundedRect(QRectF(b.right() - w if rtl else b.left(), b.top(), w, 10), 5, 5)
+        elif v in ("list", "table"):
+            rh = 24.0; n = max(1, int(r.height() // rh))
+            for k, (name, num) in enumerate(rows[:n]):
+                rr = QRectF(r.left(), r.top() + k * rh, r.width(), rh - 3)
+                if v == "table" and k % 2 == 0:
+                    p.setPen(Qt.NoPen); p.setBrush(soft); p.drawRoundedRect(rr, 6, 6)
+                dot = QRectF(rr.right() - 12 if rtl else rr.left() + 6, rr.center().y() - 3, 6, 6); p.setPen(Qt.NoPen); p.setBrush(col); p.drawEllipse(dot)
+                show_num = v == "table" or num != 1
+                nr = QRectF(rr.left() + 6 if rtl else rr.right() - 60, rr.top(), 54, rr.height())
+                tr = rr.adjusted(64 if (rtl and show_num) else 8, 0, -18, 0) if rtl else rr.adjusted(18, 0, -64 if show_num else -8, 0)
+                text(tr, name, 12.5, ink, lead | Qt.AlignVCenter)
+                if show_num:
+                    text(nr, self._num(num), 12.5, col, trail | Qt.AlignVCenter)
+            if len(rows) > n:
+                text(QRectF(r.left(), r.bottom() - 14, r.width(), 14), "+%d" % (len(rows) - n), 10.5, mute, Qt.AlignCenter)
+        elif v == "pills":
+            f.setPixelSize(12); f.setBold(True); p.setFont(f); fm = p.fontMetrics(); x, y, hh = 0.0, r.top(), 24.0
+            for name, _n in rows:
+                w = min(r.width(), fm.horizontalAdvance(name) + 20)
+                if x + w > r.width():
+                    x, y = 0.0, y + hh + 5
+                if y + hh > r.bottom():
+                    break
+                pr = QRectF(r.right() - x - w if rtl else r.left() + x, y, w, hh)
+                bg = QColor(col); bg.setAlpha(34); p.setPen(Qt.NoPen); p.setBrush(bg); p.drawRoundedRect(pr, 12, 12)
+                p.setPen(col); p.drawText(pr, Qt.AlignCenter, fm.elidedText(name, Qt.ElideRight, int(w - 12))); x += w + 6
+        elif v == "hbars":
+            rh = 24.0; n = max(1, int(r.height() // rh)); mx = max([float(x[1]) for x in rows] or [1]) or 1; lw = min(110.0, r.width() * .4)
+            for k, (name, num) in enumerate(rows[:n]):
+                y = r.top() + k * rh
+                text(QRectF(r.right() - lw if rtl else r.left(), y, lw, rh - 3), name, 12, ink, lead | Qt.AlignVCenter)
+                bw = (r.width() - lw - 40) * float(num) / mx
+                b = QRectF(r.right() - lw - 6 - bw if rtl else r.left() + lw + 6, y + 5, max(3.0, bw), rh - 13); p.setPen(Qt.NoPen); p.setBrush(col); p.drawRoundedRect(b, 5, 5)
+                text(QRectF(b.left() - 36 if rtl else b.right() + 4, y, 32, rh - 3), self._num(num), 11.5, mute, lead | Qt.AlignVCenter)
+        else:                                                   # cols / spark
+            pts = rows[-12:]; mx = max([float(x[1]) for x in pts] or [1]) or 1; n = len(pts); base = r.bottom() - 16; top = r.top() + 16
+            step = r.width() / max(1, n); xs = [(r.right() - (k + .5) * step) if rtl else (r.left() + (k + .5) * step) for k in range(n)]
+            ys = [base - (base - top) * float(x[1]) / mx for x in pts]
+            if v == "cols":
+                bw = min(34.0, step * .56); p.setPen(Qt.NoPen)
+                for k in range(n):
+                    c2 = QColor(col); c2.setAlpha(255 if k == n - 1 else 130); p.setBrush(c2)
+                    p.drawRoundedRect(QRectF(xs[k] - bw / 2, ys[k], bw, max(2.0, base - ys[k])), 4, 4)
+            else:
+                path = QPainterPath(QPointF(xs[0], ys[0]))
+                for k in range(1, n):
+                    path.lineTo(xs[k], ys[k])
+                p.setBrush(Qt.NoBrush); p.setPen(QPen(col, 2.6, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)); p.drawPath(path)
+                p.setPen(Qt.NoPen); p.setBrush(col); p.drawEllipse(QPointF(xs[-1], ys[-1]), 4.5, 4.5)
+            for k in range(n):
+                text(QRectF(xs[k] - step / 2, base + 1, step, 14), pts[k][0], 9.5, mute, Qt.AlignCenter, False)
+                text(QRectF(xs[k] - step / 2, ys[k] - 15, step, 13), self._num(pts[k][1]), 10, ink, Qt.AlignCenter)
+        p.end()
+
+
+class CustomCard(Card):
+    """بطاقة أضافها المستخدم: تُحسب من نفس تغذية الرئيسية (بلا استعلام إضافي) وتتحدّث حسب فترتها."""
+    def __init__(self, spec):
+        from .. import homecustom
+        self.spec = homecustom.clean(spec); self._at = 0.0
+        super().__init__(self.spec["title"], homecustom.icon(self.spec["source"]))
+        self.view = VizView(); self.body.addWidget(self.view, 1); self.setMinimumHeight(120)
+
+    def feed(self, items, feed, force=False):
+        import time
+        from .. import homecustom
+        if not force and self.spec["refresh"] > 1 and time.time() - self._at < self.spec["refresh"] * 60 - 5:   # «كل دقيقة» = مع كل تغذية
+            return
+        self._at = time.time()
+        self.view.set(self.spec["viz"], self.spec["color"], homecustom.compute(self.spec, items, feed))
+
+
+class SelFrame(QWidget):
+    """إطار التحديد الذهبي فوق البطاقة المختارة أثناء «تخصيص الواجهة» (لا يلتقط الفأرة)."""
+    def __init__(self, parent):
+        super().__init__(parent); self.setAttribute(Qt.WA_TransparentForMouseEvents); self.hide()
+
+    def paintEvent(self, e):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setBrush(QColor(243, 217, 139, 30))
+        p.setPen(QPen(QColor("#C99A2E"), 3, Qt.DashLine)); p.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 20, 20); p.end()
+
+
 class HomeBody2(QWidget):
-    """100.31.0 — جسم الرئيسية المعتمد: شريط التنبيهات، المداومون الآن + (نسبة الحضور، الجوالات المتصلة)، ثم الصف السفلي.
-    يبقي أسماء البطاقات القديمة (duty، ratio، week، pending، security، devices، quick) للتوافق."""
+    """100.31.0 — جسم الرئيسية المعتمد: شريط التنبيهات، المداومون الآن + (نسبة الحضور، حضور الأسبوع)، ثم الصف السفلي.
+    100.39.0: الترتيب والمقاسات والإظهار والبطاقات المضافة من تخطيط المستخدم (uiprefs) — يُطبَّق بـ apply_prefs."""
     open_section = Signal(str)
+    ROW_MAX = {"strip": 5, "side": 3, "bottom": 6}            # حتى تبقى الرئيسية بلا تمرير
 
     def __init__(self, logo=None):
-        super().__init__(); v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14)
+        super().__init__(); v = self.v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14)
         self.devices = DevicesCard(); self.strip = AlertStrip(self.devices); v.addWidget(self.strip)
-        mid = QHBoxLayout(); mid.setSpacing(14)
+        mid = self.mid = QHBoxLayout(); mid.setSpacing(14)
         self.duty = DutyShow(); mid.addWidget(self.duty, 1)
-        col = QVBoxLayout(); col.setSpacing(14); self.ratio = RatioCard(); self.week = WeekCard(); self.phones = PhonesCard(logo)
+        col = self.col = QVBoxLayout(); col.setSpacing(14); self.ratio = RatioCard(); self.week = WeekCard(); self.phones = PhonesCard(logo)
         col.addWidget(self.ratio, 0); col.addWidget(self.week, 1)                # 100.31.2: مطابق للصورة المعتمدة (حضور الأسبوع)
         side = self.side = QWidget(); side.setLayout(col); side.setMinimumWidth(320); side.setMaximumWidth(400); mid.addWidget(side, 0)
         v.addLayout(mid, 1)
-        bot = QHBoxLayout(); bot.setSpacing(14)
+        bot = self.bot = QHBoxLayout(); bot.setSpacing(14)
         self.docs = DocsCard(); self.overtime = OvertimeCard(); self.coverage = CoverageCard(); self.quick = QuickCard()
         self.secline = QLabel(""); self.secline.setObjectName("cardmuted"); self.secline.setWordWrap(True); self.quick.body.addWidget(self.secline)
         for w in (self.docs, self.overtime, self.coverage, self.quick):
@@ -1449,12 +1602,138 @@ class HomeBody2(QWidget):
         for c in (self.strip, self.docs):
             c.open_section.connect(self.open_section.emit)
         self.bottom = [self.docs, self.overtime, self.coverage, self.quick]
+        self.cards = {"missing": self.strip.missing, "requests": self.strip.requests, "absent": self.strip.absent, "devices": self.devices,
+                      "backup": self.strip.backup, "duty": self.duty, "ratio": self.ratio, "week": self.week,
+                      "docs": self.docs, "overtime": self.overtime, "coverage": self.coverage, "quick": self.quick}
+        self.custom, self.hidden, self._prefs, self._data, self._avail = {}, set(), None, None, 0
+        self._edit_cb = self._swap_cb = self._press = None; self.selected = ""; self.sel = SelFrame(self)
         self.setMinimumHeight(0)
+
+    # ---------------------------------------------------------- تخطيط المستخدم
+    def row_max(self, row):
+        """أقصى عدد بطاقات ظاهرة بالصف على هذه الشاشة (العمود الجانبي يتّسع لثالثة على الشاشات العالية فقط)."""
+        return 2 if row == "side" and self._avail < 1000 else self.ROW_MAX[row]
+
+    def row_of(self, key):
+        from .. import uiprefs
+        if key in self.custom:
+            return self.custom[key].spec.get("row", "bottom")
+        return dict((k, r) for k, _t, r, _s in uiprefs.CARDS).get(key, "")
+
+    def apply_prefs(self, p, win=None):
+        """يطبّق تخطيطاً: الإظهار، الترتيب، المقاسات (نِسَب العرض)، طريقة عرض المداومين، والبطاقات المضافة."""
+        from .. import uiprefs
+        self._prefs = p; specs = {c["id"]: c for c in p.get("custom", [])}
+        from .. import homecustom
+        for cid in [k for k in self.custom if k not in specs or self.custom[k].spec != homecustom.clean(specs[k])]:
+            w = self.custom.pop(cid); self.cards.pop(cid, None); w.setParent(None); w.deleteLater()
+        for cid, spec in specs.items():
+            if cid not in self.custom:
+                w = CustomCard(spec); self.custom[cid] = self.cards[cid] = w
+                if self._edit_cb:
+                    self._watch(w)
+                if self._data:
+                    w.feed(self._data[1], self._data[0], True)
+        vis = {k: bool(c.get("vis", True)) for k, c in p["cards"].items()}; vis.update({cid: bool(c.get("vis", True)) for cid, c in specs.items()}); vis["duty"] = True
+        size = {k: c.get("size", "M") for k, c in p["cards"].items()}; size.update({cid: c.get("size", "M") for cid, c in specs.items()})
+        self.hidden = {k for k, on in vis.items() if not on}
+        for row, lay in (("strip", self.strip.layout()), ("side", self.col), ("bottom", self.bot)):
+            order = uiprefs.row_order(p, row); shown = 0
+            for k in order:
+                w = self.cards.get(k)
+                if w is None:
+                    continue
+                lay.removeWidget(w); lay.addWidget(w, uiprefs.STRETCH.get(size.get(k, "M"), 3))
+                if k not in self.hidden:
+                    shown += 1
+                    if shown > self.row_max(row):
+                        self.hidden.add(k)
+        self.strip.hidden = self.hidden
+        self.bottom = [self.cards[k] for k in uiprefs.row_order(p, "bottom") if k in self.cards]
+        gap = {"compact": 8, "normal": 14, "comfort": 20}.get(p.get("density"), 14)
+        for lay in (self.v, self.mid, self.col, self.bot):
+            lay.setSpacing(gap)
+        self.strip.layout().setSpacing(max(8, gap - 2))
+        self.duty.board.period = float(p.get("duty_period", 6))
+        if self.duty.view != p.get("duty_view", "dept"):
+            self.duty.set_view(p.get("duty_view", "dept"))
+        self.fit(self._avail or self.height()); QTimer.singleShot(0, self._place_sel)
+
+    def _enforce(self):
+        for k in ("missing", "requests", "absent", "devices"):
+            self.cards[k].setVisible(True)
+        for k in self.hidden:
+            w = self.cards.get(k)
+            if w is not None:
+                w.setVisible(False)
+        for k, w in self.custom.items():
+            on = k not in self.hidden and (self._avail >= 730 if self.row_of(k) == "bottom" else self._avail >= 620)
+            w.setVisible(on)
+            if on and not w._at and self._data:               # ظهرت لأول مرة (كانت مخفية): تُحسب الآن من آخر تغذية
+                w.feed(self._data[1], self._data[0], True)
+        side_keys = [k for k in self.cards if self.row_of(k) == "side"]
+        if all(k in self.hidden for k in side_keys):
+            self.side.setVisible(False)
+        if all(k in self.hidden for k in ("missing", "requests", "absent", "devices", "backup")):
+            self.strip.setVisible(False)
+
+    # ---------------------------------------------------------- وضع التعديل المباشر (من لوحة «تخصيص الواجهة»)
+    def edit_mode(self, on_select=None, on_swap=None):
+        """on_select(key) عند الضغط على بطاقة، on_swap(row, a, b) عند سحب بطاقة وإفلاتها على أخرى بنفس الصف. None = إيقاف."""
+        was = self._edit_cb is not None; self._edit_cb, self._swap_cb = on_select, on_swap
+        if on_select and not was:
+            for w in self.cards.values():
+                self._watch(w)
+        if not on_select:
+            for w in self.cards.values():
+                w.removeEventFilter(self)
+                for c in w.findChildren(QWidget):
+                    c.removeEventFilter(self)
+            self.select("")
+
+    def _watch(self, w):
+        w.installEventFilter(self)
+        for c in w.findChildren(QWidget):
+            c.installEventFilter(self)
+
+    def _key_at(self, gpos):
+        for k, w in self.cards.items():
+            if w.isVisible() and QRect(w.mapToGlobal(QPoint(0, 0)), w.size()).contains(gpos):
+                return k
+        return ""
+
+    def eventFilter(self, obj, e):
+        if self._edit_cb is None:
+            return False
+        t = e.type()
+        if t == QEvent.MouseButtonPress:
+            k = self._key_at(e.globalPosition().toPoint()); self._press = k
+            if k:
+                self._edit_cb(k)
+            return True
+        if t == QEvent.MouseButtonRelease:
+            k = self._key_at(e.globalPosition().toPoint()); a, self._press = self._press, None
+            if a and k and k != a and self.row_of(a) == self.row_of(k) and self._swap_cb:
+                self._swap_cb(self.row_of(a), a, k)
+            return True
+        return t in (QEvent.MouseButtonDblClick, QEvent.MouseMove) and bool(self._press or t == QEvent.MouseButtonDblClick)
+
+    def select(self, key):
+        self.selected = key if key in self.cards else ""; self._place_sel()
+
+    def _place_sel(self):
+        w = self.cards.get(self.selected)
+        if w is None or not w.isVisible():
+            return self.sel.hide()
+        self.sel.setGeometry(QRect(w.mapTo(self, QPoint(0, 0)), w.size()).adjusted(-4, -4, 4, 4)); self.sel.show(); self.sel.raise_()
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._place_sel()
 
     def fit(self, avail):
         """100.31.0 — الرئيسية على مقاس الشاشة دائماً بلا تمرير: الشاشات القصيرة تُخفي ما يمكن الوصول له من مكان آخر
         (الصف السفلي ثم نسبة الحضور) وتصغّر أسطر بطاقات التنبيه، والمداومون الآن يأخذون الباقي بعدد صفوف مناسب."""
-        avail = int(avail)
+        avail = self._avail = int(avail)
         rows = 3 if avail >= 900 else (2 if avail >= 760 else 1)
         for c in (self.strip.missing, self.strip.requests, self.strip.absent, self.strip.backup):
             c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else 96)
@@ -1473,9 +1752,13 @@ class HomeBody2(QWidget):
             b.setMinimumHeight(88 if big else 58); b.layout().setContentsMargins(6, 10 if big else 4, 6, 8 if big else 4); b.layout().setSpacing(6 if big else 2)
         for il in getattr(self.quick, "icons", []):
             il.setPixmap(_grad_tile(il._spec[0], 44 if big else 28, il._spec[1], il._spec[2]))
+        self._enforce()
 
     def fill_all(self, feed, items, pending, can=lambda k: True, health=()):
-        items = list(items or [])
+        items = list(items or []); self._data = (feed, items)
+        for w in self.custom.values():
+            if w.isVisible():                                # البطاقة المخفية لا تُحسب أبداً
+                w.feed(items, feed)
         self.duty.fill(items); self.ratio.fill(items); self.week.fill(feed.get("week")); self.pending.fill(pending, can)
         self.security.fill(feed.get("security")); self.security.set_health(list(health or []))
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
