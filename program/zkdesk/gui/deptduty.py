@@ -38,6 +38,12 @@ def short_name(n):
     return " ".join(first + last)
 
 
+def _io(ar):
+    """تسمية شارة الدخول/الخروج — بالإنجليزي قصيرة (In/Out) حتى تتّسع بجانب الوقت."""
+    from .. import i18n
+    return ar if i18n.get_lang() != "en" else ("In" if ar == "دخول" else "Out")
+
+
 def initials(n):
     s = short_name(n).split()
     if not s:
@@ -77,7 +83,6 @@ def group(items, shown=None):
         if k not in by:
             by[k] = {"name": k, "id": i.get("dept_id"), "total": 0, "now": 0, "cards": [], "absent": []}; order.append(k)
         g = by[k]; g["total"] += 1; g["now"] += 1 if i.get("state") == "in" else 0
-    ids = None if shown is None else {id(x) for x in shown}
     src = items if shown is None else shown
     for i in src:
         g = by.get(i.get("dept") or T("بلا قسم"))
@@ -88,7 +93,7 @@ def group(items, shown=None):
     for n, g in enumerate(out):
         g["color"] = PALETTE[n % len(PALETTE)]
         g["cards"].sort(key=lambda i: (0 if i.get("state") == "in" else 1, -L.live_seconds(i)))
-    if ids is not None:
+    if shown is not None:
         out = [g for g in out if g["cards"] or g["absent"]] or out
     return out
 
@@ -350,6 +355,6 @@ class DeptBoard(QWidget):
             sw = body.width() - (2 * R + 18); sx = body.x() if rtl else body.right() - sw
             bh = min(19.0, (body.height() - 18) / 2 - 2); y = body.center().y() - (16 + 2 * bh + 5) / 2
             self._font(p, 10.5); p.setPen(QColor(sc if sc != GREEN else "#4ADE80")); p.drawText(QRectF(sx, y, sw, 15), Qt.AlignCenter, "● " + txt)
-            self._badge(p, QRectF(sx, y + 17, sw, bh), T("دخول"), tin, "in" if i.get("first") is not None else "wait", rtl, True, False)
-            self._badge(p, QRectF(sx, y + 20 + bh, sw, bh), T("خروج"), tout, okind, rtl, True, False)
+            self._badge(p, QRectF(sx, y + 17, sw, bh), _io("دخول"), tin, "in" if i.get("first") is not None else "wait", rtl, True, False)
+            self._badge(p, QRectF(sx, y + 20 + bh, sw, bh), _io("خروج"), tout, okind, rtl, True, False)
         p.restore()

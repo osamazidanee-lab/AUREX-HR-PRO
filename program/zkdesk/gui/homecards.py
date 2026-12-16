@@ -1559,7 +1559,7 @@ class CustomCard(Card):
     def feed(self, items, feed, force=False):
         import time
         from .. import homecustom
-        if not force and time.time() - self._at < self.spec["refresh"] * 60 - 5:
+        if not force and self.spec["refresh"] > 1 and time.time() - self._at < self.spec["refresh"] * 60 - 5:   # «كل دقيقة» = مع كل تغذية
             return
         self._at = time.time()
         self.view.set(self.spec["viz"], self.spec["color"], homecustom.compute(self.spec, items, feed))
@@ -1666,7 +1666,10 @@ class HomeBody2(QWidget):
             if w is not None:
                 w.setVisible(False)
         for k, w in self.custom.items():
-            w.setVisible(k not in self.hidden and (self._avail >= 730 if self.row_of(k) == "bottom" else self._avail >= 620))
+            on = k not in self.hidden and (self._avail >= 730 if self.row_of(k) == "bottom" else self._avail >= 620)
+            w.setVisible(on)
+            if on and not w._at and self._data:               # ظهرت لأول مرة (كانت مخفية): تُحسب الآن من آخر تغذية
+                w.feed(self._data[1], self._data[0], True)
         side_keys = [k for k in self.cards if self.row_of(k) == "side"]
         if all(k in self.hidden for k in side_keys):
             self.side.setVisible(False)

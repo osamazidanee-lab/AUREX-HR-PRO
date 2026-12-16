@@ -906,6 +906,7 @@ class MainWindow(QMainWindow):
                 cloudclient.mark_opened(lc)
         except Exception:
             pass
+        self._hist, self._fwd, self._customizer, self.ui_prefs = [], [], None, None      # 100.39.0: سجل التنقل لزر «رجوع» + لوحة التخصيص
         self.cur = "home"; self.open("home")
         self.apply_cloud_state()
         sp = self.repo.setting("start_page", "home") or "home"          # 100.14.0: الصفحة عند التشغيل
@@ -1823,7 +1824,7 @@ class MainWindow(QMainWindow):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         prev = getattr(self, "cur", "home")
         if prev != key and not getattr(self, "_going_back", False):      # 100.39.0: سجل التنقّل لزر «رجوع»
-            h = self.__dict__.setdefault("_hist", []); h.append(prev); del h[:-12]; self.__dict__["_fwd"] = []
+            self._hist.append(prev); del self._hist[:-12]; self._fwd = []
         self.cur = key; self.bg.set_theme(key)
         if key != "home":
             from . import navroyal
@@ -1859,12 +1860,12 @@ class MainWindow(QMainWindow):
 
     def go_back(self):
         """الصفحة السابقة (أو الرئيسية إن لم يبقَ سجل). صفحة لم تعد متاحة تُتخطّى."""
-        h = self.__dict__.setdefault("_hist", [])
+        h = self._hist
         while h:
             key = h.pop()
             if key == self.cur or key not in self.index or (key != "home" and not self.can_sec(key)):
                 continue
-            self.__dict__.setdefault("_fwd", []).append(self.cur)
+            self._fwd.append(self.cur)
             self._going_back = True
             try:
                 self.open(key)
@@ -1886,9 +1887,9 @@ class MainWindow(QMainWindow):
         self.go_back()
 
     def go_forward(self):
-        f = self.__dict__.setdefault("_fwd", [])
+        f = self._fwd
         if f:
-            key = f.pop(); keep = list(f); self.open(key); self.__dict__["_fwd"] = keep
+            key = f.pop(); keep = list(f); self.open(key); self._fwd = keep
 
     def go_to(self, key):
         if key in self.index and key != self.cur:

@@ -327,7 +327,7 @@ class NavRow(QWidget):
         h = QHBoxLayout(self); h.setContentsMargins(8, 4, 8, 4); h.setSpacing(10)
         self.ic = QLabel(); self.ic.setFixedSize(34, 34); self.ic.setAlignment(Qt.AlignCenter)
         self.t = QLabel(T(title)); self.s = QLabel(T(sub)); self.s.hide(); self.setToolTip(T(sub))
-        self.new = QLabel(T("جديد"), self)
+        self.new = QLabel(T("جديد"), self); self.new.setFixedHeight(18)
         self.new.setStyleSheet("border-radius:7px;padding:0 7px;font-weight:900;font-size:10.5px;background:#10B981;color:#FFFFFF")
         self.cnt = QLabel("", self); self.cnt.setAlignment(Qt.AlignCenter); self.cnt.hide()
         h.addWidget(self.ic); h.addWidget(self.t, 1); h.addWidget(self.new); h.addWidget(self.cnt); self.new.setVisible(bool(new))
@@ -468,6 +468,7 @@ class SettingsBody(QWidget):
         self.q.textChanged.connect(self._search); sv.addWidget(self.q)
         self.nav = QListWidget(); self.nav.setObjectName("setnav2"); self.nav.setSpacing(1)
         self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.nav.setProperty("no_scrollfx", True)
+        self.nav.setResizeMode(QListWidget.Adjust)            # عرض السطر يتبع عرض القائمة (وإلا خرجت شارة «جديد» عن الحافة)
         self.nav.setStyleSheet("QListWidget#setnav2{outline:0;border:none;background:transparent}"
                                "QListWidget#setnav2::item{border-radius:12px;margin:0}"
                                "QListWidget#setnav2::item:hover{background:rgba(255,255,255,14)}"

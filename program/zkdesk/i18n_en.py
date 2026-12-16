@@ -3045,3 +3045,238 @@ for _l in _P380.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+
+# ---------------------------------------------------------------- 100.39.0: الأقسام، القوائم، مركز الإعدادات، تخصيص الواجهة
+_P390 = """
+يرى تخطيط المدير فقط|Sees the manager's layout only
+الأحجام فقط|Sizes only
+خط وأيقونات|Font and icons
+تختار بالتفصيل|Choose in detail
+كامل|Full
+كل الخيارات|All options
+البطاقات: ترتيب وإظهار وإخفاء|Cards: order, show and hide
+مقاسات البطاقات|Card sizes
+إضافة بطاقات من المكتبة|Add cards from the library
+الخطوط والأحجام|Fonts and sizes
+الألوان والمظهر|Colours and appearance
+شريط الحالة|Status bar
+حفظ أكثر من تخطيط|Save several layouts
+لم يحضروا|Not arrived
+ساعات الإضافي بالشهر|Overtime hours this month
+طلبات بانتظار القرار|Requests awaiting decision
+وثائق تنتهي قريباً|Documents expiring soon
+حضور آخر 7 أيام|Attendance, last 7 days
+رقم كبير|Big number
+حلقة نسبة|Percentage ring
+شريط تقدّم|Progress bar
+قائمة أسماء|Name list
+أعمدة|Columns
+أشرطة أفقية|Horizontal bars
+كبسولات|Pills
+خط اتجاه|Trend line
+عدّاد نصف دائري|Half-circle gauge
+جدول صغير|Small table
+بدون تجميع|No grouping
+كل دقيقة|Every minute
+كل 5 دقائق|Every 5 minutes
+كل 15 دقيقة|Every 15 minutes
+المتأخرون اليوم|Late today
+اتجاه الحضور|Attendance trend
+الإضافي بالشهر|Overtime this month
+كل البطاقات كما صمّمناها|All cards as designed
+تركيز على الدوام|Focus on attendance
+المداومون أكبر، بلا صف سفلي|Bigger on-duty panel, no bottom row
+لوحة المدير|Manager board
+تنبيهات + أرقام مالية وتغطية|Alerts + money figures and coverage
+مبسّط|Simple
+المداومون والنسبة فقط|On duty and ratio only
+شاشة عرض|Wall screen
+للشاشة المعلّقة: المداومون فقط بكامل المساحة|For a wall screen: on-duty panel only, full area
+%d أقسام · %d مداومين الآن|%d departments · %d on duty now
+%d مداومين|%d on duty
+لم يحضروا (%d)|Not arrived (%d)
+اكتمل الدوام|Shift complete
+اكتمل|Done
+لم يخرج|Not out yet
+الخروج|Out
+%d مداومين الآن من %d|%d on duty now of %d
+غير موجودين الآن: %d|Not here now: %d
+من %g س|of %g h
+صغير|Small
+وسط|Medium
+كبير|Large
+أكبر|Largest
+البطاقة المحددة|Selected card
+البطاقات|Cards
+المسافات والخط|Spacing and font
+المكتبة +|Library +
+المظاهر|Looks
+بدون تقليب|No rotation
+كل 4 ثوانٍ|Every 4 seconds
+كل 6 ثوانٍ|Every 6 seconds
+كل 10 ثوانٍ|Every 10 seconds
+كل 15 ثانية|Every 15 seconds
+كل 30 ثانية|Every 30 seconds
+مصدر البيانات|Data source
+شكل العرض|Display type
+التصفية والتجميع|Filter and grouping
+المقاس والمكان|Size and place
+اللون والتنبيه|Colour and alert
+الاسم والتحديث|Name and refresh
+المقاس|Size
+المكان بالصف|Position in row
+أظهر أو أخفِ أي بطاقة|Show or hide any card
+المسافات بين البطاقات|Spacing between cards
+فتح إعداد حجم الخط|Open the font size setting
+عناصر شريط الحالة بأعلى الرئيسية|Status bar items at the top of Home
+✚  صانع البطاقات — اصنع بطاقتك|✚  Card builder — make your own card
+بطاقات جاهزة|Ready-made cards
+مظاهر جاهزة|Ready-made looks
+تخطيطاتك المحفوظة|Your saved layouts
+حفظ الحالي|Save current
+نسخ تخطيطي له|Copy my layout to them
+رجّعه لتخطيط المدير|Reset to manager layout
+اضغط أي بطاقة على الشاشة لتحديدها · اسحبها وأفلتها على بطاقة بنفس الصف لتبديل مكانهما|Click any card on screen to select it · drag it onto a card in the same row to swap them
+افتراضي للجميع|Default for all
+طريقة العرض|View mode
+تقليب الصفحات|Page rotation
+→ قبل|← Earlier
+بعد ←|Later →
+إظهار البطاقة|Show card
+تعديل البطاقة|Edit card
+حذف البطاقة|Delete card
+الصف الواحد يتّسع لعدد محدود (الصف السفلي 6، والعمود الجانبي 2 أو 3 حسب ارتفاع الشاشة) حتى تبقى الشاشة بلا تمرير.|Each row holds a limited number (bottom row 6, side column 2 or 3 depending on screen height) so the screen never scrolls.
+متقاربة|Compact
+عادية|Normal
+مريحة|Comfortable
+حجم الخط يُضبط للبرنامج كله من الإعدادات ← الأمان والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).|Font size is set for the whole program in Settings → Security and lock → "Font and interface size" (applied on restart).
+فتح المظهر والألوان|Open appearance and colours
+الشريط الرئيسي (الرئيسية والمجموعات) ثابت لكل المستخدمين ولا يدخل ضمن التخصيص.|The main bar (Home and groups) is fixed for all users and is not customisable.
+تخصيص الواجهة|Customise interface
+تطبيق|Apply
+اسم التخطيط…|Layout name…
+صانع البطاقات|Card builder
+معاينة حيّة|Live preview
+صلاحيات تخصيص الواجهة|Interface customisation permissions
+مستوى السماح|Permission level
+المسموح بالتفصيل (للمستوى «مخصّص»)|Allowed in detail (for the "Custom" level)
+قفل التخطيط مؤقتاً (يرى تخطيطه ولا يغيّره)|Lock layout temporarily (sees it, cannot change it)
+الشريط الرئيسي والقوائم ثابتة للجميع. من مستواه «ممنوع» يرى التخطيط الافتراضي الذي تحفظه أنت بزر «افتراضي للجميع».|The main bar and menus are fixed for everyone. A user at "Not allowed" sees the default layout you save with "Default for all".
+تم حفظ صلاحية التخصيص.|Customisation permission saved.
+يحفظ هذا التخطيط تخطيطاً افتراضياً لكل من ليس له تخطيط خاص|Saves this layout as the default for everyone without their own layout
+لم تُحدَّد بطاقة بعد — اضغط على أي بطاقة بالشاشة الرئيسية.|No card selected yet — click any card on the Home screen.
+حسب الأقسام|By department
+«المداومون الآن» بطاقة أساسية: تبقى ظاهرة دائماً وتأخذ المساحة المتبقية.|"On duty now" is a core card: always visible and takes the remaining space.
+بطاقاتك المضافة: %d من %d|Your added cards: %d of %d
+هذا الصف ممتلئ — أخفِ بطاقة منه أولاً أو ضع البطاقة بالمكان الآخر.|This row is full — hide a card from it first or put the card in the other place.
+اكتب اسماً للتخطيط أولاً.|Type a layout name first.
+الحد 8 تخطيطات محفوظة — احذف واحداً أولاً.|Limit is 8 saved layouts — delete one first.
+قسم محدّد (اختياري)|Specific department (optional)
+التجميع|Grouping
+المكان|Place
+الصف السفلي|Bottom row
+العمود الجانبي|Side column
+اللون|Colour
+حدّ التنبيه: تتحوّل البطاقة للأحمر إذا وصل الرقم إليه (0 = بدون)|Alert threshold: the card turns red when the number reaches it (0 = none)
+اسم البطاقة|Card name
+إضافة البطاقة|Add card
+لا يوجد مستخدمون غير المدير بعد.|No users other than the manager yet.
+نسخ تخطيطك الحالي إلى هذا المستخدم؟ تخطيطه الحالي سيُستبدل.|Copy your current layout to this user? Their current layout will be replaced.
+تم نسخ التخطيط.|Layout copied.
+إرجاع هذا المستخدم لتخطيط المدير الافتراضي؟|Reset this user to the manager's default layout?
+رجع لتخطيط المدير.|Reset to the manager layout.
+المدير لم يسمح بهذا الخيار|The manager has not allowed this option
+حفظ تغييرات التخطيط قبل الانتقال؟|Save layout changes before leaving?
+وصلت الحد الأقصى للبطاقات المضافة (%d).|You reached the maximum of added cards (%d).
+نظرة عامة|Overview
+حالة النظام وأهم الإعدادات|System status and key settings
+رتّب الشاشة وأضف بطاقات|Arrange the screen and add cards
+اللغة والمنطقة|Language and region
+اللغة، الوقت، العملة|Language, time, currency
+الأمان والقفل|Security and lock
+القفل، الإغلاق، التشغيل|Lock, exit, start-up
+الإشعارات والأصوات|Notifications and sounds
+الاسم، الشعار، التواصل|Name, logo, contact
+الطباعة|Printing
+قوالب التقارير والترويسة|Report templates and header
+قاعدة البيانات والنسخ|Database and backups
+الفروع، البورتات، الحماية|Branches, ports, protection
+فتح تخصيص الواجهة|Open interface customisation
+حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد|System status at a glance, and the key settings in one place
+تصدير الإعدادات|Export settings
+استعادة الافتراضي|Restore default
+العربية|Arabic
+لغة البرنامج|Program language
+العربية / English|Arabic / English
+صوت التنبيهات|Alert sound
+بتفتح لوحة صغيرة عائمة فوق البرنامج: بتضغط على أي بطاقة بالشاشة الرئيسية فبتتحدد، وبتغيّر مقاسها ومكانها وإظهارها، وبتضيف بطاقات جديدة من المكتبة أو بتصنع بطاقتك من «صانع البطاقات» — وكل تغيير بتشوفه فوراً على الشاشة تحتك. الشريط الرئيسي والقوائم ثابتين.|Opens a small floating panel over the program: click any Home card to select it, change its size, position and visibility, add new cards from the library or build your own with the Card builder — every change shows instantly on the screen underneath. The main bar and menus stay fixed.
+صلاحيات المستخدمين للتخصيص|User customisation permissions
+يُغيَّر من «الأمان والقفل» ← التشغيل|Changed in "Security and lock" → Start-up
+تم تصدير الإعدادات (التفضيلات والتنبيهات وتخطيطات الواجهة — بدون كلمات سر أو تراخيص).|Settings exported (preferences, alerts and interface layouts — no passwords or licences).
+استيراد الإعدادات|Import settings
+رجع تخطيط الواجهة للافتراضي.|Interface layout restored to default.
+الإصدار الحالي|Current version
+ابحث في كل الإعدادات…|Search all settings…
+توصيات النظام|System recommendations
+العربية أو English — يُعاد فتح البرنامج لتطبيقها|Arabic or English — the program reopens to apply it
+احفظ تغييراتك أو تراجع عنها أولاً.|Save or undo your changes first.
+الملف ليس ملف إعدادات AUREX HR PRO صالحاً.|The file is not a valid AUREX HR PRO settings file.
+تم استيراد %d إعداد.|%d settings imported.
+ترجّع تخطيط واجهتك (ترتيب ومقاسات وبطاقات الشاشة الرئيسية) للافتراضي؟ لا يتغيّر أي شيء آخر.|Restore your interface layout (order, sizes and Home cards) to default? Nothing else changes.
+التغيير يُحفظ من شريط الحفظ تحت|Changes are saved from the save bar below
+رتّب الشاشة الرئيسية وأضف بطاقات وغيّر المقاسات — والبرنامج ظاهر تحتك|Arrange the Home screen, add cards and change sizes — with the program visible underneath
+المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.|The manager has not allowed you to customise the interface — ask them.
+استيراد %d إعداد من الملف؟ القيم الحالية لهذه الإعدادات ستُستبدل.|Import %d settings from the file? Current values of these settings will be replaced.
+تعذّر حفظ الملف: %s|Could not save the file: %s
+ما في نسخة احتياطية بعد|No backup yet
+اعمل أول نسخة الآن حتى تكون بياناتك بأمان|Make the first backup now to keep your data safe
+القفل التلقائي مطفي|Auto-lock is off
+فعّله حتى ما يضل البرنامج مفتوح بغيابك|Turn it on so the program is not left open while you are away
+السحب التلقائي من «الأجهزة والربط»|Automatic pull is under "Devices and linking"
+الأكثر استخداماً|Most used
+يُفضّل نسخة يومية|A daily backup is recommended
+النسخ الاحتياطي حديث|Backup is recent
+آخر نسخة احتياطية قبل %d يوم|Last backup %d days ago
+آخر نسخة اليوم|Last backup today
+آخر حفظ|Last save
+المستندات والعقود|Documents and contracts
+الانضباط والتقييم|Discipline and evaluation
+الذكاء والتوقع|Insights and forecast
+الورديات والإجازات|Shifts and leave
+الرقابة والاعتماد|Control and approval
+الرواتب الشهرية|Monthly payroll
+الحسابات والسلف|Accounts and loans
+التغييرات والقواعد|Changes and rules
+ربط الجوالات|Phone linking
+الأجهزة والشبكة|Devices and network
+الحماية والمتابعة|Protection and monitoring
+المستخدمون والفروع|Users and branches
+البيانات والترخيص|Data and licence
+المساعدة والتحديث|Help and update
+النظام والدعم|System and support
+ربط جوال جديد|Link a new phone
+سحب البصمات الآن|Pull punches now
+نسخة احتياطية الآن|Back up now
+رجوع إلى…|Back to…
+رجوع|Back
+زر الرجوع بالماوس|Mouse back button
+رجوع للصفحة السابقة|Back to the previous page
+كل قسم يتقلّب لحاله إذا زاد عن خاناته|Each department rotates on its own when it exceeds its slots
+إجراءات|Actions
+هذه الصلاحيات يحدّدها المدير فقط.|Only the manager sets these permissions.
+سليم|Healthy
+تنبيه|Alert
+جديد|New
+فعّال|Active
+دائم|Permanent
+اليوم|Today
+جهاز واحد|One device
+%d أجهزة|%d devices
+لا يوجد|None
+ما في نسخة|No backup
+"""
+for _l in _P390.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
