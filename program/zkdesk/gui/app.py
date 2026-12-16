@@ -1836,6 +1836,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(0, self.apply_ui_prefs)
         hb.duty.view_changed.connect(self._duty_view_saved)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
+        hb.duty.emp_clicked.connect(self._duty_emp)                          # 100.41.0: كبسة على أي موظف = بطاقته الكاملة
+        hb.duty.set_photo_source(lambda: {e["id"]: e.get("photo_b64") for e in self.repo.employees()} if self.can("employees") else {})
         hb.open_section.connect(self._home_open)
         for c in (hb.pending, hb.security, hb.devices):
             c.open_section.connect(self._home_open)
@@ -2017,6 +2019,35 @@ class MainWindow(QMainWindow):
             return self._loan_requests()
         if key in SECTIONS and self.can_sec(key):
             self.open(key)
+
+    def _duty_emp(self, item):
+        """100.41.0: كبسة على موظف بلوحة «المداومون الآن»: بطاقته الكاملة (أو ملفه مباشرة حسب الإعداد)."""
+        opts = (getattr(self, "ui_prefs", None) or {}).get("duty") or {}
+        if opts.get("click") == "file":
+            return self.duty_action("file", item)
+        from . import dutydetail
+        d = dutydetail.open_for(self, self.repo, item, self.can)
+        self._duty_dlg = d; d.exec()
+
+    def duty_action(self, key, item):
+        """أزرار بطاقة الموظف: ملفه، بصماته اليوم، تقرير الشهر، تعديل — كل وحدة بصلاحيتها."""
+        code = str(item.get("code") or "")
+        if key == "file" and self.can_sec("employees"):
+            self.open("employees"); ep = self.pages.get("employees")
+            if ep is not None and hasattr(ep, "q"):
+                ep.q.setText(code)
+        elif key in ("punches", "month") and self.can_sec("attsearch"):
+            self.open("attsearch"); pg = self.pages.get("attsearch")
+            if pg is not None and hasattr(pg, "search"):
+                from datetime import date
+                from PySide6.QtCore import QDate
+                t = date.today(); a = t if key == "punches" else t.replace(day=1)
+                pg.d1.setDate(QDate(a.year, a.month, a.day)); pg.d2.setDate(QDate(t.year, t.month, t.day)); pg.search.setText(code)
+        elif key == "edit" and self.can("employees.edit"):
+            e = self.repo.employee(item.get("id"))
+            if e is not None and pages.EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"),
+                                                      self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
+                self.repo.audit(self.user["username"], "تعديل الموظف %s" % e.get("code"))
 
     def _loan_requests(self):
         def changed():

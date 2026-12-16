@@ -111,6 +111,6 @@ def apply_look(prefs, key):
         base["cards"][k]["vis"] = False
     for k, sz in spec.get("size", {}).items():
         base["cards"][k]["size"] = sz
-    for k in ("custom", "layouts", "dock", "duty_view", "duty_period", "density", "font_scale"):
+    for k in ("custom", "layouts", "dock", "duty_view", "duty_period", "duty", "density", "font_scale"):
         base[k] = prefs.get(k, base[k])
     return base

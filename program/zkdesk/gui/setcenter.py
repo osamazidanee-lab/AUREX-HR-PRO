@@ -16,6 +16,7 @@ from .empui import Switch
 # 100.41.0: الأقسام مرتّبة بأربع مجموعات (عام، العمل، الأمان، النظام) — رأس كل مجموعة فوق أول قسم فيها.
 SECTIONS = (("overview", "home", "نظرة عامة", "حالة النظام وأهم الإعدادات", False),
             ("customize", "grid", "تخصيص الواجهة", "رتّب الشاشة وأضف بطاقات", True),
+            ("home", "home", "الشاشة الرئيسية", "المداومون الآن وطريقة عرضهم", True),
             ("appearance", "sun", "المظهر والألوان", "نهاري، ليلي، التصاميم", False),
             ("region", "globe", "اللغة والمنطقة", "اللغة، الوقت، العملة", False),
             ("alerts", "bell", "الإشعارات والأصوات", "الصوت، التذكير، التأخير", False),
@@ -688,6 +689,9 @@ class SettingsBody(QWidget):
             return self._overview()
         if k == "customize":
             return self._customize()
+        if k == "home":                                   # 100.41.0: «المداومون الآن» — طريقة العرض وخياراتها
+            from .dutyset import DutySettings
+            return DutySettings(self.win, self.repo)
         if k == "region":
             return self._region()
         if k == "finance":
