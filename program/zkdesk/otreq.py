@@ -103,7 +103,7 @@ def _hours(v):
         h = round(float(v), 2)
     except (TypeError, ValueError):
         raise ValueError("عدد الساعات غير صالح")
-    if not (0 < h <= MAX_HOURS):                 # يرفض أيضاً nan و inf
+    if not (0.25 <= h <= MAX_HOURS):             # يرفض أيضاً nan و inf (100.39.1: والأقل من ربع ساعة زي ما بتقول الرسالة)
         raise ValueError("عدد الساعات من 0.25 إلى %d" % int(MAX_HOURS))
     return h
 
@@ -166,8 +166,10 @@ def decide(repo, rid, approve, by="", hours=None):
     h = r["hours"]
     if approve and hours is not None:
         h = _hours(hours)
-    repo.db.x("UPDATE ot_requests SET status=?, hours=?, decided_by=?, decided=? WHERE id=? AND status='pending'",
-              ("approved" if approve else "rejected", h, str(by or "")[:60], datetime.now().strftime("%Y-%m-%d %H:%M"), r["id"]))
+    n = repo.db.x("UPDATE ot_requests SET status=?, hours=?, decided_by=?, decided=? WHERE id=? AND status='pending'",
+                  ("approved" if approve else "rejected", h, str(by or "")[:60], datetime.now().strftime("%Y-%m-%d %H:%M"), r["id"]))
+    if n == 0:                                     # 100.39.1: مدير تاني سبقه (جوال/تيليجرام/الكمبيوتر بنفس اللحظة)
+        return None
     r.update(status="approved" if approve else "rejected", hours=h)
     repo.audit(by or "system", "%s طلب إضافي #%d (%s ساعة ليوم %s)" % ("اعتماد" if approve else "رفض", r["id"], h, r["day"]))
     return r

@@ -161,8 +161,11 @@ def write_file(path, blob):
 
 # 100.29.2: جداول/إعدادات لا يسترجعها إلا مدير النظام: ملف النسخة يصنعه أي شخص بكلمة سر يختارها، فاسترجاع المستخدمين
 # أو الإعدادات (منها طلبات استرجاع كلمة السر) من مستخدم عنده صلاحية «النسخ» فقط = يصنع لنفسه حساب مدير أو يمسح سجل التدقيق.
-ADMIN_ONLY = ("users", "audit")
+ADMIN_ONLY = ("users", "audit", "change_log")       # 100.39.1: سجل التعديلات بالقيم زي سجل التدقيق
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+# 100.39.1: جداول مربوطة بالموظف بعمود emp_id (نفس Repo.EMP_TABLES بدون البصمات + الجدول الذكي)
+EMP_ID_TABLES = ("leaves", "loans", "adjustments", "contracts", "emp_ledger", "salary_changes", "hr_warnings", "hr_custody",
+                 "hr_reviews", "hr_files", "hr_loan_requests", "errands", "ot_requests", "roster")
 
 
 def restore(repo, blob, pw, tables=None, admin=True):
@@ -202,8 +205,13 @@ def restore(repo, blob, pw, tables=None, admin=True):
                             nulls.append((kid, col, t, _fetch(cur, "SELECT id,%s FROM %s WHERE %s IS NOT NULL" % (col, kid, col))[1]))
             for t in reversed(tables):
                 cur.execute("DELETE FROM %s" % t)
+            # 100.39.1: استرجاع قسم (إجازات/سلف/…) بدون الموظفين: صفوف موظف انحذف بعد النسخة بتنترك — على SQL Server
+            # كانت تفشّل استرجاع القسم كله (قيد الموظف)، وعلى SQLite كانت تضل يتيمة وتبيّن بالعدّادات
+            emp_ids = None if "employees" in tables else {r[0] for r in _fetch(cur, "SELECT id FROM employees")[1]}
             for t in tables:
                 rows = have[t]
+                if rows and emp_ids is not None and t in EMP_ID_TABLES and "emp_id" in rows[0]:
+                    rows = [r for r in rows if r.get("emp_id") in emp_ids]
                 if not rows:
                     continue
                 cols = list(rows[0])
@@ -239,6 +247,14 @@ def restore(repo, blob, pw, tables=None, admin=True):
                 for rid, val in pairs:
                     if val in ids:
                         cur.execute("UPDATE %s SET %s=? WHERE id=?" % (kid, col), (val, rid))
+            if "employees" in tables:                         # 100.39.1: موظفين انضافوا بعد النسخة راحوا — بياناتهم كمان
+                for t in EMP_ID_TABLES:
+                    if t not in tables:
+                        try:
+                            cur.execute("DELETE FROM %s WHERE emp_id NOT IN (SELECT id FROM employees)" % t)
+                        except Exception:
+                            if db.kind == "mssql":
+                                raise
             if full:
                 cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
                 for r in data.get("cfg", []):

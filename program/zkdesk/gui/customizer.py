@@ -377,7 +377,7 @@ class CardBuilder(QDialog):
     def _s_name(self, lay):
         lay.addWidget(QLabel(T("اسم البطاقة")))
         self.name = QLineEdit(self.spec.get("title", "")); self.name.setMaxLength(40); self.name.textChanged.connect(lambda x: self._put("title", x)); lay.addWidget(self.name)
-        lay.addWidget(QLabel(T("التحديث"))); self._group(lay, homecustom.REFRESH, "refresh", 3)
+        lay.addWidget(QLabel(T("تكرار التحديث"))); self._group(lay, homecustom.REFRESH, "refresh", 3)
 
     def _preview(self):
         s = homecustom.clean(self.spec); data = getattr(self.win.homebody, "_data", None) or ({}, [])

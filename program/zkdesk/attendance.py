@@ -160,14 +160,17 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
         pk = day - timedelta(days=1)
         if not overnight(pk):
             return None
-        if not callable(shift) or holidays.get(day.isoformat()):
+        if holidays.get(day.isoformat()):
             return 720
-        sh = shift(day)
+        sh = shift(day) if callable(shift) else shift
         if not sh:
             return 720
         msh, wk = _merged(sh)
-        cs, ce, pe = _m(msh["start_t"]), _m(msh["end_t"]), _m(shift(pk)["end_t"])
-        if str(day.weekday()) in wk or ce <= cs or cs >= 720 or cs <= pe:
+        prev = shift(pk) if callable(shift) else shift
+        cs, pe = _m(msh["start_t"]), _m(prev["end_t"])
+        # 100.39.1: وردية ليلية بتبدأ قبل الظهر (مطعم 10:00 → 02:00) — نفس الوردية كل يوم كمان: بصمة دخول 10:00 كانت
+        # تنحسب خروج لليلة الأمس (قبل الظهر = للأمس)، فكل يوم يطلع 8 ساعات إضافي والباقي غياب. الفاصل منتصف المسافة.
+        if str(day.weekday()) in wk or cs >= 720 or cs <= pe:
             return 720
         return (pe + cs) / 2.0
     for ts in punches:

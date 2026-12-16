@@ -536,6 +536,10 @@ def migrate(src, dst, progress=None, batch=500):
     progress(النص، النسبة 0..100). يرجع {الجدول: عدد الصفوف}."""
     from . import schema
     schema.create(dst); ensure_table(dst)
+    if "punches_archive" in _tables(src):          # 100.39.1: الأرشيف جدول اختياري ما بينشئه schema — كان ينترك بالنقل بصمت
+        from . import backup
+        with dst.admin() as raw:
+            cur = raw.cursor(); backup._ensure_optional(cur, dst.kind, "punches_archive"); raw.commit()
     have = set(_tables(dst))
     src_tables = [t for t in _tables(src) if t in have and t != "net_clients"]
     src_tables.sort(key=lambda t: (ORDER.index(t) if t in ORDER else len(ORDER), t))

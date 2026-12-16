@@ -84,7 +84,13 @@ def _hour_rate(e, r):
     try:
         if (e.get("salary_type") or "hourly") == "hourly":
             return float(e.get("hourly_rate") or 0)
-        wd = max(1, r["s"].get("work_days", 26)); h = max(1.0, float((r["shift"] or {}).get("hours") or 8))
+        # 100.39.1: سجل الوردية ما فيه "hours"، فكانت دايماً 8 — صارت من وقت البداية والنهاية والاستراحة زي كشف الرواتب
+        sh = r["shift"] or {}
+        try:
+            h = max(0.25, (((A._m(sh["end_t"]) - A._m(sh["start_t"])) % 1440 or 1440) - int(sh.get("break_min") or 0)) / 60)
+        except (KeyError, TypeError, ValueError):
+            h = 8.0
+        wd = max(1, r["s"].get("work_days", 26))
         return float(e.get("base_salary") or 0) / wd / h
     except Exception:
         return 0.0

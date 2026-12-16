@@ -393,6 +393,7 @@ class HealthPage(Page):
         def done(n, err):
             if err:
                 return say(self, "تعذّرت الأرشفة: %s" % err, True, "الأرشفة")
+            self.repo.__dict__.pop("_cfg", None)          # 100.39.1: حد الأرشفة الجديد يبان فوراً للسحب الجاي
             self.log("أرشفة %d بصمة أقدم من %s" % (n, day)); say(self, "تمت أرشفة %d بصمة." % n, False, "الأرشفة"); self.scan()
         run_bg(self, lambda: health.archive_punches(self.repo.db, day), done)
 

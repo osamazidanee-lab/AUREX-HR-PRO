@@ -2992,7 +2992,7 @@ for _l in _P356.strip("\n").splitlines():
 # 100.38.0: اعتماد الإضافي والانضباط الشهري
 _P380 = """
 اعتماد الإضافي|Overtime approval
-الانضباط الشهري|Monthly punctuality
+الانضباط الشهري|Monthly discipline
 اشتغله بدون طلب|Worked without a request
 إضافي البصمة|Punched overtime
 المطلوب|Requested
@@ -3038,7 +3038,7 @@ _P380 = """
 ما في أيام دوام كفاية بهالشهر لاختيار موظف الشهر.|Not enough work days this month to pick an employee of the month.
 ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير.|You don't have permission to change this setting. Ask the manager.
 تعذّر تحميل الإضافي: %s|Couldn't load overtime: %s
-تعذّر حساب الانضباط: %s|Couldn't compute punctuality: %s
+تعذّر حساب الانضباط: %s|Couldn't compute discipline scores: %s
 إجازات وسلف وإضافي ومستندات|Leaves, loans, overtime and documents
 طلبات إضافي|Overtime requests
 """
@@ -3060,7 +3060,7 @@ _P390 = """
 مقاسات البطاقات|Card sizes
 إضافة بطاقات من المكتبة|Add cards from the library
 الخطوط والأحجام|Fonts and sizes
-الألوان والمظهر|Colours and appearance
+الألوان والمظهر|Colors and appearance
 شريط الحالة|Status bar
 حفظ أكثر من تخطيط|Save several layouts
 لم يحضروا|Not arrived
@@ -3123,7 +3123,7 @@ _P390 = """
 شكل العرض|Display type
 التصفية والتجميع|Filter and grouping
 المقاس والمكان|Size and place
-اللون والتنبيه|Colour and alert
+اللون والتنبيه|Color and alert
 الاسم والتحديث|Name and refresh
 المقاس|Size
 المكان بالصف|Position in row
@@ -3154,17 +3154,17 @@ _P390 = """
 حجم الخط يُضبط للبرنامج كله من الإعدادات ← الأمان والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).|Font size is set for the whole program in Settings → Security and lock → "Font and interface size" (applied on restart).
 فتح المظهر والألوان|Open appearance and colours
 الشريط الرئيسي (الرئيسية والمجموعات) ثابت لكل المستخدمين ولا يدخل ضمن التخصيص.|The main bar (Home and groups) is fixed for all users and is not customisable.
-تخصيص الواجهة|Customise interface
+تخصيص الواجهة|Customize interface
 تطبيق|Apply
 اسم التخطيط…|Layout name…
 صانع البطاقات|Card builder
 معاينة حيّة|Live preview
-صلاحيات تخصيص الواجهة|Interface customisation permissions
+صلاحيات تخصيص الواجهة|Interface customization permissions
 مستوى السماح|Permission level
 المسموح بالتفصيل (للمستوى «مخصّص»)|Allowed in detail (for the "Custom" level)
 قفل التخطيط مؤقتاً (يرى تخطيطه ولا يغيّره)|Lock layout temporarily (sees it, cannot change it)
 الشريط الرئيسي والقوائم ثابتة للجميع. من مستواه «ممنوع» يرى التخطيط الافتراضي الذي تحفظه أنت بزر «افتراضي للجميع».|The main bar and menus are fixed for everyone. A user at "Not allowed" sees the default layout you save with "Default for all".
-تم حفظ صلاحية التخصيص.|Customisation permission saved.
+تم حفظ صلاحية التخصيص.|Customization permission saved.
 يحفظ هذا التخطيط تخطيطاً افتراضياً لكل من ليس له تخطيط خاص|Saves this layout as the default for everyone without their own layout
 لم تُحدَّد بطاقة بعد — اضغط على أي بطاقة بالشاشة الرئيسية.|No card selected yet — click any card on the Home screen.
 حسب الأقسام|By department
@@ -3178,7 +3178,7 @@ _P390 = """
 المكان|Place
 الصف السفلي|Bottom row
 العمود الجانبي|Side column
-اللون|Colour
+اللون|Color
 حدّ التنبيه: تتحوّل البطاقة للأحمر إذا وصل الرقم إليه (0 = بدون)|Alert threshold: the card turns red when the number reaches it (0 = none)
 اسم البطاقة|Card name
 إضافة البطاقة|Add card
@@ -3203,7 +3203,7 @@ _P390 = """
 قوالب التقارير والترويسة|Report templates and header
 قاعدة البيانات والنسخ|Database and backups
 الفروع، البورتات، الحماية|Branches, ports, protection
-فتح تخصيص الواجهة|Open interface customisation
+فتح تخصيص الواجهة|Open interface customization
 حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد|System status at a glance, and the key settings in one place
 تصدير الإعدادات|Export settings
 استعادة الافتراضي|Restore default
@@ -3212,9 +3212,9 @@ _P390 = """
 العربية / English|Arabic / English
 صوت التنبيهات|Alert sound
 بتفتح لوحة صغيرة عائمة فوق البرنامج: بتضغط على أي بطاقة بالشاشة الرئيسية فبتتحدد، وبتغيّر مقاسها ومكانها وإظهارها، وبتضيف بطاقات جديدة من المكتبة أو بتصنع بطاقتك من «صانع البطاقات» — وكل تغيير بتشوفه فوراً على الشاشة تحتك. الشريط الرئيسي والقوائم ثابتين.|Opens a small floating panel over the program: click any Home card to select it, change its size, position and visibility, add new cards from the library or build your own with the Card builder — every change shows instantly on the screen underneath. The main bar and menus stay fixed.
-صلاحيات المستخدمين للتخصيص|User customisation permissions
+صلاحيات المستخدمين للتخصيص|User customization permissions
 يُغيَّر من «الأمان والقفل» ← التشغيل|Changed in "Security and lock" → Start-up
-تم تصدير الإعدادات (التفضيلات والتنبيهات وتخطيطات الواجهة — بدون كلمات سر أو تراخيص).|Settings exported (preferences, alerts and interface layouts — no passwords or licences).
+تم تصدير الإعدادات (التفضيلات والتنبيهات وتخطيطات الواجهة — بدون كلمات سر أو تراخيص).|Settings exported (preferences, alerts and interface layouts — no passwords or licenses).
 استيراد الإعدادات|Import settings
 رجع تخطيط الواجهة للافتراضي.|Interface layout restored to default.
 الإصدار الحالي|Current version
@@ -3227,7 +3227,7 @@ _P390 = """
 ترجّع تخطيط واجهتك (ترتيب ومقاسات وبطاقات الشاشة الرئيسية) للافتراضي؟ لا يتغيّر أي شيء آخر.|Restore your interface layout (order, sizes and Home cards) to default? Nothing else changes.
 التغيير يُحفظ من شريط الحفظ تحت|Changes are saved from the save bar below
 رتّب الشاشة الرئيسية وأضف بطاقات وغيّر المقاسات — والبرنامج ظاهر تحتك|Arrange the Home screen, add cards and change sizes — with the program visible underneath
-المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.|The manager has not allowed you to customise the interface — ask them.
+المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.|The manager has not allowed you to customize the interface — ask them.
 استيراد %d إعداد من الملف؟ القيم الحالية لهذه الإعدادات ستُستبدل.|Import %d settings from the file? Current values of these settings will be replaced.
 تعذّر حفظ الملف: %s|Could not save the file: %s
 ما في نسخة احتياطية بعد|No backup yet
@@ -3253,7 +3253,7 @@ _P390 = """
 الأجهزة والشبكة|Devices and network
 الحماية والمتابعة|Protection and monitoring
 المستخدمون والفروع|Users and branches
-البيانات والترخيص|Data and licence
+البيانات والترخيص|Data and license
 المساعدة والتحديث|Help and update
 النظام والدعم|System and support
 ربط جوال جديد|Link a new phone
@@ -3282,3 +3282,28 @@ for _l in _P390.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.39.1: نصوص صفحتي الإضافي والانضباط ومركز الإعدادات اللي كانت تطلع عربي أو نص بنص بالإنجليزي
+_P391 = """
+مفعّل: إضافي كل يوم بينحسب بالراتب بقدر الساعات المعتمدة بس. الموظف بيطلب من صفحة الجوال أو تيليجرام (/overtime)، وإنت بتقدر تعتمد كمان إضافي اشتغله بدون طلب. الشهر المقفل ما بيتغيّر.|On: each day's overtime counts in pay only up to the approved hours. Employees request it from the phone page or Telegram (/overtime), and you can also approve overtime worked without a request. A closed month never changes.
+مطفّي: الإضافي بينحسب تلقائياً من البصمات زي قبل. فعّل الخيار فوق لما بدك تعتمد الإضافي قبل ما ينحسب.|Off: overtime is counted automatically from punches, as before. Turn the option above on when you want to approve overtime before it counts.
+لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب بالراتب من الشهر الحالي وطالع. الأشهر اللي قبله بتضل زي ما هي. بدك تكمل؟|Once on, overtime without approval won't count in pay from the current month onward. Earlier months stay as they are. Continue?
+ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير.|You don't have permission to change this setting — ask the manager.
+اختار يوم أو أكثر بيستنى قرار (بانتظار الاعتماد أو بدون طلب).|Select one or more days awaiting a decision (pending approval or without a request).
+ملاحظة: اعتماد الإضافي مطفّي، فالإضافي بينحسب تلقائياً لحد ما تفعّله. القرار بينحفظ وبيشتغل على الأشهر من تفعيله وطالع.|Note: overtime approval is off, so overtime counts automatically until you turn it on. The decision is saved and applies to months from when it is turned on.
+اختار يوم واحد بس عشان تحدد عدد ساعاته.|Select a single day to set its hours.
+كم ساعة إضافي تعتمد لـ %s يوم %s؟|How many overtime hours to approve for %s on %s?
+<b>كيف بتنحسب؟</b> الحضور 50 نقطة (البصمة الناقصة بنص يوم)، الوصول بالوقت 30 نقطة (وكل ساعة تأخير بالشهر بتنقص نقطة لحد 10)، والانصراف بدون خروج مبكر 20 نقطة. العطل والراحة والإجازات المعتمدة ما بتنحسب. موظف الشهر لازم يكون اشتغل نص أيام الدوام عالأقل.|<b>How is it calculated?</b> Attendance 50 points (a missing punch counts as half a day), arriving on time 30 points (each hour late in the month takes off one more point, up to 10), and leaving without early departure 20 points. Holidays, rest days and approved leave are not counted. The employee of the month must have worked at least half of the working days.
+🏆 <b>موظف الشهر: %s</b> — درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وطلع بكير %d مرة.|🏆 <b>Employee of the month: %s</b> — score %d of 100 (%s): present %d of %d days, late %d times, left early %d times.
+الساعات المطلوبة|Requested hours
+حضور|Present
+التفضيلات|Preferences
+ — أعد تشغيل البرنامج ليتغيّر حجم الواجهة.| — restart the program to apply the interface size.
+طلبات الإضافي واعتماده قبل ما ينحسب بالراتب|Overtime requests and approval before it counts in pay
+درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر|A score out of 100 per employee, ranking and employee of the month
+تكرار التحديث|Refresh rate
+"""
+for _l in _P391.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b

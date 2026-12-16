@@ -92,8 +92,9 @@ class EndOfServicePage(Page):
         for c in self.c:
             c.hide()
         self.emp.currentIndexChanged.connect(self.load_emp)
-        for sig in (self.hire.dateChanged, self.end.dateChanged, self.reason.currentIndexChanged):
+        for sig in (self.hire.dateChanged, self.reason.currentIndexChanged):
             sig.connect(self.calc)
+        self.end.dateChanged.connect(self._end_changed)          # 100.39.1: باقي السلفة بيتبع شهر آخر يوم عمل
         self.res = {}
         self.load_emp()
 
@@ -114,6 +115,15 @@ class EndOfServicePage(Page):
             d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
             self.hire.setDate(d if d.isValid() else QDate.currentDate())
             self.wage.setValue(float(e.get("base_salary") or 0) if e.get("salary_type") != "hourly" else 0)
+            try:
+                self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
+            except Exception:
+                self.loans.setValue(0)
+        self.calc()
+
+    def _end_changed(self, *_):
+        e = self._cur_emp()
+        if e:
             try:
                 self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
             except Exception:

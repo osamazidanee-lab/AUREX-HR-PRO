@@ -442,6 +442,14 @@ def archive_punches(db, before, dest_db=None):
                 cur.execute("SET IDENTITY_INSERT punches_archive OFF")
             cur.execute("DELETE FROM punches WHERE ts<?", (cut,))
             n = cur.rowcount
+            # 100.39.1: حد الأرشفة — جهاز البصمة بيرجّع كل سجله مع كل سحب، فالبصمات المؤرشفة كانت ترجع للجدول الأساسي
+            # ومع الأرشفة الجاية تنسخ للأرشيف مرة تانية (تكرار). add_punches بيتجاهل بصمات السحب الأقدم من هالحد.
+            cur.execute("SELECT v FROM meta WHERE k=?", ("cfg_archive_cut",))
+            old = cur.fetchone()
+            if not old:
+                cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", ("cfg_archive_cut", cut))
+            elif str(old[0] or "") < cut:
+                cur.execute("UPDATE meta SET v=? WHERE k=?", (cut, "cfg_archive_cut"))
             raw.commit()
         except Exception:
             raw.rollback()

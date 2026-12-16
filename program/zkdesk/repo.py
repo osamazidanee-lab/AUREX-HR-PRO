@@ -8,7 +8,8 @@ from . import crypto
 # قبل كان طلب من الجوال يكتب نسخة قديمة فوق قرار المدير (طلب معتمد يرجع «معلّق»، جوال ملغى ربطه يرجع).
 SHARED_LOCK = threading.RLock()
 FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_list", "bc_reads", "esign_docs", "mobile_devices",
-                        "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails"))
+                        "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails",
+                        "app_emp_role", "app_emp_over", "archive_cut", "ot_appr_hist"))   # 100.39.1
 
 
 def _sig_tables(*tables):
@@ -611,6 +612,12 @@ class Repo:
         if source in self.HAND_SOURCES:                  # 100.35.4: بصمة يدوية/تصحيح ما بتنزل على شهر رواتبه مقفلة
             for m in sorted({r[1][:7] for r in rows}):
                 self.guard_open_month(m, "إضافة بصمة يدوية")
+        if source not in self.HAND_SOURCES:              # 100.39.1: سحب الجهاز ما بيرجّع بصمات انأرشفت
+            cut = self.setting("archive_cut", "")
+            if cut:
+                rows = [r for r in rows if r[1] >= cut]
+                if not rows:
+                    return 0
         lo, hi = min(r[1] for r in rows), max(r[1] for r in rows)
         have = {(r["code"], r["ts"]) for r in self.db.q("SELECT code,ts FROM punches WHERE device_id=? AND ts>=? AND ts<=?", (device_id, lo, hi))}
         new, seen = [], set()
@@ -969,15 +976,42 @@ class Repo:
                 m[d.isoformat()] = (r["kind"], self.LEAVE_KINDS.get(r["kind"], ("", True))[1]); d += timedelta(days=1)
         return out
 
+    def _annual_year_days(self, r, year):
+        """100.39.1: أيام إجازة سنوية من سنة معيّنة. إجازة بتقطع آخر السنة (27/12 → 7/1) كانت تنحسب كلها على سنة بدايتها؛
+        هلق كل سنة بتاخذ أيام دوامها منها بس."""
+        from datetime import date
+        ya, yb = "%d-01-01" % year, "%d-12-31" % year
+        a, b = str(r["start_d"])[:10], str(r.get("end_d") or r["start_d"])[:10]
+        if ya <= a and b <= yb:
+            return float(r["days"] or 0)
+        lo, hi = max(a, ya), min(b, yb)
+        if lo > hi:
+            return 0.0
+        try:
+            da, db_, dl, dh = (date.fromisoformat(x) for x in (a, b, lo, hi))
+        except ValueError:
+            return float(r["days"] or 0) if ya <= a <= yb else 0.0
+        part = ((dh - dl).days + 1) / max(1, (db_ - da).days + 1)
+        return float(self.leave_work_days(r["emp_id"], dl, dh, fallback=round(float(r["days"] or 0) * part)))
+
+    def _annual_rows(self, year, emp_id=None):
+        sql = "SELECT emp_id, start_d, end_d, days FROM leaves WHERE kind='annual' AND status='approved' AND start_d<=? AND end_d>=?"
+        p = ["%d-12-31" % year, "%d-01-01" % year]
+        if emp_id is not None:
+            sql += " AND emp_id=?"; p.append(emp_id)
+        return self.db.q(sql, tuple(p))
+
     def annual_used_map(self, year):
         """{emp_id: أيام الإجازة السنوية المعتمدة بالسنة} لكل الموظفين باستعلام واحد (= used في annual_balance)."""
-        return {r["emp_id"]: r["n"] for r in self.db.q("SELECT emp_id, SUM(days) AS n FROM leaves WHERE kind='annual' AND status='approved' AND start_d>=? AND start_d<=? "
-                                                        "GROUP BY emp_id", ("%d-01-01" % year, "%d-12-31" % year))}
+        out = {}
+        for r in self._annual_rows(year):
+            out[r["emp_id"]] = out.get(r["emp_id"], 0) + self._annual_year_days(r, year)
+        return {k: (int(v) if float(v).is_integer() else v) for k, v in out.items()}
 
     def annual_balance(self, emp_id, year):
         ent = self.num_setting("annual_days", 21)
-        used = sum(r["days"] for r in self.db.q("SELECT days FROM leaves WHERE emp_id=? AND kind='annual' AND status='approved' AND start_d>=? AND start_d<=?",
-                                                  (emp_id, "%d-01-01" % year, "%d-12-31" % year)))
+        used = sum(self._annual_year_days(r, year) for r in self._annual_rows(year, emp_id))
+        used = int(used) if float(used).is_integer() else used
         return ent, used, ent - used
 
     # ---------------- السلف
@@ -985,7 +1019,8 @@ class Repo:
         amount, installment = float(amount), float(installment)
         if amount <= 0 or installment <= 0:
             raise ValueError("المبلغ والقسط يجب أن يكونا أكبر من صفر")
-        self.guard_open_month(start_month, "تسجيل سلفة تبدأ")
+        # 100.39.1: سلفة بتبدأ قبل شهر مقفل كانت تغيّر قسط ذاك الشهر — كل الأشهر من بدايتها لازم تكون مفتوحة
+        self.guard_open_range(start_month, "9999-12", "تسجيل سلفة تبدأ")
         return self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
                                         "start_month": start_month, "note": note, "stopped": 0})
 
@@ -1163,7 +1198,8 @@ class Repo:
         e = self.employee(emp_id)
         if not e:
             raise ValueError("الموظف غير موجود")
-        self.guard_open_month(str(day)[:7], "تسجيل زيادة تاريخها")
+        # 100.39.1: الزيادة بتسري من تاريخها لقدّام، فزيادة بأثر رجعي قبل شهر مقفل كانت تغيّر راتبه
+        self.guard_open_range(str(day)[:7], "9999-12", "تسجيل زيادة تاريخها")
         field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
         old = float(e.get(field) or 0); new_val = round(float(new_val), 2)
         if new_val < 0:
