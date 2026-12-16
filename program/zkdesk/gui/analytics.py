@@ -88,17 +88,17 @@ class AreaChart(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         if not self.vals:
             p.setPen(QColor(GREY)); p.setFont(_font(10)); p.drawText(self.rect(), Qt.AlignCenter, T("لا توجد بيانات بعد")); return
-        w, h, L, R, T, B, lo, hi, pts = self._geom()
+        w, h, L, R, TOP, B, lo, hi, pts = self._geom()
         p.setFont(_font(8))
         for k in range(4):
-            y = T + k * (h - T - B) / 3; val = hi - k * (hi - lo) / 3
+            y = TOP + k * (h - TOP - B) / 3; val = hi - k * (hi - lo) / 3
             p.setPen(QPen(QColor("#EEF2F7"), 1)); p.drawLine(QPointF(L, y), QPointF(w - R, y))
             p.setPen(QColor(GREY)); p.drawText(QRectF(4, y - 8, L - 10, 16), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, "%.0f%s" % (val, self.unit))
         area = QPainterPath(QPointF(pts[0].x(), h - B))
         for q in pts:
             area.lineTo(q)
         area.lineTo(pts[-1].x(), h - B); area.closeSubpath()
-        g = QLinearGradient(0, T, 0, h - B); g.setColorAt(0, QColor(37, 99, 235, 110)); g.setColorAt(1, QColor(37, 99, 235, 8))
+        g = QLinearGradient(0, TOP, 0, h - B); g.setColorAt(0, QColor(37, 99, 235, 110)); g.setColorAt(1, QColor(37, 99, 235, 8))
         p.fillPath(area, g)
         line = QPainterPath(pts[0])
         for q in pts[1:]:
