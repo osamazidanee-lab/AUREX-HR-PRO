@@ -2815,6 +2815,7 @@ _P350 = """
 %d أجهزة|%d devices
 جهاز واحد|1 device
 ما في نسخة|No backup
+للمدير فقط|Manager only
 قبل %d يوم|%d days ago
 اليوم|Today
 غير متصل|Offline
@@ -3275,6 +3276,7 @@ _P390 = """
 %d أجهزة|%d devices
 لا يوجد|None
 ما في نسخة|No backup
+للمدير فقط|Manager only
 """
 for _l in _P390.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

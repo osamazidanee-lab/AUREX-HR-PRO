@@ -501,8 +501,12 @@ class SettingsBody(QWidget):
         tv.addWidget(self.h_title); tv.addWidget(self.h_sub); hh.addLayout(tv, 1)
         self.b_export, self.b_import, self.b_reset = _ghost("تصدير الإعدادات"), _ghost("استيراد"), _ghost("استعادة الافتراضي")
         self.b_export.clicked.connect(self.export_settings); self.b_import.clicked.connect(self.import_settings); self.b_reset.clicked.connect(self.reset_layout)
+        from .. import uiprefs
+        admin = uiprefs.is_admin(getattr(win, "user", None))
         for b in (self.b_export, self.b_import, self.b_reset):
             hh.addWidget(b)
+        for b in (self.b_export, self.b_import):              # التصدير والاستيراد للمدير فقط (فيهما تخطيطات وصلاحيات كل المستخدمين)
+            b.setEnabled(admin); b.setToolTip("" if admin else T("للمدير فقط"))
         right.addWidget(hdr)
         self.stack = QStackedWidget(); right.addWidget(self.stack, 1)
         # ---- شريط التغييرات غير المحفوظة
@@ -825,6 +829,9 @@ class SettingsBody(QWidget):
         return {r["k"][4:]: r["v"] for r in rows if r["k"][4:].startswith(EXPORT_PREFIXES)}
 
     def export_settings(self):
+        from .. import uiprefs
+        if not uiprefs.is_admin(getattr(self.win, "user", None)):
+            return
         import json
         from PySide6.QtWidgets import QFileDialog
         from .pages import say
@@ -847,6 +854,9 @@ class SettingsBody(QWidget):
         return n
 
     def import_settings(self):
+        from .. import uiprefs
+        if not uiprefs.is_admin(getattr(self.win, "user", None)):
+            return
         import json
         from PySide6.QtWidgets import QFileDialog
         from .pages import ask, say
