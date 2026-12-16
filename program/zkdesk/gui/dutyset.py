@@ -32,9 +32,9 @@ def _dark():
 
 def _qss():
     dk = _dark()
-    bg, line, ink, mut = ("#111827", "#1F2937", "#F1F5F9", "#94A3B8") if dk else ("#FFFFFF", "#EEE8DA", "#141B3A", "#6B7280")
+    bg, line, ink, mut = ("#111827", "#1F2937", "#F1F5F9", "#A7B1C2") if dk else ("#FFFFFF", "#EEE8DA", "#141B3A", "#565E6C")
     return ("QFrame#dsbox{background:%(bg)s;border:1px solid %(line)s;border-radius:18px}QFrame#dsbox QLabel{background:transparent}"
-            "QLabel#dsh{color:#A1700F;font-size:15.5px;font-weight:900}QLabel#dsk{color:%(ink)s;font-size:13px;font-weight:700}"
+            "QLabel#dsh{color:%(gold)s;font-size:15.5px;font-weight:900}QLabel#dsk{color:%(ink)s;font-size:13px;font-weight:700}"
             "QLabel#dstitle{color:%(ink)s;font-size:22px;font-weight:900;background:transparent}"
             "QLabel#dssub{color:%(mut)s;font-size:13px;font-weight:600;background:transparent}"
             "QFrame#dsline{background:%(line)s;max-height:1px;min-height:1px}"
@@ -43,7 +43,7 @@ def _qss():
             "QComboBox,QToolButton#dsdepts{background:%(bg)s;color:%(ink)s;border:1.5px solid %(line)s;border-radius:11px;padding:4px 10px;font-weight:800;font-size:12.5px;min-height:24px}"
             "QPushButton#dsbtn{background:%(bg)s;color:%(ink)s;border:1.5px solid %(line)s;border-radius:12px;padding:8px 18px;font-weight:900;font-size:13.5px}"
             "QPushButton#dsbtn:hover{border-color:#C99A2E}"
-            "QLabel#dsnote{color:#B45309;font-weight:800;background:transparent}") % {"bg": bg, "line": line, "ink": ink, "mut": mut}
+            "QLabel#dsnote{color:#B45309;font-weight:800;background:transparent}") % {"bg": bg, "line": line, "ink": ink, "mut": mut, "gold": "#E9C46A" if dk else "#8A5A06"}
 
 
 class ModeCard(QFrame):

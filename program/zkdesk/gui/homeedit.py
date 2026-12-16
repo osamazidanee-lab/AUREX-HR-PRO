@@ -182,12 +182,13 @@ class GalleryItem(QFrame):
         super().__init__(); self.m = m; self.setObjectName("galitem"); self.setCursor(Qt.OpenHandCursor); self._at = None
         h = QHBoxLayout(self); h.setContentsMargins(12, 9, 10, 9); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(design2.disc(m["icon"], 40, "#B8901F", "#3A2F12" if _dark() else "#FBF3DF", .5)); h.addWidget(ic)
-        from .homecards import ElideLabel
-        v = QVBoxLayout(); v.setSpacing(1); a = ElideLabel(T(m["title"])); a.setObjectName("galtitle"); b = ElideLabel(T(m["desc"])); b.setObjectName("galdesc")
+        # 100.41.0 فحص الواجهة: العنوان والوصف كاملين (كانوا يتقصّوا «تكلفة رواتب ...» لأن وسم التصنيف كان بنفس السطر) —
+        # الوسم صار تحت الوصف، والنص بيلفّ لسطر ثاني إذا لزم.
+        v = QVBoxLayout(); v.setSpacing(2); a = QLabel(T(m["title"])); a.setObjectName("galtitle"); b = QLabel(T(m["desc"])); b.setObjectName("galdesc")
         for lb in (a, b):
-            lb.setMinimumWidth(10); lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
-        v.addWidget(a); v.addWidget(b); h.addLayout(v, 1)
-        tag = QLabel(T(homewidgets.CAT_NAME.get(m["cat"], ""))); tag.setObjectName("galtag"); h.addWidget(tag)
+            lb.setWordWrap(True); lb.setMinimumWidth(10); lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        tag = QLabel(T(homewidgets.CAT_NAME.get(m["cat"], ""))); tag.setObjectName("galtag")
+        v.addWidget(a); v.addWidget(b); v.addWidget(tag, 0, Qt.AlignLeading); h.addLayout(v, 1)
         plus = QPushButton(); plus.setObjectName("galplus"); plus.setFixedSize(30, 30); plus.setCursor(Qt.PointingHandCursor); plus.setToolTip(T("إضافة للشاشة"))
         from PySide6.QtGui import QIcon
         plus.setIcon(QIcon(design2.pix("plus", 16, "#B8901F", 2.6))); plus.setIconSize(QSize(16, 16))
@@ -286,11 +287,11 @@ class EditBar(QFrame):
     """شريط وضع التعديل فوق رأس البرنامج: الشرح + حفظ / إلغاء / رجوع للشكل الأصلي."""
     def __init__(self, win, editor):
         super().__init__(win); self.setObjectName("editbar"); self.setProperty("royal_fixed", True)
-        self.setStyleSheet("QFrame#editbar{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #2563EB,stop:1 #3B82F6);border:none}"
+        self.setStyleSheet("QFrame#editbar{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1D4ED8,stop:1 #2563EB);border:none}"
                            "QFrame#editbar QLabel{color:#FFFFFF;background:transparent;font-size:15px;font-weight:800}"
                            "QPushButton#ebsave{background:#FFFFFF;color:#1D4ED8;border:none;border-radius:14px;padding:8px 22px;font-weight:900;font-size:14px}"
                            "QPushButton#ebbtn{background:transparent;color:#FFFFFF;border:1.5px solid rgba(255,255,255,.75);border-radius:14px;padding:7px 16px;font-weight:800;font-size:14px}"
-                           "QPushButton#ebbtn:hover{background:rgba(255,255,255,.14)}QPushButton#ebbtn:checked{background:rgba(255,255,255,.22)}")
+                           "QPushButton#ebbtn:hover{background:rgba(255,255,255,.14)}QPushButton#ebbtn:checked{background:rgba(11,20,48,.28)}")
         h = QHBoxLayout(self); h.setContentsMargins(18, 8, 18, 8); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(design2.pix("edit", 20, "#FFFFFF", 2.2)); h.addWidget(ic)
         self.title = QLabel(""); h.addWidget(self.title)

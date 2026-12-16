@@ -345,7 +345,7 @@ class LoginDialog(QDialog):
                 if sp and not lock_user:   # شاشة القفل لا تعبّئ كلمة السر أبداً
                     self.p.setText(sp)
         v.addSpacing(8)
-        ok = QPushButton(T("إنشاء الحساب") if first else T("دخول  ←")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True)
+        ok = QPushButton(T("إنشاء الحساب") if first else T("دخول") + ("  ←" if i18n.get_lang() != "en" else "  →")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True)
         ok.clicked.connect(self.go); v.addWidget(ok)
         self.close_dot.setToolTip(T("إغلاق البرنامج"))               # 100.29.0: زر ✕ أعلى الدائرة بدل زر «خروج»
         if not first:                                    # 100.16.2: استرجاع كلمة السر بكود من المدير (أو كود المالك لمدير النظام)

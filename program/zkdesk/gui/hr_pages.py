@@ -555,7 +555,7 @@ class UserDialog(QDialog):
         self.fgrid = FieldGrid(FP.levels(user) if user else None, FP.defaults(g0) if user else None, own, all_users,
                                owner=(u.get("full_name") or u.get("username") or ""))
         self.fgrid.changed.connect(self._summary)
-        tabs.addTab(self.fgrid, theme.lux("lock", 20), T("الأعمدة والحقول")); self.tabs = tabs
+        tabs.addTab(self.fgrid, theme.lux("lock", 20), T("الأعمدة والحقول").replace("&", "&&")); self.tabs = tabs   # «&» بالإنجليزي كانت تنقلب لخط تحت حرف
         # (ج) القيود — 100.33.0: بالعمود اليسار تحت الدور (مثل التصميم)
         f2 = QVBoxLayout(qt); f2.setContentsMargins(0, 0, 0, 0); f2.setSpacing(6)
         lbl = lambda t: (lambda l: (l.setStyleSheet("font-weight:800;color:#475569"), l)[1])(QLabel(T(t)))
@@ -580,7 +580,7 @@ class UserDialog(QDialog):
         f2.addWidget(self.hrs_on); f2.addLayout(hr)
         # 100.33.0: «بيانات حساسة» — مفاتيح كبيرة تحت الجدول
         from .empui import Toggle
-        sl = QLabel("٤ · " + T("بيانات حسّاسة (منفصلة عن الأقسام)")); sl.setStyleSheet("font-size:14px;font-weight:900;color:#8A6A1E"); rv.addWidget(sl)
+        sl = QLabel(T("٤ · بيانات حسّاسة (منفصلة عن الأقسام)")); sl.setStyleSheet("font-size:14px;font-weight:900;color:#8A6A1E"); rv.addWidget(sl)
         from PySide6.QtWidgets import QGridLayout as _GL
         sens = _GL(); sens.setHorizontalSpacing(8); sens.setVerticalSpacing(6)     # 100.41.0: صفين (بصف واحد كان النص ينقص لما النافذة تصغر لـ 1366)
         for n_, (k, (t, sub)) in enumerate(SENSITIVE.items()):

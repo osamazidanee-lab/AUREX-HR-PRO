@@ -264,7 +264,8 @@ class _RowsView(QWidget):
         line = QColor(255, 255, 255, 22) if dk else QColor("#EEF0F5")
         r = QRectF(self.rect()); rh = 26.0; n = max(1, int(r.height() // rh))
         if not self.rows:
-            p.setFont(_font(12, False)); p.setPen(mute); p.drawText(r, Qt.AlignCenter, T(self.empty)); p.end(); return
+            # 100.41.0 فحص الواجهة: الرسالة الطويلة («اعتماد الإضافي غير مفعّل…») بتلفّ لسطرين بدل ما تنقص من الطرفين
+            p.setFont(_font(12, False)); p.setPen(mute); p.drawText(r.adjusted(6, 0, -6, 0), int(Qt.AlignCenter | Qt.TextWordWrap), T(self.empty)); p.end(); return
         lead, trail = (Qt.AlignRight, Qt.AlignLeft) if rtl else (Qt.AlignLeft, Qt.AlignRight)
         show = self.rows[:n - 1] if len(self.rows) > n else self.rows
         for k, (text, right, tint) in enumerate(show):
@@ -464,10 +465,17 @@ def _tr_num(s):
     s = str(s or "")
     if i18n.get_lang() != "en":
         return s
+    import re
+    nums = re.findall(r"\d[\d\-:/.]*", s)
+    if nums and i18n._AR.search(s):                         # «موعد الصرف 2026-12-28»: الرقم/التاريخ مكان %s بالقاموس (قبل الترجمة كلمة بكلمة)
+        pat = re.sub(r"\d[\d\-:/.]*", "%s", s); t = i18n.T(pat)
+        if t != pat and t.count("%s") == len(nums):
+            return t % tuple(nums)
     try:
-        return i18n.tr(s)
+        out = i18n.tr(s)
     except Exception:
         return s
+    return out
 
 
 # ======================================================================= اللوحة الحرّة
@@ -550,13 +558,13 @@ class BoardView(QWidget):
 def _qss():
     dk = _dark(); bg, ink, line, soft = ("#0F172A", "#F1F5F9", "#334155", "#1E293B") if dk else ("#FFFFFF", "#141B3A", "#E6DCC3", "#F6F1E3")
     return ("QDialog{background:%(bg)s}QDialog QLabel{background:transparent;color:%(ink)s}"
-            "QLabel#sch{font-size:14px;font-weight:900}QLabel#schint{color:#8A8FA3;font-size:12px}"
+            "QLabel#sch{font-size:14px;font-weight:900}QLabel#schint{color:%(hint)s;font-size:12px;font-weight:600}"
             "QPushButton#scopt{background:%(soft)s;color:%(ink)s;border:1.5px solid transparent;border-radius:11px;padding:6px 14px;font-weight:800;font-size:13px}"
             "QPushButton#scopt:checked{background:#141B3A;color:#F3D98B}"
             "QPushButton#scic{background:%(soft)s;border:2px solid transparent;border-radius:12px}QPushButton#scic:checked{border:2px solid %(ink)s}"
             "QPushButton#scgold{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none;border-radius:12px;padding:9px 20px;font-weight:900;font-size:14px}"
             "QPushButton#scbtn{background:%(bg)s;color:%(ink)s;border:1.5px solid %(line)s;border-radius:12px;padding:8px 16px;font-weight:800}"
-            "QFrame#scprev{background:%(soft)s;border-radius:18px}QFrame#scdark{background:#0B1430;border-radius:16px}QFrame#sclight{background:#FBF7EC;border:1px solid #E6DCC3;border-radius:16px}") % {"bg": bg, "ink": ink, "line": line, "soft": soft}
+            "QFrame#scprev{background:%(soft)s;border-radius:18px}QFrame#scdark{background:#0B1430;border-radius:16px}QFrame#sclight{background:#FBF7EC;border:1px solid #E6DCC3;border-radius:16px}") % {"bg": bg, "ink": ink, "line": line, "soft": soft, "hint": "#B4BDCC" if dk else "#475569"}
 
 
 class ShortcutDialog(QDialog):
@@ -630,7 +638,8 @@ class ShortcutDialog(QDialog):
         pv = QFrame(); pv.setObjectName("scprev"); pl = QVBoxLayout(pv); pl.setContentsMargins(18, 16, 18, 16); pl.setSpacing(10)
         a = QLabel(T("معاينة")); a.setObjectName("sch"); a.setAlignment(Qt.AlignCenter); pl.addWidget(a)
         b1 = QLabel(T("بالوضع النهاري:")); b1.setObjectName("schint"); b1.setAlignment(Qt.AlignCenter); pl.addWidget(b1)
-        lf = QFrame(); lf.setObjectName("sclight"); ll = QVBoxLayout(lf); ll.setContentsMargins(16, 12, 16, 12); self.pv_light = _PreviewHost(False); ll.addWidget(self.pv_light, 0, Qt.AlignHCenter)
+        lf = QFrame(); lf.setObjectName("sclight"); lf.setProperty("royal_fixed", True)          # معاينة النهاري بتضل فاتحة حتى بالوضع الليلي
+        lf.setStyleSheet("QFrame#sclight{background:#FBF7EC;border:1px solid #E6DCC3;border-radius:16px}"); ll = QVBoxLayout(lf); ll.setContentsMargins(16, 12, 16, 12); self.pv_light = _PreviewHost(False); ll.addWidget(self.pv_light, 0, Qt.AlignHCenter)
         pl.addWidget(lf, 0, Qt.AlignHCenter)
         b2 = QLabel(T("بالوضع الليلي:")); b2.setObjectName("schint"); b2.setAlignment(Qt.AlignCenter); pl.addWidget(b2)
         dk = QFrame(); dk.setObjectName("scdark"); dl = QVBoxLayout(dk); dl.setContentsMargins(16, 12, 16, 12); self.pv_dark = _PreviewHost(True); dl.addWidget(self.pv_dark, 0, Qt.AlignHCenter)
@@ -638,11 +647,17 @@ class ShortcutDialog(QDialog):
         h3 = QLabel(T("بتقدر تجمع أكثر من أيقونة بمجلد واحد بالسحب فوق بعض بوضع التعديل")); h3.setObjectName("schint"); h3.setWordWrap(True); h3.setAlignment(Qt.AlignCenter)
         pl.addWidget(h3); pl.addStretch(); root.addWidget(pv, 2)
         self.removed = False; self._preview()
+        # 100.41.0 فحص الواجهة: الارتفاع على قد المحتوى (بـ600 كانت آخر 3 قوائم تنعصر وتنقص نصوصها) وضمن شاشة 1366×768
+        from PySide6.QtWidgets import QApplication
+        scr = (parent.screen() if parent is not None else None) or QApplication.primaryScreen()
+        hmax = scr.availableGeometry().height() - 40 if scr is not None else 720
+        need = min(max(600, root.sizeHint().height()), hmax); self.setMinimumSize(860, need); self.resize(max(860, self.width()), need)
 
     def _opts(self, lay, options, field):
         grp = QButtonGroup(self)
         for k, t in options:
             b = QPushButton(T(t)); b.setObjectName("scopt"); b.setCheckable(True); b.setChecked(self.spec[field] == k); b.setCursor(Qt.PointingHandCursor)
+            b.setMinimumWidth(b.sizeHint().width())          # 100.41.0: ما ينضغط النص («Rounded square» كان ينقص)
             b.clicked.connect(lambda _=False, x=k: self._put(field, x)); grp.addButton(b); lay.addWidget(b)
 
     def _name_edit(self, _t):

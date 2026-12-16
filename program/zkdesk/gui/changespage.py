@@ -11,7 +11,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QDate, QDateTime, QRectF, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCompleter, QDateEdit, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QCompleter, QDateEdit, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout,
                                QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QStyledItemDelegate,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -84,6 +84,11 @@ class ValueDelegate(QStyledItemDelegate):
         p.restore()
 
 
+def _lead():
+    """محاذاة «بداية السطر» ثابتة حسب لغة الواجهة — بدونها النص الإنجليزي/الأرقام بالواجهة العربية بيروح لليسار."""
+    return Qt.AlignAbsolute | (Qt.AlignRight if QApplication.layoutDirection() == Qt.RightToLeft else Qt.AlignLeft)
+
+
 def _emp_text(r):
     if r.get("emp_name"):
         return "%s (%s)" % (r["emp_name"], r.get("emp_code") or "")
@@ -92,7 +97,7 @@ def _emp_text(r):
 
 def row_cells(r, mask):
     ts = str(r["ts"])
-    return ("%s/%s %s" % (ts[8:10], ts[5:7], ts[11:16]) if len(ts) >= 16 else ts, r["usr"], r["pc"], _emp_text(r), T(changelog.TYPE_SHORT.get(r["entity"], r["type"])), r["field"],
+    return ("%s/%s %s" % (ts[8:10], ts[5:7], ts[11:16]) if len(ts) >= 16 else ts, r["usr"], r["pc"], _emp_text(r), T(changelog.TYPE_SHORT.get(r["entity"], r["type"])), T(r["field"] or ""),
             mask(r, r["old_val"]) or "—", mask(r, r["new_val"]) or "—", r["reason"])
 
 
@@ -119,7 +124,7 @@ def _put(t, rows, mask, start):
                 it.setForeground(QBrush(QColor(red))); it.setFont(strike)
             elif j == C_NEW and c != "—":
                 it.setForeground(QBrush(QColor(green))); it.setFont(bold)
-            if j in (C_OLD, C_NEW, 5, 8) and c:
+            if j in (C_OLD, C_NEW, 3, 5, 8) and c:              # 3: اسم الموظف المختصر بالجدول — الكامل بالتلميح
                 it.setToolTip(str(full[j]))
             if r.get("undone") or r.get("undo_of"):
                 if j == 0:
@@ -268,6 +273,7 @@ class ChangesPage(Page):
                                         ("ts", "الوقت"), ("reason", "السبب"))):
             c = QLabel(T(cap)); c.setStyleSheet("font-size:11px;font-weight:700;color:#64748B"); g.addWidget(c, i, 0, Qt.AlignTop)
             v = QLabel("—"); v.setWordWrap(True); v.setStyleSheet("font-size:12px;font-weight:900;color:#0B1B3F"); v.setTextFormat(Qt.RichText)
+            v.setAlignment(_lead() | Qt.AlignTop)          # 100.41.0 فحص الواجهة: «sara» و«192.0.2.2» كانوا يروحوا للطرف الثاني بالعربي
             v.setTextInteractionFlags(Qt.TextSelectableByMouse); g.addWidget(v, i, 1); self.dv[key] = v
         p.body.addLayout(g)
         p.body.addStretch()
@@ -292,8 +298,9 @@ class ChangesPage(Page):
         old, new = mask(r, r["old_val"]) or "—", mask(r, r["new_val"]) or "—"
         esc = lambda s: str(s).replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
         self.dv["emp"].setText(esc(_emp_text(r)))
-        self.dv["what"].setText("%s<br><span style='color:%s;text-decoration:line-through'>%s</span> &larr; <span style='color:%s'>%s</span>"
-                                % (esc(r["field"]), red, esc(old), green, esc(new)))
+        arrow = "&larr;" if QApplication.layoutDirection() == Qt.RightToLeft else "&rarr;"    # السهم من القديم للجديد بالاتجاهين
+        self.dv["what"].setText("%s<br><span style='color:%s;text-decoration:line-through'>%s</span> %s <span style='color:%s'>%s</span>"
+                                % (esc(T(r["field"] or "")), red, esc(old), arrow, green, esc(new)))
         self.dv["type"].setText(esc(T(r["type"])))
         self.dv["usr"].setText(esc(r["usr"] or "—")); self.dv["pc"].setText(esc(r["pc"] or "—")); self.dv["ts"].setText(esc(r["ts"]))
         rs = esc(r["reason"] or "—")
@@ -470,7 +477,7 @@ class EmpChangesWidget(QWidget):
         for c, w in ((0, 96), (1, 84), (2, 110), (4, 84)):
             hh.setSectionResizeMode(c, QHeaderView.Interactive); self.t.setColumnWidth(c, w)
         v.addWidget(self.t, 1)
-        self.info = QLabel(""); self.info.setObjectName("hint"); v.addWidget(self.info)
+        self.info = QLabel(""); self.info.setObjectName("chint"); v.addWidget(self.info)
         self.pager = _Pager(self, self.t, self.info)
         self._done = False
 
@@ -493,7 +500,8 @@ class PunchEditDialog(QDialog):
         super().__init__(parent); self.mode, self.punch = mode, punch
         title = T("تعديل بصمة") if mode == "edit" else T("حذف بصمة")
         self.setWindowTitle(title); f = rtl_form(QFormLayout(self))
-        f.addRow(dialog_header(title, "finger", "#0ea5e9", "#2563EB", "%s — %s" % (name, str(punch["ts"])[:16])))
+        # \u2066…\u2069: التاريخ معزول باتجاه يسار→يمين (كان يطلع «15-12-2026» مقلوب جنب الاسم العربي)
+        f.addRow(dialog_header(title, "finger", "#0ea5e9", "#2563EB", "%s — \u2066%s\u2069" % (name, str(punch["ts"])[:16])))
         from .. import punchkinds as PK
         if mode == "edit":
             self.when = QDateTimeEdit(QDateTime.fromString(str(punch["ts"])[:19], "yyyy-MM-dd HH:mm:ss")); self.when.setCalendarPopup(True)
@@ -504,8 +512,10 @@ class PunchEditDialog(QDialog):
         self.reason = QComboBox(); self.reason.setEditable(True); self.reason.addItem(""); [self.reason.addItem(T(x)) for x in REASONS]
         self.reason.lineEdit().setPlaceholderText(T("اكتب السبب (إجباري)")); self.reason.setMinimumWidth(320)
         f.addRow(T("السبب"), self.reason)
-        note = QLabel(T("التعديل بينسجّل بسجل التعديلات باسمك واسم جهازك، وبتقدر ترجّعه من هناك.")); note.setWordWrap(True); note.setObjectName("hint"); f.addRow(note)
+        note = QLabel(T("التعديل بينسجّل بسجل التعديلات باسمك واسم جهازك، وبتقدر ترجّعه من هناك.")); note.setWordWrap(True); note.setObjectName("pehint"); note.setStyleSheet("color:%s" % ("#A7B1C2" if getattr(theme, "DARK", False) else "#475569")); f.addRow(note)
         self.bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); self.bb.accepted.connect(self._ok); self.bb.rejected.connect(self.reject); f.addRow(self.bb)
+        if mode != "edit":                                   # نافذة الحذف: الزر بيقول «حذف» مش «حفظ»
+            self.bb.button(QDialogButtonBox.Save).setText(T("حذف"))
         self.reason.currentTextChanged.connect(self._check); self._check()
 
     def _check(self, *_):

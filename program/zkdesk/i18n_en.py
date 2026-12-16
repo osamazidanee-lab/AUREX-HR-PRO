@@ -5082,3 +5082,14 @@ for _l in _P10041_XREV.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0: فحص الواجهة للشاشات الجديدة (نصوص كانت تطلع عربي بالإنجليزي)
+_P10041_UISWEEP = """
+٤ · بيانات حسّاسة (منفصلة عن الأقسام)|4 · Sensitive data (separate from sections)
+إظهار كلمة السر|Show password
+%s · %s موظف|%s · %s employees
+"""
+for _l in _P10041_UISWEEP.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

@@ -33,14 +33,14 @@ def _qss():
             "QPushButton#ddx:hover{background:rgba(255,255,255,40)}"
             "QFrame#ddcard{background:%(card)s;border:1px solid %(line)s;border-radius:16px}"
             "QFrame#ddcard QLabel{background:transparent}"
-            "QLabel#ddsec{color:#A1700F;font-size:14.5px;font-weight:900}"
+            "QLabel#ddsec{color:%(gold)s;font-size:14.5px;font-weight:900}"
             "QLabel#ddk{color:%(mut)s;font-size:12.5px;font-weight:700}QLabel#ddv{color:%(ink)s;font-size:13.5px;font-weight:900}"
             "QFrame#ddline{background:%(line)s;max-height:1px;min-height:1px}"
             "QPushButton#ddbtn{background:transparent;color:%(ink)s;border:1.5px solid #D9B762;border-radius:12px;padding:9px 14px;font-size:13.5px;font-weight:900}"
             "QPushButton#ddbtn:hover{background:rgba(233,196,106,40)}QPushButton#ddbtn:disabled{color:#94A3B8;border-color:%(line)s}"
             "QPushButton#ddmain{background:#141B3A;color:#F3D98B;border:none;border-radius:12px;padding:9px 14px;font-size:13.5px;font-weight:900}"
             "QPushButton#ddmain:disabled{background:#475569;color:#CBD5E1}"
-            "QLabel#ddchip{border-radius:9px;padding:2px 9px;font-size:12px;font-weight:900}") % {"bg": bg, "card": card, "line": line, "ink": ink, "mut": mut}
+            "QLabel#ddchip{border-radius:9px;padding:2px 9px;font-size:12px;font-weight:900}") % {"bg": bg, "card": card, "line": line, "ink": ink, "mut": mut, "gold": "#E9C46A" if dk else "#8A5A06"}
 
 
 class _Card(QFrame):
@@ -55,7 +55,9 @@ class _Card(QFrame):
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 3, 0, 3); h.setSpacing(10)
         k = QLabel(T(key)); k.setObjectName("ddk"); h.addWidget(k)
         v = QLabel(str(val)); v.setObjectName("ddv"); v.setTextInteractionFlags(Qt.TextSelectableByMouse); v.setWordWrap(True)
-        v.setAlignment(Qt.AlignTrailing | Qt.AlignVCenter)
+        # 100.41.0 فحص الواجهة: محاذاة ثابتة لآخر السطر — القيم العربية بالواجهة الإنجليزية (والعكس) كانت تلزق بالعنوان
+        from PySide6.QtWidgets import QApplication
+        v.setAlignment(Qt.AlignAbsolute | Qt.AlignVCenter | (Qt.AlignLeft if QApplication.layoutDirection() == Qt.RightToLeft else Qt.AlignRight))
         if color:
             v.setStyleSheet("color:%s" % color)
         h.addWidget(v, 1); self.rows.addWidget(w)
@@ -149,7 +151,7 @@ class EmpDutyDialog(QDialog):
         c1.row("آخر بصمة", dev(l_) if l_ else "—")
         c1.row("ساعات لحد هلق", _hm(info.get("hours_sec")))
         late = info.get("late") or 0
-        c1.row("تأخير اليوم", (T("%d دقيقة") % late) if late else T("لا يوجد"), amber if late else green)
+        c1.row("تأخير اليوم", (T("%d د") % late) if late else T("لا يوجد"), amber if late else green)
         if info.get("punches"):
             dk = _dark()
             cin = ("#4ADE80", "#14352A") if dk else ("#047857", "#ECFDF5")
@@ -173,9 +175,9 @@ class EmpDutyDialog(QDialog):
         c3 = _Card("cal", "هالشهر"); m = info.get("month")
         if m is not None:
             c3.row("أيام الحضور", T("%d من %d") % (m["present"], m["work_days"]))
-            c3.row("مرات التأخير", ("%d (%s)" % (m["late_days"], T("%d دقيقة") % m["late_min"])) if m["late_days"] else "0")
+            c3.row("مرات التأخير", ("%d (%s)" % (m["late_days"], T("%d د") % m["late_min"])) if m["late_days"] else "0")
         if info.get("ot_hours") is not None:
-            c3.row("إضافي معتمد", T("%s ساعة") % ("%g" % info["ot_hours"]))
+            c3.row("إضافي معتمد", T("%s س") % ("%g" % info["ot_hours"]))
         it = info.get("item") or {}
         if it.get("limit"):
             c3.row("ساعات الشهر", "%s / %s" % (_hm(float(it.get("month_hours") or 0) * 3600), _hm(float(it["limit"]) * 3600)))

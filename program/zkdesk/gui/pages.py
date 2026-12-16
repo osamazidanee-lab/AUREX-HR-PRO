@@ -1,8 +1,8 @@
 """صفحات البرنامج الزجاجية: لوحة التحكم، الموظفون، الأقسام، الورديات، الأجهزة، الحضور والتقارير، الرواتب."""
 import base64, os
 from datetime import date, datetime, timedelta
-from PySide6.QtCore import QDate, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
-from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTextDocument
+from PySide6.QtCore import QDate, QEvent, QObject, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QFontMetrics, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTextDocument
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
@@ -961,6 +961,39 @@ def _changed_only(old, new):
     return {k: v for k, v in new.items() if k not in old or not _same_val(old.get(k), v)}
 
 
+class _NavFitter(QObject):
+    def eventFilter(self, o, e):
+        if e.type() == QEvent.Resize:
+            _fit_empnav_rows(o)
+        return False
+
+
+def _fit_empnav(nav):
+    """100.41.0 فحص الواجهة: شريط تبويبات ملف الموظف — كل التبويبات ظاهرة على شاشة 768 (كان آخر تبويبين ومنهم «التعديلات»
+    تحت الحافة وما في مسطرة)، والعرض على قد أطول اسم بالإنجليزي (كان «Address and emergency cont» ومسطرة أفقية)."""
+    nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); nav.setTextElideMode(Qt.ElideRight)
+    f = QFont(nav.font()); f.setBold(True); fm = QFontMetrics(f)
+    longest = max([fm.horizontalAdvance(nav.item(i).text()) for i in range(nav.count())] or [0])
+    nav.setFixedWidth(max(220, min(300, longest + 28 + 16 + 8 + 16 + 12)))
+    for i in range(nav.count()):
+        nav.item(i).setToolTip(nav.item(i).text())
+    nav._fitter = _NavFitter(nav); nav.installEventFilter(nav._fitter); _fit_empnav_rows(nav)
+
+
+def _fit_empnav_rows(nav):
+    n = nav.count()
+    if not n or nav.height() < 50:
+        return
+    per = (nav.height() - 20) // n - 2                    # الحشوة 8+8 والإطار، ومسافة 1px حول كل سطر
+    h = max(24, min(42, per - 4)); m = 2 if h >= 38 else max(0, min(2, (per - h) // 2))
+    key = (h, m)
+    if getattr(nav, "_fit_key", None) == key:
+        return
+    nav._fit_key = key
+    nav.setIconSize(QSize(28, 28) if h >= 38 else QSize(max(16, h - 12), max(16, h - 12)))
+    nav.setStyleSheet("QListWidget#empnav::item{height:%dpx;margin:%dpx 0}" % (h, m))
+
+
 class EmployeeDialog(QDialog):
     METHODS = (("finger", "بصمة إصبع"), ("palm", "بصمة كف"), ("password", "كلمة مرور"), ("card", "بطاقة"), ("face", "وجه"))
 
@@ -1231,6 +1264,7 @@ class EmployeeDialog(QDialog):
 
     def _sidebar_end(self, nav, stack):
         nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
+        _fit_empnav(nav)
         t = QTimer(self); t.setInterval(700); t.timeout.connect(self._fill_calc); t.start(); self._fill_calc()
 
     def _fill_calc(self):

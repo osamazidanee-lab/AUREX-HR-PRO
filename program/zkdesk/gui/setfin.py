@@ -6,6 +6,7 @@
 import json
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QDoubleSpinBox, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QSizePolicy, QSpinBox, QTableWidget,
                                QVBoxLayout, QWidget)
@@ -108,15 +109,34 @@ def _pair(*ws):
 
 
 class _Chips(QWidget):
-    """أزرار اختيار متعدد (كبسولات) — لطرق الدفع وللأدوار."""
+    """أزرار اختيار متعدد (كبسولات) — لطرق الدفع وللأدوار.
+    100.41.0 فحص الواجهة: عدد الأعمدة بيقل لحاله لما المكان يضيق (أسماء الأدوار بالإنجليزي أطول وكانت تعمل مسطرة أفقية)."""
     def __init__(self, items, chosen, fixed=(), cols=3):
-        super().__init__(); self.btns = {}
-        g = QGridLayout(self); g.setContentsMargins(0, 0, 0, 0); g.setSpacing(6)
+        super().__init__(); self.btns = {}; self.cols = self.max_cols = cols
+        g = self.g = QGridLayout(self); g.setContentsMargins(0, 0, 0, 0); g.setSpacing(6)
         for n, (k, lab) in enumerate(items):
             b = QPushButton(T(lab)); b.setCheckable(True); b.setChecked(k in chosen or k in fixed); b.setCursor(Qt.PointingHandCursor)
             b.setEnabled(k not in fixed); b.setProperty("royal_fixed", True); b.setObjectName("chip")
-            b.toggled.connect(lambda *_: self._paint()); self.btns[k] = b; g.addWidget(b, n // cols, n % cols)
-        self._paint()
+            b.toggled.connect(lambda *_: self._paint()); self.btns[k] = b
+        self._paint(); self._place(cols); self.setMinimumWidth(self._cell())   # حدّ أدنى صريح = كبسولة وحدة (مش 4 جنب بعض)
+
+    def _place(self, cols):
+        self.cols = cols
+        for b in self.btns.values():
+            self.g.removeWidget(b)
+        for c in range(self.max_cols):
+            self.g.setColumnStretch(c, 1 if c < cols else 0)
+        for n, b in enumerate(self.btns.values()):
+            self.g.addWidget(b, n // cols, n % cols)
+
+    def _cell(self):
+        return max([b.sizeHint().width() for b in self.btns.values()] or [80])
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e)
+        fit = max(1, min(self.max_cols, (self.width() + 6) // (self._cell() + 6)))
+        if fit != self.cols:
+            self._place(fit)
 
     def _paint(self):
         dk = _dark()
@@ -149,7 +169,7 @@ def make_finance(win, repo, changed):
     w.cur_name = QLineEdit(s["currency_name"]); w.cur_name.setPlaceholderText(T("شيكل")); w.cur_name.setMaximumWidth(90)
     w.cur_sub = QLineEdit(s["currency_sub"]); w.cur_sub.setPlaceholderText(T("أغورة")); w.cur_sub.setMaximumWidth(84)
     w.bank_cur = _combo([(c, c) for c in bankfile.CURRENCIES], s["bank_currency"], 90)
-    w.rnd = _combo([("بلا تقريب", 0.0)] + [("لأقرب %s" % ("%g" % x if x >= 0.1 else "%.2f" % x), x) for x in finrules.ROUND_STEPS[1:]], s["net_round"], 140)
+    w.rnd = _combo([("بلا تقريب", 0.0)] + [(T("لأقرب %s") % ("%g" % x if x >= 0.1 else "%.2f" % x), x) for x in finrules.ROUND_STEPS[1:]], s["net_round"], 140)
     w.fy = _combo([(m, i + 1) for i, m in enumerate(finrules.MONTHS_AR)], s["fiscal_start"], 140)
     w.cycle = _combo([(t, k) for k, t in finrules.PAY_CYCLES], s["pay_cycle_default"], 110)
     w.payday = QSpinBox(); w.payday.setRange(0, 31); w.payday.setSpecialValueText(T("يوم 28")); w.payday.setPrefix(T("يوم ")); w.payday.setValue(s["pay_day_default"])
@@ -292,8 +312,10 @@ class RepItem(QPushButton):
         col = replayout.GROUP_COL.get(r[2], "#475569"); dk = _dark()
         from . import theme
         pill = QLabel(self.sub_); pill.setAttribute(Qt.WA_TransparentForMouseEvents)
+        base = QColor("#1A2131" if dk else "#FBF4E2"); cc = QColor(col); k = 34 / 255.0     # 100.41.0: التباين محسوب فوق الخلفية الفعلية (اللون الشفاف فوق البطاقة)
+        under = QColor(*(int(getattr(base, f)() * (1 - k) + getattr(cc, f)() * k) for f in ("red", "green", "blue"))).name()
         pill.setStyleSheet("border-radius:9px;padding:2px 8px;font-weight:900;font-size:11.5px;color:%s;background:%s" % (
-            col if not dk else theme.fit(col, "#111827", 4.6), _sc()._tint(col, 34)))
+            theme.fit(col, under, 5.6), _sc()._tint(col, 34)))
         sub.addWidget(pill)
         self.setMinimumHeight(56)
         self.setStyleSheet("QPushButton#repitem{background:transparent;border:none;border-radius:14px;text-align:right}"

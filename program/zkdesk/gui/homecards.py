@@ -1186,8 +1186,10 @@ class DutyShow(QFrame):
         self.board = DeptBoard(); self.board.clicked.connect(self._click); v.addWidget(self.board, 1)
         self.grid.flash = self.board.flash = self.flash
         self._v = v
-        f = QHBoxLayout(); f.setSpacing(10)
-        self.pg = QLabel(""); self.pg.setObjectName("showpage"); f.addWidget(self.pg)
+        # 100.41.0 فحص الواجهة: سطر الملاحظة تحت اللوحة بحاوية لحاله — بيختفي لما المكان ما بيكفّي (كان ينكتب فوق بطاقات
+        # الموظفين مع شريط الأقسام أو بوضع تعديل الشاشة)، والنص الطويل بيتختصر بـ«…» بدل ما يطلع برّا الحافة.
+        self.footw = QWidget(); self.footw.setObjectName("showfootw"); f = QHBoxLayout(self.footw); f.setContentsMargins(0, 0, 0, 0); f.setSpacing(10)
+        self.pg = ElideLabel(""); self.pg.setObjectName("showpage"); self.pg.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); f.addWidget(self.pg, 1)
         self.foot = _ShowFoot(self.grid); f.addWidget(self.foot, 1)
         self.b_size = QPushButton("▦"); self.b_size.setObjectName("showctl"); self.b_size.setCursor(Qt.PointingHandCursor); self.b_size.setToolTip(T("بطاقات صغيرة / كبيرة"))
         self.b_size.clicked.connect(self._toggle_size); f.addWidget(self.b_size)
@@ -1195,7 +1197,7 @@ class DutyShow(QFrame):
         for b, tip in ((self.b_prev, "السابق"), (self.b_pause, "إيقاف مؤقت"), (self.b_next, "التالي")):   # 100.31.3: «السابق» أولاً فيأتي على اليسار بالإنجليزي وعلى اليمين بالعربي
             b.setObjectName("showctl"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip)); f.addWidget(b)
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
-        v.addLayout(f)
+        v.addWidget(self.footw); self._tight = None
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
         self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل قسم يتقلّب لحاله إذا زاد عن خاناته")) if (self.view == "dept" and self._dmode() == "classic") else None)
         self.set_view("dept")
@@ -1297,9 +1299,22 @@ class DutyShow(QFrame):
             b.setVisible(b is cur)
         for w in (self.foot, self.b_size, self.b_next, self.b_pause, self.b_prev):
             w.setVisible(not dept)
+        self._fit_foot()
         self._apply()
         if user:
             self.view_changed.emit(self.view)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit_foot()
+
+    def _fit_foot(self):
+        """بعرض الأقسام: لو مجموع الأجزاء (مع سطر الملاحظة) أطول من اللوحة، الملاحظة بتختفي والمسافات بتصغر شوي."""
+        v = self._v; dept = self.view == "dept"
+        v.setSpacing(10); v.setContentsMargins(18, 14, 18, 12); self.footw.setVisible(True); v.invalidate()
+        tight = dept and v.minimumSize().height() > self.height()
+        if tight:
+            v.setSpacing(6); v.setContentsMargins(18, 10, 18, 8); self.footw.setVisible(False)
+        self._tight = tight
 
     def _toggle_size(self):
         g = self.grid; g.compact = not g.compact; g.page = 0; g.resizeEvent(None) if False else g.resize(g.size() + __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.resize(g.size() - __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.update()

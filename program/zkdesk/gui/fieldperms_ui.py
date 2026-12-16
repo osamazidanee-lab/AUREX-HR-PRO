@@ -11,6 +11,16 @@ from . import theme
 GOLD, GOLD_BG, INK = "#8A6A1E", "#FBF3DC", "#0F172A"
 
 
+_MARKS = {}
+
+
+def _mark_pix(st):
+    if st not in _MARKS:
+        name, col = (("ban", "#DC2626"), ("lock", "#D97706"), ("check", "#16A34A"))[st]
+        _MARKS[st] = theme.icon(name, col).pixmap(20, 20)
+    return _MARKS[st]
+
+
 class FieldGrid(QWidget):
     """levels: الدرجات الحالية · base: الافتراضي (من الصلاحيات العامة) · touched: الحقول اللي إلها إعداد خاص.
     channel=True: قناة تقارير (تيليجرام) — بلا «تعديل»."""
@@ -22,7 +32,7 @@ class FieldGrid(QWidget):
         self.base = dict(base or {k: FP._cap(k, FP.EDIT) for k in FP.KEYS})
         self.vals = dict(self.base); self.vals.update(levels or {})
         self.touched = set(touched)
-        self.groups, self.marks = {}, {}
+        self._groups, self.marks, self._gw = {}, {}, None
         v = QVBoxLayout(self); v.setContentsMargins(6, 8, 6, 6); v.setSpacing(8)
         intro = QLabel(T("لكل حقل: «مخفي» ما بيطلع بالشاشة ولا بالتقارير ولا بالتصدير ولا بالجوال، «مقنّع» بيطلع ••••، «عرض» قراءة بس، «تعديل» كامل."))
         intro.setWordWrap(True); intro.setStyleSheet("color:#475569;font-weight:700"); v.addWidget(intro)
@@ -45,33 +55,53 @@ class FieldGrid(QWidget):
         if not channel:
             top.addWidget(self.copy_from); top.addWidget(cb)
         v.addLayout(top)
-        gw = QWidget(); gw.setObjectName("fpgrid")
+        # 100.41.0 فحص الواجهة: جدول الحقول (500+ خانة) بينبني أول ما التبويب يبيّن، مش مع فتح نافذة المستخدم (كان ~200ms زيادة)
+        self._sc = QScrollArea(); self._sc.setWidgetResizable(True); self._sc.setFrameShape(QScrollArea.NoFrame); v.addWidget(self._sc, 1)
+        self.chip = QLabel(); self.chip.setWordWrap(True)
+        self.chip.setStyleSheet("background:#FEF3C7;color:#92400E;border-radius:12px;padding:8px 12px;font-weight:800")
+        v.addWidget(self.chip)
+        self._sync()
+
+    @property
+    def groups(self):
+        if self._gw is None:
+            self._build()
+        return self._groups
+
+    def showEvent(self, e):
+        if self._gw is None:
+            self._build()
+        super().showEvent(e)
+
+    def _build(self):
+        channel = self.channel
+        gw = QWidget(); gw.setObjectName("fpgrid"); self._gw = gw
         gw.setStyleSheet("QWidget#fpgrid QRadioButton::indicator{width:16px;height:16px;border-radius:10px;border:2px solid #94A3B8;background:#FFFFFF}"
-                         "QWidget#fpgrid QRadioButton::indicator:checked{border:5px solid #C99A2E;background:#FFFFFF}"
-                         "QWidget#fpgrid QRadioButton::indicator:disabled{border:2px dashed #CBD5E1;background:#F1F5F9}")
+                         "QWidget#fpgrid QRadioButton::indicator:checked{width:10px;height:10px;border:5px solid #C99A2E;background:#FFFFFF}"   # دائرة (كانت مربّع مدوّر)
+                         "QWidget#fpgrid QRadioButton::indicator:disabled{border:2px dashed #CBD5E1;background:#F1F5F9}"
+                         # 100.41.0 فحص الواجهة: ستايل واحد للجدول بدل ستايل لكل خانة (فتح نافذة المستخدم كان أبطأ بـ200ms)
+                         "QLabel#fphead{background:%s;color:%s;font-weight:900;padding:8px 6px}"
+                         "QLabel#fpname{font-weight:800;padding:5px 4px;border-bottom:1px solid #EEF2F7}"
+                         "QWidget#fpcell{border-bottom:1px solid #EEF2F7}" % (GOLD_BG, GOLD))
         g = QGridLayout(gw); g.setHorizontalSpacing(4); g.setVerticalSpacing(0); g.setContentsMargins(0, 0, 0, 0)
         heads = [T("الحقل")] + [T(n.split(" ")[0]) for _, n in FP.LEVELS] + [T("بالتقارير والتصدير")]
         for c, h in enumerate(heads):
-            l = QLabel(h)
-            l.setStyleSheet("background:%s;color:%s;font-weight:900;padding:8px 6px" % (GOLD_BG, GOLD))
+            l = QLabel(h); l.setObjectName("fphead")
             l.setAlignment(Qt.AlignCenter if c else (Qt.AlignVCenter | Qt.AlignLeading)); g.addWidget(l, 0, c)
         for r, k in enumerate(FP.KEYS, 1):
-            name = QLabel(T(FP.LABEL[k])); name.setStyleSheet("font-weight:800;padding:5px 4px;border-bottom:1px solid #EEF2F7"); g.addWidget(name, r, 0)
-            grp = QButtonGroup(self); grp.setExclusive(True); self.groups[k] = grp
+            name = QLabel(T(FP.LABEL[k])); name.setObjectName("fpname"); g.addWidget(name, r, 0)
+            grp = QButtonGroup(self); grp.setExclusive(True); self._groups[k] = grp
             for c, (lvl, _) in enumerate(FP.LEVELS, 1):
                 rb_ = QRadioButton(); rb_.setCursor(Qt.PointingHandCursor); grp.addButton(rb_, lvl)
                 rb_.setToolTip("%s — %s" % (T(FP.LABEL[k]), T(FP.LEVEL_NAME[lvl])))
                 if lvl == FP.EDIT and (k in FP.COMPUTED or channel):
                     rb_.setEnabled(False); rb_.setToolTip(T("نتيجة حساب — ما في تعديل") if not channel else T("التقارير للقراءة بس"))
-                cell = QWidget(); cl = QHBoxLayout(cell); cl.setContentsMargins(0, 0, 0, 0); cl.addStretch(); cl.addWidget(rb_); cl.addStretch()
-                cell.setStyleSheet("border-bottom:1px solid #EEF2F7"); g.addWidget(cell, r, c)
+                cell = QWidget(); cell.setObjectName("fpcell"); cell.setAttribute(Qt.WA_StyledBackground, True); cl = QHBoxLayout(cell); cl.setContentsMargins(0, 0, 0, 0); cl.addStretch(); cl.addWidget(rb_); cl.addStretch()
+                g.addWidget(cell, r, c)
             mk = QLabel(); mk.setAlignment(Qt.AlignCenter); mk.setMinimumWidth(110); self.marks[k] = mk; g.addWidget(mk, r, len(heads) - 1)
             grp.idClicked.connect(lambda lvl, key=k: self._pick(key, lvl))
         g.setColumnStretch(0, 1)
-        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QScrollArea.NoFrame); sc.setWidget(gw); v.addWidget(sc, 1)
-        self.chip = QLabel(); self.chip.setWordWrap(True)
-        self.chip.setStyleSheet("background:#FEF3C7;color:#92400E;border-radius:12px;padding:8px 12px;font-weight:800")
-        v.addWidget(self.chip)
+        self._sc.setWidget(gw)
         self._sync()
 
     # ---------- القيم
@@ -80,20 +110,17 @@ class FieldGrid(QWidget):
         self.touched.add(key); self._sync(); self.changed.emit()
 
     def _sync(self):
-        for k, grp in self.groups.items():
+        for k, grp in self._groups.items():
             lvl = self.vals.get(k, FP.EDIT)
             if self.channel:
                 lvl = min(lvl, FP.VIEW)
             b = grp.button(lvl)
             if b is not None and not b.isChecked():
                 grp.blockSignals(True); b.setChecked(True); grp.blockSignals(False)
-            mk = self.marks[k]
-            if lvl >= FP.VIEW:
-                mk.setPixmap(theme.icon("check", "#16A34A").pixmap(20, 20)); mk.setToolTip(T("بيطلع بالقيمة الحقيقية"))
-            elif lvl == FP.MASK:
-                mk.setPixmap(theme.icon("lock", "#D97706").pixmap(20, 20)); mk.setToolTip(T("بيطلع ••••"))
-            else:
-                mk.setPixmap(theme.icon("ban", "#DC2626").pixmap(20, 20)); mk.setToolTip(T("ما بيطلع أبداً"))
+            mk = self.marks[k]; st = 2 if lvl >= FP.VIEW else (1 if lvl == FP.MASK else 0)
+            if mk.property("st") != st:                       # الأيقونة بتنرسم بس لما تتغيّر
+                mk.setProperty("st", st); mk.setPixmap(_mark_pix(st))
+                mk.setToolTip((T("ما بيطلع أبداً"), T("بيطلع ••••"), T("بيطلع بالقيمة الحقيقية"))[st])
         txt = FP.summary(self.levels())
         who = self.owner or T("هالمستخدم")
         self.chip.setText(("%s — %s" % (who, txt)) if txt else T("كل الحقول ظاهرة بقيمتها الحقيقية."))
@@ -134,7 +161,9 @@ class ChannelDialog(QDialog):
     """حقول تقارير تيليجرام: البوت بيبعت لمجموعة مش لمستخدم، فإلها إعداد لحالها (الافتراضي = كل شي ظاهر)."""
     def __init__(self, parent, repo):
         super().__init__(parent); self.repo = repo
-        self.setWindowTitle(T("حقول تقارير تيليجرام")); self.setLayoutDirection(Qt.RightToLeft)
+        self.setWindowTitle(T("حقول تقارير تيليجرام"))
+        from PySide6.QtWidgets import QApplication
+        self.setLayoutDirection(QApplication.layoutDirection())      # 100.41.0 فحص الواجهة: بالإنجليزي من اليسار (كانت مقلوبة)
         from .pages import dialog_header, fit_window
         fit_window(self, 860, 700, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 12)
