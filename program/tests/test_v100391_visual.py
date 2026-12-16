@@ -20,11 +20,26 @@ WORD = re.compile(r"[A-Za-z؀-ۿ]{3}")
 
 # ------------------------------------------------------------------ دوال الألوان
 @pytest.fixture(autouse=True)
-def _app_font():
+def _app_font(request):
     """نقيس بخط البرنامج الحقيقي (Cairo). على ويندوز بلا شاشة الخط البديل رفيع، فبيطلع التباين أقل من الحقيقي."""
     from PySide6.QtWidgets import QApplication
     from zkdesk.gui import fonts
     qa = QApplication.instance() or QApplication([])
+    cs = getattr(request.node, "callspec", None)
+    # نوافذ الاختبارات القبلها بتضل مخفية بالذاكرة؛ تبديل الثيم بيعيد رسمها كلها (الفحص الكامل كان يعلّق هون دقايق).
+    from PySide6.QtCore import QCoreApplication, QEvent
+    for x in qa.topLevelWidgets():
+        if type(x).__name__ == "MainWindow" and not x.isVisible():
+            for t in (getattr(x, "_acct_timer", None), getattr(x, "_idle_timer", None)):
+                if t is not None:
+                    t.stop()
+            x.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+    if cs is not None and cs.params.get("dark"):
+        # الوضع الليلي بيبدّل ثيم البرنامج كله؛ مع خط جديد للبرنامج كله بيعيد رسم كل نوافذ الاختبارات القبلها
+        # (الفحص الكامل كان يعلّق هون). الوضع الليلي نجح بالخطين، فبيضل على الخط الافتراضي.
+        yield
+        return
     old = qa.font(); fonts.apply(qa)
     yield
     qa.setFont(old)
