@@ -342,6 +342,13 @@ def up_to_date(db):
 
 
 def create(db, force=False):
+    """100.40.0: بمهلة SQL Server العادية حتى لو من خيط الواجهة (ترقية الجداول عند الفتح ممكن تاخد أكثر من 4 ثواني)."""
+    from . import sqlsrv
+    with sqlsrv.slow():
+        return _create_slow(db, force)
+
+
+def _create_slow(db, force=False):
     if not force and db.kind == "mssql" and up_to_date(db):
         return False
     _create(db)

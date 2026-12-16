@@ -531,6 +531,13 @@ ORDER = ("meta", "users", "departments", "shifts", "patterns", "employees", "dev
 
 
 def migrate(src, dst, progress=None, batch=500):
+    """100.40.0: النقل كله بمهلة SQL Server العادية (عملية طويلة مقصودة، حتى لو بلّشت من الواجهة)."""
+    from . import sqlsrv
+    with sqlsrv.slow():
+        return _migrate(src, dst, progress, batch)
+
+
+def _migrate(src, dst, progress=None, batch=500):
     """ينسخ كل جداول القاعدة المحلية (SQLite) كما هي إلى القاعدة الجديدة (عادة SQL Server) بنفس مفتاح التشفير،
     فالحقول المشفّرة تُنسخ بلا فك. الجداول بالهدف تُفرَّغ أولاً. يحافظ على أرقام id (IDENTITY_INSERT).
     progress(النص، النسبة 0..100). يرجع {الجدول: عدد الصفوف}."""

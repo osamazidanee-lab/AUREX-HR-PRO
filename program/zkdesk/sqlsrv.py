@@ -29,8 +29,23 @@ class PoolBusy(RuntimeError):
     """100.39.1: كل اتصالات المجمع مشغولة — رسالة عربية واضحة بدل خطأ خام بعد 30 ثانية تجمّد."""
 
 
+_SLOW = threading.local()
+
+
 def _gui():
-    return threading.current_thread() is threading.main_thread()
+    """خيط الواجهة بمهلة قصيرة — إلا جوّا slow(): تجهيز القاعدة وترقيتها والنقل بياخدوا وقت مشروع حتى لو من الواجهة."""
+    return threading.current_thread() is threading.main_thread() and not getattr(_SLOW, "n", 0)
+
+
+@contextmanager
+def slow():
+    """100.40.0: عمليات طويلة مقصودة (إنشاء/ترقية الجداول، النقل، الاسترجاع) بالمهلة العادية بدل 4 ثواني.
+    بدونها كان البرنامج يفشل يفتح على سيرفر بطيء لأن ترقية الجداول عند الفتح بتاخد أكثر من 4 ثواني."""
+    _SLOW.n = getattr(_SLOW, "n", 0) + 1
+    try:
+        yield
+    finally:
+        _SLOW.n -= 1
 
 
 def pick_driver():
@@ -364,7 +379,7 @@ class Db:
     def admin(self, seconds=ADMIN_TIMEOUT):
         """100.37.1: عملية إدارية طويلة (استرجاع نسخة/أرشفة ملايين البصمات) على الاتصال الإداري بمهلة أطول من
         20 ثانية — كانت تنقطع بالمنتصف وتتراجع على القواعد الكبيرة."""
-        with self.lock:
+        with slow(), self.lock:
             raw = self.ensure_raw()
             old = None
             if self._pool is not None:
