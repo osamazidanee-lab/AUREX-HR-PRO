@@ -3325,3 +3325,20 @@ for _l in _P391.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.39.1: تسجيل البصمة/الوجه/الكارت/كلمة المرور على الجهاز
+_P391_DEV = """
+✋ بصمة الكف: بتنسجّل من لوحة الجهاز نفسه — بروتوكول الجهاز ما بيسمح للبرنامج يفتح تسجيل الكف.|✋ Palm: enrol it on the device itself — the device protocol doesn't let the program open palm enrolment.
+مسجّل|Registered
+كلمة مرور (أرقام، لحد 8 خانات) للموظف «%s» على الجهاز:|Device password (digits, up to 8) for «%s»:
+اكتب كلمة المرور مرة ثانية للتأكيد:|Type the password again to confirm:
+رقم كارت «%s»:|Card number for «%s»:
+رقم كارت «%s» (اكتب الرقم المطبوع على الكارت، أو امسحه بقارئ كروت USB):|Card number for «%s» (type the number printed on the card, or scan it with a USB card reader):
+هاد الإصبع مسجّل أصلاً للموظف على الجهاز. بدك تمسح بصمته القديمة وتسجّلها من جديد؟|This finger is already registered on the device. Delete the old print and enrol it again?
+انلغى — البصمة القديمة بقيت زي ما هي.|Cancelled — the old print was kept.
+تم تعيين كلمة المرور على الجهاز. الموظف بيكتب رقمه على الجهاز وبيضغط OK، والجهاز بيطلب منه كلمة المرور.|Password set on the device. The employee types their ID on the device and presses OK, then the device asks for the password.
+"""
+for _l in _P391_DEV.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b

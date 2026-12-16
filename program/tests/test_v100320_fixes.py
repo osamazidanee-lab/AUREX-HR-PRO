@@ -210,7 +210,7 @@ def test_read_methods_and_devices_table(tmp_path, monkeypatch):
     monkeypatch.setattr(zkdevice, "_conn", lambda dev, factory=None: factory)
     monkeypatch.setattr(zkdevice, "_bye", lambda c: None)
     r = zkdevice.read_methods({"brand": "zkteco"}, Fk())
-    assert r["ok"] and r["users"]["1"] == {"fingers": 2, "pw": True, "card": False} and r["users"]["2"]["card"] and r["caps"]["faces_cap"] == 1000
+    assert r["ok"] and r["users"]["1"] == {"fingers": 2, "fids": [0, 1], "pw": True, "card": False} and r["users"]["2"]["card"] and r["caps"]["faces_cap"] == 1000
     rp = _repo(); rp.add_employee(code="1", name_ar="أحمد"); rp.add_employee(code="2", name_ar="سارة")
     rp.save_device(None, "بوابة", "192.0.2.1", 4370)
     pg = pages.DevicesPage(rp, None); pg.factory = Fk()

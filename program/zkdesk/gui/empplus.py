@@ -690,7 +690,8 @@ def _password_now(dlg, e, clear):
         if err or not (res or {}).get("ok"):
             dlg._en_lbl.setText("❌ " + str(err or (res or {}).get("msg") or _T("فشل"))); return
         dlg._pw.clear()
-        dlg._en_lbl.setText("✅ " + (_T("أُزيلت كلمة المرور من الجهاز.") if clear else _T("تم تعيين كلمة المرور على الجهاز.")))
+        dlg._en_lbl.setText("✅ " + (_T("أُزيلت كلمة المرور من الجهاز.") if clear else
+                                     _T("تم تعيين كلمة المرور على الجهاز. الموظف بيكتب رقمه على الجهاز وبيضغط OK، والجهاز بيطلب منه كلمة المرور.")))
         try:
             dlg.repo.audit("برنامج", "%s كلمة مرور الجهاز للموظف %s على %s" % ("إزالة" if clear else "تعيين", emp["code"], dev["name"]))
         except Exception:
@@ -698,7 +699,7 @@ def _password_now(dlg, e, clear):
     P.run_bg(dlg, lambda: zkdevice.set_device_password(dlg.repo, dev, emp, pw), done)
 
 
-def _enroll_now(dlg, e, face=False):
+def _enroll_now(dlg, e, face=False, replace=False):
     """يضع الجهاز بوضع تسجيل الإصبع المختار؛ الموظف يضع إصبعه على الجهاز (عادة 3 مرات) ثم تُعلَّم البصمة بالملف."""
     from .. import zkdevice
     from . import pages as P
@@ -712,8 +713,15 @@ def _enroll_now(dlg, e, face=False):
 
     def done(res, err):
         _busy(dlg, False)
-        if err or not (res or {}).get("ok"):
-            dlg._en_lbl.setText("❌ " + str(err or (res or {}).get("msg") or _T("فشل التسجيل")))
+        r = res or {}
+        if not err and r.get("exists"):               # 100.39.1: الإصبع مسجّل أصلاً — منسأل قبل ما نمسح القديم
+            if P.ask(dlg, _T("هاد الإصبع مسجّل أصلاً للموظف على الجهاز. بدك تمسح بصمته القديمة وتسجّلها من جديد؟")):
+                return _enroll_now(dlg, e, face, True)
+            dlg._en_lbl.setText("ℹ️ " + _T("انلغى — البصمة القديمة بقيت زي ما هي.")); return
+        if not err and r.get("unknown"):
+            dlg._en_lbl.setText("⚠️ " + str(r.get("msg"))); return
+        if err or not r.get("ok"):
+            dlg._en_lbl.setText("❌ " + str(err or r.get("msg") or _T("فشل التسجيل")))
             return
         dlg._en_lbl.setText("✅ " + _T("تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج."))
         if not face and dlg._fing and 0 <= fing < len(dlg._fing):
@@ -722,7 +730,7 @@ def _enroll_now(dlg, e, face=False):
             dlg.repo.audit("برنامج", ("تسجيل بصمة وجه للموظف %s على الجهاز %s" % (emp["code"], dev["name"])) if face else ("تسجيل بصمة (إصبع %d) للموظف %s على الجهاز %s" % (fing, emp["code"], dev["name"])))
         except Exception:
             pass
-    P.run_bg(dlg, lambda: zkdevice.enroll_employee(dlg.repo, dev, emp, fing), done)
+    P.run_bg(dlg, lambda: zkdevice.enroll_employee(dlg.repo, dev, emp, fing, replace=replace), done)
 
 
 def tab_finger(dlg, e, pg):

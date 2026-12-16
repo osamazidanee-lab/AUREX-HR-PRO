@@ -1748,6 +1748,7 @@ class DevicesPage(Page):
         mv.addLayout(mh)
         # 100.39.1: الشرح بسطر لحاله تحت (كان ينقصّ بـ «…» على شاشة 1366 وتضيع «الرقم = عدد الأصابع»)
         leg = QLabel(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); leg.setWordWrap(True); mv.addWidget(leg)
+        palm = QLabel(T("✋ بصمة الكف: بتنسجّل من لوحة الجهاز نفسه — بروتوكول الجهاز ما بيسمح للبرنامج يفتح تسجيل الكف.")); palm.setObjectName("hint"); palm.setWordWrap(True); mv.addWidget(palm)
         self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); self.meth_note.setWordWrap(True); mv.addWidget(self.meth_note)
         self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("البصمة على الجهاز")])
         self.mt.setSelectionBehavior(QTableWidget.SelectRows); self.mt.verticalHeader().setDefaultSectionSize(40)
@@ -1926,30 +1927,59 @@ class DevicesPage(Page):
         if kind == "finger":
             from PySide6.QtWidgets import QInputDialog
             names = ["إبهام اليمين", "سبابة اليمين", "وسطى اليمين", "بنصر اليمين", "خنصر اليمين", "إبهام الشمال", "سبابة الشمال", "وسطى الشمال", "بنصر الشمال", "خنصر الشمال"]
-            pick, ok = QInputDialog.getItem(self, T("بصمة إصبع"), T("أي إصبع لـ «%s»؟") % e["name"], [T(x) for x in names], 1, False)
+            # 100.39.1: الأصابع المسجّلة عليها ✓، والاختيار الافتراضي أول إصبع فاضي — قبل كان دايماً «سبابة اليمين» حتى لو
+            # مسجّلة، فالجهاز يرفض التسجيل فوقها
+            fids = set(((self._meth_cache(d["id"]).get("users") or {}).get(str(e["code"])) or {}).get("fids") or [])
+            items = [("✓ " if i in fids else "") + T(x) + ((" — " + T("مسجّل")) if i in fids else "") for i, x in enumerate(names)]
+            first = next((i for i in (1, 0, 6, 5, 2, 7, 3, 8, 4, 9) if i not in fids), 1)
+            pick, ok = QInputDialog.getItem(self, T("بصمة إصبع"), T("أي إصبع لـ «%s»؟") % e["name"], items, first, False)
             if ok:
-                self._enroll_with([T(x) for x in names].index(pick))
+                i = items.index(pick)
+                if i in fids and not ask(self, "هاد الإصبع مسجّل أصلاً. بدك تمسح بصمته القديمة وتسجّلها من جديد؟"):
+                    return
+                self._enroll_with(i, replace=i in fids)
         elif kind == "face":
-            self._enroll_with(zkdevice.FACE_ID)
+            had = str(e["code"]) in set(self._meth_cache(d["id"]).get("faces") or [])
+            self._enroll_with(zkdevice.FACE_ID, replace=had)
         elif kind == "pw":
             self.on_set_password()
         else:
             self._set_card(e, d)
 
-    def _set_card(self, e, d):
+    def _set_card(self, e, d, read=None):
         from PySide6.QtWidgets import QInputDialog
-        num, ok = QInputDialog.getText(self, T("رقم الكارت"), T("رقم كارت «%s» (قرّب الكارت من القارئ أو اكتب الرقم):") % e["name"], text=str(e.get("card_no") or ""))
+        hik = (d.get("brand") or "zkteco").strip().lower() == "hikvision"
+        if hik and read is None:                     # 100.39.1: Hikvision: الجهاز نفسه بيقرأ الكارت لما الموظف يقرّبه
+            if ask(self, "قرّب كارت «%s» من قارئ الجهاز بعد ما تضغط «نعم» (خلال 30 ثانية).\nأو اضغط «لا» لتكتب الرقم بإيدك." % e["name"]):
+                self.log_box.appendPlainText("💳 «%s»: الجهاز بيستنى الكارت — قرّبه من القارئ الآن…" % d["name"])
+
+                def got(r, err):
+                    r = r or {}
+                    if err or not r.get("ok"):
+                        self.log_box.appendPlainText("❌ %s — اكتب الرقم بإيدك." % (err or r.get("msg")))
+                    else:
+                        self.log_box.appendPlainText("✅ انقرأ الكارت: %s" % r["card"])
+                    self._set_card(e, d, r.get("card") or "")
+                return run_bg(self, lambda: zkdevice.capture_card(d, 30, self.factory), got)
+        hint = T("رقم كارت «%s»:") % e["name"] if hik else T("رقم كارت «%s» (اكتب الرقم المطبوع على الكارت، أو امسحه بقارئ كروت USB):") % e["name"]
+        num, ok = QInputDialog.getText(self, T("رقم الكارت"), hint, text=str(read or e.get("card_no") or ""))
         if not ok:
             return
         num = num.strip()
         if num and not num.isdigit():
             return say(self, "رقم الكارت أرقام فقط.", True)
+        if num and not hik and int(num) > zkdevice.CARD_MAX:
+            return say(self, "رقم الكارت أطول من اللي بيقبله الجهاز.", True)
         self.repo.update_employee(e["id"], card_no=num); self.log("جهاز: كارت الموظف %s" % e["code"])
         self.log_box.appendPlainText("💳 «%s»: إرسال الكارت للجهاز…" % e["name"])
 
         def done(res, err):
-            ok_ = not err and (res or {}).get("sent")
-            self.log_box.appendPlainText("✅ تم تسجيل الكارت" if ok_ else "❌ تعذّر الإرسال: %s" % (err or "")); self.refresh()
+            r = res or {}
+            if not err and r.get("ok", bool(r.get("sent"))):
+                self.log_box.appendPlainText("✅ تم تسجيل الكارت للموظف «%s» — بيقدر يقرّبه من الجهاز للدخول والخروج من هلق" % e["name"])
+            else:
+                self.log_box.appendPlainText("❌ الكارت انحفظ بملف الموظف بس ما وصل للجهاز: %s" % (err or r.get("msg") or ""))
+            self.refresh()
         run_bg(self, lambda: zkdevice.set_device_card(self.repo, d, dict(e, card_no=num), self.factory), done)
 
     def _quick_test(self, dev):
@@ -2155,27 +2185,43 @@ class DevicesPage(Page):
             say(self, "اضغط على أيقونة الطريقة جنب الموظف بالجدول", True); return None, None
         return d, e
 
-    def _enroll_with(self, finger):
-        d, e = self._enroll_target()
+    def _enroll_with(self, finger, replace=False, target=None):
+        d, e = target or self._enroll_target()
         if not d:
             return
-        what = "الوجه" if finger == zkdevice.FACE_ID else "الإصبع"
-        self.log_box.appendPlainText("👆 «%s»: وضع تسجيل بصمة %s للموظف «%s» — اطلب منه الوقوف أمام الجهاز الآن ..." % (d["name"], what, e["name"]))
+        if getattr(self, "_enrolling", False):       # 100.39.1: ضغطتين ورا بعض كانوا يفتحوا تسجيلين على نفس الجهاز
+            return say(self, "في تسجيل شغّال هلق — استنى يخلص.", True)
+        face = finger == zkdevice.FACE_ID
+        what = "الوجه" if face else "الإصبع"
+        self._enrolling = True
+        self.log_box.appendPlainText(("🙂 «%s»: انفتحت على الجهاز شاشة تسجيل الوجه للموظف «%s» — خلّيه يوقف قدّام الكاميرا ويتبع التعليمات على الشاشة (عندك دقيقة)…"
+                                      if face else "👆 «%s»: الجهاز بوضع تسجيل الإصبع للموظف «%s» — خلّيه يحط نفس الإصبع 3 مرات حسب تعليمات الجهاز (عندك دقيقة)…")
+                                     % (d["name"], e["name"]))
         self.log("جهاز: تفعيل بصمة %s للموظف %s" % (what, e["code"]))
 
         def done(res, err):
+            self._enrolling = False
             r = res or {}
-            if err or not r.get("ok"):
+            if not err and r.get("exists"):
+                if ask(self, "هاد الإصبع مسجّل أصلاً للموظف «%s» على الجهاز. بدك تمسح بصمته القديمة وتسجّلها من جديد؟" % e["name"]):
+                    return self._enroll_with(finger, True, (d, e))
+                return self.log_box.appendPlainText("ℹ️ انلغى — البصمة القديمة بقيت زي ما هي.")
+            if not err and r.get("unknown"):
+                self.log_box.appendPlainText("⚠️ %s" % r.get("msg"))
+            elif err or not r.get("ok"):
                 self.log_box.appendPlainText("❌ تعذّر التسجيل: %s" % (err or r.get("msg") or "لم يُرصد شيء خلال المهلة"))
+                return
             else:
-                self.log_box.appendPlainText("✅ تم تسجيل بصمة %s للموظف «%s»" % (what, e["name"]))
-                c = self._meth_cache(d["id"])
-                if finger == zkdevice.FACE_ID:
-                    c["faces"] = sorted(set(c.get("faces") or []) | {str(e["code"])})
-                else:
-                    u = (c.setdefault("users", {})).setdefault(str(e["code"]), {}); u["fingers"] = int(u.get("fingers") or 0) + 1
-                self._meth_save(d["id"], c); self._fill_methods()
-        run_bg(self, lambda: zkdevice.enroll_employee(self.repo, d, e, finger, self.factory), done)
+                self.log_box.appendPlainText("✅ تم تسجيل بصمة %s للموظف «%s» — جاهز يبصم دخول/خروج من هلق" % (what, e["name"]))
+            c = self._meth_cache(d["id"])
+            if face:
+                c["faces"] = sorted(set(c.get("faces") or []) | {str(e["code"])})
+            else:
+                u = (c.setdefault("users", {})).setdefault(str(e["code"]), {})
+                fids = sorted(set(u.get("fids") or []) | {finger}); u["fids"] = fids
+                u["fingers"] = max(len(fids), int(u.get("fingers") or 0) + (0 if replace else 1))
+            self._meth_save(d["id"], c); self._fill_methods()
+        run_bg(self, lambda: zkdevice.enroll_employee(self.repo, d, e, finger, self.factory, replace=replace), done)
 
     def on_enroll_finger(self):
         self._enroll_with(0)
@@ -2188,16 +2234,30 @@ class DevicesPage(Page):
         if not d:
             return
         from PySide6.QtWidgets import QInputDialog
-        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
+        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام، لحد 8 خانات) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
         if not ok or not pw.strip():
             return
+        pw = pw.strip()
+        if not (pw.isdigit() and len(pw) <= 8):
+            return say(self, "كلمة مرور الجهاز أرقام فقط وبحد أقصى 8 خانات.", True)
+        # 100.39.1: الكلمة مخفية وهي بتنكتب، فمنطلب كتابتها مرة ثانية — غلطة بحرف كانت تقفل الموظف برّا
+        pw2, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("اكتب كلمة المرور مرة ثانية للتأكيد:"), QLineEdit.Password)
+        if not ok:
+            return
+        if pw2.strip() != pw:
+            return say(self, "الكلمتين مش متطابقتين — ما انبعث شي للجهاز.", True)
         self.log("جهاز: ضبط كلمة مرور للموظف %s" % e["code"])
 
         def done(res, err):
             r = res or {}
             ok = not err and r.get("ok")
-            self.log_box.appendPlainText("✅ ضُبطت كلمة مرور الجهاز للموظف «%s»" % e["name"] if ok else "❌ تعذّر ضبط كلمة المرور: %s" % (err or r.get("msg")))
-        run_bg(self, lambda: zkdevice.set_device_password(self.repo, d, e, pw.strip(), self.factory), done)
+            if ok:
+                self.log_box.appendPlainText("✅ ضُبطت كلمة مرور الجهاز للموظف «%s».\n   على الجهاز: بيكتب رقمه «%s» وبيضغط OK، والجهاز بيطلب منه كلمة المرور." % (e["name"], e["code"]))
+                c = self._meth_cache(d["id"]); u = (c.setdefault("users", {})).setdefault(str(e["code"]), {}); u["pw"] = True
+                self._meth_save(d["id"], c); self._fill_methods()
+            else:
+                self.log_box.appendPlainText("❌ تعذّر ضبط كلمة المرور: %s" % (err or r.get("msg")))
+        run_bg(self, lambda: zkdevice.set_device_password(self.repo, d, e, pw, self.factory), done)
 
 
 class PushUsersDialog(QDialog):

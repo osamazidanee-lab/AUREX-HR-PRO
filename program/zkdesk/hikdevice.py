@@ -56,6 +56,11 @@ class _Session:
         r.raise_for_status()
         return r
 
+    def post_raw(self, path, data, ctype="application/xml", **kw):
+        r = self.s.post(self.base + path, data=data, headers={"Content-Type": ctype}, timeout=kw.pop("timeout", 8), **kw)
+        r.raise_for_status()
+        return r
+
     def put(self, path, body=None, **kw):
         r = self.s.put(self.base + path, data=json.dumps(body) if body is not None else None,
                         headers=HEADERS, timeout=kw.pop("timeout", 8), **kw)
@@ -266,3 +271,153 @@ def set_time(dev, factory=None):
     c = _conn(dev, factory)
     body = {"Time": {"timeMode": "manual", "localTime": datetime.now().strftime("%Y-%m-%dT%H:%M:%S") + "+00:00"}}
     c.put("/ISAPI/System/time?format=json", body)
+
+
+# ------------------------------------------------------------------ تسجيل البصمة/الوجه/الكارت/كلمة المرور من البرنامج
+# 100.39.1: قبل كانت كل هاي ترجع «غير مدعوم لأجهزة Hikvision». هلق كبسة الزر بتفتح على شاشة الجهاز نفسه وضع التقاط
+# الإصبع أو الوجه أو قراءة الكارت (نهايات ISAPI الرسمية للتحكم بالدخول)، والنتيجة بتنحفظ للموظف على الجهاز.
+# ⚠️ مثل باقي هالملف: مبنية على التوثيق الرسمي وما انجرّبت على جهاز Hikvision حقيقي.
+XMLNS = "http://www.isapi.org/ver20/XMLSchema"
+
+
+def _tag(text, name):
+    import re
+    m = re.search(r"<(?:\w+:)?%s>(.*?)</(?:\w+:)?%s>" % (name, name), text or "", re.S)
+    return m.group(1).strip() if m else ""
+
+
+def _text(resp):
+    try:
+        return resp.text or ""
+    except Exception:
+        return ""
+
+
+def _err(ex):
+    code = getattr(getattr(ex, "response", None), "status_code", None)
+    if code == 401:
+        return "اسم المستخدم أو كلمة مرور ISAPI غلط — صحّحهم من «تعديل الجهاز»."
+    if code in (403, 404, 501) or "notSupport" in str(ex):
+        return "الموديل هاد ما بيدعم هالعملية من البرنامج — اعملها من لوحة الجهاز."
+    if "timed out" in str(ex).lower() or "timeout" in str(ex).lower():
+        return "ما وصل شي من الجهاز خلال المهلة — تأكد إن الموظف وقف عند الجهاز."
+    return str(ex) or "خطأ غير معروف"
+
+
+def _ensure_user(c, emp):
+    """يتأكد إن الموظف موجود على الجهاز (UserInfo/Record) — الالتقاط والحفظ بيحتاجوا رقمه مسجّل."""
+    code = str(emp["code"]).strip()
+    try:
+        j = _json(c.post("/ISAPI/AccessControl/UserInfo/Search?format=json", {"UserInfoSearchCond": {
+            "searchID": "1", "searchResultPosition": 0, "maxResults": 1, "EmployeeNoList": [{"employeeNo": code}]}}))
+        if int((j.get("UserInfoSearch") or {}).get("numOfMatches") or 0):
+            return
+    except Exception:
+        pass
+    full = (emp.get("name_en") or emp.get("name_ar") or code)[:32]
+    try:
+        c.post("/ISAPI/AccessControl/UserInfo/Record?format=json", {"UserInfo": {
+            "employeeNo": code, "name": full, "userType": "normal",
+            "Valid": {"enable": True, "beginTime": "2020-01-01T00:00:00", "endTime": "2037-12-31T23:59:59"}}})
+    except Exception:
+        pass                                   # غالباً موجود أصلاً (employeeNoAlreadyExist)
+
+
+def enroll_employee(repo, dev, emp, finger=0, factory=None, wait=60, sleep=None):
+    from .zkdevice import FACE_ID
+    code = str(emp["code"]).strip()
+    try:
+        c = _conn(dev, factory)
+        _ensure_user(c, emp)
+        if int(finger) == FACE_ID:
+            return _enroll_face(c, code, wait, sleep)
+        return _enroll_finger(c, code, int(finger), wait)
+    except Exception as ex:
+        return {"ok": False, "msg": _err(ex)}
+
+
+def _enroll_finger(c, code, finger, wait):
+    """الجهاز بيعرض «ضع إصبعك» وبيرجّع قالب البصمة، وبعدين منحفظه للموظف (FingerPrintDownload)."""
+    no = finger + 1                                   # Hikvision بترقّم الأصابع من 1 لـ 10
+    xml = ('<CaptureFingerPrintCond version="2.0" xmlns="%s"><fingerNo>%d</fingerNo></CaptureFingerPrintCond>' % (XMLNS, no))
+    t = _text(c.post_raw("/ISAPI/AccessControl/CaptureFingerPrint", xml, timeout=wait + 5))
+    data = _tag(t, "fingerData")
+    if not data:
+        return {"ok": False, "msg": "ما وصلت بصمة من الجهاز خلال المهلة."}
+    j = _json(c.post("/ISAPI/AccessControl/FingerPrintDownload?format=json", {"FingerPrintCfg": {
+        "employeeNo": code, "enableCardReader": [1], "fingerPrintID": no, "deleteFingerPrint": False,
+        "fingerType": "normalFP", "fingerData": data}}))
+    st = j.get("statusCode")
+    if st not in (None, 1, "1"):
+        return {"ok": False, "msg": "الجهاز رفض حفظ البصمة (%s)." % (j.get("subStatusCode") or j.get("statusString") or st)}
+    return {"ok": True, "uid": 0, "msg": ""}
+
+
+def _enroll_face(c, code, wait, sleep=None):
+    """الجهاز بيفتح الكاميرا وشاشة «انظر للجهاز»؛ منكرر الطلب لحد ما يكمل الالتقاط (captureProgress=100)،
+    وبعدين منربط الصورة الملتقطة بالموظف بمكتبة الوجوه (FaceDataRecord)."""
+    xml = ('<CaptureFaceDataCond version="2.0" xmlns="%s"><captureInfrared>false</captureInfrared>'
+           '<dataType>url</dataType></CaptureFaceDataCond>' % XMLNS)
+    sleep = sleep or time.sleep
+    url, t0 = "", time.time()
+    while time.time() - t0 < wait:
+        t = _text(c.post_raw("/ISAPI/AccessControl/CaptureFaceData", xml, timeout=wait + 5))
+        url = _tag(t, "faceDataUrl")
+        if url:
+            break
+        prog = _tag(t, "captureProgress")
+        if prog and prog != "0" and prog != "100":
+            sleep(1); continue
+        if prog == "100":
+            break
+        sleep(1)
+    if not url:
+        return {"ok": False, "msg": "ما انلقط وجه خلال المهلة — خلّي الموظف يوقف قدّام الكاميرا بإضاءة منيحة."}
+    j = _json(c.post("/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json",
+                     {"faceLibType": "blackFD", "FDID": "1", "FPID": code, "faceURL": url}))
+    st = j.get("statusCode")
+    if st not in (None, 1, "1"):
+        return {"ok": False, "msg": "الجهاز رفض حفظ الوجه (%s)." % (j.get("subStatusCode") or j.get("statusString") or st)}
+    return {"ok": True, "uid": 0, "msg": ""}
+
+
+def set_password(dev, emp, pw, factory=None):
+    """كلمة مرور الموظف على الجهاز: بيكتب رقمه على الجهاز وبعدين الجهاز بيطلب كلمة المرور."""
+    try:
+        c = _conn(dev, factory)
+        _ensure_user(c, emp)
+        c.put("/ISAPI/AccessControl/UserInfo/Modify?format=json",
+              {"UserInfo": {"employeeNo": str(emp["code"]).strip(), "password": pw}})
+        return {"ok": True, "uid": 0, "cleared": not pw}
+    except Exception as ex:
+        return {"ok": False, "msg": _err(ex)}
+
+
+def set_card(dev, emp, card, factory=None):
+    code = str(emp["code"]).strip()
+    if not card:
+        return {"ok": False, "sent": 0, "msg": "اكتب رقم الكارت."}
+    try:
+        c = _conn(dev, factory)
+        _ensure_user(c, emp)
+        body = {"CardInfo": {"employeeNo": code, "cardNo": str(card), "cardType": "normalCard"}}
+        try:
+            c.post("/ISAPI/AccessControl/CardInfo/Record?format=json", body)
+        except Exception:
+            c.put("/ISAPI/AccessControl/CardInfo/Modify?format=json", body)   # الكارت موجود أصلاً: تحديث
+        return {"ok": True, "sent": 1, "skipped": [], "truncated": []}
+    except Exception as ex:
+        return {"ok": False, "sent": 0, "msg": _err(ex)}
+
+
+def capture_card(dev, wait=30, factory=None):
+    """الجهاز بيستنى الموظف يقرّب كارته من القارئ، وبيرجّع رقمه."""
+    try:
+        c = _conn(dev, factory)
+        no = str((_json(c.get("/ISAPI/AccessControl/CaptureCardInfo?format=json", timeout=wait + 5)).get("CardInfo") or {}).get("cardNo") or "").strip()
+        if not no:
+            return {"ok": False, "msg": "ما انقرأ كارت خلال المهلة."}
+        return {"ok": True, "card": no}
+    except Exception as ex:
+        return {"ok": False, "msg": _err(ex)}
+

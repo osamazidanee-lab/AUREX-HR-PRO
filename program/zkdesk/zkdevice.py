@@ -286,14 +286,17 @@ def push_users(repo, dev, factory=None, codes=None):
             have = {int(u.uid): u for u in (c.get_users() or [])}
         except Exception:
             have = {}
+        byc = {str(getattr(u, "user_id", "") or "").strip(): k for k, u in have.items()}
         for e in emps:
-            uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() and int(e["code"]) <= 65535 else 0)
+            # 100.39.1: موظف مسجّل أصلاً على الجهاز برقمه (من لوحة الجهاز) ياخد رقمه الداخلي هناك — قبل كان ينضاف نسخة ثانية
+            uid = byc.get(str(e["code"]).strip()) or int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() and int(e["code"]) <= 65535 else 0)
             if not (0 < uid <= 65535):                     # رقم الموظف لا يصلح للجهاز: يُعطى رقم بصمة تسلسلي ويُحفظ بملفه
                 uid = repo.next_device_uid()
                 if not uid:
                     skipped.append(e["code"]); continue
+            if int(e.get("device_uid") or 0) != uid:
                 repo.update_employee(e["id"], device_uid=uid)
-            card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() else 0
+            card = int(e["card_no"]) if str(e.get("card_no", "")).isdigit() and int(e["card_no"]) <= CARD_MAX else 0
             # الاسم العربي هو الأساس بهالبرنامج (موظفونا كلهم بالعربي) — نفضّله دائماً على الإنجليزي لو
             # موجودين الاثنين معاً بملف الموظف، بدل العكس كما كان سابقاً.
             full = e.get("name_ar") or e.get("name_en") or e["code"]
@@ -338,59 +341,138 @@ def delete_users(dev, emps, factory=None):
     return {"deleted": done, "failed": failed}
 
 
+FACE_ID = 50          # رقم «الإصبع» الذي يمثّل الوجه بملف الموظف وبقوالب ZKTeco (قالب الوجه يُخزَّن برقم 50)
+# 100.39.1: رقم أمر بدء تسجيل الوجه. أجهزة ZKTeco الحديثة (SpeedFace/iFace/MB) بتفتح شاشة تسجيل الوجه بالرقم 111
+# (StartEnrollEx(..., 111) بالـ SDK الرسمي)، وبعض الفيرموير القديم بيقبل 50. قبل كان البرنامج يبعث 50 بس، فكثير من
+# أجهزة الوجه كانت تقبل الأمر وما تفتح شاشة الوجه أو ترفضه. هلق منجرّب 111 أولاً وبعدين 50.
+FACE_ENROLL_IDS = (111, 50)
+CARD_MAX = 4294967295  # حقل الكارت على أجهزة ZKTeco رقم 32-بت
+
+_BUSY = set()          # 100.39.1: جهاز عليه تسجيل شغّال — ما منفتح تسجيل ثاني عليه بنفس الوقت (كان يلخبط الجهاز)
+
+
+def _busy_key(dev):
+    return "%s:%s" % (dev.get("ip"), dev.get("port"))
+
+
+def _friendly(ex):
+    """رسالة مفهومة بدل نص الخطأ الإنجليزي الخام من مكتبة الجهاز."""
+    s = str(ex or "")
+    low = s.lower()
+    if isinstance(ex, (socket.timeout, TimeoutError)) or "timed out" in low or "timeout" in low:
+        return "الجهاز ما رد بالوقت المحدد — تأكد إنه شغّال ومتصل بالشبكة، وإن الموظف وقف عنده خلال دقيقة."
+    if "cant enroll" in low or "can't enroll" in low:
+        return "الجهاز رفض يفتح وضع التسجيل — غالباً الإصبع هاد مسجّل أصلاً، أو الجهاز بقائمة الإعدادات هلق. سكّر قوائم الجهاز وجرّب مرة ثانية."
+    if "unauth" in low or "password" in low and "connect" in low:
+        return "كلمة مرور الاتصال بالجهاز غلط — صحّحها من «تعديل الجهاز»."
+    if "refused" in low or "unreachable" in low or "no route" in low or "can't reach" in low:
+        return "ما قدرت أوصل للجهاز — تأكد من العنوان والمنفذ وإن الجهاز شغّال."
+    return s or "خطأ غير معروف"
+
+
+def _pick_uid(repo, emp, users):
+    """100.39.1: رقم الموظف الداخلي (uid) على الجهاز. لو الموظف مسجّل أصلاً على الجهاز برقمه (مثلاً انضاف من لوحة
+    الجهاز) منستعمل رقمه هناك — قبل كان البرنامج يضيفه مرة ثانية برقم داخلي ثاني، فيصير عنده مستخدمين على الجهاز
+    بنفس الرقم والبصمة تنسجّل على النسخة الجديدة. يرجع (uid، رسالة خطأ أو None)."""
+    code = str(emp["code"])
+    for u in users:
+        if str(getattr(u, "user_id", "") or "").strip() == code:
+            return int(u.uid), None
+    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() and 0 < int(code) <= 65535 else 0) or (repo.next_device_uid() or 0)
+    if not 0 < uid <= 65535:
+        return 0, "لا يوجد رقم بصمة حر على الجهاز (امتلأ المدى 1-65535)."
+    other = next((u for u in users if int(u.uid) == uid), None)
+    if other is not None:
+        return 0, "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, other.user_id)
+    return uid, None
+
+
+def _ensure_user(c, uid, emp, old=None, password=None):
+    """يضيف الموظف على الجهاز (أو يحدّثه) ويحافظ على صلاحية المدير وكلمة المرور والكارت الموجودين."""
+    code = str(emp["code"])
+    full = emp.get("name_ar") or emp.get("name_en") or code
+    card = int(emp["card_no"]) if str(emp.get("card_no") or "").isdigit() and int(emp["card_no"]) <= CARD_MAX else int(getattr(old, "card", 0) or 0)
+    pw = (getattr(old, "password", "") or "") if password is None else password
+    c.set_user(uid=uid, name=full[:NAME_MAX], privilege=int(getattr(old, "privilege", 0) or 0), password=pw,
+               group_id=getattr(old, "group_id", "") or "", user_id=code, card=card)
+
+
 def enroll_user(dev, uid, factory=None):
     """يفتح وضع تسجيل بصمة جديدة على الجهاز مباشرة من البرنامج (بدل الوقوف عند لوحة الجهاز والدخول
-    لقائمة "مستخدم جديد" يدوياً) — صلاحية موسعة لإضافة البصمات عن طريق البرنامج حسب طلب المستخدم: تُستدعى
-    هذه الدالة فيدخل الجهاز بوضع الانتظار فوراً، فيُطلب من الموظف الوقوف عنده ووضع إصبعه (عادة 3 مرات حسب
-    توجيه الجهاز نفسه) ليُسجَّل قالب بصمته. تحظرها الدالة حتى ينتهي الجهاز (نجاحاً أو مهلة)، لذا تُستدعى من
-    خيط خلفية لا خيط الواجهة (انظر DevicesPage.on_enroll بالواجهة)."""
+    لقائمة "مستخدم جديد" يدوياً). تحظر حتى ينتهي الجهاز (نجاحاً أو مهلة)، لذا تُستدعى من خيط خلفية."""
     if _is_hikvision(dev):
-        return {"ok": False, "msg": "تسجيل بصمة عن بعد غير مدعوم حالياً لأجهزة Hikvision من هذا الزر — سجّلها من لوحة الجهاز مباشرة ثم اسحب المستخدمين."}
-    c = None
+        return {"ok": False, "msg": "لأجهزة Hikvision سجّل البصمة من أيقونة الإصبع جنب الموظف بجدول «موظفو الجهاز»."}
+    key = _busy_key(dev)
+    if key in _BUSY:
+        return {"ok": False, "msg": "في تسجيل شغّال هلق على هاد الجهاز — استنى يخلص وبعدين جرّب."}
+    _BUSY.add(key); c = None
     try:
         c = _conn(dev, factory)
         ok = c.enroll_user(uid=uid)
         return {"ok": bool(ok)}
     except Exception as e:
-        return {"ok": False, "msg": str(e)}
+        return {"ok": False, "msg": _friendly(e)}
     finally:
         if c:
             _back_to_verify(c); _bye(c)
+        _BUSY.discard(key)
 
 
-def enroll_employee(repo, dev, emp, finger=0, factory=None):
-    """تسجيل بصمة إصبع محدد لموظف بعينه من ملفه: يتأكد أن الموظف موجود على الجهاز (وإلا يُضيفه بالرقم والاسم)، ثم يضع الجهاز
-    بوضع التسجيل لهذا الإصبع (0-4 اليمنى إبهام→خنصر، 5-9 اليسرى). يحظر حتى يُنهي الموظف التسجيل على الجهاز أو تنتهي المهلة،
-    فتُستدعى من خيط خلفية. يرجع {ok, msg}."""
+def _has_template(c, uid, finger):
+    """هل الإصبع هاد مسجّل للموظف؟ True/False، أو None لو الجهاز ما بيجاوب."""
+    f = getattr(c, "get_user_template", None)
+    if f is None:
+        return None
+    try:
+        t = f(uid=uid, temp_id=finger)
+        return bool(t) and bool(getattr(t, "template", b"") or getattr(t, "size", 0))
+    except Exception:
+        return None
+
+
+def enroll_employee(repo, dev, emp, finger=0, factory=None, replace=False):
+    """تسجيل بصمة إصبع محدد (0-4 اليمنى إبهام→خنصر، 5-9 اليسرى) أو الوجه (FACE_ID) لموظف من ملفه: يتأكد أن الموظف
+    موجود على الجهاز (وإلا يُضيفه)، ثم يفتح على شاشة الجهاز وضع التسجيل. يحظر حتى يُنهي الموظف التسجيل أو تنتهي المهلة،
+    فتُستدعى من خيط خلفية. replace=True: الإصبع/الوجه مسجّل أصلاً والمطلوب استبداله.
+    يرجع {ok, msg, uid} + exists=True لو الإصبع مسجّل وما طُلب الاستبدال، أو unknown=True لو ما قدرنا نتأكد."""
     if _is_hikvision(dev):
-        return {"ok": False, "msg": "تسجيل البصمة عن بعد غير مدعوم لأجهزة Hikvision — سجّلها من لوحة الجهاز ثم اسحب المستخدمين."}
+        from . import hikdevice
+        return hikdevice.enroll_employee(repo, dev, emp, finger, factory)
     finger = int(finger)
     if not (0 <= finger <= 9 or finger == FACE_ID):
         return {"ok": False, "msg": "رقم الإصبع غير صالح"}
     code = str(emp["code"])
-    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() and int(code) <= 65535 else 0) or repo.next_device_uid()
-    if not 0 < uid <= 65535:
-        return {"ok": False, "msg": "لا يوجد رقم بصمة حر على الجهاز (امتلأ المدى 1-65535)."}
-    c = None
+    key = _busy_key(dev)
+    if key in _BUSY:
+        return {"ok": False, "msg": "في تسجيل شغّال هلق على هاد الجهاز — استنى يخلص وبعدين جرّب."}
+    _BUSY.add(key); c = None; uid = 0
     try:
         c = _conn(dev, factory)
-        have = {int(u.uid): u for u in (c.get_users() or [])}
-        if uid not in have:
-            full = emp.get("name_ar") or emp.get("name_en") or code
-            card = int(emp["card_no"]) if str(emp.get("card_no", "")).isdigit() else 0
-            c.set_user(uid=uid, name=full[:NAME_MAX], privilege=0, password="", group_id="", user_id=code, card=card)
-        elif str(have[uid].user_id) != code:
-            return {"ok": False, "msg": "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, have[uid].user_id)}
+        users = c.get_users() or []
+        uid, err = _pick_uid(repo, emp, users)
+        if err:
+            return {"ok": False, "msg": err}
+        old = next((u for u in users if int(u.uid) == uid), None)
+        if old is None:
+            _ensure_user(c, uid, emp)
         if finger == FACE_ID:
-            ok = _enroll_face(c, uid, code)
+            ok = _enroll_face(c, uid, code, replace=replace)
         else:
+            if _has_template(c, uid, finger):
+                if not replace:            # الجهاز بيرفض يسجّل فوق إصبع مسجّل — منسأل المستخدم قبل ما نمسح القديم
+                    return {"ok": False, "exists": True, "uid": uid, "msg": "هاد الإصبع مسجّل أصلاً للموظف على الجهاز."}
+                try:
+                    c.delete_user_template(uid=uid, temp_id=finger)
+                except Exception:
+                    pass
             ok = bool(c.enroll_user(uid=uid, temp_id=finger, user_id=code))
     except Exception as e:
-        return {"ok": False, "msg": str(e)}
+        return {"ok": False, "msg": _friendly(e)}
     finally:
         if c:
             _back_to_verify(c); _bye(c)
-    if ok:
+        _BUSY.discard(key)
+    if ok and int(emp.get("device_uid") or 0) != uid:
         try:
             repo.update_employee(emp["id"], device_uid=uid)
         except Exception:
@@ -399,8 +481,8 @@ def enroll_employee(repo, dev, emp, finger=0, factory=None):
             if finger == FACE_ID else "")
     if ok is None:
         return {"ok": False, "unknown": True, "uid": uid,
-                "msg": "الجهاز ما بيعطي عدد الوجوه، فما قدرت أتأكد إن الوجه انسجّل. اسحب المستخدمين أو جرّب البصم بالوجه للتأكد." + hint}
-    return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تُرصد البصمة خلال المهلة أو أُلغي التسجيل على الجهاز." + hint}
+                "msg": "الجهاز ما بيعطي عدد الوجوه (أو الوجه كان مسجّل وانستبدل)، فما قدرت أتأكد إن الوجه انسجّل. جرّب البصم بالوجه للتأكد." + hint}
+    return {"ok": ok, "uid": uid, "msg": "" if ok else "ما وصلت بصمة خلال المهلة (دقيقة)، أو انلغى التسجيل على الجهاز." + hint}
 
 
 def _back_to_verify(c):
@@ -422,10 +504,11 @@ def _face_count(c):
         return None
 
 
-def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None):
+def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None, replace=False):
     """100.32.0: تسجيل الوجه بطريقة خاصة — دالة pyzk للتسجيل مصمّمة للإصبع (تستنى 3 لمسات) فكانت تتلخبط مع الوجه
-    وتقطع الاتصال والجهاز بوضع التسجيل. هون نبعث أمر بدء التسجيل للوجه فقط، ثم نراقب عدد الوجوه المسجّلة على الجهاز
-    حتى يزيد (نجاح) أو تنتهي المهلة. تسجيل الوجه لا يمس قوالب الأصابع (رقم القالب 50 منفصل)."""
+    وتقطع الاتصال والجهاز بوضع التسجيل. هون نبعث أمر بدء تسجيل الوجه فقط، فتفتح على الجهاز شاشة «انظر للكاميرا»، ثم نراقب
+    عدد الوجوه المسجّلة على الجهاز حتى يزيد (نجاح) أو تنتهي المهلة. تسجيل الوجه لا يمس قوالب الأصابع.
+    replace=True (وجه مسجّل أصلاً): العدد ما بيزيد عند الاستبدال، فبنرجع None (ما منقدر نتأكد) بدل «فشل»."""
     import time
     from struct import pack
     send = getattr(c, "_ZK__send_command", None)
@@ -433,25 +516,29 @@ def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None):
         return bool(c.enroll_user(uid=uid, temp_id=FACE_ID, user_id=code))
     from zk import const
     before = _face_count(c)
-    try:
-        c.cancel_capture()
-    except Exception:
-        pass
-    r = send(const.CMD_STARTENROLL, pack("<24sbb", str(code).encode(), FACE_ID, 1))
-    if not (r or {}).get("status"):
-        raise RuntimeError("الجهاز رفض بدء تسجيل الوجه — غالباً الموديل لا يدعم التسجيل عن بُعد. سجّل الوجه من الجهاز ثم اسحب المستخدمين.")
+    started = False
+    for fid in FACE_ENROLL_IDS:
+        try:
+            c.cancel_capture()
+        except Exception:
+            pass
+        r = send(const.CMD_STARTENROLL, pack("<24sbb", str(code).encode(), fid, 1))
+        if (r or {}).get("status"):
+            started = True; break
+    if not started:
+        raise RuntimeError("الجهاز رفض يفتح شاشة تسجيل الوجه — غالباً الموديل ما بيدعم تسجيل الوجه عن بُعد. سجّل الوجه من الجهاز وبعدين اسحب المستخدمين.")
     t0 = time.time(); sleep = sleep or time.sleep
     while time.time() - t0 < wait:
         sleep(step)
         n = _face_count(c)
         if before is not None and n is not None and n > before:
             return True
-    return None if before is None else False             # 100.32.1: الجهاز ما بيعطي عدد الوجوه = ما منقدر نتأكد (مش فشل)
+    return None if (before is None or replace) else False   # 100.32.1: الجهاز ما بيعطي عدد الوجوه = ما منقدر نتأكد (مش فشل)
 
 
 def read_methods(dev, factory=None):
-    """100.32.0: طرق الدخول المسجّلة لكل موظف على الجهاز: عدد الأصابع، كلمة مرور، كارت — مع قدرات الجهاز
-    (عدد الوجوه المسجّلة وسعتها). يرجع {"users": {رقم الموظف: {"fingers": n, "pw": bool, "card": bool}}, "caps": {...}}."""
+    """100.32.0: طرق الدخول المسجّلة لكل موظف على الجهاز: عدد الأصابع (وأرقامها)، كلمة مرور، كارت — مع قدرات الجهاز
+    (عدد الوجوه المسجّلة وسعتها). يرجع {"users": {رقم الموظف: {"fingers": n, "fids": [...], "pw": bool, "card": bool}}, "caps": {...}}."""
     if _is_hikvision(dev):
         return {"ok": False, "msg": "قراءة طرق الدخول غير مدعومة لأجهزة Hikvision من البرنامج."}
     c = None
@@ -464,7 +551,8 @@ def read_methods(dev, factory=None):
             temps = []
         per = {}
         for t in temps:
-            per[int(getattr(t, "uid", 0) or 0)] = per.get(int(getattr(t, "uid", 0) or 0), 0) + 1
+            u_ = int(getattr(t, "uid", 0) or 0); f_ = int(getattr(t, "fid", -1) if getattr(t, "fid", None) is not None else -1)
+            per.setdefault(u_, set()).add(f_)
         caps = {}
         try:
             c.read_sizes()
@@ -476,58 +564,76 @@ def read_methods(dev, factory=None):
         for u in users:
             code = str(getattr(u, "user_id", "") or "").strip()
             if code:
-                out[code] = {"fingers": per.get(int(u.uid), 0), "pw": bool(str(getattr(u, "password", "") or "").strip()),
-                             "card": bool(int(getattr(u, "card", 0) or 0))}
+                fs = per.get(int(u.uid), set())
+                out[code] = {"fingers": len(fs), "fids": sorted(f for f in fs if 0 <= f <= 9),
+                             "pw": bool(str(getattr(u, "password", "") or "").strip()), "card": bool(int(getattr(u, "card", 0) or 0))}
         return {"ok": True, "users": out, "caps": caps}
     except Exception as e:
-        return {"ok": False, "msg": str(e)}
+        return {"ok": False, "msg": _friendly(e)}
     finally:
         if c:
             _bye(c)
-
-
-FACE_ID = 50          # رقم «الإصبع» الذي تستعمله أجهزة ZKTeco لتسجيل الوجه (StartEnroll FingerID=50)
 
 
 def set_device_password(repo, dev, emp, password, factory=None):
-    """تعيين (أو إزالة بإرسال فارغ) كلمة مرور الموظف على الجهاز ليدخل بها بدل البصمة. أجهزة ZKTeco تقبل أرقاماً فقط حتى 8 خانات.
-    تُنشأ المستخدم على الجهاز إن لم يكن موجوداً، وتُحفظ بقية بياناته كما هي. لا تُخزَّن الكلمة بالبرنامج ولا تُسجَّل بالتدقيق."""
-    if _is_hikvision(dev):
-        return {"ok": False, "msg": "تعيين كلمة المرور من البرنامج غير مدعوم لأجهزة Hikvision."}
+    """تعيين (أو إزالة بإرسال فارغ) كلمة مرور الموظف على الجهاز ليدخل بها بدل البصمة: الموظف بيكتب رقمه على لوحة الجهاز
+    وبعدين الجهاز بيطلب منه كلمة المرور. أجهزة ZKTeco تقبل أرقاماً فقط حتى 8 خانات. تُنشأ المستخدم على الجهاز إن لم يكن
+    موجوداً، وتُحفظ بقية بياناته كما هي. لا تُخزَّن الكلمة بالبرنامج ولا تُسجَّل بالتدقيق."""
     pw = str(password or "").strip()
     if pw and not (pw.isdigit() and len(pw) <= 8):
         return {"ok": False, "msg": "كلمة مرور الجهاز أرقام فقط وبحد أقصى 8 خانات."}
-    code = str(emp["code"])
-    uid = int(emp.get("device_uid") or 0) or (int(code) if code.isdigit() and int(code) <= 65535 else 0) or repo.next_device_uid()
-    if not 0 < uid <= 65535:
-        return {"ok": False, "msg": "لا يوجد رقم بصمة حر على الجهاز."}
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.set_password(dev, emp, pw, factory)
     c = None
     try:
         c = _conn(dev, factory)
-        have = {int(u.uid): u for u in (c.get_users() or [])}
-        old = have.get(uid)
-        if old is not None and str(old.user_id) != code:
-            return {"ok": False, "msg": "الرقم %d على الجهاز محجوز لمستخدم آخر (%s). غيّر «رقم الجهاز» للموظف." % (uid, old.user_id)}
-        full = emp.get("name_ar") or emp.get("name_en") or code
-        card = int(emp["card_no"]) if str(emp.get("card_no", "")).isdigit() else 0
-        c.set_user(uid=uid, name=full[:NAME_MAX], privilege=int(getattr(old, "privilege", 0) or 0), password=pw,
-                   group_id=getattr(old, "group_id", "") or "", user_id=code, card=card)
+        users = c.get_users() or []
+        uid, err = _pick_uid(repo, emp, users)
+        if err:
+            return {"ok": False, "msg": err}
+        _ensure_user(c, uid, emp, next((u for u in users if int(u.uid) == uid), None), password=pw)
     except Exception as e:
-        return {"ok": False, "msg": str(e)}
+        return {"ok": False, "msg": _friendly(e)}
     finally:
         if c:
             _bye(c)
-    try:
-        repo.update_employee(emp["id"], device_uid=uid)
-    except Exception:
-        pass
+    if int(emp.get("device_uid") or 0) != uid:
+        try:
+            repo.update_employee(emp["id"], device_uid=uid)
+        except Exception:
+            pass
     return {"ok": True, "uid": uid, "cleared": not pw}
 
 
 def set_device_card(repo, dev, emp, factory=None):
-    """100.32.1: إرسال رقم الكارت لموظف واحد — بدون ما تنمسح كلمة مرور الجهاز أو صلاحية المدير (push_users صار يحافظ عليها)."""
-    res = push_users(repo, dev, factory, [emp["code"]])
+    """100.32.1: إرسال رقم الكارت لموظف واحد — بدون ما تنمسح كلمة مرور الجهاز أو صلاحية المدير.
+    100.39.1: يرجع {ok, msg} واضحة، ويرفض رقم أكبر من اللي بيتسع له الجهاز (كان يطلع خطأ برمجي)."""
+    card = str(emp.get("card_no") or "").strip()
+    if card and not card.isdigit():
+        return {"ok": False, "sent": 0, "msg": "رقم الكارت أرقام فقط."}
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.set_card(dev, emp, card, factory)
+    if card and int(card) > CARD_MAX:
+        return {"ok": False, "sent": 0, "msg": "رقم الكارت أطول من اللي بيقبله الجهاز (أكبر رقم %d)." % CARD_MAX}
+    try:
+        res = push_users(repo, dev, factory, [emp["code"]])
+    except Exception as e:
+        return {"ok": False, "sent": 0, "msg": _friendly(e)}
+    res["ok"] = bool(res.get("sent"))
+    if not res["ok"]:
+        res["msg"] = "الموظف ما إله رقم بصمة صالح على الجهاز."
     return res
+
+
+def capture_card(dev, wait=30, factory=None):
+    """100.39.1: قراءة رقم الكارت من قارئ الجهاز نفسه: الجهاز بيستنى الموظف يقرّب كارته ويرجّع رقمه.
+    مدعومة لأجهزة Hikvision. بروتوكول ZKTeco ما فيه أمر لقراءة الكارت عن بعد، فبنرجع رسالة واضحة."""
+    if _is_hikvision(dev):
+        from . import hikdevice
+        return hikdevice.capture_card(dev, wait, factory)
+    return {"ok": False, "unsupported": True, "msg": "أجهزة ZKTeco ما بتسمح للبرنامج يقرأ الكارت عن بعد — اكتب الرقم المطبوع على الكارت، أو امسحه بقارئ كروت USB."}
 
 
 def set_time(dev, factory=None):
