@@ -123,14 +123,25 @@ def unit_users(repo, unit):
     return out
 
 
-def add_unit_user(repo, unit, username, full_name, password, role_key):
-    """ينشئ مستخدماً للفرع: لا يرى إلا موظفي الفرع وأجهزته، بصلاحيات القالب المختار."""
+def add_unit_user(repo, unit, username, full_name, password, role_key, actor=None):
+    """ينشئ مستخدماً للفرع: لا يرى إلا موظفي الفرع وأجهزته، بصلاحيات القالب المختار.
+    100.39.1: «actor» غير مدير النظام: المستخدم الجديد بيورث منعه التفصيلي وحد مبالغه وساعات دخوله، وأقسام الفرع
+    لازم تكون ضمن أقسامه — ما بيقدر يعمل حساب أوسع منه."""
     from . import perms
     title, keys = UNIT_ROLES[role_key]
     base = set(keys)                                     # + ظهور أقسام هذه الصلاحيات (sec.*) حتى لا تُسحب بالترميز
-    legacy, ext = perms.encode(base | {k for k in perms.ALL if k.startswith("sec.") and perms.can(base, k)})
-    uid = repo.add_user(username, full_name or title, password, "custom", legacy,
-                        {"perms_x": ext, "dept_scope": ",".join(str(d) for d in unit["depts"])})
+    checked = base | {k for k in perms.ALL if k.startswith("sec.") and perms.can(base, k)}
+    extra = {"dept_scope": ",".join(str(d) for d in unit["depts"])}
+    if actor is not None and not perms.is_admin_user(actor):
+        checked |= perms.denied_acts(perms.parse(actor))
+        extra["max_amount"] = float(actor.get("max_amount") or 0)
+        extra["login_hours"] = str(actor.get("login_hours") or "")
+    legacy, ext = perms.encode(checked)
+    extra["perms_x"] = ext
+    bad = perms.manage_error(actor, None, perms.parse({"role": "custom", "perms": legacy, "perms_x": ext}), extra)
+    if bad:
+        raise ValueError(bad)
+    uid = repo.add_user(username, full_name or title, password, "custom", legacy, extra)
     repo.audit("units", "مستخدم جديد %s لفرع «%s» (%s)" % (username, unit["name"], title))
     return uid
 

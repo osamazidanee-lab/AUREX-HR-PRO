@@ -236,9 +236,10 @@ def is_admin_user(user):
     return "*" in parse(user)
 
 
-def manage_error(actor, target=None, new_granted=None):
+def manage_error(actor, target=None, new_granted=None, new_extra=None):
     """يرجع نص خطأ إن كان «actor» لا يحق له هذا التعديل، وإلا "". مدير النظام يحق له كل شيء.
-    غير المدير: لا ينشئ/يرقّي مدير نظام، لا يعدّل/يحذف/يغيّر كلمة سر حساب مدير نظام، ولا يمنح صلاحية لا يملكها هو."""
+    غير المدير: لا ينشئ/يرقّي مدير نظام، لا يعدّل/يحذف/يغيّر كلمة سر حساب مدير نظام، ولا يمنح صلاحية لا يملكها هو.
+    100.39.1: ولا قيوداً أوسع من قيوده (new_extra: dept_scope، max_amount، login_hours؛ والمنع التفصيلي من new_granted)."""
     if actor is None or is_admin_user(actor):
         return ""
     mine = parse(actor)
@@ -253,4 +254,93 @@ def manage_error(actor, target=None, new_granted=None):
         extra = sorted(k for k in effective(g) if not can(mine, k))
         if extra:
             return "لا يمكنك منح صلاحيات لا تملكها: %s" % "، ".join(LABEL.get(k, k) for k in extra[:6])
+        bad = limits_error(actor, g, new_extra)
+        if bad:
+            return bad
     return ""
+
+
+# ---- 100.39.1: من يدير المستخدمين وهو مش مدير نظام ما بيعطي غيره أكثر من حدوده هو: المنع التفصيلي للعمليات (-act.*)،
+# نطاق الأقسام، حد المبالغ، وساعات الدخول — قبل كانت المقارنة على المفاتيح بس فيعمل حساب بلا قيوده ويدخل فيه.
+def _hours_set(spec):
+    """دقائق اليوم المسموحة بصيغة «HH:MM-HH:MM» (None = كل اليوم)."""
+    spec = str(spec or "").strip()
+    if not spec or "-" not in spec:
+        return None
+    try:
+        a, b = ((lambda h, m: int(h) * 60 + int(m))(*x.strip().split(":", 1)) for x in spec.split("-", 1))
+    except (ValueError, TypeError):
+        return None
+    if not (0 <= a < 1440 and 0 <= b < 1440):
+        return None
+    return set(range(a, b + 1)) if a <= b else set(range(a, 1440)) | set(range(0, b + 1))
+
+
+def _T(ar):
+    try:
+        from .i18n import T
+        return T(ar)
+    except Exception:
+        return ar
+
+
+def limits_error(actor, new_granted, extra=None):
+    """نص خطأ إن كان الحساب الجديد/المعدّل أوسع من قيود «actor» (غير مدير النظام)، وإلا ""."""
+    if actor is None or is_admin_user(actor):
+        return ""
+    mine, g, ex = parse(actor), set(new_granted or ()), extra or {}
+    if "*" in g:
+        return "منح صلاحية «مدير النظام» لمدير نظام فقط"
+    secs = list(SECTION_BASE)
+    for d in sorted(denied_acts(mine)):
+        parts = d[len("-act."):].split(".")
+        if len(parts) != 2:
+            continue
+        s, a = parts
+        if s == "*":
+            leak = [x for x in secs if can_section(g, x) and act_ok(g, x, a)] if secs else ([] if not act_ok(g, "*", a) else ["*"])
+        else:
+            leak = [s] if (can_section(g, s) if s in SECTION_BASE else True) and act_ok(g, s, a) else []
+        if leak:
+            return _T("حسابك ممنوع من «%s» — ما بتقدر تعطيها لغيرك. خلّيها ممنوعة عنده كمان.") % _T(dict(ACTIONS).get(a, a))
+    sa = scope(actor)
+    if sa is not None:
+        sn = scope({"dept_scope": ex.get("dept_scope", "")})
+        if sn is None or not sn <= sa:
+            return "نطاق الأقسام لازم يكون ضمن أقسامك أنت بس (ما بتقدر تعطي «كل الأقسام» أو قسم مش إلك)"
+    lim = float((actor or {}).get("max_amount") or 0)
+    if lim > 0:
+        nl = float(ex.get("max_amount") or 0)
+        if nl <= 0 or nl > lim:
+            return _T("حد المبالغ لازم يكون %g أو أقل (حدّك أنت) — «بلا حد» لمدير النظام بس") % lim
+    ha = _hours_set((actor or {}).get("login_hours"))
+    if ha is not None:
+        hn = _hours_set(ex.get("login_hours"))
+        if hn is None or not hn <= ha:
+            return _T("ساعات الدخول لازم تكون ضمن ساعاتك أنت (%s)") % str(actor.get("login_hours"))
+    return ""
+
+
+def change_summary(before, after):
+    """ملخّص قصير لتعديل حساب بسجل التدقيق: الدور، الصلاحيات، الحالة، القيود (بلا كلمات سر)."""
+    b, a, out = before or {}, after or {}, []
+    if str(b.get("full_name") or "") != str(a.get("full_name") or ""):
+        out.append("الاسم")
+    if str(b.get("role") or "") != str(a.get("role") or ""):
+        out.append("الدور %s→%s" % (b.get("role") or "-", a.get("role") or "-"))
+    gb, ga = parse(b), parse(a)
+    if gb != ga:
+        if "*" in gb or "*" in ga:
+            out.append("الصلاحيات %s→%s" % ("كل شيء" if "*" in gb else len(gb), "كل شيء" if "*" in ga else len(ga)))
+        else:
+            add, rem = sorted(ga - gb), sorted(gb - ga)
+            out.append("الصلاحيات" + (" +%s" % ",".join(add[:6]) if add else "") + (" -%s" % ",".join(rem[:6]) if rem else ""))
+    if bool(int(b.get("active") or 0)) != bool(int(a.get("active") or 0)):
+        out.append("الحالة %s→%s" % ("نشط" if int(b.get("active") or 0) else "موقوف", "نشط" if int(a.get("active") or 0) else "موقوف"))
+    for k, t in (("dept_scope", "الأقسام"), ("max_amount", "حد المبالغ"), ("login_hours", "ساعات الدخول")):
+        x, y = b.get(k), a.get(k)
+        if k == "max_amount":
+            x, y = float(x or 0), float(y or 0)
+        if str(x or "") != str(y or ""):
+            out.append("%s %s→%s" % (t, x or "-", y or "-"))
+    return "، ".join(out)

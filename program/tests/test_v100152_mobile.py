@@ -178,22 +178,28 @@ def _dash_login(st, p, ip):
 
 
 def test_dash_login_lockout_counts_and_honors_locked_until():
+    # 100.39.1: اللوحة لها عدّاد خاص (بالذاكرة) — أخطاء الجوال ما بتقفل دخول البرنامج على الكمبيوتر، لكن قفل البرنامج بيسري على اللوحة
     from zkapp import security
     repo = mk(); _dash_user(repo); st = mobile.State(repo)
+    security.ok_login("dash:boss")
     for i in range(5):
         ip = "192.168.2.%d" % (10 + i)
         with pytest.raises(mobile.ApiError) as e:
             _dash_login(st, "bad", ip)
         assert e.value.status == 401
-        security.ok_login("dash:boss", "daship:" + ip)          # نعزل قفل الذاكرة لنختبر قفل القاعدة
         u = repo.db.one("SELECT fail_count, locked_until FROM users WHERE username='boss'")
-        assert (u["fail_count"], bool(u["locked_until"])) == ((i + 1, False) if i < 4 else (0, True))
+        assert (u["fail_count"], u["locked_until"]) == (0, "")              # دخول البرنامج ما تأثّر
     with pytest.raises(mobile.ApiError) as e:
-        _dash_login(st, "Str0ng!Pass", "192.168.2.40")              # حتى الكلمة الصحيحة: الحساب مقفل
+        _dash_login(st, "Str0ng!Pass", "192.168.2.40")              # اللوحة موقوفة مؤقتاً لهالاسم
+    assert e.value.status == 429
+    security.ok_login("dash:boss")
+    repo.db.x("UPDATE users SET locked_until='2999-01-01 00:00', fail_count=0 WHERE username='boss'")
+    with pytest.raises(mobile.ApiError) as e:
+        _dash_login(st, "Str0ng!Pass", "192.168.2.41")              # الحساب مقفل من البرنامج: اللوحة بتحترم القفل
     assert e.value.status == 429
     repo.db.x("UPDATE users SET locked_until='', fail_count=3 WHERE username='boss'")
     assert _dash_login(st, "Str0ng!Pass", "192.168.2.41")[0] == 200
-    assert repo.db.one("SELECT fail_count FROM users WHERE username='boss'")["fail_count"] == 0
+    assert repo.db.one("SELECT fail_count FROM users WHERE username='boss'")["fail_count"] == 3     # ما بيصفّر عدّاد البرنامج
 
 
 def test_dash_login_hours():

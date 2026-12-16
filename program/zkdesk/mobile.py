@@ -914,8 +914,8 @@ def dev_account(repo, dev):
         return None
     try:
         r = repo.db.one("SELECT * FROM users WHERE username=?", (u,))
-    except Exception:
-        return None                                    # القاعدة مش متاحة لحظياً: ما منقفل الجوال على خطأ اتصال
+    except Exception:                                  # 100.39.1: القاعدة مش متاحة = رفض (قبل كان يرجع «بلا حساب» فيشتغل بصلاحيات الجوال كاملة)
+        raise ApiError(503, "تعذّر التحقق من الحساب المرتبط بهذا الجوال — جرّب بعد شوي")
     if not r or not int(r.get("active") or 0):
         raise ApiError(403, ACCOUNT_OFF_MSG)
     return dict(r)
@@ -2167,36 +2167,28 @@ def dash_route(st, method, path, body, headers, ip, J):
         if not isinstance(data, dict):
             raise ApiError(400, "JSON غير صالح")
         u = str(data.get("u", "")).strip().lower()[:64]; pw = str(data.get("p", ""))[:256]
-        if security.locked("dash:" + u, "daship:" + ip):
+        # 100.39.1: عدّاد فشل خاص باللوحة (بالذاكرة: الاسم، الاسم+العنوان، العنوان) — قبل كانت اللوحة تكتب على
+        # fail_count/locked_until نفسها تبع دخول البرنامج، فأي حدا من برّا يغلط 5 مرات بيقفل دخول المدير على الكمبيوتر.
+        keys = ("dash:" + u, "dashuip:%s|%s" % (u, ip), "daship:" + ip)
+        if security.locked(*keys):
             raise ApiError(429, "محاولات كثيرة — حاول بعد دقائق")
         r = st.repo.db.one("SELECT * FROM users WHERE username=? AND active=1", (u,))
         r = dict(r) if r else None
-        if r and perms.lock_minutes(r.get("locked_until")):              # الحساب المقفل لا يجرّب كلمات سر أصلاً
+        if r and perms.lock_minutes(r.get("locked_until")):              # الحساب المقفل (من البرنامج) لا يجرّب كلمات سر أصلاً
             raise ApiError(429, "الحساب مقفل مؤقتاً بسبب محاولات دخول خاطئة")
         if not security.check_user_pw(r, pw):
-            security.fail("dash:" + u, "daship:" + ip); st.fail(ip, "login", u)
-            if r:                                                       # 5 محاولات خاطئة = قفل 15 دقيقة (مثل البرنامج)
-                fc = int(r.get("fail_count") or 0) + 1
-                lock = (datetime.now() + timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M") if fc >= DASH_MAX_FAILS else ""
+            security.fail(*keys); st.fail(ip, "login", u)
+            if r and security.locked("dash:" + u):
                 try:
-                    st.repo.db.x("UPDATE users SET fail_count=?, locked_until=? WHERE id=?", (0 if lock else fc, lock, r["id"]))
+                    from . import protect
+                    protect.record_incident("إيقاف دخول لوحة الجوال للحساب «%s» مؤقتاً بعد %d محاولات خاطئة (آخرها من %s) — دخول البرنامج ما تأثّر" % (u, DASH_MAX_FAILS, ip))
                 except Exception:
                     pass
-                if lock:
-                    try:
-                        from . import protect
-                        protect.record_incident("قفل حساب «%s» بعد %d محاولات دخول خاطئة (لوحة الجوال)" % (u, fc))
-                    except Exception:
-                        pass
             raise ApiError(401, "بيانات الدخول غير صحيحة")
         _account_gate(r)
         if not dash_allowed(r):
             raise ApiError(403, "هذا الحساب لا يملك صلاحية تقارير الدوام")
-        security.ok_login("dash:" + u, "daship:" + ip)
-        try:
-            st.repo.db.x("UPDATE users SET fail_count=0, locked_until='' WHERE id=?", (r["id"],))
-        except Exception:
-            pass
+        security.ok_login(*keys)                                         # 100.39.1: ما بيصفّر عدّاد دخول البرنامج
         tok = secrets.token_urlsafe(32)
         with st.lock:
             t = st.now(); st.dash = {k: v for k, v in getattr(st, "dash", {}).items() if v["exp"] > t}

@@ -840,7 +840,7 @@ class MainWindow(QMainWindow):
                 btn = QToolButton(); btn.setObjectName("navmenubtn"); btn.setText(T(title))
                 btn.setIcon(theme.lux(ic, 36)); btn.setIconSize(QSize(36, 36))
                 btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
-                btn.clicked.connect(lambda _=False, k=key: self.open(k))
+                btn.clicked.connect(lambda _=False, k=key: self.open(k)); btn.setProperty("sec_key", key)
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
         self._show_group(-1)
         from PySide6.QtGui import QKeySequence as _KS, QShortcut as _SC
@@ -918,6 +918,7 @@ class MainWindow(QMainWindow):
         except Exception:
             self._livesync = None
         self._lock = cloud_ui.LockOverlay(self); self._cloud_locked = False         # 100.23.0: التحكم السحابي من المالك
+        self._acct_init()                                                           # 100.39.1: الجلسة بتتابع تعديلات حسابها
         self._cloud_timer = QTimer(self); self._cloud_timer.timeout.connect(self._cloud_tick); self._cloud_timer.start(30 * 60000)
         QTimer.singleShot(20000, lambda: self._cloud_tick(force=True))
         try:
@@ -1246,6 +1247,147 @@ class MainWindow(QMainWindow):
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)
+
+    # ---- 100.39.1: الجلسة المفتوحة بتتابع حسابها. قبل كانت الصلاحيات تنقرأ مرة وحدة وقت الدخول: حساب موقوف أو محذوف
+    # أو مسحوبة صلاحياته من جهاز تاني كان يضل شغّال بصلاحياته القديمة لحد ما يسكّر البرنامج.
+    ACCT_COLS = "id,role,perms,perms_x,dept_scope,max_amount,login_hours,active,pass_hash"
+    ACCT_KEYS = ("role", "perms", "perms_x", "dept_scope", "max_amount", "login_hours")
+    ACCT_EVERY_MS = 30000
+
+    def _acct_init(self):
+        self._acct_base, self._acct_busy, self._acct_at = None, False, _time.time()
+        try:
+            if hasattr(self.user, "get") and self.user.get("id") is not None:
+                self._acct_base = self._acct_read()           # صف مش موجود (نافذة اختبار) = بلا متابعة
+        except Exception:
+            self._acct_base = None
+        self._acct_timer = QTimer(self); self._acct_timer.timeout.connect(lambda: self.acct_recheck()); self._acct_timer.start(self.ACCT_EVERY_MS)
+
+    def _acct_read(self):
+        r = self.repo.db.one("SELECT %s FROM users WHERE id=?" % self.ACCT_COLS, (self.user.get("id"),))
+        return dict(r) if r else None
+
+    @staticmethod
+    def _acct_val(row, k):
+        v = (row or {}).get(k)
+        if k == "max_amount":
+            try:
+                return round(float(v or 0), 4)
+            except (TypeError, ValueError):
+                return 0.0
+        return "" if v is None else str(v)
+
+    def acct_recheck(self, own=False, gate=False):
+        """استعلام واحد لصف الحساب. own=True بعد ما عدّل المستخدم حسابه بنفسه (كلمة سر جديدة ما بتقفل).
+        gate=True من need() قبل إجراء حسّاس (مرة كل 5 ثواني على الأكثر). على SQL Server الفحص الدوري بخيط خلفي
+        فالقاعدة المنقطعة ما بتجمّد الشاشة؛ وأي خطأ = نتخطّى بصمت للمرة الجاية."""
+        if self._acct_base is None or self._acct_busy or getattr(self, "_locked", False) or getattr(self, "_closing_restore", False):
+            return
+        if gate and _time.time() - self._acct_at < 5:
+            return
+        self._acct_at = _time.time()
+        db = self.repo.db
+        if getattr(db, "link_down", False):
+            return
+        if db.kind != "mssql" or own or gate:
+            try:
+                row = self._acct_read()
+            except Exception:
+                return
+            return self._acct_apply(row, own)
+        import threading
+        self._acct_busy = True
+
+        def work():
+            try:
+                row = self._acct_read()
+            except Exception:
+                self._acct_busy = False; return
+            self._acct_busy = False
+            self.ui_call.emit(lambda: self._acct_apply(row, False))
+        threading.Thread(target=work, daemon=True).start()
+
+    def _acct_apply(self, row, own=False):
+        base = self._acct_base
+        if base is None or getattr(self, "_locked", False):
+            return
+        if row is None or not int(row.get("active") or 0):
+            return self._acct_lock("حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.",
+                                   "قفل الجلسة: الحساب موقوف أو محذوف")
+        if not own and self._acct_val(row, "pass_hash") != self._acct_val(base, "pass_hash"):
+            return self._acct_lock("كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.", "قفل الجلسة: كلمة السر تغيّرت")
+        changed = any(self._acct_val(row, k) != self._acct_val(base, k) for k in self.ACCT_KEYS)
+        self._acct_base = row
+        if changed:
+            self.apply_account(row)
+
+    def _lock_dialog(self):
+        return LoginDialog(self.repo.db, False, lock_user=self.user["username"]).exec() == QDialog.Accepted
+
+    def _acct_lock(self, text, why):
+        """نفس شاشة القفل عند عدم النشاط، مع رسالة واضحة. لو انفتح من جديد (المدير رجّع الحساب) منكمل بالصلاحيات الجديدة."""
+        import time
+        try:
+            self.repo.audit(self.user.get("username", ""), why)
+        except Exception:
+            pass
+        if getattr(self, "_bg_mode", False):                   # السيرفر بالخلفية: القفل = إخفاء، والفتح بكلمة السر
+            self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time(); self.hide(); return
+        self._locked = True; self.hide()
+        pages.say(None, text, True, "الحساب")
+        if pages.SYNC:                                          # اختبارات: بلا نافذة حاجبة — النافذة بتضل مقفولة
+            return
+        if self._lock_dialog():
+            self._idle_at = time.time(); self._locked = False
+            try:
+                row = self._acct_read()
+            except Exception:
+                row = None
+            if row:
+                changed = any(self._acct_val(row, k) != self._acct_val(self._acct_base, k) for k in self.ACCT_KEYS)
+                self._acct_base = row
+                if changed:
+                    self.apply_account(row)
+            self.show()
+        else:
+            self._closing_restore = True; self._locked = False; self.close()
+
+    def apply_account(self, row):
+        """صلاحيات جديدة للحساب: نفس اللي بيصير وقت الدخول، على الصفحات المفتوحة والقوائم."""
+        try:
+            for k in self.ACCT_KEYS + ("active",):
+                self.user[k] = row.get(k)
+        except Exception:
+            pass
+        self.granted = perms.parse(row); self.max_amount = float(row.get("max_amount") or 0); self.repo.scope = perms.scope(row)
+        for _k, w in list(dict.items(self.pages)):
+            try:
+                w.max_amount = self.max_amount
+                if hasattr(w, "apply_perms"):
+                    w.apply_perms()
+            except Exception:
+                pass
+        for b in getattr(self, "nav_menu_btns", []):
+            k = b.property("sec_key")
+            if k:
+                b.setVisible(bool(self.can_sec(k)))
+        if hasattr(self, "nav_items"):
+            self.nav_items[:] = [(n, [x for x in its if self.can_sec(x[0])]) for n, its in self.nav_items]
+        if getattr(self, "cur", "home") != "home" and not self.can_sec(self.cur):
+            self.open("home")
+        else:
+            w = self.pages.get(self.cur) if getattr(self, "cur", "home") != "home" else None
+            if w is not None and hasattr(w, "refresh"):
+                try:
+                    w.refresh()
+                except Exception:
+                    pass
+        try:
+            self.repo.audit(self.user.get("username", ""), "تحديث صلاحيات الجلسة بعد تعديل الحساب")
+        except Exception:
+            pass
+        if getattr(self, "foot_msg", None) is not None:
+            self.foot_msg.setText("ℹ " + T("صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)"))
 
     def can_sec(self, key):
         """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""

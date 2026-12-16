@@ -467,17 +467,17 @@ class ContractsPage(pages.Page):
         pages.say(self, "اختر عقداً من الجدول أولاً"); return None
 
     def add(self):
-        if self.need("employees.edit") and ContractDialog(self.repo).exec() == QDialog.Accepted:
+        if self.need("employees.edit") and self.need_act("add") and ContractDialog(self.repo).exec() == QDialog.Accepted:
             self.log("عقد عمل جديد"); self.refresh()
 
     def edit(self):
-        c = self.cur()
-        if c and self.need("employees.edit") and ContractDialog(self.repo, c).exec() == QDialog.Accepted:
+        c = self.cur()                                       # 100.39.1: النقر المزدوج بيوصل هون — المنع التفصيلي ينفحص بالدالة
+        if c and self.need("employees.edit") and self.need_act("edit") and ContractDialog(self.repo, c).exec() == QDialog.Accepted:
             self.refresh()
 
     def rm(self):
         c = self.cur()
-        if c and self.need("employees.edit"):
+        if c and self.need("employees.edit") and self.need_act("delete"):
             self.repo.delete_contract(c["id"]); self.log("حذف عقد %s" % c["no"]); self.refresh()
 
     def _html(self):
