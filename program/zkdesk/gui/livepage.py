@@ -409,7 +409,12 @@ class LivePage(Page):
             self._busy = False
             if err:
                 self.status.setText(T("تعذّر تحديث اللوحة") + ": " + str(err)[:160]); return
-            self.items = res or []; self.grid.cur = repo.setting("currency_symbol", "") or "₪"
+            self.items = res or []
+            from .. import fieldperms as FP
+            if not FP.can_view(pages.page_levels(self), "ot_pay"):     # 100.41.0: تكلفة الزيادة = «أجر الإضافي» — ما بتنعرض ولا بتتصدّر
+                for i in self.items:
+                    i["over_cost"] = 0
+            self.grid.cur = repo.setting("currency_symbol", "") or "₪"
             self.status.setText(self._legend + " &nbsp;&nbsp;|&nbsp;&nbsp; " + T("آخر تحديث") + ": " + datetime.now().strftime("%H:%M:%S") + " · " + T("العدّاد كل ثانية، والبصمات كل دقيقة"))
             self.apply()
             if self.win is not None and getattr(self.win, "net_role", "") != "branch":      # الفروع لا ترسل: السيرفر/الجهاز الرئيسي فقط

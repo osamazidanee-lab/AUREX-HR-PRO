@@ -62,9 +62,14 @@ def lib_spec(key):
         return None
 
 
-def available(can_sec):
-    """الأدوات المسموحة لهذا المستخدم (can_sec(قسم) → صح/خطأ)."""
-    return [meta(w[0]) for w in WIDGETS if not w[6] or can_sec(w[6])]
+# 100.41.0: أدوات بتعرض مبالغ ← الحقل اللي بتكشفه (المخفي ما بتطلع الأداة بالمعرض، والمقنّع أرقامها ••••)
+MONEY_FIELD = {"payroll_cost": "net_pay", "payroll_by_dept": "net_pay", "open_loans": "loans", "loan_requests": "loans"}
+
+
+def available(can_sec, lv=None):
+    """الأدوات المسموحة لهذا المستخدم (can_sec(قسم) → صح/خطأ؛ lv = درجات حقوله)."""
+    from . import fieldperms as FP
+    return [meta(w[0]) for w in WIDGETS if (not w[6] or can_sec(w[6])) and (w[0] not in MONEY_FIELD or FP.visible(lv, MONEY_FIELD[w[0]]))]
 
 
 def search(items, q="", cat=""):
@@ -122,8 +127,32 @@ def _n(v):
     return "{:,.0f}".format(float(v or 0))
 
 
-def load(repo, key, today=None):
-    """بيانات أداة: {"value", "unit", "sub", "delta", "rows": [(نص، يمين، لون)], "bars": [(اسم، رقم)], "items": [...]}."""
+def load(repo, key, today=None, lv=None):
+    """بيانات أداة حسب درجات حقول المستخدم (lv، أو repo.fields): المبالغ المخفية ما بتنحسب ولا بتطلع، والمقنّعة ••••."""
+    from . import fieldperms as FP
+    lv = FP.of(repo) if lv is None else lv
+    f = MONEY_FIELD.get(key)
+    if f and FP.level(lv, f) < FP.VIEW:
+        return _guarded(repo, key, today, FP.level(lv, f) == FP.MASK)
+    return _load(repo, key, today)
+
+
+def _guarded(repo, key, today, masked):
+    from . import fieldperms as FP
+    from .i18n import T
+    if not masked:                                           # مخفي: ولا رقم
+        return {"value": "—", "sub": T("مخفي حسب صلاحيات الحقول"), "rows": [], "bars": []}
+    if key == "loan_requests":                               # الأسماء والأشهر بتطلع، المبلغ ••••
+        from . import hrx
+        names = repo.employee_names()
+        rows = [("%s · %s" % (names.get(r["emp_id"], "#%s" % r["emp_id"]), FP.MASKED), "%d شهر" % int(r.get("months") or 0), "#3B82F6") for r in hrx.loan_requests(repo)]
+        return {"rows": rows, "value": len(rows)}
+    if key == "payroll_by_dept":
+        return {"bars": [], "sub": T("مقنّع حسب صلاحيات الحقول")}
+    return {"value": FP.MASKED, "unit": "", "sub": T("مقنّع حسب صلاحيات الحقول"), "delta": None}
+
+
+def _load(repo, key, today=None):
     today = today or date.today(); t = today.isoformat()
     if key == "payroll_cost":
         cur, prev, d = _pay_months(repo, today)

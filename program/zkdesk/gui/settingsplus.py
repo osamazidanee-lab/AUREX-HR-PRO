@@ -184,10 +184,16 @@ class ReportDesignPage(pages.Page):
         pdf.use_theme(self.repo)
         k = self.which.currentData() or "slip"
         xs, month = _sample(), "2026-11"
+        from .. import fieldperms as FP
+        lv = pages.page_levels(self)                        # 100.41.0: المعاينة بتتبع درجات حقول المستخدم زي التقارير الحقيقية
         if k == "slip":
+            miss = FP.missing(lv, FP.MONEY)
+            if miss:                                         # القسيمة مستند كامل — نفس رسالة كشف الرواتب
+                return pdf.page(T("قسيمة الراتب الشهرية"), "<p style='font-size:12pt;font-weight:700'>%s</p>" % pdf.esc(
+                    T(pages.DOC_BLOCKED) % T("، ").join(miss)), "")
             return pages.slip_html(month, xs[0], "", {"leave": (14, 3, 11), "loan_left": 1050.0, "prev_net": 3180.0, "code": "AX-7K2M-Q9TD"})
         if k == "payroll":
-            return pages.payroll_html(month, xs)
+            return pages.payroll_html(month, xs, None, lv)
         if k == "attendance":
             return pages.attendance_month_html(month, xs)
         rows = [(i, n, d, h, o) for i, (n, d, h, o) in enumerate((("أحمد خالد", "07:52", "16:05", "8.2"), ("سارة محمود", "08:10", "16:00", "7.8"), ("محمد علي", "08:02", "17:30", "9.5")), 1)]

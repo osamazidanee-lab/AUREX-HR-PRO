@@ -574,7 +574,62 @@ def field_guard(parent, headers, rows):
         lv = fieldperms.of(globals().get("_ACTIVE_REPO"))
     if lv is None:
         return headers, rows
-    return fieldperms.table(lv, list(headers), rows)
+    return fieldperms.table(lv, list(headers), rows, getattr(parent, "FIELD_HEADERS", None))
+
+
+def page_levels(page):
+    """100.41.0: درجات حقول هالصفحة/النافذة (None = بلا قيد)."""
+    from .. import fieldperms
+    lv = fieldperms.for_page(page) if page is not None else None
+    if lv is None and getattr(page, "repo", None) is None:
+        lv = fieldperms.of(globals().get("_ACTIVE_REPO"))
+    return lv
+
+
+DOC_BLOCKED = "هالمستند فيه حقول مش ظاهرة إلك (%s) — ما بيطلع. اطلب من مدير النظام «عرض» لهالحقول."
+
+
+def doc_ok(page, fields, quiet=False):
+    """100.41.0: مستند كامل (قسيمة، مخالصة، تعريف راتب...) ما بيطلع لو فيه حقل مش «عرض» لهالمستخدم — نفس رسالة كشف الرواتب."""
+    from .. import fieldperms
+    miss = fieldperms.missing(page_levels(page), tuple(fields))
+    if miss:
+        if not quiet:
+            say(page, T(DOC_BLOCKED) % T("، ").join(miss), True)
+        return False
+    return True
+
+
+def table_fields(page, table, colfields):
+    """100.41.0: {عمود: حقل أو (حقول)} — عمود الحقل المخفي بيختفي، والمقنّع خلاياه ••••. بيرجع {عمود: الدرجة}."""
+    from .. import fieldperms
+    lv = page_levels(page); out = {}
+    for j, f in colfields.items():
+        lvl = fieldperms.worst(lv, f); out[j] = lvl
+        table.setColumnHidden(j, lvl == fieldperms.HIDDEN)
+        if lvl == fieldperms.MASK:
+            for r in range(table.rowCount()):
+                it = table.item(r, j)
+                if it is not None and str(it.text()).strip() not in ("", "0", "0.0", "0.00", "—", "-"):
+                    it.setText(fieldperms.MASKED)
+    return out
+
+
+def guard_rows(lv, rows, colfields, hide=True):
+    """نفس table_fields على صفوف بيانات (للتصدير وللجداول اللي بتنبنى من الصفوف): المخفي "" والمقنّع ••••."""
+    from .. import fieldperms
+    if lv is None:
+        return [tuple(r) for r in rows]
+    lvls = {j: fieldperms.worst(lv, f) for j, f in colfields.items()}
+    out = []
+    for r in rows:
+        r = list(r)
+        for j, l in lvls.items():
+            if j < len(r) and l < fieldperms.VIEW:
+                v = str(r[j]).strip()
+                r[j] = "" if l == fieldperms.HIDDEN else (fieldperms.MASKED if v not in ("", "0", "0.0", "0.00", "—", "-") else r[j])
+        out.append(tuple(r))
+    return out
 
 
 def pick_printer(pr):
@@ -3156,11 +3211,7 @@ class PayrollPage(Page):
 
     def _doc_ok(self, fields=None):
         """100.41.0: القسيمة/التفاصيل مستند كامل — لو فيه بند مخفي أو مقنّع عن هالمستخدم ما بينطلع أصلاً."""
-        miss = fieldperms.missing(fieldperms.for_page(self), fieldperms.MONEY if fields is None else fields)
-        if miss:
-            say(self, T("هالمستند فيه حقول مش ظاهرة إلك (%s) — ما بيطلع. اطلب من مدير النظام «عرض» لهالحقول.") % T("، ").join(miss), True)
-            return False
-        return True
+        return doc_ok(self, fieldperms.MONEY if fields is None else fields)
 
     def details(self):
         """تفاصيل الراتب الشهري لموظف واحد: جدول حركات مرقّم (استحقاق/استقطاع) + إجمالي، بنفس شكل

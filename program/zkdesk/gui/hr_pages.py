@@ -5,7 +5,8 @@ from PySide6.QtWidgets import (QCheckBox, QHeaderView, QPushButton, QComboBox, Q
                                QFrame, QInputDialog, QLineEdit, QListWidget, QListWidgetItem, QScrollArea, QSpinBox, QVBoxLayout, QWidget)
 from .. import attendance as A, fieldperms as FP, hrx, perms
 from . import theme
-from .pages import Page, ar, ask, dialog_header, export_table, fill, fit_window, icon_btn, make_table, month_choices, run_bg, rtl_form, say
+from .pages import (Page, ar, ask, dialog_header, export_table, fill, fit_window, guard_rows, icon_btn, make_table, month_choices, page_levels, run_bg,
+                    rtl_form, say, table_fields)
 from ..i18n import T
 
 KIND_AR = {"annual": "سنوية", "sick": "مرضية", "emergency": "طارئة", "unpaid": "بدون راتب", "other": "أخرى"}
@@ -22,9 +23,10 @@ def emp_combo(repo, allow_all=False, active_only=True):
     c = QComboBox(); c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
     if allow_all:
         c.addItem("كل الموظفين", None)
+    ph = FP.can_view(FP.of(repo), "phone")                 # 100.41.0: ما بندوّر بهاتف مش ظاهر للمستخدم
     for e in repo.employees(active_only=active_only):
         c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
-        c.setItemData(c.count() - 1, " ".join((e["code"], e["name"], e.get("name_en", ""), e.get("phone", ""))), SEARCH_ROLE)
+        c.setItemData(c.count() - 1, " ".join((e["code"], e["name"], e.get("name_en", ""), e.get("phone", "") if ph else "")), SEARCH_ROLE)
     cpl = QCompleter(c.model(), c)
     cpl.setCompletionRole(SEARCH_ROLE); cpl.setFilterMode(Qt.MatchContains); cpl.setCaseSensitivity(Qt.CaseInsensitive)
     c.setCompleter(cpl)
@@ -185,6 +187,8 @@ class LoanDialog(QDialog):
             msg = finrules.loan_check(self.repo, self.repo.employee(self.emp.currentData()), self.inst.value())
         except Exception:
             msg = ""
+        if msg and not FP.can_view(FP.of(self.repo), "base_salary"):      # 100.41.0: الرسالة فيها الحد المحسوب من الراتب
+            msg = T("القسط الشهري أكبر من الحد المسموح من راتب الموظف.")
         if msg:
             return say(self, msg, True)
         try:
@@ -196,6 +200,9 @@ class LoanDialog(QDialog):
 
 class LoansPage(Page):
     HEAD = ["الموظف", "المبلغ", "القسط", "أول شهر", "المسدّد", "المتبقي", "الحالة", "ملاحظة"]
+    # 100.41.0: مبالغ السلف بتتبع حقل «السلف والأقساط» (العمود المخفي بيختفي، والمقنّع ••••، وبالتصدير كمان)
+    FIELD_HEADERS = {"المبلغ": "loans", "القسط": "loans", "المسدّد": "loans", "المتبقي": "loans"}
+    MONEY_COLS = {1: "loans", 2: "loans", 4: "loans", 5: "loans"}
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "السلف والقروض", "تُخصم الأقساط تلقائياً من كشف الرواتب كل شهر حتى السداد")
@@ -222,13 +229,19 @@ class LoansPage(Page):
             paid = self.repo.loan_paid(l, now)              # 100.37.1: الموقوفة ما بتنحسب مسدّدة بعد الإيقاف
             left = max(0.0, l["amount"] - paid)
             out.append((names.get(l["emp_id"], "؟"), "%.2f" % l["amount"], "%.2f" % l["installment"], l["start_month"], "%.2f" % paid, "%.2f" % left, "موقوفة" if l["stopped"] else ("مسدّدة" if left <= 0 else "جارية"), l["note"]))
-        fill(self.t, out); self._disp = out
+        fill(self.t, out); self._disp = out; table_fields(self, self.t, self.MONEY_COLS)
 
     def cur(self):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
 
+    def _loans_ok(self):
+        if FP.can_view(page_levels(self), "loans"):
+            return True
+        say(self, T("حقل «%s» مش ظاهر إلك — ما بتقدر تسجّل مبالغه. اطلب من مدير النظام «عرض» لهالحقل.") % T(FP.LABEL["loans"]), True)
+        return False
+
     def add(self):
-        if self.need("loans") and LoanDialog(self.repo, limit=self.max_amount).exec() == QDialog.Accepted:
+        if self.need("loans") and self._loans_ok() and LoanDialog(self.repo, limit=self.max_amount).exec() == QDialog.Accepted:
             self.log("إضافة سلفة"); self.refresh()
 
     def toggle(self):
@@ -284,6 +297,8 @@ class AdjustDialog(QDialog):
 
     def default_rate(self):
         e = self.repo.employee(self.emp.currentData()) if self.emp.currentData() else None
+        if e and not FP.can_view(FP.of(self.repo), "ot_pay"):          # 100.41.0: سعر الإضافي من ملف الموظف مش ظاهر
+            self.rate.setValue(0); return
         if e:
             self.rate.setValue(float(e.get("ot_rate") or 0) or float(e.get("hourly_rate") or 0) * 1.5)
 
@@ -296,6 +311,9 @@ class AdjustDialog(QDialog):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
         ot = self.kind.currentData() == "overtime"
+        fld = ADJ_FIELD.get(self.kind.currentData())
+        if fld and not FP.can_view(FP.of(self.repo), fld):              # 100.41.0
+            return say(self, T("حقل «%s» مش ظاهر إلك — ما بتقدر تسجّل مبالغه. اطلب من مدير النظام «عرض» لهالحقل.") % T(FP.LABEL[fld]), True)
         amt = self.hours.value() * self.rate.value() if ot else self.amount.value()
         if amt <= 0:
             return say(self, "المبلغ يجب أن يكون أكبر من صفر", True)
@@ -310,6 +328,9 @@ class AdjustDialog(QDialog):
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
+
+
+ADJ_FIELD = {"bonus": "bonuses", "deduction": "deductions", "overtime": "ot_pay"}       # 100.41.0: كل نوع بند ← حقله
 
 
 class AdjustPage(Page):
@@ -328,8 +349,14 @@ class AdjustPage(Page):
 
     def refresh(self):
         names = self.repo.employee_names(False); self.rows = self.repo.adjustments(self.m.currentText())
-        self._disp = [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "", "%.2f" % a["amount"], a["note"]) for a in self.rows]
+        lv = page_levels(self)
+        # 100.41.0: مبلغ/سعر كل بند حسب درجة حقل نوعه (مكافأة/خصم/إضافي): مخفي = فاضي، مقنّع = ••••
+        self._disp = [guard_rows(lv, [(names.get(a["emp_id"], "؟"), a["month"], KIND_ADJ[a["kind"]], a["hours"] or "", ("%.2f" % (a["amount"] / a["hours"])) if a["hours"] else "",
+                                       "%.2f" % a["amount"], a["note"])], {4: ADJ_FIELD.get(a["kind"], "bonuses"), 5: ADJ_FIELD.get(a["kind"], "bonuses")})[0] for a in self.rows]
         fill(self.t, self._disp, ["#16a34a" if a["kind"] != "deduction" else "#dc2626" for a in self.rows])
+        allhid = all(FP.level(lv, f) == FP.HIDDEN for f in ADJ_FIELD.values())
+        for j in (4, 5):
+            self.t.setColumnHidden(j, allhid)
 
     def add(self):
         if self.need("adjust") and AdjustDialog(self.repo, self.m.currentText(), limit=self.max_amount).exec() == QDialog.Accepted:
@@ -362,19 +389,27 @@ class RoleCards(QWidget):
     def __init__(self, combo):
         super().__init__(); self.combo = combo
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6); self.btns = []
+        c = self.COLORS[bool(theme.DARK)]                   # 100.41.0: ألوان الوضع الحالي (بالليلي كان نص فاتح فوق بطاقة بيضاء)
+        self.colors = c
         for i in range(combo.count()):
             key = combo.itemData(i); col, sub = ROLE_LOOK.get(str(key), ("#C99A2E", "قالب محفوظ"))
             b = QPushButton(); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(52); b.setProperty("royal_fixed", True)
             lay = QHBoxLayout(b); lay.setContentsMargins(12, 6, 12, 6); lay.setSpacing(10)
             dot = QLabel(); dot.setFixedSize(16, 16); dot.setProperty("royal_fixed", True); dot.setStyleSheet("background:%s;border-radius:5px" % col)
             import html as _h
-            tx = QLabel("<b style='font-size:14px'>%s</b><br><span style='color:#64748B;font-size:11.5px'>%s</span>" % (_h.escape(combo.itemText(i)), _h.escape(T(sub))))
-            tx.setStyleSheet("background:transparent"); tx.setAttribute(Qt.WA_TransparentForMouseEvents); dot.setAttribute(Qt.WA_TransparentForMouseEvents)
+            tx = QLabel("<b style='font-size:14px;color:%s'>%s</b><br><span style='color:%s;font-size:11.5px'>%s</span>" % (
+                c["title"], _h.escape(combo.itemText(i)), c["sub"], _h.escape(T(sub))))
+            tx.setProperty("royal_fixed", True); tx.setStyleSheet("background:transparent;color:%s" % c["title"])
+            tx.setAttribute(Qt.WA_TransparentForMouseEvents); dot.setAttribute(Qt.WA_TransparentForMouseEvents)
             lay.addWidget(tx, 1); lay.addWidget(dot)
-            b.setStyleSheet("QPushButton{background:#FFFFFF;border:1.5px solid #E2E8F0;border-radius:14px;text-align:right}"
-                            "QPushButton:hover{border-color:#C99A2E}QPushButton:checked{background:#FFFBEB;border:2px solid #C99A2E}")
+            b.setStyleSheet("QPushButton{background:%s;border:1.5px solid %s;border-radius:14px;text-align:right}"
+                            "QPushButton:hover{border-color:#C99A2E}QPushButton:checked{background:%s;border:2px solid #C99A2E}" % (c["bg"], c["border"], c["checked"]))
             b.clicked.connect(lambda _=False, i=i: (combo.setCurrentIndex(i), self._sync(i))); v.addWidget(b); self.btns.append(b)
         combo.currentIndexChanged.connect(self._sync); self._sync(combo.currentIndex())
+
+    # ألوان البطاقات لكل وضع — النص فوق الخلفية (والمختارة) تباينه ≥ 4.5:1 (انظر الاختبار)
+    COLORS = {False: {"bg": "#FFFFFF", "checked": "#FFFBEB", "border": "#E2E8F0", "title": "#0F172A", "sub": "#475569"},
+              True: {"bg": "#16213F", "checked": "#2A2614", "border": "#2F3B63", "title": "#F1F5F9", "sub": "#C3CBDD"}}
 
     def _sync(self, i):
         for k, b in enumerate(self.btns):
@@ -454,9 +489,11 @@ class UserDialog(QDialog):
             sc_ = QCheckBox(T(txt)); sc_.setChecked(st); sc_.setAttribute(Qt.WA_TransparentForMouseEvents); sc_.setFocusPolicy(Qt.NoFocus)
             sc_.setStyleSheet("font-weight:800;color:#475569"); top.addWidget(sc_)
         na0 = QLabel("—  " + T("ما في هاي العملية بالقسم")); na0.setStyleSheet("font-weight:800;color:#94A3B8"); top.addWidget(na0)
-        na1 = QLabel("•  " + T("«يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً")); na1.setStyleSheet("font-weight:700;color:#94A3B8"); top.addWidget(na1); top.addStretch()
-        self.find = _LE(); self.find.setPlaceholderText("🔍  " + T("ابحث عن قسم")); self.find.setFixedWidth(220); self.find.setClearButtonEnabled(True)
+        top.addStretch()
+        self.find = _LE(); self.find.setPlaceholderText("🔍  " + T("ابحث عن قسم")); self.find.setMinimumWidth(150); self.find.setMaximumWidth(220); self.find.setClearButtonEnabled(True)
         self.find.textChanged.connect(self._filter_rows); top.addWidget(self.find); mv.addLayout(top)
+        # 100.41.0: الملاحظة بسطر لحالها (كانت بنفس سطر المفاتيح وتعرّض النافذة لـ 1424px > شاشة 1366)
+        na1 = QLabel("•  " + T("«يظهر» مطفي = القسم ما بيظهر بالقائمة أصلاً")); na1.setStyleSheet("font-weight:700;color:#94A3B8"); na1.setWordWrap(True); mv.addWidget(na1)
         self._rows = []                                       # [(نص البحث، [ودجتات السطر])] + عناوين المجموعات
         gw = QWidget(); grid = QGridLayout(gw); grid.setHorizontalSpacing(6); grid.setVerticalSpacing(2)
         gsc = QScrollArea(); gsc.setWidgetResizable(True); gsc.setWidget(gw); gsc.setFrameShape(QScrollArea.NoFrame); mv.addWidget(gsc, 1)
@@ -542,9 +579,10 @@ class UserDialog(QDialog):
         # 100.33.0: «بيانات حساسة» — مفاتيح كبيرة تحت الجدول
         from .empui import Toggle
         sl = QLabel("٤ · " + T("بيانات حسّاسة (منفصلة عن الأقسام)")); sl.setStyleSheet("font-size:14px;font-weight:900;color:#8A6A1E"); rv.addWidget(sl)
-        sens = QHBoxLayout(); sens.setSpacing(8)
-        for k, (t, sub) in SENSITIVE.items():
-            tg = Toggle(T(t), "#C99A2E"); tg.setToolTip(T(sub)); tg.setMinimumHeight(44); self.cb[k] = tg; tg.toggled.connect(self._summary); sens.addWidget(tg, 1)
+        from PySide6.QtWidgets import QGridLayout as _GL
+        sens = _GL(); sens.setHorizontalSpacing(8); sens.setVerticalSpacing(6)     # 100.41.0: صفين (بصف واحد كان النص ينقص لما النافذة تصغر لـ 1366)
+        for n_, (k, (t, sub)) in enumerate(SENSITIVE.items()):
+            tg = Toggle(T(t), "#C99A2E"); tg.setToolTip(T(sub)); tg.setMinimumHeight(40); self.cb[k] = tg; tg.toggled.connect(self._summary); sens.addWidget(tg, n_ // 2, n_ % 2)
         rv.addLayout(sens)
         # ملخّص + أزرار
         self.sum = QLabel(); self.sum.setWordWrap(True); self.sum.setProperty("royal_fixed", True)
