@@ -561,7 +561,7 @@ class MiniCard(Card):
             if tint:
                 b.setStyleSheet("color:%s;font-weight:800" % tint)
             h.addWidget(a, 1); h.addWidget(b); self.rows.addWidget(f)
-        if not rows:
+        if not rows and getattr(self, "max_rows", 3):
             e = ElideLabel(T(empty)); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.rows.addWidget(e)
 
     def add_btn(self, text, target, solid=True):
@@ -1716,6 +1716,8 @@ class HomeBody2(QWidget):
 
     def __init__(self, logo=None):
         super().__init__(); v = self.v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14)
+        from .homeboard import ShortcutBar                     # 100.41.0: أيقونات الاختصار (مخفية حتى يضيف المستخدم أيقونة)
+        self.shortcuts = ShortcutBar(); v.addWidget(self.shortcuts); self.win = None
         self.devices = DevicesCard(); self.strip = AlertStrip(self.devices); v.addWidget(self.strip)
         mid = self.mid = QHBoxLayout(); mid.setSpacing(14)
         self.duty = DutyShow(); mid.addWidget(self.duty, 1)
@@ -1757,16 +1759,33 @@ class HomeBody2(QWidget):
         from .. import uiprefs
         self._prefs = p; specs = {c["id"]: c for c in p.get("custom", [])}
         from .. import homecustom
-        for cid in [k for k in self.custom if k not in specs or self.custom[k].spec != homecustom.clean(specs[k])]:
+        def same(w, spec):
+            if spec.get("wkey"):                                # 100.41.0: أداة من «معرض الأدوات»
+                return getattr(w, "spec", {}).get("wkey") == spec["wkey"] and w.spec.get("title") == spec.get("title") and w.spec.get("color") == spec.get("color")
+            return isinstance(w, CustomCard) and w.spec == homecustom.clean(spec)
+        for cid in [k for k in self.custom if k not in specs or not same(self.custom[k], specs[k])]:
             w = self.custom.pop(cid); self.cards.pop(cid, None); w.setParent(None); w.deleteLater()
         for cid, spec in specs.items():
             if cid not in self.custom:
-                w = CustomCard(spec); self.custom[cid] = self.cards[cid] = w
+                if spec.get("wkey"):
+                    from .homeboard import GalleryCard
+                    w = GalleryCard(spec, self.win); w.approve.connect(lambda rid: getattr(self.win, "approve_ot", lambda r: None)(rid))
+                else:
+                    w = CustomCard(spec)
+                self.custom[cid] = self.cards[cid] = w
                 if self._edit_cb:
                     self._watch(w)
                 if self._data:
                     w.feed(self._data[1], self._data[0], True)
         vis = {k: bool(c.get("vis", True)) for k, c in p["cards"].items()}; vis.update({cid: bool(c.get("vis", True)) for cid, c in specs.items()}); vis["duty"] = True
+        # 100.41.0: «المداومون الآن» يتكبّر/يتصغّر (عرض العمود الجانبي) وينتقل للطرف الآخر — بلا لمس داخله
+        side_w = {"XL": (320, 400), "L": (400, 470), "M": (470, 560), "S": (560, 660)}.get(p["cards"].get("duty", {}).get("size", "XL"), (320, 400))
+        self.side.setMinimumWidth(side_w[0]); self.side.setMaximumWidth(side_w[1])
+        first = self.duty if p.get("duty_side", "end") == "end" else self.side
+        if self.mid.itemAt(0) is not None and self.mid.itemAt(0).widget() is not first:
+            self.mid.removeWidget(self.duty); self.mid.removeWidget(self.side)
+            self.mid.addWidget(first, 1 if first is self.duty else 0); other = self.side if first is self.duty else self.duty
+            self.mid.addWidget(other, 1 if other is self.duty else 0)
         size = {k: c.get("size", "M") for k, c in p["cards"].items()}; size.update({cid: c.get("size", "M") for cid, c in specs.items()})
         self.hidden = {k for k, on in vis.items() if not on}
         for row, lay in (("strip", self.strip.layout()), ("side", self.col), ("bottom", self.bot)):
@@ -1776,7 +1795,7 @@ class HomeBody2(QWidget):
                 if w is None:
                     continue
                 lay.removeWidget(w); lay.addWidget(w, uiprefs.STRETCH.get(size.get(k, "M"), 3))
-                if k not in self.hidden:
+                if k not in self.hidden and not (k == "backup" and (self.width() or self.window().width()) < 1480):   # النسخ الاحتياطي يختفي بالشاشات الأضيق
                     shown += 1
                     if shown > self.row_max(row):
                         self.hidden.add(k)
@@ -1800,6 +1819,10 @@ class HomeBody2(QWidget):
         self.duty.set_opts(p.get("duty"))                                  # 100.41.0: طريقة العرض وخياراتها (ويطبّق العرض)
         self.fit(self._avail or self.height()); QTimer.singleShot(0, self._place_sel)
 
+    def side_order(self):
+        from .. import uiprefs
+        return uiprefs.row_order(self._prefs, "side") if self._prefs is not None else ["ratio", "week"]
+
     def _enforce(self):
         for k in ("missing", "requests", "absent", "devices"):
             self.cards[k].setVisible(True)
@@ -1808,10 +1831,17 @@ class HomeBody2(QWidget):
             if w is not None:
                 w.setVisible(False)
         for k, w in self.custom.items():
-            on = k not in self.hidden and (self._avail >= 730 if self.row_of(k) == "bottom" else self._avail >= 620)
+            row = self.row_of(k)
+            on = k not in self.hidden and (self._avail >= 730 if row == "bottom" else (self._avail >= 430 if row == "strip" else self._avail >= 420))
             w.setVisible(on)
             if on and not w._at and self._data:               # ظهرت لأول مرة (كانت مخفية): تُحسب الآن من آخر تغذية
                 w.feed(self._data[1], self._data[0], True)
+        # 100.41.0: العمود الجانبي يعرض أول بطاقة/بطاقتين ظاهرتين بترتيب المستخدم (بطاقة واحدة على الشاشات القصيرة)
+        side_order = [k for k in self.side_order() if k not in self.hidden and k in self.cards]
+        room = 0 if self._avail < 420 else (1 if self._avail < 620 else self.row_max("side"))
+        if any(self.row_of(k) == "side" for k in self.custom) or bool(self._prefs and self._prefs.get("order", {}).get("side")):
+            for n, k in enumerate(side_order):
+                self.cards[k].setVisible(n < room)
         side_keys = [k for k in self.cards if self.row_of(k) == "side"]
         if all(k in self.hidden for k in side_keys):
             self.side.setVisible(False)
@@ -1874,10 +1904,14 @@ class HomeBody2(QWidget):
     def fit(self, avail):
         """100.31.0 — الرئيسية على مقاس الشاشة دائماً بلا تمرير: الشاشات القصيرة تُخفي ما يمكن الوصول له من مكان آخر
         (الصف السفلي ثم نسبة الحضور) وتصغّر أسطر بطاقات التنبيه، والمداومون الآن يأخذون الباقي بعدد صفوف مناسب."""
-        avail = self._avail = int(avail)
-        rows = 3 if avail >= 900 else (2 if avail >= 760 else 1)
+        sc = self.shortcuts                                    # 100.41.0: صف الأيقونات (إن وُجد) ياخذ من مساحة «المداومون الآن» فقط
+        bar = (sc.height() + self.v.spacing()) if sc.isVisibleTo(self) else 0
+        squeeze = bool(bar) and 430 <= int(avail) and int(avail) - bar < 430   # شاشة قصيرة: بطاقات التنبيه بلا أسطر (يبقى الرقم والأزرار)
+        avail = int(avail) - bar if not squeeze else 430
+        self._avail = avail
+        rows = 0 if squeeze else (3 if avail >= 900 else (2 if avail >= 760 else 1))
         for c in (self.strip.missing, self.strip.requests, self.strip.absent, self.strip.backup):
-            c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else 96)
+            c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else (96 if rows else 80))
         self.devices.max_rows = rows; self.devices.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.devices.setMinimumWidth(150)
         if getattr(self, "_last_fit", None) != rows:
             self._last_fit = rows; self.strip.refill()
@@ -1900,6 +1934,8 @@ class HomeBody2(QWidget):
         for w in self.custom.values():
             if w.isVisible():                                # البطاقة المخفية لا تُحسب أبداً
                 w.feed(items, feed)
+        from .. import homeboards
+        self.shortcuts.set_counts(homeboards.badge_counts(feed, items))
         self.duty.fill(items); self.ratio.fill(items); self.week.fill(feed.get("week")); self.pending.fill(pending, can)
         self.security.fill(feed.get("security")); self.security.set_health(list(health or []))
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)

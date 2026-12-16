@@ -174,7 +174,9 @@ class CustomizePanel(QFrame):
         hh = QHBoxLayout(); lb = QLabel(T("إظهار البطاقة")); lb.setObjectName("czh"); hh.addWidget(lb, 1)
         sw = Switch(st.get("vis", True)); sw.setEnabled(can_c); sw.toggled.connect(lambda on: self._card_set(key, "vis", bool(on), False)); hh.addWidget(sw); lay.addLayout(hh)
         if self._spec(key) is not None and uiprefs.can(self.repo, self.user, "library"):
-            hh = QHBoxLayout(); ed = _btn("تعديل البطاقة"); ed.clicked.connect(lambda: self._builder(self._spec(key))); hh.addWidget(ed)
+            hh = QHBoxLayout()
+            if not self._spec(key).get("wkey"):
+                ed = _btn("تعديل البطاقة"); ed.clicked.connect(lambda: self._builder(self._spec(key))); hh.addWidget(ed)
             rm = _btn("حذف البطاقة"); rm.clicked.connect(lambda: self._remove(key)); hh.addWidget(rm); lay.addLayout(hh)
 
     def _set(self, k, val, rebuild=True):
