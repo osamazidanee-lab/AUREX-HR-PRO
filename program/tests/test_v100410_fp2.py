@@ -279,3 +279,11 @@ def test_user_dialog_fits_and_role_cards_contrast(qt, dark):
         d.close()
     finally:
         theme.apply(qt, False)
+
+
+def test_adjust_section_keeps_old_visibility():
+    """مستخدم عنده «المكافآت والخصومات» بلا صلاحية الراتب: مبالغ البنود بتضل ظاهرة متل قبل 100.41.0، والراتب لا."""
+    from zkdesk import fieldperms as FP
+    lv = FP.defaults(["adjust"])
+    assert all(FP.can_view(lv, f) for f in ("bonuses", "deductions", "ot_pay"))
+    assert not FP.can_edit(lv, "bonuses") and not FP.visible(lv, "base_salary")

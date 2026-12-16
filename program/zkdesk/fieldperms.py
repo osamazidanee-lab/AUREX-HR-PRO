@@ -103,6 +103,8 @@ def defaults(granted):
             out[k] = EDIT
         elif g == "money":
             out[k] = EDIT if sal else VIEW if pay else HIDDEN
+            if out[k] == HIDDEN and k in ("bonuses", "deductions", "ot_pay") and can("adjust"):
+                out[k] = VIEW                               # صفحة المكافآت والخصومات كانت تبيّن مبالغها قبل 100.41.0
         elif g == "pay":
             out[k] = VIEW if (sal or pay) else HIDDEN
         else:                                               # loans
