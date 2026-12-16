@@ -155,7 +155,17 @@ def save_duty(repo, user, duty, for_all=False, period=None):
     if not for_all:
         save(repo, user, put(load(repo, user)))
         return d
-    save(repo, user, put(normalize(_json(repo, "ui_prefs_default", {}) or {})), as_default=True)
+    if not is_admin(user):                                  # «لكل المستخدمين» للمدير بس (مش بس بالواجهة)
+        raise PermissionError("للمدير فقط")
+    base = normalize(_json(repo, "ui_prefs_default", {}) or {})
+    was, was_p = base.get("duty"), base.get("duty_period")
+    save(repo, user, put(base), as_default=True)
+    if was != d or (period is not None and was_p != period):  # 100.41.0: تغيير لكل المستخدمين بينكتب بسجل التدقيق
+        ch = sorted(k for k in d if (was or {}).get(k) != d[k]) + (["duty_period"] if period is not None and was_p != period else [])
+        try:
+            repo.audit((user or {}).get("username", "") or "system", "تعديل عرض «المداومون الآن» لكل المستخدمين: %s" % "، ".join(ch[:10]))
+        except Exception:
+            pass
     try:
         ids = [int(r["id"]) for r in repo.db.q("SELECT id FROM users")]
     except Exception:

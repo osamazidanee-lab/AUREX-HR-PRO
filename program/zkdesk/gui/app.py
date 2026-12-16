@@ -2177,7 +2177,7 @@ class MainWindow(QMainWindow):
         roles = role_choices(); names = [T(t) for _k, t in roles]
         nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور اللي بتظهر له اللوحة (للعرض فقط):"), names, 0, False)
         if ok and nm in names and homeboards.set_role_board(self.repo, roles[names.index(nm)][0], homeboards.board(self.boards, bid)):
-            self.repo.audit(self.user.get("username", ""), "نشر لوحة رئيسية مقفلة للدور %s" % roles[names.index(nm)][0])
+            self.repo.audit(self.user.get("username", ""), "نشر لوحة رئيسية مقفلة للدور %s: %s" % (roles[names.index(nm)][0], (homeboards.board(self.boards, bid) or {}).get("name", "")))
             pages.say(self, T("تم النشر — بتظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
 
     def unpublish_board(self, bid):
@@ -2186,7 +2186,9 @@ class MainWindow(QMainWindow):
             return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
         b = homeboards.board(self.boards, bid)
         if b and b.get("locked"):
-            homeboards.drop_role_board(self.repo, b.get("role"), b["name"]); self.boards = homeboards.load(self.repo, self.user); self.refresh_boards(rebuild=True)
+            homeboards.drop_role_board(self.repo, b.get("role"), b["name"])
+            self.repo.audit(self.user.get("username", ""), "إلغاء نشر لوحة رئيسية مقفلة للدور %s: %s" % (b.get("role"), b["name"]))   # 100.41.0: زي النشر
+            self.boards = homeboards.load(self.repo, self.user); self.refresh_boards(rebuild=True)
 
     SC_ICON = {"emp": "users", "money": "money", "leave": "leave", "wallet": "wallet", "chart": "chart", "shift": "timer", "finger": "finger",
                "device": "finger", "db": "db", "list": "report", "check": "check", "settings": "settings", "shield": "shield", "phone": "phone",

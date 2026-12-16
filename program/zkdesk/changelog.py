@@ -58,43 +58,43 @@ def _labels(repo, keys):
     return {repo.CHG_LABELS.get(k, k) for k in keys}
 
 
-# مراجعة أمنية 100.41.0: نوع السطر ← حقل صلاحيات الحقول (fieldperms) اللي بيحكم قيمه
-_ENT_FIELD = {"loan": "loans", "ot": "ot_pay"}
-
-
-def _field_of(repo, r):
-    """حقل fieldperms لسطر بالسجل (من اسم الحقل المعروض أو نوع السطر)، أو None."""
-    from . import fieldperms
+def field_of(repo, r):
+    """100.41.0: أي حقل حسّاس (fieldperms) بيخص هالسطر من السجل — أو None. القيم القبلية/الجديدة بتنخفى حسب درجته."""
+    from . import fieldperms as FP
     f = str(r.get("field") or "")
     if f.startswith("تراجع: "):
         f = f[len("تراجع: "):]
-    f = f.split(" (")[0].strip()
-    col = _COL_OF.get(id(repo.CHG_LABELS))
-    if col is None:
-        col = {v: k for k, v in repo.CHG_LABELS.items()}
-        _COL_OF[id(repo.CHG_LABELS)] = col
-    c = col.get(f, f)
-    k = fieldperms.EDIT_COLS.get(c) or fieldperms.COL.get(c)
-    if k:
-        return k
     ent = r.get("entity")
-    if ent == "adjust":
-        return "deductions" if "خصم" in f else "bonuses"
+    rev = getattr(repo, "_chg_rev", None)
+    if rev is None:
+        rev = {v: k for k, v in repo.CHG_LABELS.items()}
+        try:
+            repo._chg_rev = rev
+        except Exception:
+            pass
+    for cand in (f, f.split(" (")[0]):
+        col = rev.get(cand, cand)
+        k = FP.COL.get(col) or FP.EDIT_COLS.get(col)
+        if k:
+            return k
+    if ent == "loan":
+        return "loans"
+    if ent in ("adjust", "ot"):
+        return "ot_pay" if ent == "ot" else ("deductions" if "خصم" in f else "bonuses")
     if ent == "salary":
-        return "base_salary"
-    return _ENT_FIELD.get(ent)
+        if f.startswith("حالة رواتب") or f.startswith("النظام المالي"):     # حالة إقفال الشهر وقواعد النظام: مش راتب موظف
+            return None
+        return "net_pay" if "كشف حساب" in f else "base_salary"
+    return None
 
 
-_COL_OF = {}
-
-
-def masker(repo, can_salary=True, can_sens=True, lv=False):
+def masker(repo, can_salary=True, can_sens=True, lv=None):
     """دالة (سطر، قيمة) ← القيمة أو «••••» لو المستخدم ما عنده صلاحية الرواتب/البيانات الحساسة.
-    100.41.0: وكمان حسب صلاحيات الحقول للجلسة (repo.fields أو lv): الحقل المخفي أو المقنّع بيطلع ••••."""
-    from . import fieldperms
+    100.41.0: ودرجات الحقول (fieldperms، من الجلسة repo.fields إن ما انبعتت): الحقل المخفي أو المقنّع قيمته ••••."""
+    from . import fieldperms as FP
     money = _labels(repo, repo.CHG_MONEY) | {"حركة كشف حساب", "حذف حركة كشف حساب"}
     sens = _labels(repo, repo.CHG_SENS)
-    lv = getattr(repo, "fields", None) if lv is False else lv
+    lv = lv if lv is not None else FP.of(repo)
 
     def mask(r, val):
         if not val:
@@ -105,10 +105,10 @@ def masker(repo, can_salary=True, can_sens=True, lv=False):
             return "••••"
         if not can_sens and f in sens:
             return "••••"
-        if isinstance(lv, dict):
-            k = _field_of(repo, r)
-            if k and not fieldperms.can_view(lv, k):
-                return fieldperms.MASKED
+        if lv is not None:
+            k = field_of(repo, r)
+            if k and FP.level(lv, k) < FP.VIEW:
+                return "••••"
         return val
     return mask
 

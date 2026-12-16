@@ -1016,9 +1016,11 @@ class ChangeLogDialog(QDialog):
         return val
 
     def load(self):
+        from .. import changelog
         rows = self.repo.change_log(n=2000, entity=self.kind.currentData() or None)
+        mask = changelog.masker(self.repo, self.can_salary, self.can_sens)      # 100.41.0: + درجات الحقول (نفس صفحة السجل)
         self.all = [(r["ts"], r["usr"], ("%s — %s" % (r.get("emp_code") or "", r.get("emp_name") or "")) if r.get("emp_name") else "",
-                     r["field"], self._show(r["field"], r["old_val"]), self._show(r["field"], r["new_val"])) for r in rows]
+                     r["field"], mask(r, self._show(r["field"], r["old_val"])), mask(r, self._show(r["field"], r["new_val"]))) for r in rows]
         self.filter()
 
     def filter(self):

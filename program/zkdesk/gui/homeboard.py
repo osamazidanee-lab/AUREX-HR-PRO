@@ -386,7 +386,13 @@ class GalleryCard(Card):
         if not force and time.time() - self._at < homewidgets.ttl(self.spec["wkey"]):
             return
         from . import pages
-        self._busy = True; repo = self.host.repo; key = self.spec["wkey"]
+        from .. import fieldperms
+        repo = self.host.repo; key = self.spec["wkey"]
+        # 100.41.0: لوحة منشورة لدور (أو تخطيط افتراضي) ممكن تحمل أداة مالية لمستخدم ما إله صلاحيتها — ما بتتحمّل أصلاً
+        lv = fieldperms.of(repo); can_sec = getattr(self.host, "can_sec", None)
+        if not homewidgets.allowed(key, can_sec if callable(can_sec) else (lambda s: True), lv):
+            self._at = time.time(); self.show_data({"hidden": True}); return
+        self._busy = True
 
         def done(res, err):
             self._busy = False; self._at = time.time()
@@ -394,7 +400,7 @@ class GalleryCard(Card):
                 self.show_data(res if not err else None, err)
             except RuntimeError:                                  # البطاقة انحذفت أثناء التحميل
                 pass
-        pages.run_bg(self.host, lambda: homewidgets.load(repo, key), done)
+        pages.run_bg(self.host, lambda: homewidgets.load(repo, key, lv=lv), done)
 
     def show_data(self, d, err=None):
         k = self.kind
@@ -403,6 +409,15 @@ class GalleryCard(Card):
                 self.big.setText("—"); self.line.setText(T("تعذّر التحميل"))
             elif k in ("list", "approve"):
                 self.rows.set_rows([], "تعذّر التحميل")
+            return
+        if d.get("hidden"):                                         # 100.41.0: ما إله صلاحية القسم أو الحقل مخفي عنه
+            msg = "لا تملك صلاحية رؤية هذه الأرقام"
+            if k == "num":
+                self.big.setText("—"); self.unit.setText(""); self.line.setText(T(msg)); self.delta.setText(""); self.delta.hide()
+            elif k in ("list", "approve"):
+                self.rows.set_rows([], msg)
+            elif k == "bars":
+                self.view.set("list", self.color, {"value": 0, "total": 0, "rows": [(T(msg), 1)], "alert": False})
             return
         if k == "num":
             col = "#E5484D" if d.get("alert") else theme.fit(self.color, "#16213F" if _dark() else "#FFFFFF", 3.0)
@@ -418,6 +433,8 @@ class GalleryCard(Card):
         elif k == "list":
             self.rows.set_rows([(T(a) if not any(ch.isdigit() for ch in str(a)) else _tr_num(a), T(str(b)) if not any(ch.isdigit() for ch in str(b)) else _tr_num(b), c)
                                 for a, b, c in d.get("rows") or []])
+        elif k == "bars" and d.get("masked"):                       # مقنّع: أسماء الأقسام بلا مبالغ
+            self.view.set("list", self.color, {"value": 0, "total": 0, "rows": [(T(a), 1) for a, _b in d.get("bars") or []], "alert": False})
         elif k == "bars":
             self.view.set("hbars", self.color, {"value": 0, "total": 0, "rows": [(T(a), b) for a, b in d.get("bars") or []], "alert": False})
         elif k == "approve":

@@ -45,6 +45,11 @@ def group_of(key):
             out = g
     return out
 
+# 100.41.0: كلمات بحث إضافية — صفحة «الشاشة الرئيسية» (إعداد المداومين) ما فيها بطاقات بحث، وصلاحيات الحقول جوّا «المستخدمون»
+SEARCH_KW = {"home": "المداومون الآن، طريقة العرض، التقليب، بطاقة الموظف", "security": "صلاحيات الحقول، الحقول الحسّاسة، مخفي، مقنّع"}
+LINK_KW = {"users": "صلاحيات الحقول الحسّاسة: مخفي، مقنّع، عرض، تعديل — وحقول تقارير تيليجرام",
+           "changes": "التراجع عن تعديل، قبل وبعد، سبب التعديل"}
+
 HDR_SUB = {"finance": "كل قواعد الرواتب والعملة والسلف والاعتمادات بمكان واحد",
            "reports": "شكل كل تقرير، أعمدته، ومين بيشوفه، وإرساله التلقائي"}
 LINKS = {"company": ("company", "contactus"),
@@ -474,7 +479,7 @@ def _tint(hex_color, alpha):
 class LinkTile(QPushButton):
     def __init__(self, title, sub, ic):
         super().__init__(); self.setCursor(Qt.PointingHandCursor); self.setMinimumHeight(74); self.setObjectName("linktile")
-        self.title_, self.sub_ = title, sub
+        self.title_, self.sub_, self.kw_ = title, sub, ""
         h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(12)
         il = QLabel(); il.setPixmap(theme.lux(ic, 38).pixmap(38, 38)); il.setAttribute(Qt.WA_TransparentForMouseEvents); h.addWidget(il)
         tv = QVBoxLayout(); tv.setSpacing(1)
@@ -491,7 +496,7 @@ class LinkTile(QPushButton):
                            (("#111827", "#334155") if dk else ("#FFFFFF", "#ECE8DE")))
 
     def matches(self, q):
-        return not q or q in self.title_.casefold() or q in self.sub_.casefold()
+        return not q or q in self.title_.casefold() or q in self.sub_.casefold() or q in self.kw_.casefold()
 
 
 def _card(name="setbox"):
@@ -831,6 +836,8 @@ class SettingsBody(QWidget):
                 continue
             t, ic, _c1, _c2, _perm, s = APP[key]
             b = LinkTile(T(t), T(s), ic)
+            if key in LINK_KW:
+                b.kw_ = T(LINK_KW[key])
             if self.win is not None and hasattr(self.win, "can_sec") and not self.win.can_sec(key):
                 b.setEnabled(False); b.setToolTip(T("لا تملك صلاحية لهذا القسم"))
             b.clicked.connect(lambda _=False, kk=key: self._go(kk)); tiles.append(b)
@@ -966,8 +973,9 @@ class SettingsBody(QWidget):
                 t.setVisible(vis); g.setVisible(vis)
             if q and hit and first is None:
                 first = i
-            self.nav.item(i).setHidden(bool(q) and not hit and not (q in self.rows[i].t.text().casefold()))
-            if q and first is None and q in self.rows[i].t.text().casefold():
+            nav_hit = bool(q) and self._nav_matches(i, q)
+            self.nav.item(i).setHidden(bool(q) and not hit and not nav_hit)
+            if q and first is None and nav_hit:
                 first = i
         if first is not None and self.nav.item(self.nav.currentRow()).isHidden():
             self.nav.setCurrentRow(first)
@@ -975,6 +983,12 @@ class SettingsBody(QWidget):
             cur = self.nav.currentRow()
             if not any(not c.isHidden() for c in self.pages[cur].findChildren(QWidget) if isinstance(c, _SEARCHABLE())):
                 self.nav.setCurrentRow(first)
+
+    def _nav_matches(self, i, q):
+        """عنوان القسم وشرحه وكلمات بحثه الإضافية (بلغة الواجهة)."""
+        key = self.keys[i]; sec = next(x for x in SECTIONS if x[0] == key)
+        texts = (self.rows[i].t.text(), T(sec[3]), T(SEARCH_KW[key]) if key in SEARCH_KW else "")
+        return any(q in t.casefold() for t in texts if t)
 
     def _undo_last(self):
         """يرجّع آخر حفظ (القيم التي كانت قبله) ويحفظها."""

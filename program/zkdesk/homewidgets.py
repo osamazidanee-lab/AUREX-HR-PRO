@@ -76,14 +76,49 @@ def permitted(key, can_sec):
         return False
 
 
-# 100.41.0: أدوات بتعرض مبالغ ← الحقل اللي بتكشفه (المخفي ما بتطلع الأداة بالمعرض، والمقنّع أرقامها ••••)
-MONEY_FIELD = {"payroll_cost": "net_pay", "payroll_by_dept": "net_pay", "open_loans": "loans", "loan_requests": "loans"}
+# 100.41.0: أدوات المال وحقلها الحسّاس (fieldperms) — المخفي ما بيطلع بالمعرض ولا بيتحمّل، والمقنّع أرقامه ••••
+FIELD = {"payroll_cost": "net_pay", "payroll_by_dept": "net_pay", "open_loans": "loans", "loan_requests": "loans", "birthdays": "birth_date"}
+
+
+def allowed(key, can_sec, lv=None):
+    """هل يقدر هالمستخدم يشوف الأداة: صلاحية قسمها، وحقلها المالي مش «مخفي» عنه."""
+    from . import fieldperms as FP
+    w = BY_KEY.get(key)
+    if w is None:
+        return False
+    if w[6] and not can_sec(w[6]):
+        return False
+    f = FIELD.get(key)
+    return not (f and lv is not None and not FP.visible(lv, f))
 
 
 def available(can_sec, lv=None):
-    """الأدوات المسموحة لهذا المستخدم (can_sec(قسم) → صح/خطأ؛ lv = درجات حقوله)."""
+    """الأدوات المسموحة لهذا المستخدم (can_sec(قسم) → صح/خطأ؛ lv = درجات الحقول)."""
+    return [meta(w[0]) for w in WIDGETS if allowed(w[0], can_sec, lv)]
+
+
+def scrub(key, data, lv=None):
+    """أرقام أداة مالية حسب درجة حقلها: مخفي = لا شي، مقنّع = ••••، عرض = كما هي."""
     from . import fieldperms as FP
-    return [meta(w[0]) for w in WIDGETS if (not w[6] or can_sec(w[6])) and (w[0] not in MONEY_FIELD or FP.visible(lv, MONEY_FIELD[w[0]]))]
+    f = FIELD.get(key)
+    if not f or lv is None or not isinstance(data, dict) or FP.can_view(lv, f):
+        return data
+    if not FP.visible(lv, f):
+        return {"hidden": True}
+    d = dict(data)
+    if key == "payroll_cost":
+        d.update(value=FP.MASKED, delta=None)
+    elif key == "payroll_by_dept":
+        d["bars"] = [(n, 1) for n, _v in d.get("bars") or []]; d["masked"] = True       # الأسماء بس، بلا مبالغ
+    elif key == "open_loans":
+        d.update(value=FP.MASKED, sub="")
+    elif key == "birthdays":
+        d["rows"] = [(a, FP.MASKED, "") for a, _b, _c in d.get("rows") or []]
+    elif key == "loan_requests":
+        d["rows"] = [(str(t).rsplit(" · ", 1)[0] + " · " + FP.MASKED, r, c) for t, r, c in d.get("rows") or []]
+    return d
+
+MONEY_FIELD = FIELD                                           # اسم قديم
 
 
 def search(items, q="", cat=""):
@@ -142,28 +177,13 @@ def _n(v):
 
 
 def load(repo, key, today=None, lv=None):
-    """بيانات أداة حسب درجات حقول المستخدم (lv، أو repo.fields): المبالغ المخفية ما بتنحسب ولا بتطلع، والمقنّعة ••••."""
+    """بيانات أداة: {"value", "unit", "sub", "delta", "rows": [(نص، يمين، لون)], "bars": [(اسم، رقم)], "items": [...]}.
+    lv = درجات حقول المستخدم (fieldperms)؛ None = من الجلسة (repo.fields)."""
     from . import fieldperms as FP
-    lv = FP.of(repo) if lv is None else lv
-    f = MONEY_FIELD.get(key)
-    if f and FP.level(lv, f) < FP.VIEW:
-        return _guarded(repo, key, today, FP.level(lv, f) == FP.MASK)
-    return _load(repo, key, today)
-
-
-def _guarded(repo, key, today, masked):
-    from . import fieldperms as FP
-    from .i18n import T
-    if not masked:                                           # مخفي: ولا رقم
-        return {"value": "—", "sub": T("مخفي حسب صلاحيات الحقول"), "rows": [], "bars": []}
-    if key == "loan_requests":                               # الأسماء والأشهر بتطلع، المبلغ ••••
-        from . import hrx
-        names = repo.employee_names()
-        rows = [("%s · %s" % (names.get(r["emp_id"], "#%s" % r["emp_id"]), FP.MASKED), "%d شهر" % int(r.get("months") or 0), "#3B82F6") for r in hrx.loan_requests(repo)]
-        return {"rows": rows, "value": len(rows)}
-    if key == "payroll_by_dept":
-        return {"bars": [], "sub": T("مقنّع حسب صلاحيات الحقول")}
-    return {"value": FP.MASKED, "unit": "", "sub": T("مقنّع حسب صلاحيات الحقول"), "delta": None}
+    lv = lv if lv is not None else FP.of(repo)
+    if FIELD.get(key) and lv is not None and not FP.visible(lv, FIELD[key]):
+        return {"hidden": True}                              # ولا حتى بنحسب الرواتب
+    return scrub(key, _load(repo, key, today), lv)
 
 
 def _load(repo, key, today=None):

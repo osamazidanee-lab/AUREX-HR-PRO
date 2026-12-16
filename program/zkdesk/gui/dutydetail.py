@@ -189,7 +189,8 @@ class EmpDutyDialog(QDialog):
             pend = [T(fmt) % tuple(T(str(a)) for a in args) if args else T(fmt) for fmt, args in info["pending"]]
             c4.row("طلبات معلّقة", "، ".join(pend) if pend else T("لا يوجد"), amber if pend else None)
         if info.get("loan_left") is not None:
-            c4.row("سلفة مفتوحة", (T("باقي %s") % ("%g" % info["loan_left"])) if info["loan_left"] else T("لا يوجد"))
+            ll = info["loan_left"]
+            c4.row("سلفة مفتوحة", (T("باقي %s") % (ll if isinstance(ll, str) else "%g" % ll)) if ll else T("لا يوجد"))
         if all(info.get(k) is None for k in ("leave_left", "pending", "loan_left")):
             c4.row("ملاحظة", T("لا تملك صلاحية الإجازات والسلف"))
         for n, c in enumerate((c1, c2, c3, c4)):

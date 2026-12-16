@@ -241,7 +241,47 @@ def save(repo, new, old=None, by=""):
         repo._set_json_setting("cost_centers", cc); done.append("cost_centers")
     if done:
         repo.audit(by or "system", "تعديل النظام المالي: " + "، ".join(done))
+        _log(repo, done, new, old, by)
     return done
+
+
+# 100.41.0: كل تغيير بالنظام المالي بيغيّر أرقام الرواتب (التقريب، خصم التأخير، التأمين...) — فبينكتب كمان بسجل التعديلات
+# (نوع «رواتب»، قبل وبعد) زي حالة إقفال الشهر، مش بسجل التدقيق بس.
+LABELS = {"currency_symbol": "رمز العملة", "currency_name": "اسم العملة", "currency_sub": "الكسر", "bank_currency": "عملة ملف البنك",
+          "fiscal_start": "بداية السنة المالية", "pay_cycle_default": "دورة الرواتب الافتراضية", "pay_day_default": "يوم الصرف الافتراضي",
+          "ot_weekday_default": "معامل الإضافي العادي", "ot_holiday_default": "معامل إضافي العطل", "pay_methods": "طرق الدفع",
+          "loan_max_pct": "أقصى قسط للسلفة %", "approve_limit": "حد الاعتماد", "ins_tax": "التأمين والضريبة %", "ot_approval": "اعتماد الإضافي",
+          "net_round": "تقريب صافي الراتب", "late_rule": "خصم التأخير", "cost_centers": "مراكز التكلفة"}
+
+
+def _txt(k, d):
+    d = d or {}
+    if k == "ins_tax":
+        return "%g / %g" % (float(d.get("ins_pct") or 0), float(d.get("tax_pct") or 0)) if d else ""
+    if k == "late_rule":
+        if not d:
+            return ""
+        if not d.get("late_on"):
+            return "مطفي"
+        return "×%g بعد %d دقيقة بالشهر" % (float(d.get("late_mult") or 1), int(d.get("late_free") or 0))
+    if k == "ot_approval":
+        return ("مفعّل" if d.get(k) else "مطفي") if d else ""
+    if k == "net_round":
+        return ("%g" % float(d[k]) if float(d[k] or 0) else "بلا تقريب") if k in d else ""
+    if k == "cost_centers":
+        return "، ".join(x.strip() for x in str(d.get(k) or "").splitlines() if x.strip())
+    v = d.get(k, "")
+    return "%g" % v if isinstance(v, float) else str(v)
+
+
+def _log(repo, done, new, old, by=""):
+    fn = getattr(repo, "log_changes", None)
+    if fn is None:
+        return
+    try:
+        fn([("salary", 0, 0, "النظام المالي · " + LABELS.get(k, k), _txt(k, old), _txt(k, new)) for k in done], by)
+    except Exception:
+        pass
 
 
 def dumps(v):
