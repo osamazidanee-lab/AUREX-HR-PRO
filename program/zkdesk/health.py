@@ -437,6 +437,11 @@ def archive_punches(db, before, dest_db=None):
                     cur.execute("SET IDENTITY_INSERT punches_archive ON")
             else:
                 cur.execute("CREATE TABLE IF NOT EXISTS punches_archive AS SELECT %s FROM punches WHERE 0" % ARCH_COLS)
+            # 100.39.1: فهرس للتحقق السريع وقت السحب (add_punches) ومنع النسخ المكرر للأرشيف
+            if db.kind == "mssql":
+                cur.execute("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_parch_dev_ts') CREATE INDEX ix_parch_dev_ts ON punches_archive(device_id, ts)")
+            else:
+                cur.execute("CREATE INDEX IF NOT EXISTS ix_parch_dev_ts ON punches_archive(device_id, ts)")
             cur.execute("INSERT INTO punches_archive(%s) SELECT %s FROM punches WHERE ts<?" % (ARCH_COLS, ARCH_COLS), (cut,))
             if ident:
                 cur.execute("SET IDENTITY_INSERT punches_archive OFF")

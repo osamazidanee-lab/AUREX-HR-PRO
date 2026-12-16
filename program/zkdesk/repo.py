@@ -614,8 +614,14 @@ class Repo:
                 self.guard_open_month(m, "إضافة بصمة يدوية")
         if source not in self.HAND_SOURCES:              # 100.39.1: سحب الجهاز ما بيرجّع بصمات انأرشفت
             cut = self.setting("archive_cut", "")
-            if cut:
-                rows = [r for r in rows if r[1] >= cut]
+            old = [r for r in rows if cut and r[1] < cut]
+            if old:                                      # بس اللي موجودة فعلاً بالأرشيف (جهاز جديد ببصمات قديمة بتنضاف عادي)
+                try:
+                    arch = {(x["code"], x["ts"]) for x in self.db.q("SELECT code,ts FROM punches_archive WHERE device_id=? AND ts>=? AND ts<?",
+                                                                   (device_id, min(r[1] for r in old), cut))}
+                except Exception:
+                    arch = set()
+                rows = [r for r in rows if not (r[1] < cut and (r[0], r[1]) in arch)]
                 if not rows:
                     return 0
         lo, hi = min(r[1] for r in rows), max(r[1] for r in rows)
