@@ -4449,3 +4449,12 @@ for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P410_CHROME = """
+تصغير|Minimize
+إغلاق|Close
+"""
+for _l in _P410_CHROME.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

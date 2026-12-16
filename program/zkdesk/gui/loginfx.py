@@ -65,7 +65,7 @@ def login_shell(dlg, title, sub, logo, company="", version="", lux=False):
     outer = QVBoxLayout(dlg); outer.setContentsMargins(0, 0, 0, 0)
     dlg.brand = CircleBackdrop(company, version, lux); outer.addWidget(dlg.brand)
     lay = QVBoxLayout(dlg.brand); lay.setContentsMargins(0, int(size * .055), 0, int(size * .12)); lay.setSpacing(0)
-    dlg.close_dot = design2.CloseDot(); dlg.close_dot.clicked.connect(dlg.reject); lay.addWidget(dlg.close_dot, 0, Qt.AlignHCenter)
+    crow, dlg.close_dot = design2.round_controls(dlg, dlg.reject); lay.addWidget(crow, 0, Qt.AlignHCenter)   # 100.41.0: — و✕
     mid = QHBoxLayout(); mid.addStretch()
     form = QWidget(); form.setObjectName("loginform"); form.setFixedWidth(int(min(360, size * .52))); mid.addWidget(form); mid.addStretch()
     lay.addLayout(mid, 1)

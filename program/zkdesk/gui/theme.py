@@ -1000,6 +1000,8 @@ def apply(app, dark=False):
     from . import scrollfx                      # 100.32.0: شريط تمرير ذهبي + «↑ للأعلى» بكل الصفحات الطويلة
     scrollfx.install(app)
     qss = (darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK)
+    from . import titlebar                      # 100.41.0: شريط عنوان ويندوز غامق بالليلي
+    titlebar.follow(app, DARK)
     if qss == app.styleSheet() and app.property("_aurex_dark") == DARK:
         return                                  # 100.35.2: نفس الثيم مطبّق — ما في داعي نعيد تلوين كل الشاشات
     app.setProperty("_aurex_dark", DARK)

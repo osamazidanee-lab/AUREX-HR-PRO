@@ -59,6 +59,7 @@ ICONS = {
  'useradd': '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/>',
  'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  'x': '<path d="M6 6l12 12M18 6L6 18"/>',
+ 'minus': '<path d="M6 12h12"/>',
  'check': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
  'alert': '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
  'enter': '<path d="M15 3h4v18h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>',
@@ -205,9 +206,11 @@ class LogoSpinner(QWidget):
 
 
 class CloseDot(QPushButton):
-    """زر ✕ صغير دائري بأعلى الدائرة."""
-    def __init__(self, parent=None):
-        super().__init__(parent); self.setFixedSize(34, 34); self.setCursor(Qt.PointingHandCursor); self.setToolTip("إغلاق")
+    """زر ✕ صغير دائري بأعلى الدائرة. 100.41.0: kind="minus" = زر تصغير (—) بنفس الشكل."""
+    def __init__(self, parent=None, kind="x"):
+        super().__init__(parent); self.kind = kind; self.setFixedSize(34, 34); self.setCursor(Qt.PointingHandCursor)
+        from ..i18n import T
+        self.setToolTip(T("تصغير") if kind == "minus" else T("إغلاق"))
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen)
@@ -215,7 +218,7 @@ class CloseDot(QPushButton):
         dk = royal.is_dark()
         p.setBrush(QColor(255, 255, 255, 50 if self.underMouse() else 22) if dk else QColor("#FFFFFF")); p.setPen(QPen(QColor(233, 196, 106, 110) if dk else QColor("#E6D9B8"), 1))
         p.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
-        ic = pix("x", 15, "#E9C46A" if dk else "#A8781F", 2.2); p.drawPixmap(QRectF(9.5, 9.5, 15, 15), ic, QRectF(ic.rect())); p.end()
+        ic = pix(self.kind, 15, "#E9C46A" if dk else "#A8781F", 2.4); p.drawPixmap(QRectF(9.5, 9.5, 15, 15), ic, QRectF(ic.rect())); p.end()
 
 
 def circle_size(pref=700, margin=30):
@@ -231,9 +234,17 @@ def center_on_screen(w):
         g = scr.availableGeometry(); w.move(g.center() - QPoint(w.width() // 2, w.height() // 2))
 
 
+def round_controls(dlg, close_slot):
+    """100.41.0: زرّين بأعلى الدائرة — تصغير (—) وإغلاق (✕) — بدل ✕ لحاله. يرجع (الصف، زر الإغلاق)."""
+    row = QWidget(); row.setAttribute(Qt.WA_TranslucentBackground, True); h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
+    mn = CloseDot(kind="minus"); mn.clicked.connect(dlg.showMinimized); cl = CloseDot(); cl.clicked.connect(close_slot)
+    h.addStretch(); h.addWidget(mn); h.addWidget(cl); h.addStretch(); dlg.min_dot = mn
+    return row, cl
+
+
 def make_round(dlg, size):
     """نافذة دائرية فقط: بلا إطار ولا مربع حولها."""
-    dlg.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+    dlg.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog | Qt.WindowMinimizeButtonHint)
     dlg.setAttribute(Qt.WA_TranslucentBackground, True); dlg.setFixedSize(size, size)
 
 
