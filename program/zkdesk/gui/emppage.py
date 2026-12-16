@@ -375,13 +375,16 @@ class NameCell(QStyledItemDelegate):
 
 class FaintActions(QStyledItemDelegate):
     """🪪 ✎ 🗑 باهتة بعمود «إجراءات» بآخر كل سطر (وبتوضح وبتنضغط لما يمرّ الماوس — RowActions). 100.39.0: كانت جنب الاسم وتاكل من عرضه."""
-    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"))
+    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"),
+            ("#FFF6DB", "#E9C46A", "#8A6A12", "📄"))         # 100.39.1: تصدير ملف الموظف الكامل
 
     def __init__(self, page):
         super().__init__(page.t); self.page = page
 
     def _keys(self):
         pg = self.page; ks = [0]
+        if pg.can("export"):
+            ks.append(3)
         if pg.can("employees.edit") and pg.can_act("edit"):
             ks.append(1)
         if pg.can("employees.delete") and pg.can_act("delete"):
@@ -409,13 +412,15 @@ class RowActions(QFrame):
            "QPushButton#ra_card{background:#EFF6FF;border:1px solid #BFDBFE;color:#1D4ED8}"
            "QPushButton#ra_edit{background:#FFFBEB;border:1px solid #FDE68A;color:#B45309}"
            "QPushButton#ra_del{background:#FEF2F2;border:1px solid #FECACA;color:#DC2626}"
+           "QPushButton#ra_exp{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D77A,stop:1 #C99A2E);border:1px solid #B8901F;color:#1A1405}"
            "QPushButton:hover{border-width:2px}QPushButton:disabled{background:#F1F5F9;border-color:#E2E8F0;color:#CBD5E1}")
 
     def __init__(self, page):
         t = page.t; super().__init__(t.viewport()); self.page, self.t, self.row = page, t, -1
         self.setObjectName("rowact"); self.setProperty("royal_fixed", True); self.setStyleSheet(self.QSS)
         h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4); self.btns = {}
-        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
+        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("exp", "📄", "تصدير ملف الموظف الكامل — PDF · طباعة · صورة", page.on_export_file),
+                                 ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
             b = QPushButton(ic); b.setObjectName("ra_" + key); b.setFixedSize(28, 28); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip))
             b.clicked.connect(lambda _=False, f=fn: self._go(f)); h.addWidget(b); self.btns[key] = b
         self.adjustSize(); self.hide()
@@ -442,6 +447,7 @@ class RowActions(QFrame):
         pg = self.page
         self.btns["edit"].setEnabled(bool(pg.can("employees.edit")) and pg.can_act("edit"))
         self.btns["del"].setEnabled(bool(pg.can("employees.delete")) and pg.can_act("delete"))
+        self.btns["exp"].setVisible(bool(pg.can("export")))
         self.btns["edit"].setVisible(self.btns["edit"].isEnabled()); self.btns["del"].setVisible(self.btns["del"].isEnabled()); self.adjustSize()
         self.move(r.left() + (r.width() - self.width()) // 2, r.top() + (r.height() - self.height()) // 2); self.show(); self.raise_()
 
@@ -461,7 +467,7 @@ class EmployeesPage(Page):
     HEAD = ["الرقم", "الاسم", "رقم البصمة", "التحقق", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
     COL_SALARY = 8
     COL_ACT = 10                  # عمود «إجراءات» (ليس ضمن التصدير)
-    WIDTHS = ((0, 70), (2, 104), (3, 150), (4, 150), (5, 130), (6, 110), (7, 128), (8, 112), (9, 92), (10, 116))
+    WIDTHS = ((0, 70), (2, 104), (3, 150), (4, 150), (5, 130), (6, 110), (7, 128), (8, 112), (9, 92), (10, 148))
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وحذف الموظفين — الهاتف والهوية والأجور مشفّرة")
@@ -530,6 +536,7 @@ class EmployeesPage(Page):
         m = QMenu(more)
         m.addAction(theme.lux("download", 18), T("تصدير كامل Excel (للاستيراد)"), self.on_export_full)
         m.addAction(theme.lux("upload", 18), T("استيراد Excel"), self.on_import_xlsx)
+        m.addAction(theme.lux("print", 18), T("تصدير ملفات الموظفين المحددين (PDF / طباعة / صورة)"), self.on_export_file)
         more.setMenu(m); h.addWidget(more)
         return hero
 
@@ -766,7 +773,18 @@ class EmployeesPage(Page):
     def on_card(self, *_):
         e = self.cur()
         if e:
-            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=self.rows.index(e)).exec()
+            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=self.rows.index(e),
+                               can=self.can, user=self.username).exec()
+
+    def on_export_file(self, *_):
+        """100.39.1: تصدير ملف الموظف الكامل — للمحدد (واحد أو أكثر) أو للسطر الحالي."""
+        if not self.need("export"):
+            return
+        sel = self.selected() or ([self.cur()] if self.cur() else [])
+        if not sel:
+            return say(self, "اختر موظفاً أو أكثر من الجدول أولاً")
+        from .empexport import open_export
+        open_export(self, self.repo, sel, self.can, self.username)
 
     def on_add(self):
         if not self.need("employees.add") or not self.need_act("add"):

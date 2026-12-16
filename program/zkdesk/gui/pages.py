@@ -1152,8 +1152,9 @@ class EmployeeCardDialog(QDialog):
     """بطاقة موظف: أيام الدوام، الراتب الأساسي، ساعات بعد الدوام، السلف — لأي شهر.
     سهما التنقل (◀ ▶) بالأعلى يتحركان على نفس قائمة الموظفين المعروضة بفهرس الموظفين (rows) بلا حاجة
     لإغلاق البطاقة والعودة للفهرس ثم فتح موظف آخر — طلب المستخدم المباشر."""
-    def __init__(self, repo, emp, can_salary=True, can_devices=False, rows=None, idx=0):
+    def __init__(self, repo, emp, can_salary=True, can_devices=False, rows=None, idx=0, can=None, user=""):
         super().__init__()
+        self._can, self._user = can, user or ""
         from datetime import date as _d
         from .. import summary
         self.repo, self.emp, self.can_salary, self.can_devices, self.summary = repo, emp, can_salary, can_devices, summary
@@ -1184,7 +1185,14 @@ class EmployeeCardDialog(QDialog):
             acts.addWidget(icon_btn("سحب من الجهاز", self.pull_device, "finger", "", ""))
         if can_salary:
             acts.addWidget(icon_btn("سلفة جديدة", self.add_loan, "wallet", "", ""))
-        acts.addStretch(); v.addLayout(acts)
+        acts.addStretch()
+        if can is not None and can("export"):                    # 100.39.1: الزر الذهبي — تصدير ملف الموظف الكامل
+            xb = QPushButton("📄  " + T("تصدير الملف")); xb.setCursor(Qt.PointingHandCursor); xb.setProperty("royal_fixed", True)
+            xb.setToolTip(T("ملف الموظف الكامل — PDF · طباعة · صورة، مع التحكم بكل قسم وحقل"))
+            xb.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D77A,stop:1 #C99A2E);color:#1A1405;border:none;"
+                             "border-radius:12px;padding:7px 16px;font-weight:800;font-size:14px}QPushButton:hover{border:2px solid #B8901F}")
+            xb.clicked.connect(self.export_file); acts.addWidget(xb)
+        v.addLayout(acts)
         self.grid = QGridLayout(); self.grid.setSpacing(8); v.addLayout(self.grid, 1)
         self.net = QLabel(); self.net.setObjectName("empnet"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.button(QDialogButtonBox.Close).clicked.connect(self.accept); v.addWidget(bb)
@@ -1207,6 +1215,10 @@ class EmployeeCardDialog(QDialog):
         self.prev_btn.setEnabled(self.idx > 0); self.next_btn.setEnabled(self.idx < len(self.rows) - 1)
         self.prev_btn.setToolTip(T("الموظف السابق") if self.idx > 0 else T("هذا أول موظف بالقائمة"))
         self.next_btn.setToolTip(T("الموظف التالي") if self.idx < len(self.rows) - 1 else T("هذا آخر موظف بالقائمة"))
+
+    def export_file(self):
+        from .empexport import open_export
+        open_export(self, self.repo, [self.emp], self._can, self._user)
 
     def _nav(self, step):
         new_idx = self.idx + step
