@@ -1028,7 +1028,8 @@ def _fit_empnav(nav):
     nav.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); nav.setTextElideMode(Qt.ElideRight)
     f = QFont(nav.font()); f.setBold(True); fm = QFontMetrics(f)
     longest = max([fm.horizontalAdvance(nav.item(i).text()) for i in range(nav.count())] or [0])
-    nav.setFixedWidth(max(220, min(300, longest + 28 + 16 + 8 + 16 + 12)))
+    nav.setFixedWidth(max(220, min(340, longest + 28 + 16 + 8 + 16 + 12)))
+    nav.setWordWrap(True)                                 # 100.42.0: خط ويندوز أعرض — الاسم الطويل بينزل لسطر تاني بدل ما ينقص
     for i in range(nav.count()):
         nav.item(i).setToolTip(nav.item(i).text())
     nav._fitter = _NavFitter(nav); nav.installEventFilter(nav._fitter); _fit_empnav_rows(nav)

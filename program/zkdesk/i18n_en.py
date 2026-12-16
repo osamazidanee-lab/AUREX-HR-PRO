@@ -455,7 +455,7 @@ _P2 = """
 الدوام والعمل|Work and schedule
 الشخصية|Personal
 الحالة الاجتماعية والتعليم|Marital status and education
-العنوان وجهة الطوارئ|Address and emergency contact
+العنوان وجهة الطوارئ|Address & emergency
 وظيفية إضافية|Extra job details
 الراتب|Salary
 البنك|Bank

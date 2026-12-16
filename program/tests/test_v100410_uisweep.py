@@ -6,7 +6,7 @@ import re
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import pytest
 pytest.importorskip("PySide6")
-from PySide6.QtCore import QCoreApplication, QEvent, Qt  # noqa: E402
+from PySide6.QtCore import QRect, QCoreApplication, QEvent, Qt  # noqa: E402
 from PySide6.QtGui import QFontMetrics  # noqa: E402
 from PySide6.QtWidgets import (QAbstractButton, QAbstractScrollArea, QApplication, QLabel, QListWidget, QPushButton,  # noqa: E402
                                QScrollArea, QTabBar, QWidget)
@@ -144,8 +144,14 @@ def test_employee_dialog_nav_shows_all_tabs_including_changes(english):
         last = nav.visualItemRect(nav.item(nav.count() - 1))
         assert last.bottom() <= nav.viewport().height(), (last, nav.viewport().height())
         fm = QFontMetrics(nav.font())
-        for i in range(nav.count()):
-            assert fm.horizontalAdvance(nav.item(i).text()) <= nav.viewport().width() - nav.iconSize().width() - 8, nav.item(i).text()
+        avail = nav.viewport().width() - nav.iconSize().width() - 8 - 16
+        assert nav.wordWrap()
+        for i in range(nav.count()):                     # بيساع بسطر، أو بسطرين جوّا ارتفاع السطر (خط ويندوز أعرض)
+            t = nav.item(i).text()
+            if fm.horizontalAdvance(t) <= avail:
+                continue
+            br = fm.boundingRect(QRect(0, 0, avail, 1000), int(Qt.TextWordWrap), t)
+            assert br.width() <= avail and br.height() <= nav.visualItemRect(nav.item(i)).height(), (t, br, avail)
         assert any(nav.item(i).text() == "Changes" for i in range(nav.count()))
     finally:
         d.close(); d.deleteLater()
