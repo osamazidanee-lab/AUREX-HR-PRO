@@ -94,10 +94,14 @@ def employee_info(repo, emp_id, item=None, can=lambda k: True, now=None):
         return lst
     # كل طلب (النص، القيم) حتى تترجمه الواجهة
     out["pending"] = _safe(pending, []) if (can("leaves") or can("adjust")) else None
-    out["loan_left"] = _safe(lambda: repo.loan_remaining(e["id"], month)) if can("loans") else None
+    # مراجعة أمنية 100.41.0: وكمان حسب صلاحيات الحقول للجلسة (repo.fields): المخفي ما بيُقرأ، والمقنّع ••••
+    from . import fieldperms as FP
+    lv = getattr(repo, "fields", None)
+    lv = lv if isinstance(lv, dict) else None
+    out["loan_left"] = _safe(lambda: repo.loan_remaining(e["id"], month)) if can("loans") and FP.can_view(lv, "loans") else None
     # ---- شخصي
-    sens = can("employees.sensitive")
-    out["phone"] = (mask_phone(e.get("phone")) if e.get("phone") else "") if sens else None
+    sens = can("employees.sensitive") and FP.visible(lv, "phone")
+    out["phone"] = ((mask_phone(e.get("phone")) if FP.can_view(lv, "phone") else FP.MASKED) if e.get("phone") else "") if sens else None
     out["hire"] = str(e.get("hire_date") or "")[:10] if can("employees") else None
     out["manager"] = (e.get("manager_name") or dep.get("manager") or "") if can("employees") else None
     have = [m for m in str(e.get("auth_methods") or "").split(",") if m]

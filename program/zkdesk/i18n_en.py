@@ -5037,3 +5037,24 @@ for _l in _P10041_FP2.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+_P10041_SEC = """
+القيمة تغيّرت بعد هاد التعديل — ما بنكتب فوق التعديل الأحدث. راجع آخر تعديل على نفس الحقل.|The value changed after this edit — a newer edit will not be overwritten. Check the latest edit of the same field.
+هاد السطر غير موقّع أو انعدّل من برّا البرنامج — ما بينفع التراجع عنه|This row is unsigned or was changed outside the program — it cannot be undone
+ما عندك صلاحية هاد القسم — التراجع بده نفس صلاحية التعديل|You do not have permission for this section — undo needs the same permission as the edit
+الموظف خارج أقسامك — ما بتقدر تتراجع عن تعديلاته|The employee is outside your departments — you cannot undo their changes
+ما عندك صلاحية تعديل هاد الحقل|You do not have permission to edit this field
+البصمة لموظف خارج أقسامك|This punch belongs to an employee outside your departments
+ليس لديك صلاحية لهذه الأداة.|You do not have permission for this tool.
+نشر اللوحات المقفلة لمدير النظام بس.|Only the system administrator can publish locked dashboards.
+مرساة السجل محذوفة — ممكن آخر الأسطر انحذفت|The log anchor is missing — the latest rows may have been deleted
+مرساة السجل متلاعب فيها|The log anchor was tampered with
+آخر الأسطر انحذفت أو انعدّلت|The latest rows were deleted or changed
+سطر محذوف قبله|A row before it was deleted
+تعديل أو تزوير|Modified or forged
+تحذير:|Warning:
+"""
+for _l in _P10041_SEC.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

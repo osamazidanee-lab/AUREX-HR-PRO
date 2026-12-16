@@ -62,6 +62,20 @@ def lib_spec(key):
         return None
 
 
+def permitted(key, can_sec):
+    """مراجعة أمنية 100.41.0: هل المستخدم بيقدر يشوف هالأداة؟ (لوحة دور جهّزها المدير أو إعداد محفوظ ممكن يحمل أداة
+    من قسم ما إله صلاحيته — ما بتنحمّل بياناتها أبداً.) مفتاح مش معروف = لا."""
+    w = BY_KEY.get(key)
+    if w is None:
+        return False
+    if not w[6]:
+        return True
+    try:
+        return bool(can_sec(w[6]))
+    except Exception:
+        return False
+
+
 # 100.41.0: أدوات بتعرض مبالغ ← الحقل اللي بتكشفه (المخفي ما بتطلع الأداة بالمعرض، والمقنّع أرقامها ••••)
 MONEY_FIELD = {"payroll_cost": "net_pay", "payroll_by_dept": "net_pay", "open_loans": "loans", "loan_requests": "loans"}
 

@@ -1890,9 +1890,9 @@ class Repo:
         from . import changelog
         return changelog.recent(self, limit)
 
-    def undo_change(self, cid, by=""):
+    def undo_change(self, cid, by="", can=None):
         from . import changelog
-        return changelog.undo(self, cid, by)
+        return changelog.undo(self, cid, by, can)
 
     def change_verify(self, limit=20000):
         from . import changelog
@@ -1903,6 +1903,14 @@ class Repo:
         from . import punchkinds as PK
         nm = next((n for v, n, _ in PK.STATES if v == int(punch or 0)), "")
         return ("%s · %s" % (str(ts)[:16], nm)).strip(" ·")
+
+    def _punch_scope(self, code):
+        """مراجعة أمنية 100.41.0: مستخدم مقيّد بأقسام ما بيعدّل/بيحذف بصمة موظف من قسم تاني (ولا بصمة بلا موظف)."""
+        if not self.scope:
+            return
+        e = self.db.one("SELECT dept_id FROM employees WHERE code=?", (str(code),))
+        if not e or e["dept_id"] not in self.scope:
+            raise ValueError("البصمة لموظف خارج أقسامك")
 
     def _punch_emp(self, code):
         r = self.db.one("SELECT id FROM employees WHERE code=?", (str(code),))
@@ -1917,6 +1925,7 @@ class Repo:
         p = self.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
         if not p:
             raise ValueError("البصمة غير موجودة")
+        self._punch_scope(p["code"])
         try:
             new_ts = datetime.strptime(str(new_ts).strip()[:19], "%Y-%m-%d %H:%M:%S" if len(str(new_ts).strip()) > 16 else "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M:%S")
         except ValueError:
@@ -1941,6 +1950,7 @@ class Repo:
         p = self.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
         if not p:
             raise ValueError("البصمة غير موجودة")
+        self._punch_scope(p["code"])
         self.guard_open_month(str(p["ts"])[:7], "حذف بصمة")
         self.db.x("DELETE FROM punches WHERE id=?", (p["id"],))
         row = {k: p.get(k) for k in ("device_id", "code", "ts", "status", "punch", "source")}
@@ -1950,6 +1960,7 @@ class Repo:
     def restore_punch(self, row, reason="", by="", undo_of=0):
         """يرجّع بصمة محذوفة (تراجع عن الحذف)."""
         row = {k: row.get(k) for k in ("device_id", "code", "ts", "status", "punch", "source")}
+        self._punch_scope(row["code"])
         self.guard_open_month(str(row["ts"])[:7], "استرجاع بصمة")
         if self.db.one("SELECT id FROM punches WHERE device_id=? AND code=? AND ts=?", (row["device_id"], row["code"], row["ts"])):
             raise ValueError("البصمة موجودة أصلاً")

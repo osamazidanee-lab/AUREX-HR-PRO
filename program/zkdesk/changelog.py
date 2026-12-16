@@ -58,10 +58,43 @@ def _labels(repo, keys):
     return {repo.CHG_LABELS.get(k, k) for k in keys}
 
 
-def masker(repo, can_salary=True, can_sens=True):
-    """دالة (سطر، قيمة) ← القيمة أو «••••» لو المستخدم ما عنده صلاحية الرواتب/البيانات الحساسة."""
+# مراجعة أمنية 100.41.0: نوع السطر ← حقل صلاحيات الحقول (fieldperms) اللي بيحكم قيمه
+_ENT_FIELD = {"loan": "loans", "ot": "ot_pay"}
+
+
+def _field_of(repo, r):
+    """حقل fieldperms لسطر بالسجل (من اسم الحقل المعروض أو نوع السطر)، أو None."""
+    from . import fieldperms
+    f = str(r.get("field") or "")
+    if f.startswith("تراجع: "):
+        f = f[len("تراجع: "):]
+    f = f.split(" (")[0].strip()
+    col = _COL_OF.get(id(repo.CHG_LABELS))
+    if col is None:
+        col = {v: k for k, v in repo.CHG_LABELS.items()}
+        _COL_OF[id(repo.CHG_LABELS)] = col
+    c = col.get(f, f)
+    k = fieldperms.EDIT_COLS.get(c) or fieldperms.COL.get(c)
+    if k:
+        return k
+    ent = r.get("entity")
+    if ent == "adjust":
+        return "deductions" if "خصم" in f else "bonuses"
+    if ent == "salary":
+        return "base_salary"
+    return _ENT_FIELD.get(ent)
+
+
+_COL_OF = {}
+
+
+def masker(repo, can_salary=True, can_sens=True, lv=False):
+    """دالة (سطر، قيمة) ← القيمة أو «••••» لو المستخدم ما عنده صلاحية الرواتب/البيانات الحساسة.
+    100.41.0: وكمان حسب صلاحيات الحقول للجلسة (repo.fields أو lv): الحقل المخفي أو المقنّع بيطلع ••••."""
+    from . import fieldperms
     money = _labels(repo, repo.CHG_MONEY) | {"حركة كشف حساب", "حذف حركة كشف حساب"}
     sens = _labels(repo, repo.CHG_SENS)
+    lv = getattr(repo, "fields", None) if lv is False else lv
 
     def mask(r, val):
         if not val:
@@ -72,6 +105,10 @@ def masker(repo, can_salary=True, can_sens=True):
             return "••••"
         if not can_sens and f in sens:
             return "••••"
+        if isinstance(lv, dict):
+            k = _field_of(repo, r)
+            if k and not fieldperms.can_view(lv, k):
+                return fieldperms.MASKED
         return val
     return mask
 
@@ -200,8 +237,39 @@ def get(repo, cid):
 
 
 # ---------------------------------------------------------------- التراجع
-def undo(repo, cid, by=""):
-    """يرجّع القيمة القديمة لسطر واحد ويسجّل التراجع كسطر جديد (undo_of). يرجع رقم سطر التراجع أو يرمي ValueError."""
+# 100.41.0 (مراجعة أمنية): الصلاحية اللازمة لكل نوع تراجع — التراجع بيكتب بنفس الأقسام، فلازم صاحبه يملكها
+UNDO_PERM = {"emp": "employees.edit", "punch_edit": "punch.edit", "punch_del": "punch.edit", "punch_add": "punch.edit",
+             "leave_add": "leaves", "leave_del": "leaves", "leave_status": "leaves.approve", "loan_add": "loans", "loan_del": "loans",
+             "loan_stop": "loans", "adj_add": "adjust", "adj_del": "adjust", "shift": "shifts"}
+STALE = "القيمة تغيّرت بعد هاد التعديل — ما بنكتب فوق التعديل الأحدث. راجع آخر تعديل على نفس الحقل."
+
+
+def _same(a, b):
+    """نفس القيمة المعروضة بالسجل؟ (500 = 500.0 = "500.00")."""
+    a, b = str("" if a is None else a).strip()[:1000], str("" if b is None else b).strip()[:1000]
+    if a == b:
+        return True
+    try:
+        return float(a) == float(b)
+    except ValueError:
+        return False
+
+
+def undo(repo, cid, by="", can=None):
+    """يرجّع القيمة القديمة لسطر واحد ويسجّل التراجع كسطر جديد (undo_of). يرجع رقم سطر التراجع أو يرمي ValueError.
+    مراجعة أمنية 100.41.0: السطر لازم يكون موقّع وسليم، الموظف ضمن نطاق أقسام المستخدم، الحقل مسموح له تعديله
+    (repo.fields)، can(صلاحية) لو انمرّرت لازم ترجع True لقسم العملية، والقيمة الحالية لازم تكون نفسها اللي كتبها
+    التعديل — لو حدا عدّلها بعده بنرفض بدل ما نكتب فوق الأحدث."""
+    from .repo import SHARED_LOCK
+    with SHARED_LOCK:                                    # تراجعين بنفس اللحظة من نفس الجهاز ما بيمرّوا الاثنين
+        return _undo(repo, cid, by, can)
+
+
+def _undo(repo, cid, by, can):
+    from . import auditchain, fieldperms
+    raw = repo.db.one("SELECT * FROM change_log WHERE id=?", (int(cid),))
+    if raw and not auditchain.chg_row_ok(repo.db, dict(raw)):
+        raise ValueError("هاد السطر غير موقّع أو انعدّل من برّا البرنامج — ما بينفع التراجع عنه")
     r = get(repo, cid)
     if not r:
         raise ValueError("السطر غير موجود")
@@ -211,16 +279,28 @@ def undo(repo, cid, by=""):
     op = m.get("op")
     if op not in UNDOABLE:
         raise ValueError("هاد النوع من التعديلات ما بيدعم التراجع")
+    if can is not None and not can(UNDO_PERM[op]):
+        raise ValueError("ما عندك صلاحية هاد القسم — التراجع بده نفس صلاحية التعديل")
     if repo.db.one("SELECT id FROM change_log WHERE undo_of=?", (int(cid),)):
         raise ValueError("انعمل تراجع عن هاد التعديل من قبل")
     reason = "تراجع عن التعديل #%d" % int(cid)
     ent, emp_id, field = r["entity"], int(r.get("emp_id") or 0), r["field"]
+    if getattr(repo, "scope", None) and emp_id:
+        e0 = repo._employee_any(emp_id)
+        if e0 and e0.get("dept_id") not in repo.scope:
+            raise ValueError("الموظف خارج أقسامك — ما بتقدر تتراجع عن تعديلاته")
     log = lambda old, new, ref=None: repo.log_change(by, ent, r["ref_id"] if ref is None else ref, emp_id, "تراجع: " + field, old, new, reason, None, int(cid))
     if op == "emp":
         e = repo._employee_any(emp_id)
         if not e:
             raise ValueError("الموظف غير موجود")
         k, v = m.get("k"), m.get("v")
+        if k in fieldperms.EDIT_COLS and k not in repo.editable({k: v}):
+            raise ValueError("ما عندك صلاحية تعديل هاد الحقل")
+        if not _same(repo._chg_s(repo._chg_name(k, e.get(k))), r.get("new_val")):
+            raise ValueError(STALE)
+        if k == "dept_id" and getattr(repo, "scope", None) and v not in (None, "", 0) and int(v) not in repo.scope:
+            raise ValueError("الموظف خارج أقسامك — ما بتقدر تتراجع عن تعديلاته")
         if k == "code":
             repo.update_employee_code(emp_id, v)
         else:
@@ -230,6 +310,8 @@ def undo(repo, cid, by=""):
         p = repo.db.one("SELECT * FROM punches WHERE id=?", (int(m["id"]),))
         if not p:
             raise ValueError("البصمة ما عادت موجودة")
+        if repo._punch_text(p["ts"], p["punch"]) != r.get("new_val"):
+            raise ValueError(STALE)
         repo.edit_punch(p["id"], m["ts"], m.get("punch"), reason, by, undo_of=int(cid))
         return int(cid)
     if op == "punch_del":
@@ -250,6 +332,11 @@ def undo(repo, cid, by=""):
             repo.delete_leave(l["id"], by)
         return int(cid)
     if op == "leave_status":
+        cur = repo.db.one("SELECT * FROM leaves WHERE id=?", (int(m["id"]),))
+        if not cur:
+            raise ValueError("الإجازة ما عادت موجودة")
+        if repo._leave_text(cur) != r.get("new_val"):
+            raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
             repo.set_leave_status(int(m["id"]), m["v"], by)
         return int(cid)
@@ -270,6 +357,11 @@ def undo(repo, cid, by=""):
             repo.add_loan(row["emp_id"], row["amount"], row["installment"], row["start_month"], row.get("note") or "", by)
         return int(cid)
     if op == "loan_stop":
+        cur = repo.db.one("SELECT stopped FROM loans WHERE id=?", (int(m["id"]),))
+        if not cur:
+            raise ValueError("السلفة ما عادت موجودة")
+        if bool(int(cur["stopped"] or 0)) == bool(m.get("v")):
+            raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
             repo.stop_loan(int(m["id"]), bool(m.get("v")), by)
         return int(cid)
@@ -285,8 +377,13 @@ def undo(repo, cid, by=""):
             repo.add_adjustment(row["emp_id"], row["month"], row["kind"], row.get("amount") or 0, row.get("hours") or 0, row.get("note") or "", by)
         return int(cid)
     if op == "shift":
-        if not repo.db.one("SELECT id FROM shifts WHERE id=?", (int(m["id"]),)):
+        cur = repo.db.one("SELECT * FROM shifts WHERE id=?", (int(m["id"]),))
+        if not cur:
             raise ValueError("الوردية ما عادت موجودة")
+        if m.get("k") not in repo.SHIFT_COLS:
+            raise ValueError("هاد النوع من التعديلات ما بيدعم التراجع")
+        if not _same(repo._chg_s(cur.get(m["k"])), r.get("new_val")):
+            raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
             repo.update_shift(int(m["id"]), by, **{m["k"]: m["v"]})
         return int(cid)
@@ -321,6 +418,8 @@ def verify_text(res):
     if not res.get("keyed"):
         return "السجل غير موقّع (قاعدة بدون مفتاح)"
     if not res["ok"]:
+        if not res["broken"][0][0]:                         # مرساة الذيل: حذف آخر الأسطر
+            return "تحذير: " + res["broken"][0][1]
         return "تحذير: %d سطر فيه تلاعب أو حذف — أول واحد #%s" % (len(res["broken"]), res["broken"][0][0])
     t = "السجل سليم: %d سطر موقّع" % res["checked"]
     if res.get("legacy"):

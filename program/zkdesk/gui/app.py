@@ -2170,8 +2170,10 @@ class MainWindow(QMainWindow):
 
     def publish_board(self, bid):
         """المدير: نسخة مقفلة من اللوحة لكل مستخدمي دور معيّن."""
-        from .. import homeboards
+        from .. import homeboards, uiprefs
         from .homeedit import role_choices
+        if not uiprefs.is_admin(self.user):
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
         roles = role_choices(); names = [T(t) for _k, t in roles]
         nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور اللي بتظهر له اللوحة (للعرض فقط):"), names, 0, False)
         if ok and nm in names and homeboards.set_role_board(self.repo, roles[names.index(nm)][0], homeboards.board(self.boards, bid)):
@@ -2179,7 +2181,9 @@ class MainWindow(QMainWindow):
             pages.say(self, T("تم النشر — بتظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
 
     def unpublish_board(self, bid):
-        from .. import homeboards
+        from .. import homeboards, uiprefs
+        if not uiprefs.is_admin(self.user):
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
         b = homeboards.board(self.boards, bid)
         if b and b.get("locked"):
             homeboards.drop_role_board(self.repo, b.get("role"), b["name"]); self.boards = homeboards.load(self.repo, self.user); self.refresh_boards(rebuild=True)
@@ -2187,6 +2191,7 @@ class MainWindow(QMainWindow):
     SC_ICON = {"emp": "users", "money": "money", "leave": "leave", "wallet": "wallet", "chart": "chart", "shift": "timer", "finger": "finger",
                "device": "finger", "db": "db", "list": "report", "check": "check", "settings": "settings", "shield": "shield", "phone": "phone",
                "cal": "cal", "lock": "lock", "dept": "building", "print": "report", "key": "lock", "gift": "gift", "telegram": "bell"}
+    SC_OPS_PERM = {"pull": ("devices", "devices.ops"), "new_emp": ("employees", "employees.add"), "loan_req": ("loans",)}
     SC_OPS_ICON = {"act:pull": "clockin", "act:new_emp": "useradd", "act:loan_req": "bank", "act:search": "search", "act:lock": "lock", "act:customize": "settings"}
 
     def shortcut_actions(self):
@@ -2194,7 +2199,8 @@ class MainWindow(QMainWindow):
         from .. import homeboards
         out = []
         for k, t, need in homeboards.OPS:
-            if not need or self.can_sec(need):
+            ops = self.SC_OPS_PERM.get(k.partition(":")[2], (need,) if need else ())
+            if all(self.can(x) if "." in x else self.can_sec(x) for x in ops):
                 out.append((k, T("عملية: %s") % T(t), self.SC_OPS_ICON.get(k, "star")))
         if self.can("reports"):
             out += [(k, T("تقرير: %s") % T(t), "report") for k, t, _ic in homeboards.REPORTS if k != "report:daily" or self.can("export")]
@@ -2220,6 +2226,10 @@ class MainWindow(QMainWindow):
             if k.startswith("status_"):
                 return self._status_dialog(k[7:])
         if kind == "act":
+            # مراجعة أمنية 100.41.0: نفس صلاحيات الزر الأصلي — الأيقونة ممكن تيجي من لوحة دور جهّزها المدير أو اختصار كيبورد
+            need = self.SC_OPS_PERM.get(k)
+            if need and not all(self.can(x) if "." in x else self.can_sec(x) for x in need):
+                return pages.say(self, "ليس لديك صلاحية لهذا الإجراء.", True, "صلاحيات")
             if k == "pull":
                 return self._pull_now()
             if k == "new_emp":
