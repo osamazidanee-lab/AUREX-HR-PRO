@@ -14,7 +14,7 @@ from ..repo import Repo
 from .. import perms, fieldperms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
 from . import paypages
-from . import appctl_page, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
+from . import appctl_page, changespage, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
@@ -575,6 +575,7 @@ SECTIONS = {
     "paycost": ("تكلفة الرواتب", "chart", "#1D4ED8", "#C9A227", "payroll", "كل شهر وكل قسم ونسبة الإضافي"),
     "users": ("المستخدمون", "shield", "#2563EB", "#2563EB", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
+    "changes": ("سجل التعديلات", "edit", "#B45309", "#0B1F3A", "audit", "مين غيّر إيش، إمتى، ومن أي جهاز — قبل وبعد"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
@@ -610,7 +611,7 @@ GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "f
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
           ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
+          ("🛡 الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
 
@@ -805,7 +806,7 @@ class MainWindow(QMainWindow):
                    "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
                    "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
-                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
+                   "audit": lambda: hr.AuditPage(repo, lc), "changes": lambda: changespage.ChangesPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),

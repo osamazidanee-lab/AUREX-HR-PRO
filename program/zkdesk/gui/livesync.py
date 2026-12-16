@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from ..i18n import T
 
 INTERVAL_MS = 5000
-SKIP_PAGES = ("home", "liveboard", "audit")       # صفحات بتتحدث لحالها أو ما بدها إعادة تحميل
+SKIP_PAGES = ("home", "liveboard", "audit", "changes")       # صفحات بتتحدث لحالها أو ما بدها إعادة تحميل
 
 # 100.39.1: الساعة 8 الصبح كل بصمة جوال بتكتب سطر تدقيق باسم «mobile»، وكانت كل الأجهزة التانية تعيد تحميل صفحتها
 # المفتوحة (الرواتب مثلاً) كل 5 ثواني — مئات الطلبات بالدقيقة لكل جهاز. هلق:

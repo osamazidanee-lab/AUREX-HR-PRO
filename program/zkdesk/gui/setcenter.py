@@ -55,7 +55,7 @@ LINKS = {"company": ("company", "contactus"),
          "sql": ("sqlserver", "dbsettings", "backup"),
          "network": ("network", "netdiag", "secsrv", "ports", "shield", "units"),
          "health": ("health", "status", "update"),
-         "security": ("users", "audit", "license", "tamper"),
+         "security": ("users", "changes", "audit", "license", "tamper"),
          "devices": ("devices", "doors", "emplink", "mgrlink", "appctl", "auto", "bcast"),
          "about": ("guide", "help", "contactus")}
 # مفاتيح الإعدادات التي تُصدَّر/تُستورد (تفضيلات وواجهة فقط — لا كلمات سر ولا مفاتيح ولا تراخيص)

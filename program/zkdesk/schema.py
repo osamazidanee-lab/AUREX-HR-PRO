@@ -306,6 +306,17 @@ LOAN_NEW = [
 ]
 
 
+# 100.41.0: سجل التعديلات الكامل — من أي جهاز، السبب، التراجع (undo_of)، بيانات التراجع (meta مشفّرة)، وسلسلة توقيع
+CHG_NEW = [
+    ('pc', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('reason', "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('undo_of', "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+    ('meta', "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('prev', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('mac', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+]
+
+
 # 100.30.1 (R4): سلسلة مفتاحية لسجل التدقيق (auditchain.py) — أعمدة إضافية فقط، الأسطر القديمة تبقى كما هي
 AUDIT_NEW = [
     ('prev', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
@@ -329,7 +340,7 @@ def stamp():
     import hashlib
     from . import netsys, health
     parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9, EMP_NEW10,
-             USER_NEW, DEPT_NEW, DEV_NEW, AUDIT_NEW, LOAN_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
+             USER_NEW, DEPT_NEW, DEV_NEW, AUDIT_NEW, LOAN_NEW, CHG_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
     return hashlib.sha1(repr(parts).encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
@@ -383,6 +394,7 @@ def _create(db):
     _upgrade(db, "devices", DEV_NEW)
     _upgrade(db, "audit", AUDIT_NEW)
     _upgrade(db, "loans", LOAN_NEW)
+    _upgrade(db, "change_log", CHG_NEW)
     from .netsys import ensure_table                        # أجهزة الشبكة المتصلة (10.12.0)
     ensure_table(db)
     try:                                                    # 100.12.0: فهارس السرعة للبيانات الضخمة (تُنشأ مرة واحدة)

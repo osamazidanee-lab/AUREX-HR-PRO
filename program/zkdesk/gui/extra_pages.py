@@ -203,6 +203,7 @@ class EndOfServicePage(Page):
         self.repo.add_settlement({"emp_id": e["id"], "code": e["code"], "name": e["name"], "date": self.end.date().toString("yyyy-MM-dd"),
                                   "reason": self.reason.currentData(), **{k: round(float(v), 2) for k, v in self.res.items()}})
         self.repo.update_employee(e["id"], active=0)
+        self.repo.log_emp_edit(dict(e, active=e.get("active", 1)), {"active": 0}, self.username)
         phones = self.repo.unlink_mobile(e["id"])
         self.repo.audit(self.username, "اعتماد مخالصة %s بصافي %.2f" % (e["code"], self.res["net"]))
         devs = self.repo.devices()

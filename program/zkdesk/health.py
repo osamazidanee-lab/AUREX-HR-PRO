@@ -27,7 +27,10 @@ INDEXES = (("ix_punch_ts", "punches", "ts"), ("ix_punch_code_ts", "punches", "co
            # 100.37.1: الجدول الذكي (roster_map) بيقرأ مدى أيام لكل الموظفين — المفتاح (emp_id, day) ما بيخدم البحث بالتاريخ
            ("ix_roster_day", "roster", "day"),
            # 100.38.0: اعتماد الإضافي بيقرأ مدى أيام الشهر مع كل كشف — بحث بالتاريخ والحالة
-           ("ix_otreq_day", "ot_requests", "day, status"))
+           ("ix_otreq_day", "ot_requests", "day, status"),
+           # 100.41.0: صفحة «سجل التعديلات» بتفلتر بالموظف والتاريخ والنوع على 100 ألف سطر وأكثر
+           ("ix_chg_emp", "change_log", "emp_id, id"), ("ix_chg_ts", "change_log", "ts"), ("ix_chg_ent", "change_log", "entity, id"),
+           ("ix_chg_undo", "change_log", "undo_of"))
 
 DEFAULTS = {"alert_latency_ms": 250, "alert_db_pct": 80, "alert_backup_days": 3, "alert_audit_rows": 500000,
             "alert_devices": 1, "alert_on_start": 1}

@@ -84,6 +84,7 @@ def build(repo, kind, ids, a, b):
             log.sort(key=lambda r: r["ts"], reverse=True)
         out["rows"] = [(r["ts"], r["name"], r["dept"], r["device"], KIND_AR.get(r["kind"], "")) for r in log]
         out["kinds"] = [r["kind"] for r in log]
+        out["ids"] = [r["id"] for r in log]                  # 100.41.0: تعديل/حذف بصمة من فهرس الحضور
         out["colors"] = [dev_col.get(r.get("device_id")) for r in log]
         out["legend"] = [(devs[i], dev_col[i]) for i in sorted(devs)] if len(devs) > 1 else []
     return out

@@ -450,7 +450,7 @@ def _has_template(c, uid, finger):
         return None
 
 
-def enroll_employee(repo, dev, emp, finger=0, factory=None, replace=False):
+def _enroll_employee_impl(repo, dev, emp, finger=0, factory=None, replace=False):
     """تسجيل بصمة إصبع محدد (0-4 اليمنى إبهام→خنصر، 5-9 اليسرى) أو الوجه (FACE_ID) لموظف من ملفه: يتأكد أن الموظف
     موجود على الجهاز (وإلا يُضيفه)، ثم يفتح على شاشة الجهاز وضع التسجيل. يحظر حتى يُنهي الموظف التسجيل أو تنتهي المهلة،
     فتُستدعى من خيط خلفية. replace=True: الإصبع/الوجه مسجّل أصلاً والمطلوب استبداله.
@@ -595,7 +595,7 @@ def read_methods(dev, factory=None):
             _bye(c)
 
 
-def set_device_password(repo, dev, emp, password, factory=None):
+def _set_device_password_impl(repo, dev, emp, password, factory=None):
     """تعيين (أو إزالة بإرسال فارغ) كلمة مرور الموظف على الجهاز ليدخل بها بدل البصمة: الموظف بيكتب رقمه على لوحة الجهاز
     وبعدين الجهاز بيطلب منه كلمة المرور. أجهزة ZKTeco تقبل أرقاماً فقط حتى 8 خانات. تُنشأ المستخدم على الجهاز إن لم يكن
     موجوداً، وتُحفظ بقية بياناته كما هي. لا تُخزَّن الكلمة بالبرنامج ولا تُسجَّل بالتدقيق."""
@@ -626,7 +626,7 @@ def set_device_password(repo, dev, emp, password, factory=None):
     return {"ok": True, "uid": uid, "cleared": not pw}
 
 
-def set_device_card(repo, dev, emp, factory=None):
+def _set_device_card_impl(repo, dev, emp, factory=None):
     """100.32.1: إرسال رقم الكارت لموظف واحد — بدون ما تنمسح كلمة مرور الجهاز أو صلاحية المدير.
     100.39.1: يرجع {ok, msg} واضحة، ويرفض رقم أكبر من اللي بيتسع له الجهاز (كان يطلع خطأ برمجي)."""
     card = str(emp.get("card_no") or "").strip()
@@ -666,3 +666,41 @@ def set_time(dev, factory=None):
     finally:
         if c:
             _bye(c)
+
+
+# ---------------------------------------------------------------- 100.41.0: تسجيل الوجه/الإصبع/الكارت/كلمة المرور بسجل التعديلات
+FINGERS = ("إبهام يمين", "سبابة يمين", "وسطى يمين", "بنصر يمين", "خنصر يمين", "إبهام يسار", "سبابة يسار", "وسطى يسار", "بنصر يسار", "خنصر يسار")
+
+
+def _log_dev(repo, dev, emp, what, new, old=""):
+    try:
+        repo.log_change("", "device", int((dev or {}).get("id") or 0), int((emp or {}).get("id") or 0),
+                        "%s · %s" % (what, (dev or {}).get("name") or (dev or {}).get("ip") or ""), old, new)
+    except Exception:
+        pass
+
+
+def enroll_employee(repo, dev, emp, finger=0, factory=None, replace=False):
+    res = _enroll_employee_impl(repo, dev, emp, finger, factory, replace)
+    if (res or {}).get("ok"):
+        f = int(finger)
+        _log_dev(repo, dev, emp, "تسجيل وجه" if f == FACE_ID else "تسجيل بصمة %s" % (FINGERS[f] if 0 <= f <= 9 else f), "مسجّل", "مسجّل (استبدال)" if replace else "")
+    return res
+
+
+enroll_employee.__doc__ = _enroll_employee_impl.__doc__
+
+
+def set_device_password(repo, dev, emp, password, factory=None):
+    """كلمة المرور نفسها ما بتنسجّل بأي مكان — بس إنها انعيّنت أو انشالت."""
+    res = _set_device_password_impl(repo, dev, emp, password, factory)
+    if (res or {}).get("ok"):
+        _log_dev(repo, dev, emp, "كلمة مرور الجهاز", "انشالت" if res.get("cleared") else "انعيّنت")
+    return res
+
+
+def set_device_card(repo, dev, emp, factory=None):
+    res = _set_device_card_impl(repo, dev, emp, factory)
+    if (res or {}).get("ok"):
+        _log_dev(repo, dev, emp, "كارت الجهاز", str(emp.get("card_no") or "") or "بلا كارت")
+    return res

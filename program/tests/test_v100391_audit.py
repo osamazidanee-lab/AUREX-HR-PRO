@@ -135,9 +135,10 @@ def test_change_log_restore_is_admin_only():
     r, e = mkr()
     blob = backup.make(r, "password123")
     r.db.insert("change_log", {"ts": "2026-12-01", "usr": "x", "entity": "emp", "emp_id": e, "field": "base_salary"})
+    n0 = r.db.one("SELECT COUNT(*) n FROM change_log")["n"]          # 100.41.0: + سطر «إضافة موظف»
     with pytest.raises(backup.BackupError):
         backup.restore(r, blob, "password123", tables=["change_log"], admin=False)
-    assert r.db.one("SELECT COUNT(*) n FROM change_log")["n"] == 1
+    assert r.db.one("SELECT COUNT(*) n FROM change_log")["n"] == n0
 
 
 def test_second_decision_reports_already_decided():
