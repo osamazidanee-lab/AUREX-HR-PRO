@@ -4,10 +4,17 @@ from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 from . import fonts
+from ..i18n import T, get_lang
 
 BLUE, VIOLET, INK, GREY = "#2563EB", "#7C3AED", "#0B1B3F", "#64748B"
 MONTHS = ("ك2", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "ت1", "ت2", "ك1")
 DAYS = ("سبت", "أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة")
+MONTHS_EN = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def month(i):
+    """اسم الشهر المختصر حسب لغة الواجهة (ك2… بالعربي، Jan… بالإنجليزي)."""
+    return (MONTHS_EN if get_lang() == "en" else MONTHS)[i % 12]
 
 
 def _font(size, bold=False):
@@ -19,8 +26,8 @@ def card(title="", sub=""):
     f.setStyleSheet("QFrame#acard{background:#FFFFFF;border:1px solid #E8EEFB;border-radius:20px}QFrame#acard QLabel{background:transparent}")
     v = QVBoxLayout(f); v.setContentsMargins(18, 14, 18, 14); v.setSpacing(6)
     if title:
-        h = QHBoxLayout(); t = QLabel(title); t.setStyleSheet("font-size:16px;font-weight:900;color:%s" % INK); h.addWidget(t); h.addStretch()
-        f.sub = QLabel(sub); f.sub.setStyleSheet("font-size:11px;color:%s" % GREY); h.addWidget(f.sub); v.addLayout(h)
+        h = QHBoxLayout(); t = QLabel(T(title)); t.setStyleSheet("font-size:16px;font-weight:900;color:%s" % INK); h.addWidget(t); h.addStretch()
+        f.sub = QLabel(T(sub)); f.sub.setStyleSheet("font-size:11px;color:%s" % GREY); h.addWidget(f.sub); v.addLayout(h)
     f.body = v
     return f
 
@@ -49,7 +56,7 @@ class Kpi(QFrame):
         super().__init__(); self.setObjectName("acard")
         self.setStyleSheet("QFrame#acard{background:#FFFFFF;border:1px solid #E8EEFB;border-radius:20px}QFrame#acard QLabel{background:transparent}")
         h = QHBoxLayout(self); h.setContentsMargins(18, 12, 18, 12); v = QVBoxLayout(); v.setSpacing(0)
-        t = QLabel(title); t.setStyleSheet("font-size:11.5px;color:#475569;font-weight:700"); v.addWidget(t)
+        t = QLabel(T(title)); t.setStyleSheet("font-size:11.5px;color:#475569;font-weight:700"); v.addWidget(t)
         self.big = QLabel("—"); self.big.setStyleSheet("font-size:26px;font-weight:900;color:%s" % INK); v.addWidget(self.big)
         self.delta = QLabel(""); self.delta.setStyleSheet("font-size:11px;font-weight:800"); v.addWidget(self.delta)
         h.addLayout(v); h.addStretch(); self.spark = Spark(color); h.addWidget(self.spark)
@@ -80,7 +87,7 @@ class AreaChart(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         if not self.vals:
-            p.setPen(QColor(GREY)); p.setFont(_font(10)); p.drawText(self.rect(), Qt.AlignCenter, "لا توجد بيانات بعد"); return
+            p.setPen(QColor(GREY)); p.setFont(_font(10)); p.drawText(self.rect(), Qt.AlignCenter, T("لا توجد بيانات بعد")); return
         w, h, L, R, T, B, lo, hi, pts = self._geom()
         p.setFont(_font(8))
         for k in range(4):
@@ -128,10 +135,10 @@ class DeptBars(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w = self.width()
         if not self.rows:
-            p.setPen(QColor(GREY)); p.setFont(_font(10)); p.drawText(self.rect(), Qt.AlignCenter, "لا توجد أقسام"); return
+            p.setPen(QColor(GREY)); p.setFont(_font(10)); p.drawText(self.rect(), Qt.AlignCenter, T("لا توجد أقسام")); return
         y = 6; full = w - 70
         for name, now, prev in self.rows:
-            p.setPen(QColor(INK)); p.setFont(_font(9, True)); p.drawText(QRectF(0, y, w, 16), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, name)
+            p.setPen(QColor(INK)); p.setFont(_font(9, True)); p.drawText(QRectF(0, y, w, 16), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, T(name))
             p.setPen(QColor(BLUE)); p.drawText(QRectF(0, y, 60, 16), Qt.AlignLeft | Qt.AlignAbsolute | Qt.AlignVCenter, "%d%%" % round(now))
             p.setPen(Qt.NoPen); p.setBrush(QColor("#94A3B8")); p.drawRoundedRect(QRectF(w - full * prev / 100, y + 19, full * prev / 100, 5), 2.5, 2.5)
             g = QLinearGradient(w, 0, w - full, 0); g.setColorAt(0, QColor(VIOLET)); g.setColorAt(1, QColor(BLUE))
@@ -154,7 +161,7 @@ class Heatmap(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); w = self.width()
         cw = (w - 12) / 7; ch = 34; p.setFont(_font(8))
         for i, d in enumerate(DAYS):
-            p.setPen(QColor(GREY)); p.drawText(QRectF(w - (i + 1) * cw, 0, cw, 16), Qt.AlignCenter, d)
+            p.setPen(QColor(GREY)); p.drawText(QRectF(w - (i + 1) * cw, 0, cw, 16), Qt.AlignCenter, T(d))
         col = self.first if self.cells else 0
         for k in range(7 * 6):
             c, r = k % 7, k // 7; x = w - (c + 1) * cw + 3; y = 22 + r * (ch + 5)

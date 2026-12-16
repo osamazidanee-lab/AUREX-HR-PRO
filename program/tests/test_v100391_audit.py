@@ -362,5 +362,5 @@ def test_user_avatar_letter_not_translated():
         assert c.text() == "م"
         c.hide()
     finally:
-        if flt is not None:
-            app.removeEventFilter(flt)
+        if flt is not None:                  # نوقف المرور الدوري كمان، وإلا بضل يترجم نوافذ الاختبارات اللي بعده
+            flt.timer.stop(); app.removeEventFilter(flt); app._auto_tr = None

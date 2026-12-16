@@ -362,7 +362,7 @@ class NetworkPage(Page):
         conn_file, _ = _paths()
         r = netsys.role(conn_file); cfg = netsys.read_conf(conn_file)
         self.h_role.big.setText(T({"single": "منفرد", "main": "رئيسي", "branch": "فرعي"}[r]))
-        self.h_srv.big.setText("SQL Server" if self.repo.db.kind == "mssql" else "محلية")
+        self.h_srv.big.setText("SQL Server" if self.repo.db.kind == "mssql" else T("محلية"))
         for k, p in self.role_cards.items():
             on = k == r; fg, bg = ROLE_COL[k]
             p.setStyleSheet(uikit.PANEL_QSS + ("QFrame#panel{border:2px solid %s;background:%s}" % (fg, bg) if on else ""))

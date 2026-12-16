@@ -5,7 +5,7 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
 
 from .. import cloudclient
-from ..i18n import T
+from ..i18n import T, get_lang
 from .pages import Page, icon_btn, run_bg
 from .syscenter import _card
 
@@ -41,10 +41,10 @@ class SupportPage(Page):
         for t, who, text in items[-40:]:
             body = html.escape(text).replace("\n", "<br>")
             if who == "me":
-                out.append('<table width="100%%" cellspacing="4"><tr><td align="right"><table cellpadding="9"><tr><td bgcolor="#E0E7FF">%s<br><span style="color:#64748B;font-size:11px">أنت · %s</span></td></tr></table></td></tr></table>' % (body, t))
+                out.append('<table width="100%%" cellspacing="4"><tr><td align="right"><table cellpadding="9"><tr><td bgcolor="#E0E7FF">%s<br><span style="color:#64748B;font-size:11px">%s · %s</span></td></tr></table></td></tr></table>' % (body, T("أنت"), t))
             else:
-                out.append('<table width="100%%" cellspacing="4"><tr><td align="left"><table cellpadding="9"><tr><td bgcolor="#DCFCE7">%s<br><span style="color:#64748B;font-size:11px">الدعم الفني · %s</span></td></tr></table></td></tr></table>' % (body, t))
-        self.log.setHtml('<div dir="rtl">%s</div>' % ("".join(out) or "<p style='color:#64748B'>%s</p>" % T("لا توجد رسائل بعد.")))
+                out.append('<table width="100%%" cellspacing="4"><tr><td align="left"><table cellpadding="9"><tr><td bgcolor="#DCFCE7">%s<br><span style="color:#64748B;font-size:11px">%s · %s</span></td></tr></table></td></tr></table>' % (body, T("الدعم الفني"), t))
+        self.log.setHtml('<div dir="%s">%s</div>' % ("ltr" if get_lang() == "en" else "rtl", "".join(out) or "<p style='color:#64748B'>%s</p>" % T("لا توجد رسائل بعد.")))
 
     def send(self):
         s, t = self.subject.text(), self.text.toPlainText()
