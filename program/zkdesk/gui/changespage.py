@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QComp
 from .. import changelog
 from ..i18n import T
 from . import theme
-from .pages import Page, ar, ask, dialog_header, export_pdf, export_xlsx, icon_btn, make_table, rtl_form, run_bg, say
+from .pages import Page, ar, ask, dialog_header, icon_btn, make_table, rtl_form, run_bg, say
 
 HEAD = ["الوقت", "المستخدم", "الجهاز", "الموظف", "النوع", "شو تغيّر", "قبل", "بعد", "السبب"]
 C_TYPE, C_OLD, C_NEW = 4, 6, 7
@@ -409,12 +409,19 @@ class ChangesPage(Page):
             return say(self, "هاد التعديل ما بيدعم التراجع أو انعمل تراجع عنه من قبل.", True)
         if not ask(self, T("ترجيع «%s» للموظف %s لقيمته القديمة؟\nالتراجع نفسه بينسجّل بالسجل.") % (r["field"], _emp_text(r))):
             return
-        try:
-            changelog.undo(self.repo, r["id"], self.username, can=self.can)      # بنفس صلاحيات القسم اللي بيرجع له التعديل
-        except ValueError as ex:
-            return say(self, str(ex), True)
-        self.log("تراجع عن تعديل #%d: %s" % (r["id"], r["field"]))
-        self.refresh()
+        if getattr(self, "_undoing", False):
+            return
+        self._undoing = True; self.b_undo.setEnabled(False)
+        repo, by, can = self.repo, self.username, self.can
+
+        def done(_res, err):                             # 100.41.0 (الأداء): التراجع (5-8 رحلات للقاعدة) بالخلفية
+            self._undoing = False
+            if err is not None:
+                self._show()
+                return say(self, str(err), True)
+            self.log("تراجع عن تعديل #%d: %s" % (r["id"], r["field"]))
+            self.refresh()
+        run_bg(self, lambda: changelog.undo(repo, r["id"], by, can=can), done)   # بنفس صلاحيات القسم اللي بيرجع له التعديل
 
     def verify(self):
         repo = self.repo
@@ -430,9 +437,12 @@ class ChangesPage(Page):
         run_bg(self, lambda: repo.change_verify(50000), done)
 
     # ------------------------------------------------ التصدير (كل اللي بيطابق الفلترة، لحد 20 ألف سطر)
-    def _export_rows(self):
+    def _export_rows(self, flt=None, mask=None):
+        """100.41.0 (الأداء): بتنادى من خيط خلفي (export_bg) — الفلترة والإخفاء بيتحددوا على الواجهة قبل."""
         from .. import sqlsrv
-        flt, mask, out, before = self.flt(), self._mask(), [], 0
+        flt = self.flt() if flt is None else flt
+        mask = self._mask() if mask is None else mask
+        out, before = [], 0
         with sqlsrv.slow():
             while len(out) < EXPORT_MAX:
                 rows = self.repo.change_page(flt, before, changelog.MAX_PAGE)
@@ -451,15 +461,18 @@ class ChangesPage(Page):
             t += " — " + self.emp.currentText()
         return t
 
+    def _export(self, kind):
+        from .pages import export_bg
+        flt, mask = self.flt(), self._mask()
+        label = "PDF" if kind == "pdf" else "Excel"
+        export_bg(self, kind, self._title_text(), [T(h) for h in HEAD], lambda: self._export_rows(flt, mask), "changes_%s" % date.today().isoformat(),
+                  lambda _p, n: self.log("تصدير %s من سجل التعديلات (%d سطر)" % (label, n)))
+
     def pdf(self):
-        rows = self._export_rows()
-        if export_pdf(self, self._title_text(), [T(h) for h in HEAD], rows, "changes_%s" % date.today().isoformat()):
-            self.log("تصدير PDF من سجل التعديلات (%d سطر)" % len(rows))
+        self._export("pdf")
 
     def xlsx(self):
-        rows = self._export_rows()
-        if export_xlsx(self, self._title_text(), [T(h) for h in HEAD], rows, "changes_%s" % date.today().isoformat()):
-            self.log("تصدير Excel من سجل التعديلات (%d سطر)" % len(rows))
+        self._export("xlsx")
 
 
 class EmpChangesWidget(QWidget):

@@ -390,6 +390,9 @@ class NavRow(QWidget):
 
     def set_sel(self, sel):
         from . import design2
+        if getattr(self, "_sel_set", None) == bool(sel):      # 100.41.0 (الأداء): كل تنقّل كان يعيد رسم الـ19 سطر
+            return
+        self._sel_set = bool(sel)
         self._sel = sel; self._paint_body()
         self.ic.setPixmap(design2.pix(self.icon, 19, "#F3D98B", 1.9))
         self.ic.setStyleSheet("border-radius:10px;background:%s" % ("rgba(243,217,139,46)" if sel else "rgba(255,255,255,20)"))

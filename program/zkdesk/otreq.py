@@ -225,24 +225,42 @@ def bulk(repo, items, approve, by=""):
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     st, who = ("approved" if approve else "rejected"), str(by or "")[:60]
     done, errs, log, chg = 0, [], [], []
+    upd, ins = [], []
+    for r in items:
+        if r["day"][:7] in closed:
+            errs.append("%s %s: %s" % (r["name"], r["day"], "الشهر مقفل")); continue
+        if r["status"] == "pending" and r.get("rid"):
+            upd.append(r)
+        elif r["status"] == "none":
+            try:
+                h = _hours(r["worked"])
+            except ValueError as ex:
+                errs.append("%s %s: %s" % (r["name"], r["day"], ex)); continue
+            ins.append((r, h))
+    # 100.41.0 (الأداء): دفعة وحدة بدل رحلة للقاعدة لكل يوم (300 يوم = 300 رحلة): قراءة واحدة للطلبات اللي لسا معلّقة
+    # (لكل 500)، ثم تحديث وإدخال بـ executemany داخل نفس المعاملة — نفس النتيجة: اللي انحسم من جهاز تاني ما بيتغيّر.
     with repo.db.tx():
-        for r in items:
-            if r["day"][:7] in closed:
-                errs.append("%s %s: %s" % (r["name"], r["day"], "الشهر مقفل")); continue
-            if r["status"] == "pending" and r.get("rid"):
-                if repo.raw_x("UPDATE ot_requests SET status=?, decided_by=?, decided=? WHERE id=? AND status='pending'", (st, who, now, r["rid"])):
-                    done += 1; log.append("#%d" % r["rid"])
-                    chg.append(("ot", r["rid"], r["emp_id"], "طلب إضافي ليوم %s" % r["day"], "معلّق · %g ساعة" % float(r.get("asked") or r.get("worked") or 0),
-                                "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", float(r.get("asked") or r.get("worked") or 0))))
-            elif r["status"] == "none":
-                try:
-                    h = _hours(r["worked"])
-                except ValueError as ex:
-                    errs.append("%s %s: %s" % (r["name"], r["day"], ex)); continue
-                repo.raw_x("INSERT INTO ot_requests(emp_id, day, hours, note, status, src, created, decided_by, decided) VALUES(?,?,?,?,?,?,?,?,?)",
-                           (int(r["emp_id"]), r["day"], h, "اعتماد من المدير", st, "manager", now, who, now))
-                done += 1; log.append("%s %s %s" % (r.get("code") or r["emp_id"], r["day"], h))
-                chg.append(("ot", 0, r["emp_id"], "إضافي ليوم %s" % r["day"], "", "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", h)))
+        from .repo import _chunks, _sig_tables
+        still = set()
+        for part in _chunks(sorted({int(r["rid"]) for r in upd})):
+            cur = repo.db.raw.cursor()
+            cur.execute("SELECT id FROM ot_requests WHERE status='pending' AND id IN (%s)" % ",".join("?" * len(part)), tuple(part))
+            still |= {int(x[0]) for x in cur.fetchall()}
+        seen = set()                              # نفس الطلب مرتين بالقائمة = مرة وحدة (متل قبل)
+        upd = [r for r in upd if int(r["rid"]) in still and not (int(r["rid"]) in seen or seen.add(int(r["rid"])))]
+        if upd:
+            repo.raw_many("UPDATE ot_requests SET status=?, decided_by=?, decided=? WHERE id=? AND status='pending'", [(st, who, now, int(r["rid"])) for r in upd])
+        if ins:
+            repo.raw_many("INSERT INTO ot_requests(emp_id, day, hours, note, status, src, created, decided_by, decided) VALUES(?,?,?,?,?,?,?,?,?)",
+                          [(int(r["emp_id"]), r["day"], h, "اعتماد من المدير", st, "manager", now, who, now) for r, h in ins])
+    _sig_tables("ot_requests")
+    for r in upd:
+        done += 1; log.append("#%d" % r["rid"])
+        chg.append(("ot", r["rid"], r["emp_id"], "طلب إضافي ليوم %s" % r["day"], "معلّق · %g ساعة" % float(r.get("asked") or r.get("worked") or 0),
+                    "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", float(r.get("asked") or r.get("worked") or 0))))
+    for r, h in ins:
+        done += 1; log.append("%s %s %s" % (r.get("code") or r["emp_id"], r["day"], h))
+        chg.append(("ot", 0, r["emp_id"], "إضافي ليوم %s" % r["day"], "", "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", h)))
     if chg:
         try:
             repo.log_changes(chg, by)

@@ -714,6 +714,60 @@ def export_xlsx(parent, title, headers, rows, name="report"):
     say(parent, "تم الحفظ:\n%s" % path); return path
 
 
+def export_bg(parent, kind, title, headers, fetch, name="report", done=None):
+    """100.41.0 (الأداء): نفس export_pdf/export_xlsx لتقرير كبير (سجل التعديلات 20 ألف سطر): الصفوف بتنقرأ بالخلفية
+    (fetch)، ومربع الحفظ على الواجهة، وكتابة الملف نفسه بالخلفية — كانت 8 ثواني (Excel) و40 ثانية (PDF) تجمّد الشاشة.
+    done(path, عدد الصفوف) بعد الحفظ."""
+    if hasattr(parent, "can") and not parent.can("export"):
+        return say(parent, "ليس لديك صلاحية التصدير.", True, "صلاحيات")
+    if getattr(parent, "_exporting", False):
+        return None
+    parent._exporting = True
+    QApplication_busy()
+
+    def got(rows, err):
+        QApplication_restore()
+        if err is not None:
+            parent._exporting = False
+            return say(parent, "تعذّر التصدير: %s" % err, True)
+        if not rows:
+            parent._exporting = False
+            return say(parent, "لا يوجد بيانات للتصدير.", True)
+        if kind == "pdf" and IMAGE_MODE[0]:
+            parent._exporting = False
+            return export_pdf(parent, title, headers, rows, name)
+        h, rws = field_guard(parent, headers, rows)
+        lay = report_layout(parent, title, h, rws, name)
+        if lay is None:
+            parent._exporting = False; IMAGE_MODE[0] = None
+            return None
+        h, rws, wd = lay
+        ext = ".pdf" if kind == "pdf" else ".xlsx"
+        path, _ = QFileDialog.getSaveFileName(parent, "تصدير PDF" if kind == "pdf" else "تصدير Excel", name, "PDF (*.pdf)" if kind == "pdf" else "Excel (*.xlsx)")
+        if not path:
+            parent._exporting = False
+            return None
+        path = path if path.lower().endswith(ext) else path + ext
+        if kind == "pdf":
+            from . import pdf
+            pdf._refresh()                                   # ألوان الوضع الحالي تُقرأ على الواجهة قبل الخيط
+            work = lambda: save_pdf(path, title, h, rws, wd)
+        else:
+            from . import pdf
+            comp = pdf.company()
+            work = lambda: export.to_xlsx(path, h, rws, title, comp, wd)
+
+        def written(_r, err2):
+            parent._exporting = False
+            if err2 is not None:
+                return say(parent, "تعذّر التصدير: %s" % err2, True)
+            say(parent, "تم الحفظ:\n%s" % path)
+            if done is not None:
+                done(path, len(rws))
+        run_bg(parent, work, written)
+    run_bg(parent, fetch, got)
+
+
 def export_table(parent, title, headers, rows, name="report"):
     """زر تصدير موحّد (صيغة واحدة تُختار من مربع الحفظ) — ما زال مستعملاً بأماكن لا تحتاج أزرار منفصلة."""
     if hasattr(parent, "can") and not parent.can("export"):

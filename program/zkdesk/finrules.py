@@ -219,9 +219,14 @@ def save(repo, new, old=None, by=""):
     from . import otreq
     old = old or {}
     done = []
-    for k in PLAIN:
-        if k in new and new[k] != old.get(k):
-            repo.set_setting(k, new[k]); done.append(k)
+    plain = {k: new[k] for k in PLAIN if k in new and new[k] != old.get(k)}
+    if plain:                                       # 100.41.0 (الأداء): كل الإعدادات العادية بدفعة وحدة
+        if hasattr(repo, "set_settings"):
+            repo.set_settings(plain)
+        else:
+            for k, v in plain.items():
+                repo.set_setting(k, v)
+        done += list(plain)
     if (new.get("ins_pct"), new.get("tax_pct")) != (old.get("ins_pct"), old.get("tax_pct")):
         repo.set_ins_tax(new["ins_pct"], new["tax_pct"]); done.append("ins_tax")
     if "ot_approval" in new and bool(new["ot_approval"]) != bool(old.get("ot_approval")):
