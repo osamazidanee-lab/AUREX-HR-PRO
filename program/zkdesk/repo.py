@@ -8,6 +8,7 @@ from . import crypto
 # قبل كان طلب من الجوال يكتب نسخة قديمة فوق قرار المدير (طلب معتمد يرجع «معلّق»، جوال ملغى ربطه يرجع).
 SHARED_LOCK = threading.RLock()
 _ACT = threading.local()                 # 100.41.0: مستخدم مؤقت لكل خيط (repo.acting) — لسجل التعديلات
+SYSTEM_ACTOR = "النظام"                  # 100.41.0: فاعل المهام الآلية (السحب التلقائي، الجدولة...)
 FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_list", "bc_reads", "esign_docs", "mobile_devices",
                         "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails",
                         "app_emp_role", "app_emp_over", "archive_cut", "ot_appr_hist"))   # 100.39.1
@@ -1673,9 +1674,19 @@ class Repo:
         if not self.db.q("SELECT id FROM users WHERE active=1 AND (role='admin' OR perms='*') AND id<>?", (excluding,)):
             raise ValueError("يجب أن يبقى مدير نظام نشط واحد على الأقل")
 
+    # 100.41.0: أسماء عامة كانت تنكتب بسجل التدقيق بدل الفاعل الحقيقي («mobile»، «auto»...). جوّا repo.acting(...)
+    # بتنستبدل باسم الفاعل (حساب جوال المدير، «موظف: 100»، «تيليجرام: @x»، «النظام»).
+    AUDIT_GENERIC = frozenset(("", "mobile", "auto", "system", "النظام", "تيليجرام"))
+
     def audit(self, user, what):
         from . import auditchain
-        auditchain.write(self.db, user or "", what)
+        u = str(user or "")
+        act = getattr(_ACT, "by", "")
+        if act and (u in self.AUDIT_GENERIC or u.startswith("mobile:")):
+            u = act
+        elif not u and getattr(self, "_server_view", False) and threading.current_thread() is not threading.main_thread():
+            u = SYSTEM_ACTOR
+        auditchain.write(self.db, u, what)
 
     # ---------------- 100.37.3: سجل التعديلات بالقيمة القبلية والجديدة
     # القيمتين مشفّرتين بالقاعدة (نفس تشفير الرواتب والحسابات البنكية)، فسجل التدقيق العادي بيضل فيه
@@ -1704,21 +1715,60 @@ class Repo:
         return str(v)[:1000]
 
     def _who(self, by=""):
-        """100.41.0: مين عمل التعديل — المُمرَّر صراحةً، وإلا المستخدم المؤقت لهالخيط (acting)، وإلا مستخدم البرنامج."""
-        return str(by or getattr(_ACT, "by", "") or getattr(self, "actor", "") or "")[:60]
+        """100.41.0: مين عمل التعديل — المُمرَّر صراحةً، وإلا الفاعل المؤقت لهالخيط (acting)، وإلا مستخدم البرنامج.
+        نسخة الخوادم (mobile.unscoped: الجوال، تيليجرام، المهام الآلية) على خيط غير خيط الواجهة ما بترجع أبداً لمستخدم
+        سطح المكتب — بتكتب «النظام» لو ما حدا سمّى الفاعل."""
+        who = by or getattr(_ACT, "by", "")
+        if not who:
+            if getattr(self, "_server_view", False) and threading.current_thread() is not threading.main_thread():
+                who = SYSTEM_ACTOR
+            else:
+                who = getattr(self, "actor", "") or ""
+        return str(who)[:60]
 
-    def acting(self, by):
-        """with repo.acting("mobile:جوال المدير"): كل تعديل جوّا البلوك بينسب لهالمستخدم (خادم الجوال وتيليجرام)."""
+    @staticmethod
+    def acting_now():
+        """(الفاعل، الجهاز) المضبوطين لهالخيط أو ("", "")."""
+        return getattr(_ACT, "by", "") or "", getattr(_ACT, "pc", "") or ""
+
+    def acting(self, by, pc=None):
+        """with repo.acting("sara", "جوال · Galaxy · 10.0.0.5"): كل تعديل وسطر تدقيق جوّا البلوك بينسب لهالفاعل وهالجهاز
+        (خادم الجوال، تيليجرام، المهام الآلية). لكل خيط لحاله (threading.local) — خيوط الخادم ما بتلمس مستخدم سطح المكتب
+        ولا بعض. بيتداخل: البلوك الداخلي بيغلب، وبيرجع القديم بالخروج. by فاضي = «النظام» (ما في رجوع صامت لمستخدم البرنامج)."""
         import contextlib
 
         @contextlib.contextmanager
         def ctx():
-            old = getattr(_ACT, "by", ""); _ACT.by = str(by or "")
+            old = (getattr(_ACT, "by", ""), getattr(_ACT, "pc", ""), getattr(_ACT, "depth", 0))
+            _ACT.by = str(by or SYSTEM_ACTOR)[:60]
+            _ACT.pc = str(pc or "")[:80] if pc is not None else old[1]
+            _ACT.depth = old[2] + 1
             try:
                 yield self
             finally:
-                _ACT.by = old
+                _ACT.by, _ACT.pc, _ACT.depth = old
         return ctx()
+
+    @staticmethod
+    def set_acting(by, pc=None):
+        """تحديد الفاعل لباقي الطلب الحالي من جوّا بلوك acting (بعد التحقق من التوقيع مثلاً). البلوك الخارجي بيرجّع القديم.
+        برّا أي بلوك ما بتعمل شي (ما بتعلق على الخيط للأبد)."""
+        if not getattr(_ACT, "depth", 0):
+            return
+        _ACT.by = str(by or SYSTEM_ACTOR)[:60]
+        if pc is not None:
+            _ACT.pc = str(pc)[:80]
+
+    def carry(self, fn):
+        """دالة بتشتغل على خيط تاني (Thread/ThreadPoolExecutor) بنفس فاعل وجهاز هالخيط (threading.local ما بينتقل لحاله)."""
+        by, pc = self.acting_now()
+        if not by:
+            return fn
+
+        def run(*a, **kw):
+            with self.acting(by, pc or None):
+                return fn(*a, **kw)
+        return run
 
     def _chg_row(self, by, entity, ref_id, emp_id, field, old, new, reason="", meta=None, undo_of=0, ts=None):
         import json
@@ -1729,7 +1779,7 @@ class Repo:
             reason, undo_of = reason or ctx[0], ctx[1]
             if not str(field).startswith("تراجع"):
                 field = "تراجع: " + str(field)
-        return {"ts": ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": self._who(by), "pc": changelog.pc_name()[:80], "entity": str(entity)[:20],
+        return {"ts": ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": self._who(by), "pc": (getattr(_ACT, "pc", "") or changelog.pc_name())[:80], "entity": str(entity)[:20],
                 "ref_id": int(ref_id or 0), "emp_id": int(emp_id or 0), "field": str(field)[:60],
                 "old_val": self.f.enc("chg_old", self._chg_s(old)), "new_val": self.f.enc("chg_new", self._chg_s(new)),
                 "reason": str(reason or "").strip()[:300], "undo_of": int(undo_of or 0),
@@ -1789,7 +1839,7 @@ class Repo:
             ent = "salary" if k in self.CHG_MONEY or k == "salary_type" else "shift" if k in self.CHG_SHIFT else "emp"
             self.log_change(by, ent, old.get("id"), old.get("id"), lbl, a, b, meta=meta); names.append(lbl)
         if names:
-            self.audit(by or getattr(self, "actor", ""), "تعديل بيانات الموظف %s: %s" % (old.get("name_ar") or old.get("code") or "", "، ".join(names[:12]) + ("…" if len(names) > 12 else "")))
+            self.audit(self._who(by), "تعديل بيانات الموظف %s: %s" % (old.get("name_ar") or old.get("code") or "", "، ".join(names[:12]) + ("…" if len(names) > 12 else "")))
         return len(names)
 
     def log_manual_punch(self, code, ts, kind="", what="بصمة يدوية", by=""):

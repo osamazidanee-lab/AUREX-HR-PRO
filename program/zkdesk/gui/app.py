@@ -1465,8 +1465,9 @@ class MainWindow(QMainWindow):
 
             def run():
                 try:
-                    backup.auto_backup(self.repo, keep=keep)
-                    self.repo.set_setting("last_sched_backup", str(time.time())); self.repo.audit("النظام", "نسخة احتياطية مجدولة")
+                    with automation.job(self.repo, "backup"):        # 100.41.0: باسم «النظام» مش المستخدم الفاتح
+                        backup.auto_backup(self.repo, keep=keep)
+                        self.repo.set_setting("last_sched_backup", str(time.time())); self.repo.audit("النظام", "نسخة احتياطية مجدولة")
                 except Exception:
                     pass
                 finally:
@@ -2557,7 +2558,11 @@ class MainWindow(QMainWindow):
                 extaccess.renew(self.repo)                  # تجديد UPnP والاسم الثابت — تغيّر الـ IP يتابعه netlink كل 5 دقائق
             except Exception:
                 pass
-        threading.Thread(target=work, daemon=True).start()
+
+        def run():
+            with automation.job(self.repo, "ports"):                # 100.41.0
+                work()
+        threading.Thread(target=run, daemon=True).start()
 
     def _netlink_tick(self):
         """100.25.0: كل 5 دقائق — تحديث العنوان الخارجي إذا تغيّر IP الإنترنت، وإصلاح قواعد المايكروتك المحذوفة."""
@@ -2572,7 +2577,8 @@ class MainWindow(QMainWindow):
                 def note(title, text):
                     if (self.repo.setting("nl_notify", "1") or "1") == "1":
                         events.push(self.repo, "server", title, text)
-                netlink.watch(self.repo, shield=self.mobile.state.shield if self.mobile else None, notify=note)
+                with automation.job(self.repo, "netlink"):            # 100.41.0
+                    netlink.watch(self.repo, shield=self.mobile.state.shield if self.mobile else None, notify=note)
             except Exception:
                 pass
             finally:
@@ -2589,9 +2595,10 @@ class MainWindow(QMainWindow):
         def work():
             try:
                 from .. import netwatch
-                done, alert = netwatch.auto_heal(self.repo)
-                if done:
-                    self.repo.audit("system", "صيانة تلقائية: " + " · ".join("%s (%s)" % (t, r) for t, r in done))
+                with automation.job(self.repo, "heal"):               # 100.41.0
+                    done, alert = netwatch.auto_heal(self.repo)
+                    if done:
+                        self.repo.audit("system", "صيانة تلقائية: " + " · ".join("%s (%s)" % (t, r) for t, r in done))
                 if alert and getattr(self, "_alerts", None):
                     from datetime import datetime as _dt
                     self._alerts._send("heal", alert, _dt.now())
@@ -2610,8 +2617,9 @@ class MainWindow(QMainWindow):
             if not netwatch.maint_due(self.repo.setting):
                 return
             self._maint_busy = True
-            lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
-            self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
+            with automation.job(self.repo, "maint"):                  # 100.41.0
+                lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
+                self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
             from .. import events
             events.push(self.repo, "server", "الصيانة الليلية تمت ✔", " · ".join(lines))
             if (self.repo.setting("maint_tg", "1") or "1") == "1":

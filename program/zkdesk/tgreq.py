@@ -162,9 +162,23 @@ def _may_decide(token, chat, uid, opener=None):
     return bool(r.get("ok")) and (r.get("result") or {}).get("status") in ("creator", "administrator")
 
 
+TG_PC = "تيليجرام"                       # 100.41.0: خانة «الجهاز» بسجل التعديلات للي جاي من البوت
+
+
+def tg_actor(who):
+    """100.41.0: «تيليجرام: @username» — مشرف تيليجرام اللي ضغط الزر."""
+    return "تيليجرام: %s" % str(who or "؟")[:40]
+
+
 def on_callback(repo, conf, cb, opener=None):
-    """ضغط زرّ. أزرار القرار من المدير فقط؛ أزرار الاختيار (lk/ek) من الموظف المربوط. يرجع 1 إن نُفِّذ شيء."""
+    """ضغط زرّ. أزرار القرار من المدير فقط؛ أزرار الاختيار (lk/ek) من الموظف المربوط. يرجع 1 إن نُفِّذ شيء.
+    100.41.0: كل اللي بيصير هون بينسب للي ضغط الزر (مش لمستخدم سطح المكتب)."""
     repo = _unscoped(repo)
+    with repo.acting(tg_actor(_presser(cb)[1]), TG_PC):
+        return _on_callback(repo, conf, cb, opener)
+
+
+def _on_callback(repo, conf, cb, opener=None):
     chat = str((cb.get("message") or {}).get("chat", {}).get("id", ""))
     data = str(cb.get("data", ""))
     token = conf["token"]
@@ -180,10 +194,10 @@ def on_callback(repo, conf, cb, opener=None):
         if not _may_decide(token, chat, uid, opener):
             say(token, chat, "⛔ %s: الموافقة والرفض لمشرفين المجموعة بس." % _esc(who), opener)
             return 0
-        ok, eid, desc = decide(repo, kind, rid, data.startswith("ap:"), "تيليجرام: %s" % who[:40])
+        ok, eid, desc = decide(repo, kind, rid, data.startswith("ap:"), tg_actor(who))
         say(token, chat, ("%s — %s" % ("✅ تمت الموافقة" if data.startswith("ap:") else "❌ تم الرفض", _esc(desc))) if ok else "⚠️ " + _esc(desc), opener)
         if ok:
-            repo.audit("تيليجرام: %s" % who[:40], "%s طلب (%s) %s" % ("موافقة على" if data.startswith("ap:") else "رفض", kind, desc))
+            repo.audit(tg_actor(who), "%s طلب (%s) %s" % ("موافقة على" if data.startswith("ap:") else "رفض", kind, desc))
             ec = _emp_chat(repo, eid)
             if ec:
                 say(token, ec, ("✅ تمت الموافقة على طلبك: " if data.startswith("ap:") else "❌ تم رفض طلبك: ") + _esc(desc), opener)
@@ -241,8 +255,15 @@ def _parse_day(txt, today=None):
 
 
 def on_message(repo, conf, m, opener=None, today=None):
-    """رسالة نصية من محادثة غير محادثة المدير. يرجع 1 إن ردّ البوت."""
+    """رسالة نصية من محادثة غير محادثة المدير. يرجع 1 إن ردّ البوت.
+    100.41.0: طلبات الموظف المربوط بتنسب لـ «موظف: رقمه» (جهازها «تيليجرام»)."""
     repo = _unscoped(repo)
+    e = linked_emp(repo, str((m.get("chat") or {}).get("id", "")))
+    with repo.acting("موظف: %s" % e["code"] if e else TG_PC, TG_PC):
+        return _on_message(repo, conf, m, opener, today)
+
+
+def _on_message(repo, conf, m, opener=None, today=None):
     chat = str((m.get("chat") or {}).get("id", ""))
     text = norm(m.get("text"))
     token = conf["token"]
