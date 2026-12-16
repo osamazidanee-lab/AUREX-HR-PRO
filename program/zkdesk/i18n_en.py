@@ -5107,3 +5107,108 @@ for _l in _P10041_PERF.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.42.0: كاميرات الأقسام — صفحة الكاميرات، نافذة البث، زر «مباشر» بالمداومين، الصلاحية والأخطاء
+_P10041_CAM = """
+الكاميرات|Cameras
+كاميرات الأقسام|Department cameras
+كاميرات الأقسام — بث مباشر بلا تسجيل (مدير النظام)|Department cameras — live view, no recording (system admin)
+مشاهدة كاميرات الأقسام المباشرة (أقسامه بس، بلا تسجيل)|View live department cameras (own departments only, no recording)
+بث مباشر داخل البرنامج بلا تسجيل ولا حفظ — مدير النظام بس بيربط الكاميرات|Live view inside the program, no recording or saving — only the system admin links cameras
+الكاميرات مفعّلة|Cameras enabled
+مطفية = ما حدا بيشوف أي كاميرا، ولا بتظهر أزرار «مباشر» بالمداومين الآن.|Off = nobody sees any camera, and the «Live» buttons do not show in On duty now.
+الكاميرات المربوطة|Linked cameras
+ربط كاميرا جديدة|Link a new camera
+ربط كاميرا|Link camera
+تعديل كاميرا|Edit camera
+اسم الكاميرا|Camera name
+الماركة|Brand
+شكل المسار|Path format
+المسار القياسي|Standard path
+chID=القناة&streamType (أجهزة NVR والأقدم)|chID=channel&streamType (NVRs and older units)
+‏/profile2 (خفيفة) و‎/profile1 (عالية) — الكاميرات الحالية|/profile2 (light) and /profile1 (high) — current cameras
+رابط تكتبه بإيدك|URL you type yourself
+رقم القناة (لو جهاز NVR)|Channel number (for an NVR)
+منفذ البث (RTSP)|Stream port (RTSP)
+منفذ HTTP (للصورة)|HTTP port (for snapshots)
+جودة البث|Stream quality
+الجودة|Quality
+خفيفة|Light
+عالية|High
+جودة خفيفة|Light quality
+جودة عالية|High quality
+مفعّلة|Enabled
+مطفية|Off
+مفعّلة داخل البرنامج|Enabled in the program
+فتح/إطفاء الكاميرا داخل البرنامج|Turn the camera on/off inside the program
+متقدّم: رابط البث ومسار الصورة|Advanced: stream URL and snapshot path
+بيقبل {ip} {port} {ch} {s} — {s} = رمز الجودة حسب الماركة|Accepts {ip} {port} {ch} {s} — {s} = the brand's quality code
+رابط البث RTSP|RTSP stream URL
+مسار الصورة (snapshot) عبر HTTP|HTTP snapshot path
+فحص الاتصال|Test connection
+لسا ما في كاميرات — اربط أول كاميرا من الزر تحت.|No cameras yet — link the first one with the button below.
+ما في كاميرات|No cameras
+قناة|Channel
+قيد الفحص|Checking
+مقطوعة|Offline
+غير متصلة|Offline
+الرابط (خفيفة):|URL (light):
+الصورة:|Snapshot:
+صيغ Provision-ISR بتختلف حسب الموديل — جرّب شكل المسار التاني أو اكتب الرابط بإيدك.|Provision-ISR URL formats vary by model — try the other path format or type the URL yourself.
+محفوظة ومشفّرة — اتركها فاضية لتضل نفسها|Saved and encrypted — leave empty to keep it
+انحفظت الكاميرا — كلمة السر مشفّرة.|Camera saved — the password is encrypted.
+حذف الكاميرا «%s»؟|Delete the camera «%s»?
+فشل الفحص|Test failed
+الاتصال فشل|Connection failed
+الاتصال ناجح|Connection succeeded
+كلمة السر بتنحفظ مشفّرة · ما في تسجيل|The password is stored encrypted · no recording
+منفذ البث مفتوح|Stream port is open
+ما في مسار صورة — الصورة بتبيّن بالبث المباشر.|No snapshot path — the picture shows in the live view.
+المنفذ مفتوح — عم نجيب إطار من البث…|The port is open — fetching a frame from the stream…
+بس ما وصلت صورة من البث خلال 6 ثواني — تأكّد من اسم المستخدم وكلمة السر والرابط.|but no picture came from the stream within 6 seconds — check the username, password and URL.
+إدارة الكاميرات لمدير النظام بس|Only the system administrator manages cameras
+ما عندك صلاحية مشاهدة الكاميرات|You do not have permission to view cameras
+الكاميرات مطفية من الإعدادات|Cameras are turned off in the settings
+هالكاميرا خارج أقسامك|This camera is outside your departments
+هالكاميرا مطفية|This camera is turned off
+الكاميرا مش موجودة|Camera not found
+اسم الكاميرا وعنوانها (IP) مطلوبين|The camera name and IP address are required
+عنوان IP مش صحيح|Invalid IP address
+رقم المنفذ مش صحيح|Invalid port number
+للكاميرا العامة لازم تكتب رابط البث (RTSP)|For a generic camera you must enter the RTSP stream URL
+اسم المستخدم أو كلمة السر غلط (401)|Wrong username or password (401)
+ما في مسار صورة (snapshot) لهالكاميرا|This camera has no snapshot path
+الكاميرا رفضت الطلب (403)|The camera refused the request (403)
+الكاميرا ردّت بدون صورة (HTTP %s)|The camera answered without a picture (HTTP %s)
+منفذ البث (RTSP) مسكّر أو العنوان غلط|The RTSP port is closed or the address is wrong
+البث ما بلّش خلال 6 ثواني|The stream did not start within 6 seconds
+جاري الاتصال بالكاميرا…|Connecting to the camera…
+ملء الشاشة|Full screen
+ما في تسجيل ولا حفظ|No recording, no saving
+بلا تسجيل ولا حفظ|No recording, no saving
+بيوقف البث أول ما تسكّر|The stream stops as soon as you close
+تصوير|Screenshot
+بيحفظ الصورة الحالية على سطح المكتب — هاد الشي الوحيد اللي بينحفظ|Saves the current picture to the Desktop — the only thing that is ever saved
+%d مداوم من %d|%d on duty of %d
+كاميرا|Camera
+ما في كاميرات مفعّلة لهالقسم|No enabled cameras for this department
+تعذّر تشغيل البث|Could not start the stream
+ولهالكاميرا ما في مسار صورة (snapshot) بديل.|and this camera has no fallback snapshot path.
+تعذّر جلب الصورة|Could not fetch the picture
+اسم المستخدم أو كلمة السر غلط — صلّحهم من صفحة الكاميرات.|Wrong username or password — fix them on the Cameras page.
+صور متتالية|Snapshots
+البث موقوف (النافذة مصغّرة)|Stream stopped (window minimised)
+ما في صورة لسا — استنى لحتى تبيّن الصورة|No picture yet — wait until it appears
+تعذّر حفظ الصورة على سطح المكتب|Could not save the picture to the Desktop
+انحفظت على سطح المكتب: %s|Saved to the Desktop: %s
+فتح المجلد|Open folder
+ما في كاميرات مفعّلة لهالقسم أو ما عندك صلاحية|No enabled cameras for this department, or you lack permission
+في %d نوافذ كاميرات مفتوحة — سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).|%d camera windows are open — close one before opening another (to keep the computer light).
+بث مباشر من كاميرات القسم — %d كاميرا|Live view from the department cameras — %d camera(s)
+مين بيشوف الكاميرا: مدير النظام، ومين انعطى «مشاهدة كاميرات الأقسام» من المستخدمين — وبحدود أقسامه بس.|Who sees the cameras: the system admin, and users granted «View department cameras» — limited to their own departments.
+إغلاق — بيوقف البث فوراً|Close — stops the stream immediately
+"""
+for _l in _P10041_CAM.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

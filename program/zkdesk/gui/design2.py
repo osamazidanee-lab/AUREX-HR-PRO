@@ -79,6 +79,10 @@ ICONS = {
  'scroll': '<path d="M7 3h11a2 2 0 012 2v2h-4"/><path d="M16 7v12a2 2 0 01-2 2H6a2 2 0 01-2-2v-2h10"/><path d="M7 3a2 2 0 00-2 2v12"/><path d="M9 8h4M9 12h4"/>',
  'bank': '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/>',
  'grip': '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+ # 100.42.0: كاميرات الأقسام
+ 'camera': '<path d="M16 10l5-3v10l-5-3z"/><rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/>',
+ 'expand': '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+ 'shot': '<circle cx="12" cy="13" r="3.5"/><path d="M4 8h3l2-3h6l2 3h3v11H4z"/>',
 }
 
 _PIX = {}

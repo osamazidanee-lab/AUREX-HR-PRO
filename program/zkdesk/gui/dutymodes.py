@@ -232,6 +232,8 @@ class _Board(DeptBoard):
         if self._drag is not None:
             y0, o0 = self._drag; H = self.height()
             self.off = o0 + (e.position().y() - y0) * self.content / max(1.0, H); self._clamp(); self.update(); return
+        if self._cam_hover(e.position()):                              # 100.42.0
+            return
         it = self._at(e.position()); head = self._head_at(e.position())
         if it is not self._hover or head is not None:
             self._hover = it; self.update()
@@ -245,6 +247,9 @@ class _Board(DeptBoard):
             self._drag = None; return
         if e.button() != Qt.LeftButton:
             return
+        g = self._cam_at(e.position())                                  # 100.42.0: زر الكاميرا قبل أي شي
+        if g is not None:
+            self.cam_clicked.emit({"id": g.get("id"), "name": g.get("name"), "now": g.get("now", 0), "total": g.get("total", 0)}); return
         it = self._at(e.position())
         if it is not None:
             self.clicked.emit(it); return
@@ -269,7 +274,7 @@ class _Board(DeptBoard):
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
         p.setLayoutDirection(Qt.LayoutDirectionAuto)
-        rtl = self.layoutDirection() == Qt.RightToLeft; now = datetime.now(); self._hits, self._heads = [], []
+        rtl = self.layoutDirection() == Qt.RightToLeft; now = datetime.now(); self._hits, self._heads, self._camhits = [], [], []
         if not self.groups:
             p.setPen(QColor("#9FB0D4")); p.setFont(_f(14, False))
             p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); self._sync_tip(); return
@@ -390,12 +395,15 @@ class ScrollBoard(_Board):
         p.setPen(Qt.NoPen); p.setBrush(col); p.drawEllipse(QRectF(self._sx(r, x0, 9, rtl), y + 5, 9, 9)); x0 += 16
         f = self._font(p, 15); fm = QFontMetricsF(f); chip = T("%d مداومين") % g["now"]; of = T("من %d") % g["total"]; pc = "%d%%" % round(pct * 100)
         f2 = QFont(f); f2.setPixelSize(12); fm2 = QFontMetricsF(f2); cwid = fm2.horizontalAdvance(chip) + 16; ow = fm2.horizontalAdvance(of) + 4; pw = fm2.horizontalAdvance(pc) + 6
-        name = fm.elidedText(str(g["name"]), Qt.ElideRight, max(40, r.width() - x0 - cwid - ow - pw - 90)); nw = fm.horizontalAdvance(name) + 2
+        ci = self.cam_of(g); camw = self.cam_width(ci) + 8 if ci else 0          # 100.42.0
+        name = fm.elidedText(str(g["name"]), Qt.ElideRight, max(40, r.width() - x0 - cwid - ow - pw - 90 - camw)); nw = fm.horizontalAdvance(name) + 2
         p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(self._sx(r, x0, nw, rtl), y, nw, 20), Qt.AlignCenter, name); x0 += nw + 8
         cr = QRectF(self._sx(r, x0, cwid, rtl), y + 1, cwid, 18); cp = QPainterPath(); cp.addRoundedRect(cr, 6, 6); p.fillPath(cp, col)
         p.setFont(f2); p.setPen(QColor("#0B1736")); p.drawText(cr, Qt.AlignCenter, chip); x0 += cwid + 6
         p.setPen(QColor("#AEB6D3")); p.drawText(QRectF(self._sx(r, x0, ow, rtl), y, ow, 20), Qt.AlignCenter, of); x0 += ow + 8
         p.setPen(QColor("#C9D0EA")); p.drawText(QRectF(self._sx(r, r.width() - pw - 8, pw, rtl), y, pw, 20), Qt.AlignCenter, pc)
+        if ci:
+            cw_ = camw - 8; self.cam_pill(p, QRectF(self._sx(r, x0, cw_, rtl), y - 1, cw_, 22), g, ci, rtl); x0 += camw
         bw = max(0.0, r.width() - x0 - pw - 16); bar = QRectF(self._sx(r, x0, bw, rtl), y + 8, bw, 5)
         if bar.width() > 12:
             bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, QColor(255, 255, 255, 26)); fw = bar.width() * min(1.0, pct)
@@ -480,6 +488,9 @@ class TilesBoard(_Board):
             p.drawText(ofr, (Qt.AlignRight | Qt.AlignVCenter), T("من %d") % g["total"])
         else:
             p.drawText(ofr.translated(bw + 8, 0), (Qt.AlignLeft | Qt.AlignVCenter), T("من %d") % g["total"])
+        ci = self.cam_of(g)
+        if ci:                                                          # 100.42.0: زر الكاميرا بآخر سطر العدد
+            cw_ = self.cam_width(ci); self.cam_pill(p, QRectF(inner.x() if rtl else inner.right() - cw_, y + 9 * k, cw_, 24), g, ci, rtl)
         y += 42 * k
         bar = QRectF(inner.x(), y, inner.width(), 5 * k); bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, QColor(255, 255, 255, 24))
         fw = bar.width() * min(1.0, g["now"] / max(1, g["total"]))
@@ -591,7 +602,12 @@ class TableBoard(_Board):
                 p.drawText(tr, al, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, tr.width()))
             elif key == "dept":
                 dot = QPointF(cr.right() - 4 if rtl else cr.x() + 4, row.center().y()); p.setPen(Qt.NoPen); p.setBrush(QColor(g["color"])); p.drawEllipse(dot, 4, 4)
-                tr = cr.adjusted(0, 0, -12, 0) if rtl else cr.adjusted(12, 0, 0, 0); p.setFont(_f(11.5 * k, False)); p.setPen(QColor("#C9D0EA"))
+                tr = cr.adjusted(0, 0, -12, 0) if rtl else cr.adjusted(12, 0, 0, 0)
+                ci = self.cam_of(g)
+                if ci:                                                  # 100.42.0: زر كاميرا صغير بآخر خانة القسم
+                    cw_ = self.cam_width(ci, True); pr = QRectF(cr.x() if rtl else cr.right() - cw_, row.center().y() - 10, cw_, 20)
+                    self.cam_pill(p, pr, g, ci, rtl, small=True); tr = tr.adjusted(cw_ + 6, 0, 0, 0) if rtl else tr.adjusted(0, 0, -cw_ - 6, 0)
+                p.setFont(_f(11.5 * k, False)); p.setPen(QColor("#C9D0EA"))
                 p.drawText(tr, al, p.fontMetrics().elidedText(str(g["name"]), Qt.ElideRight, int(tr.width())))
             elif key in ("in", "out", "hours"):
                 f, l_ = i.get("first"), i.get("last")
@@ -649,6 +665,9 @@ class FacesBoard(_Board):
             p.drawText(tl, al, QFontMetricsF(f).elidedText(str(g["name"]), Qt.ElideRight, tl.width()))
             p.setFont(_f(12)); p.setPen(QColor("#AEB6D3")); p.setLayoutDirection(Qt.LeftToRight)
             p.drawText(tl.translated(0, 20), al, "%d / %d" % (g["now"], g["total"])); p.setLayoutDirection(Qt.LayoutDirectionAuto)
+            ci = self.cam_of(g)
+            if ci:                                                      # 100.42.0: زر الكاميرا تحت اسم القسم
+                cw_ = self.cam_width(ci); self.cam_pill(p, QRectF(tl.x() if rtl else tl.right() - cw_, tl.y() + 20, cw_, 22), g, ci, rtl)
             area = QRectF(r.x() + 8 if rtl else r.x() + lw, r.y() + 8, W - lw - 8, h - 16)
             for n, i in enumerate(ms):
                 ln, c = divmod(n, per); cy = area.y() + ln * (d + gap)

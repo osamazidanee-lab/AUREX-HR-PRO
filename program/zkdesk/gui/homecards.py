@@ -1151,6 +1151,7 @@ class DutyShow(QFrame):
     open_board = Signal()
     view_changed = Signal(str)
     emp_clicked = Signal(object)                  # 100.41.0: كبسة على موظف (النافذة الرئيسية تفتح بطاقته أو ملفه حسب الإعداد)
+    camera_clicked = Signal(object)               # 100.42.0: زر «مباشر» برأس قسم ← {id, name, now, total}
 
     def __init__(self):
         super().__init__(); self.setObjectName("dutyshow"); self.setProperty("royal_fixed", True); self.setStyleSheet(SHOW_QSS)
@@ -1184,6 +1185,7 @@ class DutyShow(QFrame):
         self.strip = DeptStrip(); self.strip.picked.connect(self._pick_dept); self.strip.hide(); v.addWidget(self.strip)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(self._click); v.addWidget(self.grid, 1)
         self.board = DeptBoard(); self.board.clicked.connect(self._click); v.addWidget(self.board, 1)
+        self.cams = {}; self.board.cam_clicked.connect(self.camera_clicked)      # 100.42.0
         self.grid.flash = self.board.flash = self.flash
         self._v = v
         # 100.41.0 فحص الواجهة: سطر الملاحظة تحت اللوحة بحاوية لحاله — بيختفي لما المكان ما بيكفّي (كان ينكتب فوق بطاقات
@@ -1216,6 +1218,7 @@ class DutyShow(QFrame):
             from . import dutymodes
             b = self.boards[key] = dutymodes.MODES[key](); b.hide(); b.flash = self.flash; b.photos = self.photos
             b.clicked.connect(self._click); b.summary.connect(lambda t, k=key: self._summary(k, t))
+            b.cams = self.cams; b.cam_clicked.connect(self.camera_clicked)
             self._v.insertWidget(self._v.indexOf(self.board) + 1, b, 1); self._opts_to(b)
         return b
 
@@ -1278,6 +1281,12 @@ class DutyShow(QFrame):
                 b.update()
         from .pages import run_bg
         run_bg(self, work, done)
+
+    def set_cameras(self, info):
+        """100.42.0: {رقم القسم: {"n", "on"}} — فاضي = ما في أزرار كاميرا (المستخدم مش مسموح له أو ما في كاميرات)."""
+        self.cams = dict(info or {})
+        for b in [self.board] + list(self.boards.values()):
+            b.cams = self.cams; b.update()
 
     def _click(self, item):
         if self.opts.get("click") == "board":

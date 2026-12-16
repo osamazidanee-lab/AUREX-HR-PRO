@@ -13,7 +13,7 @@ from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms, fieldperms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
-from . import paypages
+from . import paypages, campage
 from . import appctl_page, changespage, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
@@ -570,6 +570,7 @@ SECTIONS = {
     "schedule": ("جدول الدوام", "cal", "#2563EB", "#DBEAFE", "shifts", "أسبوع كامل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#2563EB", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
+    "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام — بث مباشر بلا تسجيل (مدير النظام)"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#2563EB", "reports", "تأخير وغياب"),
     "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
@@ -616,7 +617,7 @@ SECTIONS = {
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "appctl", "bcast", "auto", "status")),
+          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "cameras", "appctl", "bcast", "auto", "status")),
           ("🛡 الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
@@ -630,7 +631,9 @@ def _plain(name):
     return re.sub(r"^[^\w]+\s*", "", name)
 
 
-perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items()})      # 100.16.0: صلاحية ظهور لكل قسم
+# 100.16.0: صلاحية ظهور لكل قسم. 100.42.0: «الكاميرات» لمدير النظام بس — ما إلها مربع ظهور يتعطى لحدا (can_sec بيفحصها)
+ADMIN_ONLY_SECTIONS = ("cameras",)
+perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items() if k not in ADMIN_ONLY_SECTIONS})
 perms.MENU_GROUPS = [(g, tuple(k for k in keys if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
 
 
@@ -807,7 +810,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"liveboard": lambda: livepage.LivePage(repo, lc, self), "employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
+                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "cameras": lambda: campage.CamerasPage(repo, lc, self), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
                    "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),
@@ -1415,6 +1418,8 @@ class MainWindow(QMainWindow):
         """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
         if key == "netdiag" and getattr(self, "net_role", "single") == "single":
             return False
+        if key in ADMIN_ONLY_SECTIONS:                  # 100.42.0: إدارة الكاميرات لمدير النظام بس
+            return "*" in self.granted
         if key in ("secsrv", "ports") and getattr(self, "net_role", "single") != "main":
             return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
         try:                                            # 100.23.0: الميزات الذكية حسب الباقة (من المالك عن بُعد)
@@ -1757,6 +1762,10 @@ class MainWindow(QMainWindow):
                 e.ignore(); return
             self._exit_ok = True
         try:
+            self.close_cameras()                        # 100.42.0: ولا بث بيضل بعد الإغلاق
+        except Exception:
+            pass
+        try:
             if self.mobile:
                 self.mobile.stop(); self.mobile = None
         except Exception:
@@ -1857,6 +1866,7 @@ class MainWindow(QMainWindow):
         hb.duty.view_changed.connect(self._duty_view_saved)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
         hb.duty.emp_clicked.connect(self._duty_emp)                          # 100.41.0: كبسة على أي موظف = بطاقته الكاملة
+        hb.duty.camera_clicked.connect(self.open_cameras)                    # 100.42.0: زر «مباشر» برأس القسم
         hb.duty.set_photo_source(lambda: {e["id"]: e.get("photo_b64") for e in self.repo.employees()} if self.can("employees") else {})
         hb.open_section.connect(self._home_open)
         for c in (hb.pending, hb.security, hb.devices):
@@ -2003,15 +2013,26 @@ class MainWindow(QMainWindow):
             self._feed_busy = False
             if err or not res:
                 return
-            feed, items = res
+            feed, items, cams = res
             can = lambda k: k in SECTIONS and self.can_sec(k)
             over = sum(1 for i in items if i.get("month_over"))
             pend = list(feed["pending"])
             if over:
                 pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
             hb.fill_all(feed, items, pend, can, getattr(self, "_health_alerts", []))
+            hb.duty.set_cameras(cams)
             self._feed_boards()
-        pages.run_bg(self, lambda: (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else []), done)
+        user = self.user if hasattr(self.user, "get") else {}
+
+        def work():
+            from .. import cameras
+            out = (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else [])
+            try:                                                # 100.42.0: أزرار الكاميرات — بس لمين مسموح له (فحص منفذ خفيف)
+                cam = cameras.dept_summary(self.repo, user) if cameras.can_view(user) else {}
+            except Exception:
+                cam = {}
+            return out + (cam,)
+        pages.run_bg(self, work, done)
 
     def _pull_now(self):
         """زر «سحب الآن» بالرئيسية: نفس السحب اليدوي من كل الأجهزة (بالخلفية)، ثم تحديث كل البرنامج."""
@@ -2046,6 +2067,25 @@ class MainWindow(QMainWindow):
             return self._loan_requests()
         if key in SECTIONS and self.can_sec(key):
             self.open(key)
+
+    def open_cameras(self, dept):
+        """100.42.0: نافذة البث المباشر لكاميرات القسم (الصلاحية بتنفحص كمان بطبقة البيانات)."""
+        from .. import cameras
+        from . import camlive
+        if not cameras.can_view(self.user if hasattr(self.user, "get") else None):
+            return
+        return camlive.open_dept(self, self.repo, self.user, dept)
+
+    def close_cameras(self):
+        """يسكّر كل نوافذ البث (قفل الشاشة، تسجيل الخروج، إغلاق البرنامج) — ما بيضل ولا بث."""
+        from . import camlive
+        for w in list(camlive.OPEN):
+            w.close()
+
+    def hideEvent(self, e):
+        if not e.spontaneous():                         # 100.42.0: قفل/إخفاء من البرنامج (مش تصغير) = سكّر الكاميرات
+            self.close_cameras()
+        super().hideEvent(e)
 
     def _duty_emp(self, item):
         """100.41.0: كبسة على موظف بلوحة «المداومون الآن»: بطاقته الكاملة (أو ملفه مباشرة حسب الإعداد)."""

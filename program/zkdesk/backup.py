@@ -1,7 +1,7 @@
 """نسخ احتياطي مشفّر بكلمة سر (يضعها المستخدم أول تسجيل دخول) واسترجاع كامل أو لقسم واحد.
 الحقول الحساسة تُفكّ داخل النسخة (المحمية بكلمة السر) وتُعاد تشفيرها بمفتاح القاعدة الحالي عند الاسترجاع،
 فتعمل النسخة حتى على جهاز/قاعدة بمفتاح مختلف."""
-import gzip, hashlib, json, os, re
+import base64, gzip, hashlib, json, os, re
 from datetime import datetime
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -11,7 +11,7 @@ MAGIC3 = b"ZKBK3"                   # 100.30.1 (R3): بايت بعد المقد�
 LOGN_NEW = 17                       # 2^17 (128MB ذاكرة، توصية OWASP) للنسخ الجديدة
 MIN_PW = 8                          # الحد الأدنى لكلمة سر نسخ جديدة (القديمة بأي طول تبقى تفتح نسخها)
 # أولاً الجداول الأب؛ الحذف بعكس الترتيب
-TABLES = ["users", "departments", "shifts", "patterns", "employees", "roster", "devices", "holidays", "punches", "punches_archive", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts", "emp_ledger", "salary_changes", "payroll_close", "change_log", "ot_requests"]
+TABLES = ["users", "departments", "shifts", "patterns", "employees", "roster", "devices", "holidays", "punches", "punches_archive", "leaves", "loans", "adjustments", "audit", "hr_warnings", "hr_custody", "hr_reviews", "hr_files", "hr_loan_requests", "errands", "contracts", "emp_ledger", "salary_changes", "payroll_close", "change_log", "ot_requests", "cameras"]
 # اسم الحقل المشفّر لكل عمود (AAD)
 ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no",
                                     "hourly_rate", "base_salary", "allowances", "ot_rate")},
@@ -25,11 +25,11 @@ ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_accou
 SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays", "roster"], "leaves": ["leaves", "errands"], "loans": ["loans", "hr_loan_requests"],
             "adjust": ["adjustments", "ot_requests"], "devices": ["devices"], "reports": ["punches", "punches_archive"], "users": ["users"], "audit": ["audit", "change_log"],
             "warnings": ["hr_warnings"], "custody": ["hr_custody"], "reviews": ["hr_reviews"], "files": ["hr_files"], "contracts": ["contracts"],
-            "ledger": ["emp_ledger"], "raises": ["salary_changes"], "payclose": ["payroll_close"]}
+            "ledger": ["emp_ledger"], "raises": ["salary_changes"], "payclose": ["payroll_close"], "cameras": ["cameras"]}
 
 
 # 100.37.1: جداول ممكن ما تكون موجودة بالقاعدة (الأرشيف بينعمل أول أرشفة) — ما بتوقف النسخة ولا الاسترجاع
-OPTIONAL = ("punches_archive",)
+OPTIONAL = ("punches_archive", "cameras")
 # 100.37.1: على SQL Server المفاتيح الأجنبية شغّالة وقت الاسترجاع: مسح الموظفين بيمسح إجازاتهم وسلفهم وتسوياتهم (CASCADE)،
 # ومسح الأقسام/الورديات بيفضّي قسم ووردية كل موظف (SET NULL). لما يسترجع قسم لحاله، بنحفظ هالبيانات المرتبطة وبنرجعها.
 CASCADE_KIDS = {"employees": (("leaves", "emp_id"), ("loans", "emp_id"), ("adjustments", "emp_id"))}
@@ -55,9 +55,48 @@ def is_backup_blob(head):
     return bytes(head[:5]) in (MAGIC, MAGIC3)
 
 
-def dump(repo, tables=None):
-    tables = tables or TABLES
+# 100.42.0: كلمة سر الكاميرا ما بتنفك داخل النسخة: بتنختم من جديد بمفتاح مشتق من كلمة سر النسخة (طبقة فوق تشفير الملف)،
+# فلو حدا فتح ملف النسخة ما بيلاقيها نص واضح، وبالاسترجاع بتنفك وبتنختم بمفتاح القاعدة الجديدة.
+CAM_SALT = "cam_salt"
+
+
+def _cam_key(pw, salt):
+    return hashlib.scrypt(str(pw).encode("utf-8"), salt=salt, n=2 ** 14, r=8, p=1, dklen=32)
+
+
+def _cam_seal(repo, rows, pw, salt):
+    from . import crypto
+    k = _cam_key(pw, salt) if pw else None
+    for r in rows:
+        tok = r.get("pass_enc") or ""
+        clear = ""
+        if tok and k is not None:
+            try:
+                clear = repo.f.dec("cam_pass", tok)
+            except Exception:
+                clear = ""
+        r["pass_enc"] = crypto.seal(k, clear, b"cam_pass") if (clear and k is not None) else ""
+
+
+def _cam_open(repo, rows, pw, salt):
+    from . import crypto
+    k = _cam_key(pw, salt) if (pw and salt) else None
+    for r in rows:
+        tok = r.get("pass_enc") or ""
+        clear = ""
+        if tok and k is not None:
+            try:
+                clear = crypto.unseal(k, tok, b"cam_pass")
+            except Exception:
+                clear = ""
+        r["pass_enc"] = repo.f.enc("cam_pass", clear) if clear else ""
+
+
+def dump(repo, tables=None, pw=None, admin=True):
+    """pw: كلمة سر النسخة (لختم كلمات سر الكاميرات؛ بدونها بتنشال). admin=False: بلا جدول الكاميرات أبداً."""
+    tables = [t for t in (tables or TABLES) if admin or t not in ADMIN_ONLY_DUMP]
     db, out = repo.db, {}
+    cam_salt = os.urandom(16)
     for t in tables:
         if t in OPTIONAL and not _exists(db, t):
             continue
@@ -70,9 +109,14 @@ def dump(repo, tables=None):
                     r[k] = int(v)
             if t in ("audit", "change_log"):  # 100.30.1: توقيع السلسلة مرتبط بمفتاح هذه القاعدة — لا يُنقل (والنسخ تبقى تُسترجع بالنسخ الأقدم)
                 r.pop("prev", None); r.pop("mac", None)
+        if t == "cameras":
+            _cam_seal(repo, rows, pw, cam_salt)
         out[t] = rows
     cfg = db.q("SELECT k,v FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
-    return {"v": 2, "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "tables": out, "cfg": cfg}
+    data = {"v": 2, "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "tables": out, "cfg": cfg}
+    if "cameras" in out:
+        data[CAM_SALT] = base64.b64encode(cam_salt).decode("ascii")
+    return data
 
 
 def _exists(db, t):
@@ -133,8 +177,8 @@ def open_blob(blob, pw):
     return json.loads(gzip.decompress(raw).decode("utf-8"))
 
 
-def make(repo, pw, tables=None):
-    return seal(dump(repo, tables), pw)
+def make(repo, pw, tables=None, admin=True):
+    return seal(dump(repo, tables, pw, admin), pw)
 
 
 def default_name(label="all"):
@@ -161,7 +205,8 @@ def write_file(path, blob):
 
 # 100.29.2: جداول/إعدادات لا يسترجعها إلا مدير النظام: ملف النسخة يصنعه أي شخص بكلمة سر يختارها، فاسترجاع المستخدمين
 # أو الإعدادات (منها طلبات استرجاع كلمة السر) من مستخدم عنده صلاحية «النسخ» فقط = يصنع لنفسه حساب مدير أو يمسح سجل التدقيق.
-ADMIN_ONLY = ("users", "audit", "change_log")       # 100.39.1: سجل التعديلات بالقيم زي سجل التدقيق
+ADMIN_ONLY = ("users", "audit", "change_log", "cameras")       # 100.39.1: سجل التعديلات بالقيم زي سجل التدقيق · 100.42.0: الكاميرات
+ADMIN_ONLY_DUMP = ("cameras",)                       # 100.42.0: نسخة يعملها غير مدير النظام ما فيها الكاميرات أصلاً
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 # 100.39.1: جداول مربوطة بالموظف بعمود emp_id (نفس Repo.EMP_TABLES بدون البصمات + الجدول الذكي)
 EMP_ID_TABLES = ("leaves", "loans", "adjustments", "contracts", "emp_ledger", "salary_changes", "hr_warnings", "hr_custody",
@@ -181,6 +226,12 @@ def restore(repo, blob, pw, tables=None, admin=True):
         full = False
     if not tables:
         raise BackupError("النسخة لا تحتوي هذا القسم" if admin else "استرجاع هذا القسم لمدير النظام فقط")
+    if "cameras" in tables:                                  # 100.42.0: كلمات سر الكاميرات بمفتاح هالقاعدة
+        try:
+            salt = base64.b64decode(str(data.get(CAM_SALT) or ""))
+        except Exception:
+            salt = b""
+        _cam_open(repo, [r for r in (have["cameras"] or []) if isinstance(r, dict)], pw, salt)
     for t in tables:                                          # أسماء الأعمدة من الملف: معرّفات فقط (لا حقن SQL)
         for r in have[t] or []:
             if not isinstance(r, dict) or not all(isinstance(c, str) and _IDENT.match(c) for c in r):

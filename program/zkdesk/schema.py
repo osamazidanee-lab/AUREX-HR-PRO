@@ -82,6 +82,12 @@ MSSQL = [
         created NVARCHAR(20) NOT NULL DEFAULT '', decided_by NVARCHAR(60) NOT NULL DEFAULT '', decided NVARCHAR(20) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('payroll_close') IS NULL CREATE TABLE payroll_close(month NVARCHAR(7) NOT NULL PRIMARY KEY, status NVARCHAR(12) NOT NULL DEFAULT 'open',
         log NVARCHAR(MAX) NOT NULL DEFAULT '', snap NVARCHAR(MAX) NOT NULL DEFAULT '')""",
+    # 100.42.0: كاميرات الأقسام (IP) — كلمة السر مشفّرة بمفتاح القاعدة (pass_enc)، بلا أي تسجيل
+    """IF OBJECT_ID('cameras') IS NULL CREATE TABLE cameras(id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, dept_id INT NULL,
+        brand NVARCHAR(20) NOT NULL DEFAULT 'hikvision', path NVARCHAR(20) NOT NULL DEFAULT '', ip NVARCHAR(60) NOT NULL, rtsp_port INT NOT NULL DEFAULT 554,
+        http_port INT NOT NULL DEFAULT 80, username NVARCHAR(120) NOT NULL DEFAULT '', pass_enc NVARCHAR(600) NOT NULL DEFAULT '', channel INT NOT NULL DEFAULT 1,
+        quality NVARCHAR(8) NOT NULL DEFAULT 'sub', enabled INT NOT NULL DEFAULT 1, rtsp_tpl NVARCHAR(500) NOT NULL DEFAULT '', snap_path NVARCHAR(300) NOT NULL DEFAULT '',
+        model NVARCHAR(120) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '')""",
 ]
 
 SQLITE = [
@@ -142,6 +148,10 @@ SQLITE = [
         note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', src TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '',
         decided_by TEXT NOT NULL DEFAULT '', decided TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS payroll_close(month TEXT NOT NULL PRIMARY KEY, status TEXT NOT NULL DEFAULT 'open', log TEXT NOT NULL DEFAULT '', snap TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS cameras(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, dept_id INTEGER NULL, brand TEXT NOT NULL DEFAULT 'hikvision',
+        path TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL, rtsp_port INTEGER NOT NULL DEFAULT 554, http_port INTEGER NOT NULL DEFAULT 80, username TEXT NOT NULL DEFAULT '',
+        pass_enc TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL DEFAULT 1, quality TEXT NOT NULL DEFAULT 'sub', enabled INTEGER NOT NULL DEFAULT 1,
+        rtsp_tpl TEXT NOT NULL DEFAULT '', snap_path TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '')""",
 ]
 
 VERSION = 5
