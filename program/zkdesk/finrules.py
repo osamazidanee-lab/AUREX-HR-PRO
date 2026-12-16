@@ -148,6 +148,30 @@ def user_limit(repo, user):
         return 0.0
 
 
+def limit_msg(repo, limit):
+    """100.41.0: رسالة واضحة لما المبلغ يتجاوز حد الاعتماد — بتقول من وين جاي الحد (حدّ الحساب أو حد الاعتماد العام)."""
+    from .i18n import T
+    try:
+        glob = approve_limit(repo)
+    except Exception:
+        glob = 0.0
+    if glob > 0 and abs(float(limit) - glob) < 0.005:
+        return T("المبلغ أكبر من «حد الاعتماد» العام (%.2f) من الإعدادات ← النظام المالي. حسابك ما إله حد خاص، فبينطبق عليه الحد العام — يحتاج اعتماد مدير النظام.") % float(limit)
+    return T("المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام.") % float(limit)
+
+
+def effective_actor(repo, user):
+    """نسخة من حساب المستخدم بحدّه الفعلي (الشخصي أو العام) — لفحص «ما بيعطي غيره أكثر من حدّه»."""
+    if not hasattr(user, "get"):
+        return user
+    u = dict(user)
+    try:
+        u["max_amount"] = user_limit(repo, u)
+    except Exception:
+        pass
+    return u
+
+
 def loan_max_pct(repo):
     return min(100.0, max(0.0, _f(repo, "loan_max_pct", 0)))
 

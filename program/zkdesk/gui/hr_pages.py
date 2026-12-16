@@ -179,7 +179,8 @@ class LoanDialog(QDialog):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
         if self.limit and self.amount.value() > self.limit:
-            return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
+            from .. import finrules
+            return say(self, finrules.limit_msg(self.repo, self.limit), True)
         try:                                              # 100.41.0: أقصى قسط كنسبة من الراتب («النظام المالي»)
             from .. import finrules
             msg = finrules.loan_check(self.repo, self.repo.employee(self.emp.currentData()), self.inst.value())
@@ -300,7 +301,8 @@ class AdjustDialog(QDialog):
         if amt <= 0:
             return say(self, "المبلغ يجب أن يكون أكبر من صفر", True)
         if self.limit and amt > self.limit:
-            return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
+            from .. import finrules
+            return say(self, finrules.limit_msg(self.repo, self.limit), True)
         try:
             ids = self.multi or [self.emp.currentData()]
             if len(ids) == 1:
@@ -749,7 +751,8 @@ class UserDialog(QDialog):
         else:
             # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
             # 100.39.1: ولا فوق قيوده (المنع التفصيلي، الأقسام، حد المبالغ، ساعات الدخول)
-            bad = perms.manage_error(self.actor, self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}), extra)
+            from .. import finrules                          # 100.41.0: حدّه الفعلي (الشخصي، وإلا «حد الاعتماد» العام)
+            bad = perms.manage_error(finrules.effective_actor(self.repo, self.actor), self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}), extra)
             if bad:
                 return say(self, bad, True)
         try:
