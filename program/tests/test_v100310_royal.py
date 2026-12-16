@@ -55,6 +55,7 @@ def test_home_body_fill_and_paging():
     feed = {"week": [], "security": {"attempts": 1, "banned": 0, "phones": 0}, "devices": {"devices": [], "interval": 0, "next": ""},
             "phones": {"list": [], "inside": 0, "outside": 0, "mgr": 0, "attempts": 1, "banned": 0}, "backup": [], "docs": []}
     pend = [{"icon": "leave", "title": "طلبات إجازة", "sub": "", "value": 2, "target": "leaves"}]
+    hb.duty.set_view("all")                                                               # 100.39.0: الافتراضي صار «حسب الأقسام»
     hb.fill_all(feed, items, pend)
     assert len(hb.duty.grid.items) == 40 and hb.duty.grid.pages() == 3                 # 15 بكل صفحة
     hb.duty.grid.go(1); assert hb.duty.grid.page == 1

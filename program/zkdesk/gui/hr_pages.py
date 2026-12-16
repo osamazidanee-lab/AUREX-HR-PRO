@@ -1028,6 +1028,12 @@ class FollowUpPage(Page):
             l_.setStyleSheet("color:#64748B;font-weight:800;padding:6px"); lay.addWidget(l_)
 
     def _render(self, late, exp, con):
+        from . import theme
+        from .. import i18n
+        sig = (late, exp, con, bool(getattr(theme, "DARK", False)), i18n.get_lang())
+        if sig == getattr(self, "_render_sig", None):          # 100.39.0: نفس البيانات → لا إعادة بناء للبطاقات عند كل فتح للصفحة
+            return
+        self._render_sig = sig
         for lay in (self.l1, self.l2, self.l3):
             self._clear(lay)
         M = self.CARD_MAX

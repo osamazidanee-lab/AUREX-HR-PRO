@@ -956,7 +956,7 @@ class MainWindow(QMainWindow):
         name, items = self.nav_items[gi]
         if not items:
             return
-        # 100.35.0: القائمة «الملكية» — لوحة كحلي بإطار ذهبي، أيقونات لامعة، بطاقة حية، المفضلة وآخر نشاط (التصاميم ١٣–١٧)
+        # 100.39.0: القائمة المعتمدة «شكل 2» (navroyal.RoyalNav). القائمة البسيطة تحتها شبكة أمان فقط إن تعذّر بناؤها.
         from . import navroyal
         pop = None
         try:

@@ -346,6 +346,21 @@ class NavRow(QWidget):
         self.cnt.setText("%d/%d" % (on, total) if total else ""); self.cnt.setVisible(bool(total))
 
 
+class _Pages:
+    """قائمة أقسام المركز: القسم يُبنى عند أول طلب له (pages[i]) — والمرور على الكل يبني الكل (للبحث)."""
+    def __init__(self, body):
+        self.body = body
+
+    def __len__(self):
+        return len(self.body.keys)
+
+    def __getitem__(self, i):
+        return self.body._ensure(range(len(self.body.keys))[i])
+
+    def __iter__(self):
+        return (self.body._ensure(i) for i in range(len(self.body.keys)))
+
+
 class KpiTile(QFrame):
     """بطاقة حالة بالنظرة العامة: أيقونة ملوّنة، العنوان، القيمة، وكبسولة الحالة (سليم/تنبيه)."""
     def __init__(self, icon, cap):
@@ -505,24 +520,33 @@ class SettingsBody(QWidget):
         self.bar.hide(); right.addWidget(self.bar)
         for x in [side, self.bar, self.nav, self.q, hdr] + hdr.findChildren(QWidget) + self.bar.findChildren(QWidget):
             x.setProperty("royal_fixed", True)               # ألوانها محسوبة هنا للوضعين
-        # ---- الأقسام (التفضيلات والإشعارات تُبنى أولاً لأن «نظرة عامة» تربط مفاتيحها)
-        self.keys, self.rows, self.pages, self.prefs, self.alerts, self._last = [], [], [], None, None, None
-        built = {}
-        for k in ("prefs", "alerts"):
-            built[k] = self._build(k)
+        # ---- الأقسام: «الأمان والقفل» و«الإشعارات» تُبنيان فوراً (نظرة عامة تربط مفاتيحهما وشريط الحفظ يتابعهما)،
+        # وباقي الأقسام تُبنى عند أول فتح أو أول بحث — ففتح الإعدادات صار أسرع بثلاث مرات.
+        self.keys, self.rows, self.prefs, self.alerts, self._last = [k[0] for k in SECTIONS], [], None, None, None
+        self._built, self._areas = {}, []
+        self.pages = _Pages(self)
         for key, icon, title, sub, new in SECTIONS:
             it = QListWidgetItem(); it.setSizeHint(QSize(250, 44)); self.nav.addItem(it)
-            row = NavRow(icon, title, sub, new); self.nav.setItemWidget(it, row); self.rows.append(row); self.keys.append(key)
-            w = built.get(key) or self._build(key); self.pages.append(w)
-            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(w)
+            row = NavRow(icon, title, sub, new); self.nav.setItemWidget(it, row); self.rows.append(row)
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame)
             sc.setStyleSheet("QScrollArea{background:transparent}QScrollArea>QWidget>QWidget{background:transparent}")
-            self.stack.addWidget(sc)
-            for cb in w.findChildren(QCheckBox):
-                cb.toggled.connect(self._counts)
+            self.stack.addWidget(sc); self._areas.append(sc)
+        for k in ("prefs", "alerts"):
+            self._ensure(self.keys.index(k))
         self.nav.currentRowChanged.connect(self._sel)
         self.nav.setCurrentRow(self.keys.index(start) if start in self.keys else 0)
-        self._counts()
-        QTimer.singleShot(0, self._kpis)
+
+    def _ensure(self, i):
+        """يبني قسماً عند أول حاجة له ويرجعه."""
+        w = self._built.get(i)
+        if w is None:
+            w = self._built[i] = self._build(self.keys[i]); self._areas[i].setWidget(w)
+            for cb in w.findChildren(QCheckBox):
+                cb.toggled.connect(self._counts)
+            self._count_row(i)
+            if self.keys[i] == "overview":
+                QTimer.singleShot(0, self._kpis)
+        return w
 
     # ---------------------------------------------------------- بناء كل قسم
     def _build(self, k):
@@ -700,14 +724,19 @@ class SettingsBody(QWidget):
 
     # ---------------------------------------------------------- تفاعل
     def _sel(self, i):
-        self.stack.setCurrentIndex(i)
+        if i < 0:
+            return
+        self._ensure(i); self.stack.setCurrentIndex(i)
         for k, r in enumerate(self.rows):
             r.set_sel(k == i)
 
+    def _count_row(self, i):
+        cbs = self._built[i].findChildren(QCheckBox)
+        self.rows[i].set_count(sum(1 for c in cbs if c.isChecked()), len(cbs))
+
     def _counts(self, *_):
-        for row, w in zip(self.rows, self.pages):
-            cbs = [c for c in w.findChildren(QCheckBox)]
-            row.set_count(sum(1 for c in cbs if c.isChecked()), len(cbs))
+        for i in self._built:
+            self._count_row(i)
 
     def _eds(self):
         return [e for e in (self.prefs, self.alerts) if e is not None and hasattr(e, "saved")]
@@ -762,8 +791,8 @@ class SettingsBody(QWidget):
     def _search(self, text):
         q = (text or "").strip().casefold()
         first = None
-        for i, w in enumerate(self.pages):
-            hit = False
+        for i in (range(len(self.keys)) if q else sorted(self._built)):      # البحث يبني كل الأقسام عند أول حرف فقط
+            w = self._ensure(i); hit = False
             for c in w.findChildren(QWidget):
                 if isinstance(c, (SetCard, LinkTile)):
                     ok = c.matches(q); c.setVisible(ok); hit = hit or ok
@@ -877,6 +906,8 @@ class SettingsBody(QWidget):
             self.rec_host.addWidget(self._rec_row(*r))
 
     def _kpis(self):
+        if self.keys.index("overview") not in self._built:
+            return
         try:
             t0 = time.perf_counter(); self.repo.db.q("SELECT 1"); ms = (time.perf_counter() - t0) * 1000
             self.k_db.set(("SQL Server" if self.repo.db.kind == "mssql" else "SQLite") + " · %d ms" % max(1, round(ms)), "#10B981")

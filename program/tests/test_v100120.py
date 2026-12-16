@@ -200,7 +200,7 @@ def test_settings_center_and_pages(tmp_path, monkeypatch):
         assert "sqlserver" in w.pages and "health" in w.pages and w.gear_btn and w.health_btn
         d = syscenter.SettingsCenter(w, r)
         assert d.nav.count() == len(syscenter.SettingsCenter.SECTIONS)
-        ap = d.stack.widget(0).widget()
+        ap = d.body.pages[d.body.keys.index("appearance")]          # 100.39.0: الأقسام تُبنى عند الطلب و«نظرة عامة» أولها
         ap.cards["mint"].click(); ap.save()
         assert r.setting("ui_palette") == "mint" and theme.PAL_KEY == "mint"
         ap.reset(); ap.save(); assert theme.PAL_KEY == "royal"

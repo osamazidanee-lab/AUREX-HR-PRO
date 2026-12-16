@@ -231,3 +231,17 @@ def test_new_strings_have_english():
     words += [t for _k, t, _i in homecustom.SOURCES] + [t for _k, t in homecustom.VIZ] + [s["title"] for s in homecustom.LIBRARY] + [n for _k, n, _d, _s in homecustom.LOOKS]
     for t in words:
         assert not re.search(r"[؀-ۿ]", i18n.T(t, "en")), t
+
+
+def test_week_attendance_single_query_matches_per_day_counts():
+    from datetime import date, timedelta
+    from test_v100350 import _repo
+    from zkdesk import homefeed
+    r = _repo(); today = date(2026, 12, 16); calls = []
+    for k, (day, codes) in enumerate(((0, "1 2 3"), (1, "1 1 2"), (3, "4"), (6, "1 2"), (7, "9"))):
+        for n, c in enumerate(codes.split()):
+            r.db.x("INSERT INTO punches(device_id, code, ts, source) VALUES(?,?,?,?)", (1, c, "%s 08:%02d:00" % ((today - timedelta(days=day)).isoformat(), n), "t"))
+    one = r.db.one
+    r.db.one = lambda *a, **k: (calls.append(a[0]), one(*a, **k))[1]
+    wk = homefeed.week_attendance(r, today)
+    assert len(calls) == 1 and [n for _d, n in wk] == [2, 0, 0, 1, 0, 2, 3] and wk[-1][0] == "2026-12-16" and wk[0][0] == "2026-12-10"

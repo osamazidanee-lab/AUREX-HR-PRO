@@ -2,7 +2,7 @@
 from datetime import date
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QCheckBox, QComboBox, QDoubleSpinBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QWidget
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QWidget
 from .. import attendance as A, discipline, otreq
 from ..i18n import T
 from .pages import Page, ask, export_table, fill, hero_stat, icon_btn, make_table, run_bg, say
