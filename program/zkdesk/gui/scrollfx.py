@@ -96,6 +96,20 @@ class Installer(QObject):
 _INST = []
 
 
+def _on_show(o):
+    if isinstance(o, QScrollArea) and not o.property("_scrollfx") and not o.property("no_scrollfx") \
+            and o.verticalScrollBarPolicy() != Qt.ScrollBarAlwaysOff:
+        o.setProperty("_scrollfx", True)
+        try:
+            _Fx(o)
+        except RuntimeError:
+            pass
+
+
 def install(app):
+    # 100.39.1: بلا مُرشّح خاص على البرنامج كله — مُرشّح الألوان (theme) بينادينا مع حدث Show (مُرشّح واحد بدل 3)
     if not _INST:
-        _INST.append(Installer()); app.installEventFilter(_INST[0])
+        from . import theme
+        _INST.append(_on_show)
+        if _on_show not in theme._ON_SHOW:
+            theme._ON_SHOW.append(_on_show)

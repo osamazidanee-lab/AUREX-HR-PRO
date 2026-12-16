@@ -421,22 +421,28 @@ class State:
             devs = load(); d = devs.get(did)
             if not d or not d.get("active"):
                 return None
-            d["last_seen"] = datetime.now().strftime("%Y-%m-%d %H:%M"); d["ip"] = ip; devs[did] = d
+            now = datetime.now().strftime("%Y-%m-%d %H:%M")
+            # 100.39.1: الكتابة بس إذا تغيّر شي فعلاً (الدقيقة/العنوان/الزمن) — 200 موظف بنفس الدقيقة كانوا يعيدوا
+            # كتابة القائمة كاملة بكل طلب ويتزاحموا على قفل القاعدة
+            dirty = d.get("last_seen") != now or d.get("ip") != ip
+            d["last_seen"] = now; d["ip"] = ip; devs[did] = d
             try:                                                 # 100.36.0: زمن استجابة آخر طلب من هذا الجوال (مللي ثانية)
                 r = int(str(rtt or "").strip() or 0)
                 if 0 < r < 60000:
+                    dirty = dirty or not d.get("rtt")            # الزمن بيتحدّث مع أول كتابة بالدقيقة الجاية
                     d["rtt"] = r
             except ValueError:
                 pass
             seen = list(d.get("ips") or [])
             if ip not in seen:                                   # 100.21.0: دخول من عنوان خارجي جديد = إشعار حماية
-                d["ips"] = (seen + [ip])[-10:]
+                d["ips"] = (seen + [ip])[-10:]; dirty = True
                 if not is_private(ip, False) and seen:
                     _notify(self.repo, "security", "دخول من عنوان خارجي جديد", "%s — %s" % (d.get("name", ""), ip))
-            try:
-                save(devs)
-            except Exception:
-                pass
+            if dirty:
+                try:
+                    save(devs)
+                except Exception:
+                    pass
             return d
 
     def revoke(self, did):

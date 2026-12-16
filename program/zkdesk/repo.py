@@ -347,6 +347,19 @@ class Repo:
         return {r["id"]: (r.get("name_ar") or r.get("name_en") or r.get("code")) for r in rows
                 if not self.scope or r.get("dept_id") in self.scope}
 
+    def emp_brief(self, active_only=True):
+        """100.39.1: قائمة خفيفة للقوائم المنسدلة (رقم/اسم): نفس ترتيب ونطاق employees() ونفس قاعدة الاسم، بس 7 أعمدة
+        بلا فك تشفير ولا صور — employees() بتقرأ 123 عمود لكل موظف (~50ms لكل 1500 موظف) وكانت تنادى بكل قائمة منسدلة."""
+        rows = self.db.q("SELECT id, code, name_ar, name_en, dept_id, active, device_uid FROM employees" + (" WHERE active=1" if active_only else ""))
+        out = []
+        for r in rows:
+            if self.scope and r.get("dept_id") not in self.scope:
+                continue
+            r = dict(r); r["name"] = r.get("name_ar") or r.get("name_en") or r.get("code")
+            out.append(r)
+        out.sort(key=self._code_key)
+        return out
+
     def employee(self, eid):
         rows = self._emp_rows(" WHERE id=?", (eid,))
         r = rows[0] if rows else None
@@ -971,11 +984,15 @@ class Repo:
         if l:
             self.log_change(by, "leave", lid, l["emp_id"], "حذف إجازة", self._leave_text(l), "")
 
-    def leave_map(self):
-        """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط."""
+    def leave_map(self, emp_id=None):
+        """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط.
+        100.39.1: emp_id = إجازات موظف واحد بس (طلبات تطبيق الموظف — كانت تمشي على إجازات كل الشركة بكل طلب)."""
         from datetime import date, timedelta
         out = {}
-        for r in self.db.q("SELECT * FROM leaves WHERE status='approved'"):
+        sql, args = "SELECT * FROM leaves WHERE status='approved'", ()
+        if emp_id is not None:
+            sql, args = sql + " AND emp_id=?", (emp_id,)
+        for r in self.db.q(sql, args):
             d, end = date.fromisoformat(r["start_d"]), date.fromisoformat(r["end_d"])
             m = out.setdefault(r["emp_id"], {})
             while d <= end:
@@ -1062,9 +1079,13 @@ class Repo:
     def settlements(self):
         return self._json_setting("settlements", [])
 
-    def loans(self):
+    def loans(self, emp_id=None):
+        # 100.39.1: emp_id = سلف موظف واحد بس — بدل فك تشفير سلف كل الشركة بكل طلب من تطبيق الموظف
         out = []
-        for r in self.db.q("SELECT * FROM loans ORDER BY start_month DESC"):
+        sql, args = "SELECT * FROM loans", ()
+        if emp_id is not None:
+            sql, args = sql + " WHERE emp_id=?", (emp_id,)
+        for r in self.db.q(sql + " ORDER BY start_month DESC", args):
             r["amount"] = self.f.dec_num("loan_amount", r["amount"]); r["installment"] = self.f.dec_num("loan_inst", r["installment"]); out.append(r)
         pauses = self._json_setting("loan_pauses", {}) if out else {}          # 100.37.1: فترات الإيقاف السابقة لكل سلفة
         for r in out:

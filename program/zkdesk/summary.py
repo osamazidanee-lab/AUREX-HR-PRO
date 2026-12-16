@@ -23,7 +23,7 @@ def employee_card(repo, emp_id, month, today=None):
     if not res:
         return None
     r = res[0]; s, p, x, e = r["s"], r["pay"], r["x"], r["emp"]
-    loans = [l for l in repo.loans() if l["emp_id"] == emp_id]
+    loans = [l for l in repo.loans(emp_id) if l["emp_id"] == emp_id]   # 100.39.1: سلفه هو بس
     new = [l for l in loans if l["start_month"] == month]
     st = [_inst_state(l, month) for l in loans]
     contract = e["base_salary"] if e.get("salary_type") == "monthly" else e["hourly_rate"]

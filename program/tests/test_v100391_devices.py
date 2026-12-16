@@ -268,7 +268,7 @@ def test_page_finger_picker_marks_registered_and_replaces(tmp_path, monkeypatch,
     did = r.save_device(None, "Z1", "10.0.0.2"); pg.refresh(); pg.selected_id = did
     e = _emp(r, "21")
     pg._meth_save(did, {"t": "x", "users": {"21": {"fingers": 1, "fids": [1]}}, "caps": {}})
-    pg._fill_methods()
+    pg.refresh(); pg.selected_id = did; pg._fill_methods()
     row = [i for i, x in enumerate(pg._meth_rows) if x["code"] == "21"][0]
     seen = {}
     from PySide6.QtWidgets import QInputDialog

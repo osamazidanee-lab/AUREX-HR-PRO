@@ -399,17 +399,26 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     ctx (100.29.2): قاموس فارغ يُمرَّر لكل استدعاءات نفس الدفعة (تحليلات سنة كاملة، توقّعات، ملخص عدة أشهر) فتُقرأ
     البيانات غير المرتبطة بالشهر (الورديات، العطل، الإجازات، خصم الإذن/الاستراحة، السلف، الموظفون) مرة واحدة فقط."""
     c = ctx if ctx is not None else {}
+    # 100.39.1: موظف واحد ← إجازاته وسلفه هو بس (نفس النتيجة؛ تطبيق الموظف تحت الضغط كان يقرأ الكل). السياق بيتذكّر
+    # لمين قرأ ("one")؛ إذا انطلب بعدين موظف تاني أو الكل بنفس السياق، بيرجع يقرأ الكل
+    one = emp_id or None
+    if "shifts" in c and c.get("one") is not None and c["one"] != one:
+        for k in ("lm", "loans", "loans_by"):
+            c.pop(k, None)
+        c["one"] = None; one = None
+        c["lm"] = repo.leave_map()
     if "shifts" not in c:
+        c["one"] = one
         c["shifts"] = {s["id"]: s for s in repo.shifts()}
         c["pats"] = {p["id"]: p for p in repo.patterns()}
         c["hol"] = {h["day"]: h["name"] for h in repo.holidays()}
-        c["lm"] = repo.leave_map()
+        c["lm"] = repo.leave_map(one) if one else repo.leave_map()
     shifts, pats, hol, lm = c["shifts"], c["pats"], c["hol"], c["lm"]
     dflt = next((s for s in shifts.values() if s["active"]), None)
     ra_, rb_ = month_range(month)
     rmap = repo.roster_map(ra_.isoformat(), (rb_ + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
     if "loans" not in c:
-        c["loans"] = repo.loans()
+        c["loans"] = repo.loans(c.get("one")) if c.get("one") else repo.loans()
         c["ins_tax"] = (repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0))
         # 100.37.2: نسب التأمين والضريبة حسب الشهر — تغييرها بيسري من الشهر الحالي، والأشهر السابقة (خصوصاً المقفلة)
         # بتضل محسوبة بنسبها وقتها. بدون سجل (ما تغيّرت النسب من هالنسخة) = النسبة الحالية لكل الأشهر زي قبل.
@@ -539,7 +548,7 @@ def range_ctx(repo, a, b, emp=None):
     except Exception:
         rmap = {}
     return {"shifts": shifts, "pats": {p["id"]: p for p in repo.patterns()}, "dflt": next((s for s in shifts.values() if s["active"]), None),
-            "hol": {h["day"]: h["name"] for h in repo.holidays()}, "lm": repo.leave_map(), "rmap": rmap or {},
+            "hol": {h["day"]: h["name"] for h in repo.holidays()}, "lm": repo.leave_map(emp["id"]) if emp else repo.leave_map(), "rmap": rmap or {},   # 100.39.1: إجازاته هو بس
             "em": errands.private_map(repo, a, b + timedelta(days=1), emp),
             "p_from": a.isoformat() + " 00:00:00", "p_to": extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00")}
 

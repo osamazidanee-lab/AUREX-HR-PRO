@@ -192,6 +192,7 @@ def tab_work(dlg, e, pg):
     from .pages import TimePick
     R = dlg.rx
     s1 = section("نظام الدوام وأيام الراحة", "shift")
+    pg.add_full(s1)                      # 100.39.1: البطاقة بمكانها بالنافذة قبل ما تتعبّى (أسرع بكثير من نقلها بعدين)
     s1.form.addRow(_T("طبيعة العمل"), wide(Seg(dlg.work_nature, "blue")))
     s1.form.addRow(_T("مكان العمل"), dlg.work_loc)
     mode = QWidget(); mh = QHBoxLayout(mode); mh.setContentsMargins(0, 0, 0, 0); mh.setSpacing(6)
@@ -268,23 +269,22 @@ def tab_work(dlg, e, pg):
             w_.setEnabled(False)
         dlg._m_custom.setToolTip(_T("ليس لديك صلاحية تعديل وقت الدوام"))
     _work_refresh(dlg)
-    s2 = section("التأخير والاستراحة والسماحيات", "shift")
+    s2 = section("التأخير والاستراحة والسماحيات", "shift"); pg.add(s2, 0)
     for lbl, w in (("سماح التأخير (دقيقة)", R.int("late_grace", 10, 0, 240)), ("سماح الخروج المبكر (دقيقة)", R.int("early_grace", 5, 0, 240)),
                    ("مدة الاستراحة (دقيقة)", R.int("break_min", 0, 0, 480)), ("حد الغياب بلا عذر بالشهر (أيام)", R.int("absent_limit", 3, 0, 31))):
         s2.form.addRow(_T(lbl), w)
     s2.form.addRow("", R.check("late_deduct", "خصم التأخير من الراتب", 1, "#DC2626")); s2.form.addRow("", R.check("count_break", "احتساب الاستراحة من الدوام", 0))
     s2.form.addRow("", R.check("need_in", "بصمة الدخول إلزامية", 1)); s2.form.addRow("", R.check("need_out", "بصمة الخروج إلزامية", 1))
-    s3 = section("أجهزة وأماكن التسجيل", "finger")
+    s3 = section("أجهزة وأماكن التسجيل", "finger"); pg.add(s3, 1)
     s3.form.addRow("", R.check("mobile_ok", "السماح بالتسجيل من الجوال", 1, "#16A34A")); s3.form.addRow("", R.check("need_gps", "يُطلب تحديد الموقع (GPS)", 0, "#16A34A"))
-    s4 = section("الإجازات والرصيد", "customers")
+    s4 = section("الإجازات والرصيد", "customers"); pg.add(s4, 1)
     for lbl, w in (("إجازة سنوية (يوم)", R.float("leave_annual", 21, 0, 365, dec=1)), ("إجازة مرضية (يوم)", R.float("leave_sick", 14, 0, 365, dec=1)),
                    ("إجازة طارئة (يوم)", R.float("leave_emerg", 3, 0, 365, dec=1)), ("رصيد مرحَّل (يوم)", R.float("leave_carry", 0, 0, 365, dec=1))):
         s4.form.addRow(_T(lbl), w)
     s4.form.addRow("", R.check("carry_over", "ترحيل الرصيد للسنة القادمة", 1, "#16A34A"))
     s4.box.addWidget(_hint("هذه القيم تُحفظ مع ملف الموظف لتكون مرجعاً للإدارة عند الاحتساب والمراجعة."))
-    s5 = section("الورديات البديلة", "shift")
+    s5 = section("الورديات البديلة", "shift"); pg.add(s5, 0)
     s5.form.addRow(_T("أسماء الورديات"), wide(R.line("alt_shifts", "مثال: مسائية، رمضان")))
-    pg.add_full(s1); pg.add(s2, 0); pg.add(s3, 1); pg.add(s4, 1); pg.add(s5, 0)
 
 
 class HoursBar(QWidget):

@@ -17,7 +17,7 @@ def _date(d=None):
 
 def _emp_combo(repo):
     c = QComboBox()
-    for e in repo.employees():
+    for e in repo.emp_brief():                   # 100.39.1: قائمة خفيفة (بلا فك تشفير 123 عمود)
         c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
     c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
     c.completer().setFilterMode(Qt.MatchContains); c.completer().setCompletionMode(c.completer().CompletionMode.PopupCompletion)
@@ -101,7 +101,7 @@ class EndOfServicePage(Page):
     def refresh(self):
         """الصفحة تُبنى مرة واحدة، فنعيد قراءة الموظفين عند كل فتح (قد يكونوا أُضيفوا بعدها)."""
         keep = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
-        for e in self.repo.employees():
+        for e in self.repo.emp_brief():          # 100.39.1
             self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         self.emp.setCurrentIndex(max(self.emp.findData(keep), 0)); self.emp.blockSignals(False); self.load_emp()
 
@@ -462,7 +462,7 @@ class ChartsPage(Page):
 
 def _reload_emps(combo, repo):
     keep = combo.currentData(); combo.blockSignals(True); combo.clear()
-    for e in repo.employees():
+    for e in repo.emp_brief():                   # 100.39.1
         combo.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
     combo.setCurrentIndex(max(combo.findData(keep), 0)); combo.blockSignals(False)
 
@@ -682,7 +682,7 @@ class SchedulePage(Page):
                 elif sh is None or A.is_weekend(x, sh):
                     row.append("راحة"); c = {"title": "عطلة أسبوعية" if sh is not None else "راحة", "sub": A.DAYS_AR[x.weekday()] if sh is not None else "تناوب", "tone": REST_T, "dash": True}
                 else:
-                    nm = sh.get("name") or "دوام خاص"            # 100.39.1: دوام خاص لكل يوم بلا وردية مسمّاة كان يوقّع الصفحة
+                    nm = sh.get("name") or "دوام خاص"            # 100.39.1: دوام خاص لكل يوم أو بلا ورديات معرّفة كان يوقّع الصفحة
                     row.append(nm); count[j] += 1
                     c = {"title": nm, "sub": "\u200e%s – %s\u200e" % (sh.get("start_t", ""), sh.get("end_t", "")), "tone": tone.get(sh.get("id"), SHIFT_TONES[0])}
                 c["today"] = x == today; crow.append(c)
