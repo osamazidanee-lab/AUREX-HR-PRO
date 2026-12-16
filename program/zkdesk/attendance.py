@@ -380,12 +380,14 @@ def _resolver(emp, shifts, patterns, dflt):
 
 
 def _ot_approval(repo, c):
-    """100.38.0: هل الإضافي محتاج اعتماد؟ يُقرأ مرة لكل دفعة (ctx)."""
+    """100.38.0: هل الإضافي محتاج اعتماد؟ يُقرأ مرة لكل دفعة (ctx).
+    100.39.1: بيرجع دالة day->bool حسب شهر تفعيل الميزة (الأشهر قبلها، خصوصاً المقفلة، ما بتتغيّر)، أو None."""
     if "ot_appr" not in c:
         try:
-            c["ot_appr"] = repo.setting("ot_approval", "0") == "1"
+            from . import otreq
+            c["ot_appr"] = otreq.active_fn(repo)
         except Exception:
-            c["ot_appr"] = False
+            c["ot_appr"] = None
     return c["ot_appr"]
 
 
@@ -483,8 +485,8 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
         c["sal_ch"] = by
     sal_ch = c["sal_ch"]
     # 100.38.0: اعتماد الإضافي — لما يكون مفعّل، إضافي كل يوم بينحسب بقدر المعتمد له بس (otreq)
-    amap = None
-    if emps and _ot_approval(repo, c):
+    amap, act = None, (_ot_approval(repo, c) if emps else None)
+    if act is not None and (act(w_a.isoformat()) or act(w_b.isoformat())):
         akey = (w_a, w_b)
         am = c.setdefault("ot_am", {})
         if akey not in am:
@@ -499,7 +501,7 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
             rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]), em.get(e["id"]))
         if amap is not None:
             from . import otreq
-            otreq.apply(rows, s, amap.get(e["id"]))
+            otreq.apply(rows, s, amap.get(e["id"]), act)
         # تحسين أداء: كنا نستدعي fn(date) مرتين لكل يوم (بالشرط وبالقيمة) ونُعيد تحليل التاريخ من نص —
         # مع شركة فيها مئات الموظفين × أيام الشهر هذا يتضاعف بسرعة ويُبطئ فتح كشف الرواتب. نحسبها مرّة
         # واحدة فقط لكل يوم بدل تكرارها.

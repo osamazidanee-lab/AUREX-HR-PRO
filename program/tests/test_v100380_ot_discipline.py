@@ -14,6 +14,7 @@ from test_mobile import emp_call, emp_pair_call
 KEY = bytes(range(32))
 TODAY = date(2026, 12, 20)
 M = "2026-11"
+START = date(2026, 11, 1)          # 100.39.1: التفعيل بيسري من أول شهر مفتوح، فالاختبارات بتفعّله من أول شهر 11
 
 
 def mk():
@@ -45,7 +46,7 @@ def test_on_counts_only_approved_hours():
     r, a, _ = mk()
     punch(r, "1", "2026-11-02", b="19:00"); punch(r, "1", "2026-11-03", b="18:00")
     before = row(r, a)["pay"]["ot_pay"]
-    otreq.set_enabled(r, True, "admin")
+    otreq.set_enabled(r, True, "admin", today=START)
     x = row(r, a)
     assert x["s"]["ot"] == 0 and x["s"]["ot_wait"] == 5 and x["s"]["ot_raw"] == 5 and x["pay"]["ot_pay"] == 0
     otreq.approve_worked(r, a, "2026-11-02", 2, "admin")          # اعتمد ساعتين من 3
@@ -62,7 +63,7 @@ def test_hourly_unapproved_not_paid_as_normal_hours():
     r, _, h = mk()
     punch(r, "2", "2026-11-02", b="19:00")                       # 8 ساعات + 3 إضافي (بعد استراحة الوردية)
     off = row(r, h)
-    otreq.set_enabled(r, True)
+    otreq.set_enabled(r, True, today=START)
     on = row(r, h)
     assert on["s"]["hours"] == off["s"]["hours"]                # ساعات العمل نفسها بالتقارير
     assert on["pay"]["gross"] == off["pay"]["gross"]            # الإضافي ما كان بالأساسي أصلاً ولا رجع له
@@ -70,7 +71,7 @@ def test_hourly_unapproved_not_paid_as_normal_hours():
 
 
 def test_employee_request_then_manager_decides():
-    r, a, _ = mk(); otreq.set_enabled(r, True)
+    r, a, _ = mk(); otreq.set_enabled(r, True, today=START)
     e = r.employee(a)
     rid = otreq.add(r, e, "2026-12-18", 2.5, "تسليم طلبية", today=TODAY)
     with pytest.raises(ValueError):
@@ -92,7 +93,7 @@ def test_request_refused_when_off_and_on_closed_month():
     with pytest.raises(ValueError) as ex:
         otreq.add(r, e, "2026-12-18", 1, today=TODAY)
     assert "تلقائياً" in str(ex.value)
-    otreq.set_enabled(r, True)
+    otreq.set_enabled(r, True, today=START)
     r.db.insert("payroll_close", {"month": "2026-11", "status": "closed", "log": "[]", "snap": ""})
     with pytest.raises(ValueError):
         otreq.add(r, e, "2026-11-28", 1, today=TODAY)
@@ -101,7 +102,7 @@ def test_request_refused_when_off_and_on_closed_month():
 
 
 def test_board_lists_worked_and_requested_days():
-    r, a, h = mk(); otreq.set_enabled(r, True)
+    r, a, h = mk(); otreq.set_enabled(r, True, today=START)
     punch(r, "1", "2026-11-02", b="19:00"); punch(r, "2", "2026-11-03", b="17:00")
     otreq.add(r, r.employee(h), "2026-11-03", 1, today=date(2026, 11, 10))
     otreq.approve_worked(r, a, "2026-11-04", 2, "admin")          # اعتماد مسبق ليوم ما فيه إضافي
@@ -112,7 +113,7 @@ def test_board_lists_worked_and_requested_days():
 
 
 def test_backup_and_employee_delete_cover_requests():
-    r, a, _ = mk(); otreq.set_enabled(r, True)
+    r, a, _ = mk(); otreq.set_enabled(r, True, today=START)
     otreq.approve_worked(r, a, "2026-11-02", 2, "admin")
     blob = backup.make(r, "secret12")
     r.delete_employee(a); assert otreq.requests(r) == []
@@ -122,7 +123,7 @@ def test_backup_and_employee_delete_cover_requests():
 
 # ------------------------------------------------------------------ الجوال
 def test_phone_request_route_service_and_inbox():
-    r, a, _ = mk(); r.set_employee_pin(a, "4321"); otreq.set_enabled(r, True)
+    r, a, _ = mk(); r.set_employee_pin(a, "4321"); otreq.set_enabled(r, True, today=START)
     r.set_setting("mobile_enabled", "1"); r.set_setting("mgr_pair_account", "0"); r.set_setting("pair_vcode", "0")
     st = mobile.State(r)
     s, out = emp_pair_call(st, "1", "4321"); assert s == 200
@@ -170,7 +171,7 @@ def test_telegram_overtime_flow(monkeypatch):
     r, a, _ = mk()
     sent, say, msg = _tg(r, a); monkeypatch.setattr(tgreq, "say", say)
     msg("/overtime"); assert "تلقائياً" in sent[-1][1]
-    otreq.set_enabled(r, True)
+    otreq.set_enabled(r, True, today=START)
     msg("/overtime"); msg("اليوم"); msg("٢")
     assert "أُرسل" in sent[-1][1]
     mgr = [x for x in sent if x[0] == "900"][-1]
@@ -230,7 +231,7 @@ def test_pages_build_and_fill(qapp=None):
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
     from zkdesk.gui import otpages
-    r, a, h = mk(); otreq.set_enabled(r, True)
+    r, a, h = mk(); otreq.set_enabled(r, True, today=START)
     punch(r, "1", "2026-11-02", b="19:00")
     p = otpages.OvertimePage(r, None)
     p._all = otreq.board(r, M, A.month_all(r, M, today=TODAY)); p.show_rows()
@@ -250,6 +251,66 @@ def test_home_shows_pending_overtime():
     from zkdesk import homefeed
     r, a, _ = mk()
     assert not any(x["target"] == "overtime" for x in homefeed.pending_panel(r, TODAY))
-    otreq.set_enabled(r, True); otreq.add(r, r.employee(a), "2026-12-18", 2, today=TODAY)
+    otreq.set_enabled(r, True, today=START); otreq.add(r, r.employee(a), "2026-12-18", 2, today=TODAY)
     got = [x for x in homefeed.pending_panel(r, TODAY) if x["target"] == "overtime"]
     assert got and got[0]["value"] == 1
+
+
+# ------------------------------------------------------------------ 100.39.1
+def test_enabling_keeps_closed_and_earlier_months():
+    """تفعيل الاعتماد بشهر 12 ما بيصفّر إضافي شهر 11 المقفل (قبل كان يصير صفر وما في طريقة ترجّعه)."""
+    r, a, _ = mk()
+    punch(r, "1", "2026-11-02", b="19:00")
+    before = row(r, a)["pay"]
+    r.payroll_set_state("2026-11", "closed", "admin")
+    otreq.set_enabled(r, True, "admin", today=date(2026, 12, 5))
+    after = row(r, a)
+    assert after["pay"]["ot_pay"] == before["ot_pay"] and "ot_wait" not in after["s"]
+    assert otreq.board(r, "2026-11") == []
+    punch(r, "1", "2026-12-02", b="19:00")                       # الشهر الحالي: محتاج اعتماد
+    d = A.month_all(r, "2026-12", a, today=TODAY)[0]
+    assert d["s"]["ot"] == 0 and d["s"]["ot_wait"] == 3
+
+
+def test_enable_while_current_month_closed_starts_next_open():
+    r, a, _ = mk()
+    r.payroll_set_state("2026-12", "closed", "admin")
+    assert otreq.set_enabled(r, True, "admin", today=date(2026, 12, 5)) == "2027-01"
+    punch(r, "1", "2026-12-02", b="19:00")
+    assert A.month_all(r, "2026-12", a, today=TODAY)[0]["s"]["ot"] == 3
+
+
+def test_disable_later_keeps_approval_months():
+    r, a, _ = mk()
+    otreq.set_enabled(r, True, "admin", today=date(2026, 11, 1))
+    punch(r, "1", "2026-11-02", b="19:00")
+    r.payroll_set_state("2026-11", "closed", "admin")
+    otreq.set_enabled(r, False, "admin", today=date(2026, 12, 1))
+    assert row(r, a)["s"]["ot"] == 0                             # شهر 11 كان تحت الاعتماد ويضل هيك
+    punch(r, "1", "2026-12-02", b="19:00")
+    assert A.month_all(r, "2026-12", a, today=TODAY)[0]["s"]["ot"] == 3
+
+
+def test_legacy_enabled_without_history_uses_audit_month():
+    """قواعد فعّلت الميزة بـ 100.38.0 بلا سجل: الشهر من سجل التدقيق."""
+    r, a, _ = mk()
+    r.set_setting("ot_approval", "1")
+    r.db.x("INSERT INTO audit(ts, usr, what) VALUES (?,?,?)", ("2026-12-15 10:00:00", "admin", otreq.AUDIT_ON))
+    assert otreq.history(r) == [["2026-12", 1]]
+    punch(r, "1", "2026-11-02", b="19:00")
+    assert row(r, a)["s"]["ot"] == 3
+
+
+def test_set_hours_replaces_instead_of_adding():
+    r, a, _ = mk()
+    otreq.set_enabled(r, True, "admin", today=date(2026, 11, 1))
+    punch(r, "1", "2026-11-02", b="20:00")                       # 4 ساعات
+    otreq.approve_worked(r, a, "2026-11-02", 1, "admin")
+    otreq.set_day_hours(r, a, "2026-11-02", 2, "admin")
+    assert row(r, a)["s"]["ot"] == 2
+    otreq.set_day_hours(r, a, "2026-11-02", 0.5, "admin")        # تقليل
+    assert row(r, a)["s"]["ot"] == 0.5
+    rid = otreq.add(r, r.employee(a), "2026-11-02", 3, "", "phone", today=date(2026, 11, 20))
+    otreq.decide(r, rid, True, "admin")                          # طلب تاني معتمد لنفس اليوم
+    otreq.set_day_hours(r, a, "2026-11-02", 1.5, "admin")
+    assert row(r, a)["s"]["ot"] == 1.5

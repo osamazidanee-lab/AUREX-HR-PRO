@@ -88,7 +88,7 @@ class OvertimePage(Page):
         if not self.can("adjust"):
             self.on.blockSignals(True); self.on.setChecked(not v); self.on.blockSignals(False)
             return say(self, T("ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير."), True)
-        if v and not ask(self, T("لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب برواتب الأشهر المفتوحة، ومنها الشهر الحالي. بدك تكمل؟")):
+        if v and not ask(self, T("لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب بالراتب من الشهر الحالي وطالع. الأشهر اللي قبله بتضل زي ما هي. بدك تكمل؟")):
             self.on.blockSignals(True); self.on.setChecked(False); self.on.blockSignals(False)
             return
         otreq.set_enabled(self.repo, v, self.username)
@@ -133,6 +133,9 @@ class OvertimePage(Page):
                 if r["status"] == "pending" and r["rid"]:
                     if otreq.decide(self.repo, r["rid"], approve, self.username, hours):
                         done += 1
+                elif r["status"] == "approved" and approve and hours is not None:
+                    otreq.set_day_hours(self.repo, r["emp_id"], r["day"], hours, self.username)   # 100.39.1: استبدال مش جمع
+                    done += 1
                 elif r["status"] == "none" or (approve and hours is not None):
                     otreq.approve_worked(self.repo, r["emp_id"], r["day"], hours if hours is not None else r["worked"], self.username, approve)
                     done += 1
