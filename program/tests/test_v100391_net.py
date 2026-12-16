@@ -312,8 +312,9 @@ def test_bulk_activate_and_adjustments_batched():
     assert n["x"] == 3 and all(not e["active"] for e in r.employees(active_only=False))      # 1200 موظف = 3 دفعات
     r.set_employees_active(ids[:5], True)
     assert sum(1 for e in r.employees(active_only=False) if e["active"]) == 5
+    n["many"] = 0
     r.add_adjustments(ids[:300], "2026-12", "bonus", 10, 0, "مكافأة")
-    assert n["many"] == 1
+    assert n["many"] == 2                    # 100.41.0: دفعة للسطور + دفعة وحدة لسجل التعديلات (مش 300 طلب)
     ref = mk(); rid = ref.add_employee(code="1", name_ar="م")
     ref.add_adjustment(rid, "2026-12", "bonus", 10, 0, "مكافأة")
     a = [x for x in r.adjustments("2026-12") if x["emp_id"] == ids[0]][0]; b = ref.adjustments("2026-12")[0]

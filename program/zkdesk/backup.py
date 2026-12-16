@@ -20,7 +20,7 @@ ENC = {"employees": {c: c for c in ("phone", "national_id", "email", "bank_accou
        "hr_files": {"data": "file_data"}, "hr_loan_requests": {"amount": "loan_amount"},
        "emp_ledger": {"debit": "led_debit", "credit": "led_credit"}, "salary_changes": {"old_val": "sal_old", "new_val": "sal_new"},
        "payroll_close": {"snap": "pay_snap"},
-       "change_log": {"old_val": "chg_old", "new_val": "chg_new"}}
+       "change_log": {"old_val": "chg_old", "new_val": "chg_new", "meta": "chg_meta"}}
 # أقسام النسخة الجزئية: اسم القسم -> جداوله (الأب أولاً)
 SECTIONS = {"employees": ["employees"], "departments": ["departments"], "shifts": ["shifts", "patterns", "holidays", "roster"], "leaves": ["leaves", "errands"], "loans": ["loans", "hr_loan_requests"],
             "adjust": ["adjustments", "ot_requests"], "devices": ["devices"], "reports": ["punches", "punches_archive"], "users": ["users"], "audit": ["audit", "change_log"],
@@ -68,7 +68,7 @@ def dump(repo, tables=None):
             for k, v in list(r.items()):
                 if isinstance(v, bool):
                     r[k] = int(v)
-            if t == "audit":                 # 100.30.1: توقيع السلسلة مرتبط بمفتاح هذه القاعدة — لا يُنقل (والنسخ تبقى تُسترجع بالنسخ الأقدم)
+            if t in ("audit", "change_log"):  # 100.30.1: توقيع السلسلة مرتبط بمفتاح هذه القاعدة — لا يُنقل (والنسخ تبقى تُسترجع بالنسخ الأقدم)
                 r.pop("prev", None); r.pop("mac", None)
         out[t] = rows
     cfg = db.q("SELECT k,v FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")

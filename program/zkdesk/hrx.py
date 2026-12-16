@@ -202,8 +202,10 @@ def decide_loan_request(repo, rid, approve, by="", today=None):
         raise ValueError("الطلب غير موجود أو بُتّ فيه")
     if approve:
         installment = math.ceil(round(r["amount"] * 100 / r["months"], 6)) / 100
-        repo.add_loan(r["emp_id"], r["amount"], installment, next_month(today), "طلب من الجوال: " + r["note"])
+        repo.add_loan(r["emp_id"], r["amount"], installment, next_month(today), "طلب من الجوال: " + r["note"], by=by)
     repo.db.x("UPDATE hr_loan_requests SET status=?, decided_by=? WHERE id=?", ("approved" if approve else "rejected", by, rid))
+    if not approve:
+        repo.log_change(by, "loan", rid, r["emp_id"], "طلب سلفة من الجوال", "معلّق · %g" % float(r["amount"] or 0), "مرفوض")
 
 
 # ------------------------------------------------------------------ المناسبات والالتزام

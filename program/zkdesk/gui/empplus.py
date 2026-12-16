@@ -536,6 +536,7 @@ def _apply_cola(dlg, scope):
             aj["_cola_abs"] = 1
         total = sum(float(v or 0) for k, v in aj.items() if not str(k).startswith("_"))
         repo.update_employee(e["id"], allow_json=json.dumps(aj, ensure_ascii=False), allowances=total)
+        repo.log_emp_edit(e, {"allow_json": json.dumps(aj, ensure_ascii=False), "allowances": total})
     say(dlg, "تم تطبيق البدل على %d موظف." % len(emps))
 
 

@@ -4449,3 +4449,122 @@ for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — سجل التعديلات (audit)
+_P41_AUDIT = """
+%s سجل — معروض %d|%s records — %d shown
+آخر 7 أيام|Last 7 days
+أجهزة|Devices
+أول N|First N
+اكتب السبب (إجباري)|Write the reason (required)
+التراجع عن تعديل من سجل التعديلات|Undo a change from the change log
+التعديل بينسجّل بسجل التعديلات باسمك واسم جهازك، وبتقدر ترجّعه من هناك.|The change is recorded in the change log with your name and computer, and can be undone from there.
+التعديلات|Changes
+السجل غير موقّع (قاعدة بدون مفتاح)|The log is not signed (database without a key)
+السجل محمي بتوقيع: ما حدا بيقدر يحذفه أو يعدّله، حتى المدير.|The log is signed: nobody can delete or edit it, not even the admin.
+السجل سليم: %d سطر موقّع|The log is intact: %d signed rows
+الوقت الجديد|New time
+انعمل تراجع عن هاد التعديل|This change was undone
+بحث: موظف، مستخدم، جهاز، سبب ...|Search: employee, user, computer, reason ...
+بصم عن زميل|Punched for a colleague
+بصمات|Punches
+بصمة مكررة|Duplicate punch
+بيانات|Data
+بيانات موظف|Employee data
+تحديد أول عدد من الموظفين الظاهرين|Select the first N shown employees
+تحذير: %d سطر فيه تلاعب أو حذف — أول واحد #%s|Warning: %d rows tampered with or deleted — first one #%s
+تصحيح بطلب الموظف|Correction requested by the employee
+تعديل البصمة|Edit punch
+تعديل بصمة|Edit punch
+تعديل وحذف البصمات (بسبب إجباري)|Edit and delete punches (reason required)
+تعذّر تحميل سجل التعديلات: %s|Couldn't load the change log: %s
+تفاصيل التعديل|Change details
+جارٍ العدّ ...|Counting ...
+حذف البصمة|Delete punch
+حذف بصمة|Delete punch
+خطأ بجهاز البصمة|Fingerprint device error
+رجّع القيمة القديمة — والتراجع نفسه بينسجّل|Restore the old value — the undo itself is recorded
+رواتب|Payroll
+سجل التعديلات|Change log
+سجل تعديلات الموظف|Employee change history
+سلف|Loans
+شو تغيّر|What changed
+عكس|Invert
+فلترة:|Filter:
+كل الأنواع|All types
+كل المستخدمين|All users
+كل تعديل على بيانات هالموظف وبصماته ورواتبه وإجازاته وسلفه — مين عمله وإمتى ومن أي جهاز.|Every change to this employee's data, punches, salary, leaves and loans — who made it, when and from which computer.
+كل تعديل على موظف أو بصمة أو راتب: مين، إمتى، من أي جهاز، وشو كان وشو صار|Every change to an employee, punch or salary: who, when, from which computer, before and after
+كل تعديلات %s|All changes of %s
+كل تعديلات الموظف|All changes of this employee
+مكافآت وخصومات|Bonuses & deductions
+مهمة عمل خارج الشركة|Work assignment outside the company
+مين غيّر إيش، إمتى، ومن أي جهاز — قبل وبعد|Who changed what, when and from which computer — before and after
+نسي يبصم|Forgot to punch
+هاد السطر تراجع عن تعديل سابق|This row undoes an earlier change
+هاد النوع من التعديلات ما بيدعم التراجع|This type of change can't be undone
+هذا الشهر|This month
+الموظف|Employee
+التعديل|Change
+عدّلها|Changed by
+من جهاز|From computer
+السبب|Reason
+فحص سلامة السجل|Check log integrity
+تراجع|Undo
+اختر بصمة من «سجل البصمات» أولاً.|Select a punch in “Punch log” first.
+هاد التعديل ما بيدعم التراجع أو انعمل تراجع عنه من قبل.|This change can't be undone or was already undone.
+البصمة غير موجودة (ربما انحذفت من جهاز آخر).|The punch no longer exists (maybe deleted from another computer).
+اكتب سبب التعديل — إجباري|Write the reason for the change — required
+اكتب سبب الحذف — إجباري|Write the reason for deleting — required
+تعذّر الفحص: %s|Couldn't check: %s
+انعمل تراجع عن هاد التعديل من قبل|This change was already undone
+هاد السطر هو نفسه تراجع — ما بينفع التراجع عنه|This row is itself an undo — it can't be undone
+هاد النوع من التعديلات ما بيدعم التراجع|This type of change can't be undone
+في بصمة لنفس الموظف بنفس الوقت|There is already a punch for this employee at the same time
+وقت البصمة غير صالح|Invalid punch time
+ما في تغيير|Nothing changed
+البصمة غير موجودة|The punch doesn't exist
+البصمة موجودة أصلاً|The punch already exists
+البصمة ما عادت موجودة|The punch no longer exists
+الوردية ما عادت موجودة|The shift no longer exists
+السلفة ما عادت موجودة|The loan no longer exists
+الإجازة ما عادت موجودة|The leave no longer exists
+السطر ما عاد موجود|The row no longer exists
+السطر غير موجود|Row not found
+الموظف غير موجود|Employee not found
+بصمة|Punch
+إجازة|Leave
+سلفة|Loan
+مكافأة|Bonus
+إضافي|Overtime
+وردية|Shift
+جهاز|Device
+راتب|Salary
+إجازات|Leaves
+ورديات|Shifts
+آخر 30 يوماً|Last 30 days
+آخر 3 أشهر|Last 3 months
+كل السجل|Entire log
+فترة مخصّصة|Custom period
+اليوم|Today
+الوقت|Time
+المستخدم|User
+الجهاز|Computer
+النوع|Type
+قبل|Before
+بعد|After
+بحث|Search
+كل الموظفين|All employees
+نوع البصمة|Punch type
+"""
+for _l in _P41_AUDIT.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))
+EXTRA.setdefault("ترجيع «%s» للموظف %s لقيمته القديمة؟\nالتراجع نفسه بينسجّل بالسجل.",
+                "Restore “%s” for employee %s to its old value?\nThe undo itself is recorded in the log.")
+for _a, _b in ((" · %d سطر غير موقّع", " · %d unsigned rows"), ("استرجاع إجازة", "Restore leave"),
+               ("تراجع عن التعديل #%d", "Undo of change #%d"), ("حذف حركة كشف حساب", "Delete ledger entry"),
+               ("حركة كشف حساب", "Ledger entry")):
+    EXTRA.setdefault(_a, _b)
+EXTRA.setdefault(" · %d سطر قديم قبل التوقيع", " · %d old rows from before signing")

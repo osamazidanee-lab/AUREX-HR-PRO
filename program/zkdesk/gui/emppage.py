@@ -920,6 +920,7 @@ class EmployeesPage(Page):
             try:
                 if code in have:
                     self.repo.update_employee(have[code]["id"], **d); updated += 1
+                    self.repo.log_emp_edit(have[code], d, self.username)          # 100.41.0: الاستيراد بسجل التعديلات
                 else:
                     have[code] = {"id": self.repo.add_employee(code=code, **d)}; added += 1
             except Exception as e:

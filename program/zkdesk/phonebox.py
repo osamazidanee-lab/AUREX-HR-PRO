@@ -187,6 +187,7 @@ def decide_swap(repo, sid, approve, by=""):
     x["status"] = "approved" if approve else "rejected"; x["by"] = by
     _save(repo, "swap_list", items)
     repo.audit(by or "system", "%s تبديل وردية: %s مع %s يوم %s" % ("اعتماد" if approve else "رفض", x["name"], x["with"], x["day"]))
+    repo.log_change(by, "shift", sid, x["emp_id"], "تبديل وردية مع %s يوم %s" % (x["with"], x["day"]), "معلّق", "معتمد" if approve else "مرفوض")
 
 
 # ------------------------------------------------------------ طلب للإدارة

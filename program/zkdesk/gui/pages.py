@@ -956,6 +956,7 @@ class EmployeeDialog(QDialog):
         empplus.refresh_summary(self); empplus.refresh_salary(self)
         if emp is not None:
             self._mobile_page(newpage("جوال الحضور"), e)
+            self._changes_page(newpage("التعديلات"), e)
         if not can_sens:                                  # بلا صلاحية «الهوية والتواصل»: تُعرض مخفية ولا تُعدَّل ولا تُمحى عند الحفظ
             self._sens = {"national_id": self.nid, "phone": self.phone, "email": self.email, "address": self.addr, "emergency_phone": self.em_phone, "passport_no": self.passport,
                           "phone2": self.rx.w.get("phone2"), "whatsapp": self.rx.w.get("whatsapp")}
@@ -1030,8 +1031,15 @@ class EmployeeDialog(QDialog):
         h = QLabel(T("يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).")); h.setWordWrap(True); h.setObjectName("chint"); s.box.addWidget(h)
         pg.add(s, 0)
 
+    def _changes_page(self, pg, e):
+        """100.41.0: تبويب «التعديلات» — تاريخ كل تعديل على هالموظف (بيتحمّل بس لما ينفتح التبويب)."""
+        from . import changespage, empui
+        s = empui.section("سجل تعديلات الموظف", "edit")
+        self.changes = changespage.EmpChangesWidget(self.repo, e["id"], self.can_salary, self.can_sens)
+        s.box.addWidget(self.changes); pg.add_full(s)
+
     ICONS = {"الأساسية": "emp", "الدوام والعمل": "shift", "الشخصية": "key", "الاجتماعية والتعليم": "customers", "العنوان وجهة الطوارئ": "dept", "وظيفية إضافية": "chart",
-             "الراتب": "money", "البنك": "wallet", "الصور": "db", "البصمة": "finger", "جوال الحضور": "device"}
+             "الراتب": "money", "البنك": "wallet", "الصور": "db", "البصمة": "finger", "جوال الحضور": "device", "التعديلات": "edit"}
 
     def _sidebar(self, bv, pages_):
         """شريط جانبي بأيقونات + مؤشر اكتمال الملف."""
@@ -2100,6 +2108,7 @@ class DevicesPage(Page):
         if num and not hik and int(num) > zkdevice.CARD_MAX:
             return say(self, "رقم الكارت أطول من اللي بيقبله الجهاز.", True)
         self.repo.update_employee(e["id"], card_no=num); self.log("جهاز: كارت الموظف %s" % e["code"])
+        self.repo.log_emp_edit(e, {"card_no": num}, self.username)
         self.log_box.appendPlainText("💳 «%s»: إرسال الكارت للجهاز…" % e["name"])
 
         def done(res, err):
@@ -2291,6 +2300,7 @@ class DevicesPage(Page):
                 self.log_box.appendPlainText("❌ تعذّر تسجيل البصمة: %s" % (err or (res or {}).get("msg") or "لم تُرصد بصمة خلال المهلة — جرّب مرة أخرى"))
             else:
                 self.log_box.appendPlainText("✅ تم تسجيل بصمة الموظف «%s» بنجاح — جاهز يبصم دخول/خروج من الآن" % e["name"])
+                self.repo.log_change(self.username, "device", d.get("id") or 0, e["id"], "تسجيل بصمة · %s" % d["name"], "", "مسجّل")
             self.refresh()
         run_bg(self, lambda: zkdevice.enroll_user(d, uid, self.factory), done)
 

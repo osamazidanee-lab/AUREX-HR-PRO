@@ -3,9 +3,9 @@ GROUPS = [
     ("الموظفون", [("employees", "عرض الموظفين"), ("employees.edit", "تعديل بيانات الموظفين"), ("employees.add", "إضافة موظف جديد"), ("employees.delete", "حذف موظف"), ("employees.sensitive", "رؤية الهوية والهاتف والبريد والعنوان"), ("employees.hours", "تعديل وقت دوام موظف محدد"), ("employees.salary", "رؤية وتعديل الأجور والرواتب الأساسية")]),
     ("الهيكل والدوام", [("departments", "الأقسام"), ("shifts", "الورديات ونظام التناوب والعطل (عرض وتعديل)")]),
     ("الإجازات والسلف", [("leaves", "عرض الإجازات وتسجيلها"), ("leaves.approve", "اعتماد/رفض الإجازات"), ("loans", "السلف والقروض"), ("adjust", "المكافآت والخصومات والساعات الإضافية")]),
-    ("الحضور والأجهزة", [("devices", "عرض أجهزة البصمة"), ("devices.ops", "عمليات الجهاز (سحب/إرسال/ضبط الوقت)"), ("reports", "تقارير الحضور"), ("punch.manual", "إضافة بصمة يدوية")]),
+    ("الحضور والأجهزة", [("devices", "عرض أجهزة البصمة"), ("devices.ops", "عمليات الجهاز (سحب/إرسال/ضبط الوقت)"), ("reports", "تقارير الحضور"), ("punch.manual", "إضافة بصمة يدوية"), ("punch.edit", "تعديل وحذف البصمات (بسبب إجباري)")]),
     ("الرواتب", [("payroll", "كشف الرواتب"), ("payroll.rules", "قواعد الرواتب (تأمين/ضريبة/رصيد الإجازة)")]),
-    ("الإدارة", [("export", "التصدير (Excel/PDF/CSV)"), ("users", "المستخدمون والصلاحيات"), ("audit", "سجل التدقيق"), ("license", "صفحة الترخيص"), ("backup", "النسخ الاحتياطي والاسترجاع"), ("dbsettings", "إعدادات قاعدة البيانات (كلمة السر والنسخ والاسترجاع)"), ("automation", "التقارير الآلية (تيليجرام) والسحب التلقائي")]),
+    ("الإدارة", [("export", "التصدير (Excel/PDF/CSV)"), ("users", "المستخدمون والصلاحيات"), ("audit", "سجل التدقيق"), ("audit.undo", "التراجع عن تعديل من سجل التعديلات"), ("license", "صفحة الترخيص"), ("backup", "النسخ الاحتياطي والاسترجاع"), ("dbsettings", "إعدادات قاعدة البيانات (كلمة السر والنسخ والاسترجاع)"), ("automation", "التقارير الآلية (تيليجرام) والسحب التلقائي")]),
 ]
 ALL = [k for _, items in GROUPS for k, _ in items]
 LABEL = {k: t for _, items in GROUPS for k, t in items}
@@ -23,7 +23,8 @@ ROLES = {
 
 # مفاتيح مضافة بالإصدار 10.4 تُخزَّن بعمود perms_x. كلٌّ منها «مشتق» من مفتاح قديم فيبقى سلوك المستخدمين الحاليين كما هو،
 # ويُسحب بتخزين «-المفتاح». مثال: مستخدم عنده employees.edit يملك الإضافة والحذف تلقائياً حتى تُسحبا منه صراحةً.
-IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edit", "employees.sensitive": "employees", "employees.hours": "employees.edit"}
+IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edit", "employees.sensitive": "employees", "employees.hours": "employees.edit",
+           "punch.edit": "punch.manual"}                  # 100.41.0: تعديل/حذف البصمة لمن عنده إضافة بصمة يدوية (بيتسحب لحاله)
 EXT = tuple(IMPLIED)
 
 

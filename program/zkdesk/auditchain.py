@@ -169,3 +169,118 @@ def verify(db, key=None, limit=5000):
         seen.add(m)
     out["ok"] = not out["broken"]
     return out
+
+
+# ---------------------------------------------------------------- 100.41.0: سلسلة «سجل التعديلات» (change_log)
+# نفس فكرة سجل التدقيق: كل سطر بيحمل بصمة السطر الموقّع قبله + HMAC على كل أعمدته (القيم المشفّرة نفسها)،
+# فتعديل سطر أو حذفه من النص أو إضافة سطر من برّا البرنامج بيبيّن بالفحص. السجل إضافة فقط: البرنامج ما فيه أي حذف أو تعديل له.
+CHG_FIELDS = ("ts", "usr", "pc", "entity", "ref_id", "emp_id", "field", "old_val", "new_val", "reason", "undo_of", "meta")
+_chg_cols = {}
+
+
+def chg_mac(key, prev, row):
+    msg = "CHG1|%s|" % prev + "|".join(str(row.get(k, "") if row.get(k) is not None else "") for k in CHG_FIELDS)
+    return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _chg_has_cols(db):
+    c = _chg_cols.get(id(db))
+    if c is None:
+        try:
+            if db.kind == "mssql":
+                c = bool((db.one("SELECT COL_LENGTH('change_log','mac') AS n") or {}).get("n"))
+            else:
+                c = "mac" in {r["name"] for r in db.q("PRAGMA table_info(change_log)")}
+        except Exception:
+            c = False
+        if c:
+            _chg_cols[id(db)] = True
+    return bool(c)
+
+
+def _chg_last(db):
+    sql = "SELECT TOP 1 mac FROM change_log WHERE mac<>'' ORDER BY id DESC" if db.kind == "mssql" else \
+          "SELECT mac FROM change_log WHERE mac<>'' ORDER BY id DESC LIMIT 1"
+    r = db.one(sql)
+    return r["mac"] if r else GENESIS
+
+
+def _chg_row(db, row):
+    """يحذف الأعمدة الجديدة لو القاعدة لسا ما ترقّت (جهاز فرعي أقدم فتح القاعدة)."""
+    if _chg_has_cols(db):
+        return row
+    return {k: v for k, v in row.items() if k not in ("pc", "reason", "undo_of", "meta", "prev", "mac")}
+
+
+def write_chg(db, row):
+    """يكتب سطر تعديل (موقّعاً إن وُجد المفتاح). يرجع رقم السطر."""
+    key = key_of(db)
+    if key and _chg_has_cols(db):
+        try:
+            with _lock:
+                prev = _chg_last(db)
+                return db.insert("change_log", dict(row, prev=prev, mac=chg_mac(key, prev, row)))
+        except Exception:
+            pass
+    return db.insert("change_log", _chg_row(db, row))
+
+
+def write_chg_many(db, rows):
+    """دفعة أسطر (اعتماد جماعي/مكافأة لعدة موظفين) بإدخال واحد — السلسلة بتنحسب بالذاكرة."""
+    rows = [dict(r) for r in rows]
+    if not rows:
+        return 0
+    key = key_of(db)
+    signed = bool(key) and _chg_has_cols(db)
+    if not signed:
+        rows = [_chg_row(db, r) for r in rows]
+    cols = list(CHG_FIELDS) + (["prev", "mac"] if signed else [])
+    cols = [c for c in cols if c in rows[0] or c in ("prev", "mac")]
+    sql = "INSERT INTO change_log(%s) VALUES(%s)" % (",".join(cols), ",".join("?" * len(cols)))
+    with _lock:
+        prev = _chg_last(db) if signed else ""
+        out = []
+        for r in rows:
+            if signed:
+                r["prev"] = prev; r["mac"] = prev = chg_mac(key, prev, r)
+            out.append(tuple(r.get(c, "") for c in cols))
+        return db.many(sql, out)
+
+
+def verify_chg(db, key=None, limit=20000):
+    """يفحص آخر `limit` سطراً من سجل التعديلات: ok، checked، legacy (قبل التوقيع)، unsigned، broken [(id، السبب)]."""
+    key = key or key_of(db)
+    out = {"ok": True, "checked": 0, "legacy": 0, "unsigned": 0, "broken": [], "keyed": bool(key)}
+    if not key or not _chg_has_cols(db):
+        return out
+    cols = "id, prev, mac, " + ", ".join(CHG_FIELDS)
+    if limit:
+        lim = int(limit)
+        sql = ("SELECT TOP %d %s FROM change_log ORDER BY id DESC" % (lim, cols)) if db.kind == "mssql" else \
+              ("SELECT %s FROM change_log ORDER BY id DESC LIMIT %d" % (cols, lim))
+        rows = list(reversed(db.q(sql)))
+    else:
+        rows = db.q("SELECT %s FROM change_log ORDER BY id" % cols)
+    seen, started = set(), False
+    first_id = rows[0]["id"] if rows else 0
+    for r in rows:
+        m, prev = str(r.get("mac") or ""), str(r.get("prev") or "")
+        if not m:
+            out["unsigned" if (started or prev) else "legacy"] += 1
+            continue
+        started = True; out["checked"] += 1
+        if not hmac.compare_digest(m, chg_mac(key, prev, r)):
+            out["broken"].append((r["id"], "تعديل أو تزوير"))
+        elif prev != GENESIS and prev not in seen:
+            ok_prev = False
+            if limit:
+                try:
+                    x = db.one("SELECT id FROM change_log WHERE mac=?", (prev,))
+                    ok_prev = bool(x) and x["id"] < first_id
+                except Exception:
+                    ok_prev = False
+            if not ok_prev:
+                out["broken"].append((r["id"], "سطر محذوف قبله"))
+        seen.add(m)
+    out["ok"] = not out["broken"]
+    return out

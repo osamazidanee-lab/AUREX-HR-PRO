@@ -892,6 +892,9 @@ class AuditPage(Page):
         fill(self.t, [(a["ts"], a["usr"], a["what"]) for a in self.rows])
 
     def show_changes(self):
+        w = self.window()                              # 100.41.0: صار صفحة كاملة «سجل التعديلات» (فلترة، تفاصيل، تراجع، تصدير)
+        if hasattr(w, "open") and hasattr(w, "index") and "changes" in w.index:
+            return w.open("changes")
         ChangeLogDialog(self.repo, self.can("employees.salary"), self.can("employees.sensitive"), self.can("export")).exec()
 
     def verify_chain(self):
