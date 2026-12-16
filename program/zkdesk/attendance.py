@@ -260,12 +260,24 @@ def payroll(emp, shift, s, x=None):
         deduct_abs = 0.0
         auto_rate = ot_rate or rate * mult
     ot_auto = round(s["ot"] * auto_rate, 2)
-    taxable_base = gross - deduct_abs + allow
+    # 100.41.0 (النظام المالي): خصم التأخير — للموظف الشهري بس (اللي بالساعة دقائق تأخيره أصلاً ما بتندفع)، ولما تكون
+    # القاعدة مفعّلة لهالشهر وخيار «خصم التأخير من الراتب» عند الموظف شغّال. افتراضياً مطفي فالرواتب زي قبل بالضبط.
+    late_ded = 0.0
+    lr = x.get("late_rule")
+    if lr and lr.get("on") and emp.get("salary_type") == "monthly" and str(emp.get("late_deduct", 1)) not in ("0", "0.0", "False"):
+        from .finrules import late_amount
+        late_ded = late_amount(s.get("late_min", 0), base / max(1, s["work_days"]) / sched_h, lr)
+    taxable_base = gross - deduct_abs - late_ded + allow
     ins = round(taxable_base * float(x["ins_pct"]) / 100, 2)
     tax = round(max(0.0, taxable_base + ot_auto + x["ot_amount"] + x["bonus"] - ins) * float(x["tax_pct"]) / 100, 2)
-    net = round(gross - deduct_abs + allow + ot_auto + x["ot_amount"] + x["bonus"] - x["deduction"] - x["loan"] - ins - tax, 2)
+    raw = round(gross - deduct_abs - late_ded + allow + ot_auto + x["ot_amount"] + x["bonus"] - x["deduction"] - x["loan"] - ins - tax, 2)
+    net, rdiff = raw, 0.0
+    if x.get("round"):                                   # 100.41.0: تقريب الصافي (النظام المالي)، والفرق سطر ظاهر بالقسيمة
+        from .finrules import round_net
+        net = round_net(raw, x["round"]); rdiff = round(net - raw, 2)
     return {"gross": round(gross, 2), "deduct": deduct_abs, "cola": cola_part(emp, allow), "ot_pay": ot_auto, "ot_manual": round(x["ot_amount"], 2), "ot_manual_hours": x["ot_hours"], "allow": round(allow, 2),
-            "bonus": round(x["bonus"], 2), "other_deduct": round(x["deduction"], 2), "loan": round(x["loan"], 2), "ins": ins, "tax": tax, "net": net, "ot_rate": round(auto_rate, 2)}
+            "bonus": round(x["bonus"], 2), "other_deduct": round(x["deduction"], 2), "loan": round(x["loan"], 2), "ins": ins, "tax": tax, "net": net, "ot_rate": round(auto_rate, 2),
+            "late_ded": late_ded, "round_diff": rdiff}
 
 
 def cola_part(emp, allow):
@@ -434,6 +446,14 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
             loans_by.setdefault(l["emp_id"], []).append(l)
         c["loans_by"] = loans_by
     ins, tax = rates_for_month(c.get("ins_tax_hist"), month, c["ins_tax"])
+    fr = c.setdefault("fin", {})                       # 100.41.0: قواعد النظام المالي للشهر (تقريب، خصم تأخير)
+    if month not in fr:
+        try:
+            from . import finrules
+            fr[month] = finrules.month_ctx(repo, month) if hasattr(repo, "_json_setting") else (0.0, None)
+        except Exception:
+            fr[month] = (0.0, None)
+    r_step, l_rule = fr[month]
     a, _ = month_range(month)
     ma, mb = month_range(month)
     custom = bool(d_from and d_to)
@@ -527,7 +547,8 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
         mine = adj_by.get(e["id"], ())
         x = {"bonus": sum(z["amount"] for z in mine if z["kind"] == "bonus"), "deduction": sum(z["amount"] for z in mine if z["kind"] == "deduction"),
              "ot_hours": sum(z["hours"] for z in mine if z["kind"] == "overtime"), "ot_amount": sum(z["amount"] for z in mine if z["kind"] == "overtime"),
-             "loan": sum(Repo_loan_due(l, month) for l in loans_by.get(e["id"], ())), "ins_pct": ins, "tax_pct": tax}
+             "loan": sum(Repo_loan_due(l, month) for l in loans_by.get(e["id"], ())), "ins_pct": ins, "tax_pct": tax,
+             "round": r_step, "late_rule": l_rule}
         pe = e
         if sal_ch.get(e["id"]):         # 100.35.3: الراتب حسب تاريخ الزيادة — الزيادة ما بتغيّر الأشهر قبلها، وبنص الشهر بالتناسب
             fld = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"

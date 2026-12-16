@@ -219,6 +219,11 @@ def tick(repo, limit=0, factory=None, opener=None, now=None):
     if time_sync_due(repo, now):
         out["clocks"] = sync_clocks(repo, factory, opener, now)
     out["reports"] = tgreport.run_due(repo, now, opener)
+    try:                                               # 100.41.0: تقارير PDF مجدولة من إعدادات «التقارير»
+        from . import replayout
+        out["pdf_reports"] = replayout.run_due(repo, now, opener)
+    except Exception:
+        pass
     try:
         out["alerts"] = attendance_alerts(repo, now, opener)
     except Exception:

@@ -179,6 +179,13 @@ class LoanDialog(QDialog):
             return say(self, "لا يوجد موظفون", True)
         if self.limit and self.amount.value() > self.limit:
             return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
+        try:                                              # 100.41.0: أقصى قسط كنسبة من الراتب («النظام المالي»)
+            from .. import finrules
+            msg = finrules.loan_check(self.repo, self.repo.employee(self.emp.currentData()), self.inst.value())
+        except Exception:
+            msg = ""
+        if msg:
+            return say(self, msg, True)
         try:
             self.repo.add_loan(self.emp.currentData(), self.amount.value(), self.inst.value(), self.m.currentText(), self.note.text().strip())
         except ValueError as e:

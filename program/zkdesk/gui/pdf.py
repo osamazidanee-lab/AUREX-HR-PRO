@@ -140,10 +140,13 @@ def info(pairs, per_row=2):
     return out + "</table><br>"
 
 
-def table(headers, rows, total_last=False, pad=6):
+def table(headers, rows, total_last=False, pad=6, widths=None):
+    """widths (100.41.0): نسب عرض الأعمدة % من إعدادات «التقارير» (اختياري)."""
     _refresh()
     out = "<table width='100%%' border='1' cellspacing='0' cellpadding='%d' style='border-color:%s;border-style:solid'><thead><tr>" % (pad, TH["line"])
-    out += "".join("<th bgcolor='%s' style='color:%s'>%s</th>" % (TH["head_bg"], TH["head_fg"], esc(h)) for h in reversed(headers)) + "</tr></thead>"
+    ws = list(widths) if widths and len(widths) == len(headers) else [None] * len(headers)
+    out += "".join("<th bgcolor='%s' style='color:%s'%s>%s</th>" % (TH["head_bg"], TH["head_fg"], (" width='%g%%'" % w) if w else "", esc(h))
+                   for h, w in reversed(list(zip(headers, ws)))) + "</tr></thead>"
     for i, r in enumerate(rows):
         total = total_last and i == len(rows) - 1
         bg = TH["total"] if total else (TH["zebra"] if i % 2 else "#FFFFFF")

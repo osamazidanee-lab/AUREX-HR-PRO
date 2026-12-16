@@ -30,7 +30,7 @@ def from_xlsx(path):
 _MONEY = re.compile(r"-?\d{1,12}\.\d{1,2}$")
 
 
-def to_xlsx(path, headers, rows, title="تقرير", company=None):
+def to_xlsx(path, headers, rows, title="تقرير", company=None, widths=None):
     """جدول منسّق بألوان خفيفة: اسم الشركة وشعارها، عنوان، رأس مثبّت، فلترة، وإعداد طباعة بعرض صفحة.
     company: {name, address, phone, logo}."""
     from openpyxl import Workbook
@@ -69,7 +69,10 @@ def to_xlsx(path, headers, rows, title="تقرير", company=None):
                 cell.font = Font(bold=True, color="1E40AF")
     for i, h in enumerate(headers, 1):
         longest = max([len(str(h))] + [len(str(r[i - 1])) for r in rows[:500] if i - 1 < len(r)])
-        ws.column_dimensions[get_column_letter(i)].width = max(12, min(40, longest + 5))
+        wd = max(12, min(40, longest + 5))
+        if widths and len(widths) == len(headers) and widths[i - 1]:      # 100.41.0: عرض العمود من إعدادات «التقارير»
+            wd = max(8, min(60, wd * float(widths[i - 1]) * len(headers) / 100.0))
+        ws.column_dimensions[get_column_letter(i)].width = wd
     ws.freeze_panes = "A%d" % (head + 1)
     if rows and headers:
         ws.auto_filter.ref = "A%d:%s%d" % (head, last, head + len(rows))
