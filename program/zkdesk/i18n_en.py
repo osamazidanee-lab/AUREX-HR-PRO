@@ -3304,6 +3304,22 @@ _P391 = """
 تكرار التحديث|Refresh rate
 العاملون الآن · يتقلّبون تلقائياً|Working now · pages rotate automatically
 العاملون الآن|Working now
+فحص الشبكة وقاعدة SQL|Network & SQL check
+الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server|Links between PCs, network speed, and SQL Server check & repair
+يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ|Runs without sign-in, automatic SQL maintenance and port protection
+كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة|Every open port, its risk, and one-click closing
+الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز|Open/close, block after 3 tries, the log and each PC's firewall
+ربط جوال الموظف|Employee phone link
+تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف|Attendance app — QR code + 8-character code
+تطبيق المدير من خارج النظام — 4 طبقات حماية|Manager app from outside — 4 layers of protection
+توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة|Forecast overtime and its cost, lateness times and resignation risk
+توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة|Fair automatic shift planning that respects leave and rest
+مساعد ذكي يجيب عن الدوام والموظفين بالعربي|Smart assistant for attendance and employee questions
+عقود وإنذارات يوقّعها الموظف من الجوال|Contracts and warnings signed by the employee on the phone
+مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه|A second workplace with its own staff, devices, users and payroll
+راسل مزوّد البرنامج من داخل البرنامج|Message the software provider from inside the program
+دوام خاص|Custom hours
+البيانات الحساسة مشفّرة|Sensitive data is encrypted
 """
 for _l in _P391.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

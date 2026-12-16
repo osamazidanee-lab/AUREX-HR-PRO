@@ -1744,8 +1744,10 @@ class DevicesPage(Page):
         self.emp_search = QLineEdit(); self.emp_search.setPlaceholderText(T("🔍 بحث…")); self.emp_search.setFixedWidth(220); self.emp_search.setClearButtonEnabled(True)
         self.emp_search.textChanged.connect(lambda *_: self._meth_filter()); mh.addWidget(self.emp_search)
         rd = QPushButton(theme.lux("refresh", 16), T("قراءة من الجهاز")); rd.setProperty("perm", "devices.ops"); rd.clicked.connect(self.on_read_methods); mh.addWidget(rd)
-        leg = _EL(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); mh.addWidget(leg, 1)   # 100.32.1: يختصر بدل ما يعرّض الصفحة
+        mh.addStretch(1)
         mv.addLayout(mh)
+        # 100.39.1: الشرح بسطر لحاله تحت (كان ينقصّ بـ «…» على شاشة 1366 وتضيع «الرقم = عدد الأصابع»)
+        leg = QLabel(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); leg.setWordWrap(True); mv.addWidget(leg)
         self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); self.meth_note.setWordWrap(True); mv.addWidget(self.meth_note)
         self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("البصمة على الجهاز")])
         self.mt.setSelectionBehavior(QTableWidget.SelectRows); self.mt.verticalHeader().setDefaultSectionSize(40)

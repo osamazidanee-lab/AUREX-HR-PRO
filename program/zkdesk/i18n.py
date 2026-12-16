@@ -366,6 +366,8 @@ def install_auto(app):
             setter(n)
 
     def fix(w):
+        if w.property("no_tr"):                              # 100.39.1: نص مش للترجمة (أول حرف من اسم المستخدم «م» كان يطلع «#»)
+            return
         if w.isWindow():
             setif(w.windowTitle, w.setWindowTitle)
         setif(w.toolTip, w.setToolTip)

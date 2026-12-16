@@ -9,10 +9,10 @@
 import base64
 from datetime import date
 
-from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QStyledItemDelegate, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 from PySide6.QtCore import QTimer
 
 from .. import export, zkdevice
@@ -89,6 +89,79 @@ def vline():
     f = QFrame(); f.setFixedWidth(1); f.setFixedHeight(26); f.setStyleSheet("background:#E2E8F0;border:none"); return f
 
 
+class _HeroBtns(QWidget):
+    """100.39.1: أزرار اللافتة — على شاشة 1366 ما كانت تساع: زر «استيراد» ينقصّ برّا الشاشة وتطلع مسطرة أفقية للصفحة
+    وأسماء العدّادات تنقصّ («بصموا…»). لما المكان ما بيكفي الأزرار بتصير أيقونات بس (والاسم بالتلميح)."""
+    def __init__(self):
+        super().__init__(); self.setStyleSheet("background:transparent")
+        self.h = QHBoxLayout(self); self.h.setContentsMargins(0, 0, 0, 0); self.h.setSpacing(10); self.h.addStretch(1); self._compact = 0
+
+    def _btns(self):
+        return [b for b in self.findChildren(QPushButton) if b.parentWidget() is self and not b.isHidden()]
+
+    def _full_w(self, b):
+        if b.text() and b.property("full_text") is not None and b.text() != b.property("full_text"):
+            b.setProperty("full_text", b.text())          # النص تغيّر بعد البناء (ترجمة/«تصدير وطباعة»)
+        t = b.property("full_text")
+        t = b.text() if t is None else t
+        if b.icon().isNull() or not t.strip():
+            return b.sizeHint().width()
+        if b.text():
+            return b.sizeHint().width()
+        return b.sizeHint().width() + b.fontMetrics().horizontalAdvance(t) + 12
+
+    def _compact_w(self, b):
+        if b.icon().isNull() or not (b.property("full_text") or b.text()).strip():
+            return b.sizeHint().width()
+        if not b.text():
+            return max(46, b.sizeHint().width())
+        return max(46, b.sizeHint().width() - b.fontMetrics().horizontalAdvance(b.text()) - 4)
+
+    def _sum(self, fn):
+        bs = self._btns()
+        return sum(fn(b) for b in bs) + self.h.spacing() * max(0, len(bs) - 1)
+
+    def sizeHint(self):
+        return QSize(self._sum(self._full_w), 40)
+
+    def minimumSizeHint(self):
+        return QSize(self._sum(self._compact_w), 40)
+
+    def _apply(self, n):
+        """أول n أزرار من الآخر (الأقل أهمية) بيصيروا أيقونات؛ «إضافة موظف» آخر واحد بيصغر."""
+        bs = [b for b in self._btns() if not b.icon().isNull() and ((b.property("full_text") if b.property("full_text") is not None else b.text()).strip())]
+        order = bs[1:][::-1] + bs[:1]
+        for k, b in enumerate(order):
+            if b.property("full_text") is None:
+                b.setProperty("full_text", b.text())
+            full = b.property("full_text"); on = k < n
+            b.setText("" if on else full); b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            if on:
+                b.setMinimumWidth(0); b.setMaximumWidth(16777215); b.setFixedWidth(max(46, b.sizeHint().width()))
+                if not b.toolTip():
+                    b.setToolTip(full.strip(" ▾"))
+            else:
+                b.setMinimumWidth(0); b.setMaximumWidth(16777215)
+        self._compact = n
+
+    def _fit(self):
+        bs = [b for b in self._btns() if not b.icon().isNull() and ((b.property("full_text") if b.property("full_text") is not None else b.text()).strip())]
+        order = bs[1:][::-1] + bs[:1]
+        need = self._sum(self._full_w); n = 0
+        while need > self.width() and n < len(order):
+            need -= self._full_w(order[n]) - self._compact_w(order[n]); n += 1
+        if n != self._compact:
+            self._apply(n)
+
+    def event(self, e):
+        if e.type() == QEvent.LayoutRequest:               # زر انضاف/اختفى أو تغيّر نصّه (الترجمة) → حجم جديد وقياس من جديد
+            self.updateGeometry(); QTimer.singleShot(0, self._fit)
+        return super().event(e)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit()
+
+
 class StatTile(QFrame):
     """رقم + عنوان + أيقونة فوق اللافتة الداكنة؛ الضغط عليه يطبّق فلتر الحالة المرتبط (إن وُجد)."""
     def __init__(self, cap, ic, color, on_click=None):
@@ -101,6 +174,8 @@ class StatTile(QFrame):
         self.big.setStyleSheet("color:%s;font-size:24px;font-weight:900;background:transparent;border:none" % color); v.addWidget(self.big)
         from .homecards import ElideLabel
         c = ElideLabel(T(cap)); c.setAlignment(Qt.AlignCenter)
+        f = QFont(c.font()); f.setPixelSize(12); f.setBold(True)           # 100.39.1: العنوان كامل دايماً («بصموا اليوم» كان يطلع «بصموا…»)
+        self.setMinimumWidth(max(78, QFontMetrics(f).horizontalAdvance(T(cap)) + 32))
         c.setStyleSheet("color:rgba(255,255,255,200);font-size:11.5px;font-weight:700;background:transparent;border:none"); v.addWidget(c)
         if on_click:
             self.setCursor(Qt.PointingHandCursor); self.setToolTip(T("اضغط للتصفية"))
@@ -429,7 +504,10 @@ class EmployeesPage(Page):
         tv = QVBoxLayout(); tv.setSpacing(2)
         t = QLabel(T("الموظفون")); t.setStyleSheet("color:#FFFFFF;font-size:21px;font-weight:900;background:transparent"); tv.addWidget(t)
         from .homecards import ElideLabel
-        s = ElideLabel("🔒 " + T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
+        # 100.39.1: جملة قصيرة بتساع على 1366 (الطويلة كانت تطلع «كل بيانات فر…»)، والكاملة بالتلميح
+        s = ElideLabel("🔒 " + T("البيانات الحساسة مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
+        s.setToolTip(T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة"))
+        sf = QFont(s.font()); sf.setPixelSize(12); sf.setBold(True); s.setMinimumWidth(QFontMetrics(sf).horizontalAdvance(s.text()) + 8)
         tv.addWidget(s); h.addLayout(tv, 1)
         self.stat = [StatTile("الكل", "emp", "#FFFFFF", lambda: self._set_status("all")),
                      StatTile("نشط", "check", "#4ADE80", lambda: self._set_status("active")),
@@ -437,8 +515,9 @@ class EmployeesPage(Page):
                      StatTile("الأقسام", "dept", "#C4B5FD"),
                      StatTile("بصموا اليوم", "finger", "#F3D98B")]
         for c in self.stat:
-            c.setMinimumWidth(78); h.addWidget(c)
+            h.addWidget(c)
         h.addSpacing(8)
+        hero_btns = _HeroBtns(); h.addWidget(hero_btns); outer, h = h, hero_btns.h
         # 100.32.0: أزرار الصفحة فوق بالشريط (والتعديل/الحذف/البطاقة جنب كل اسم بالجدول)
         hb = lambda text, fn, ic, perm, kind="hero", tip="": tool_btn(text, fn, ic, perm, kind, tip, 40)
         self.add_btn = hb("إضافة موظف", self.on_add, "new", "employees.add", "herogold"); h.addWidget(self.add_btn)
@@ -584,11 +663,14 @@ class EmployeesPage(Page):
         """عمود الاسم يأخذ كل العرض الباقي، ولا يقل أبداً عن أطول اسم (فلا يظهر «…»)؛ باقي الأعمدة بمقاسات ثابتة مريحة."""
         if measure:
             f = QFont(self.t.font()); f.setBold(True); f.setPixelSize(15)
-            from PySide6.QtGui import QFontMetrics
             fm = QFontMetrics(f); self._name_w = max([fm.horizontalAdvance(e["name"]) for e in self.rows] or [0]) + 74
-        for j, w in self.WIDTHS:
-            self.t.setColumnWidth(j, w)
-        left = self.t.viewport().width() - sum(w for _j, w in self.WIDTHS) - 2
+        hf = QFont(self.t.horizontalHeader().font()); hf.setBold(True); hfm = QFontMetrics(hf)
+        ws = []
+        for j, w in self.WIDTHS:                       # 100.39.1: العمود ما بيصغر عن عنوانه («Fingerprint no» كان ينقصّ بالإنجليزي)
+            it = self.t.horizontalHeaderItem(j)
+            w = max(w, hfm.horizontalAdvance(it.text()) + 28) if it is not None else w
+            self.t.setColumnWidth(j, w); ws.append(w)
+        left = self.t.viewport().width() - sum(ws) - 2
         self.t.setColumnWidth(1, max(240, getattr(self, "_name_w", 0), left))
 
     def resizeEvent(self, e):

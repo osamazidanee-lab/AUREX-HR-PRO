@@ -231,3 +231,136 @@ def test_bulk_overtime_approval_one_batch():
     r.payroll_set_state("2026-11", "closed", "admin")
     n, errs = otreq.bulk(r, [{"status": "none", "emp_id": e, "day": "2026-11-05", "worked": 1, "name": "a"}], True, "admin")
     assert n == 0 and errs
+
+
+def _with_lang(lang, fn):
+    from zkdesk import i18n
+    old = list(i18n._LANG)
+    i18n._LANG[:] = [i18n._PATH, lang, 1e18]
+    try:
+        return fn()
+    finally:
+        i18n._LANG[:] = old
+
+
+def test_menu_tile_text_never_clipped_and_translated():
+    """100.39.1: الشرح تحت أيقونات القوائم كان ينقصّ (التحليلات التنبؤية، الانضباط الشهري، الفروع المستقلة)
+    والاسم كان يطلع عربي بالواجهة الإنجليزية. كل بلاطة لازم تساع اسمها وشرحها كاملين."""
+    import re
+    from test_v100350 import _win, _close
+    from zkdesk.gui import navroyal
+    ar = re.compile(r"[؀-ۿ]")
+
+    def run(lang):
+        qa, r, w = _win()
+        bad = []
+        try:
+            for gi in range(len(w.nav_items)):
+                nav = navroyal.RoyalNav(w, gi); nav.show_group(gi); qa.processEvents()
+                for t in nav.tiles:
+                    th, sh = t.text_h()
+                    if 10 + navroyal.ICON + 8 + th + 2 + sh + 3 > t.height():
+                        bad.append(("clipped", lang, t.key, t.title_))
+                    if lang == "en" and (ar.search(t.title_) or ar.search(t.sub)):
+                        bad.append(("arabic", t.key, t.title_, t.sub))
+                    if lang == "en":
+                        assert t.ar_title                                     # الاسم العربي محفوظ للبحث
+                nav.close()
+        finally:
+            _close(w)
+        return bad
+    bad = _with_lang("ar", lambda: run("ar")) + _with_lang("en", lambda: run("en"))
+    assert not bad, bad[:10]
+
+
+def test_menu_scrolls_instead_of_cutting_on_small_screen():
+    """على شاشة قصيرة القائمة بتتمرّر (قبل كانت تنقصّ من تحت وتختفي الأيقونات والأزرار)."""
+    from test_v100350 import _win, _close
+    from zkdesk.gui import navroyal
+    qa, r, w = _win()
+    try:
+        gi = max(range(len(w.nav_items)), key=lambda i: len(w.nav_items[i][1]))
+        nav = navroyal.RoyalNav(w, gi); nav.show_group(gi); nav.layout().activate(); nav.adjustSize()
+        full = nav.sizeHint().height()
+        nav.show(); nav.resize(nav.width(), max(300, full - 200))
+        for _ in range(4):
+            qa.processEvents()
+        sb = nav.scroll.verticalScrollBar()
+        assert sb.maximum() > 0                                     # المحتوى كامل، بس بيتمرّر
+        nav.close()
+    finally:
+        _close(w)
+
+
+def test_settings_nav_titles_fit_in_english():
+    """«Language and region» و«Notifications and sounds» كانوا ينقصّوا بقائمة الإعدادات."""
+    from PySide6.QtGui import QFont, QFontMetrics
+    from test_v100350 import _win, _close
+    from zkdesk.gui import setcenter
+
+    def run():
+        qa, r, w = _win()
+        try:
+            b = setcenter.SettingsBody(w, r); b.resize(1300, 700); b.show(); qa.processEvents(); qa.processEvents()
+            bad = []
+            for row in b.rows:
+                f = QFont(row.t.font()); px = float(row.t.styleSheet().split("font-size:")[1].split("px")[0])
+                f.setPixelSize(int(round(px))); f.setBold(True)
+                if QFontMetrics(f).horizontalAdvance(row.t.text()) > row.t.width() + 2:
+                    bad.append((row.t.text(), row.t.width()))
+            b.hide()
+            return bad
+        finally:
+            _close(w)
+    assert not _with_lang("en", run)
+
+
+def test_employees_header_fits_1366():
+    """لافتة الموظفين على 1366: ما في مسطرة أفقية، أسماء العدّادات كاملة، والأزرار بتصير أيقونات بدل ما تنقصّ."""
+    from PySide6.QtWidgets import QPushButton
+    from test_v100350 import _win, _close
+
+    def run():
+        qa, r, w = _win()
+        try:
+            w.resize(1366, 768); w.show(); w.open("employees")
+            for _ in range(6):
+                qa.processEvents()
+            pg = w.page("employees")
+            for c in pg.stat:
+                assert c.width() >= c.minimumWidth()
+            hb = [b for b in pg.findChildren(QPushButton) if b.parentWidget() is not None and type(b.parentWidget()).__name__ == "_HeroBtns" and b.isVisible()]
+            assert hb and all(b.width() + 2 >= b.sizeHint().width() for b in hb), [(b.text(), b.width(), b.sizeHint().width()) for b in hb]
+            assert pg.minimumSizeHint().width() <= 1366 - 80, pg.minimumSizeHint().width()   # بيساع شاشة 1366 بلا مسطرة أفقية
+        finally:
+            _close(w)
+    _with_lang("ar", run); _with_lang("en", run)
+
+
+def test_schedule_page_with_custom_day_hours_opens():
+    """موظف بدوام خاص لكل يوم بلا وردية مسمّاة كان يوقّع صفحة «جدول الدوام» (KeyError 'name')."""
+    from test_v100350 import _win, _close
+    qa, r, w = _win()
+    try:
+        e = r.employees()[0]
+        r.update_employee(e["id"], shift_id=None, pattern_id=None, day_hours=";".join("%d=09:00-17:00" % d for d in range(7)))
+        r.db.x("UPDATE shifts SET active=0")
+        w.open("schedule"); qa.processEvents()
+    finally:
+        _close(w)
+
+
+def test_user_avatar_letter_not_translated():
+    """أول حرف من اسم المستخدم «م» كان يطلع «#» بالإنجليزي."""
+    from zkdesk.gui import design2
+    from zkdesk import i18n
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    flt = _with_lang("en", lambda: i18n.install_auto(app))
+    try:
+        c = _with_lang("en", lambda: (lambda c: (c.show(), QApplication.processEvents(), c)[2])(design2.UserCard("مدير", "x")))
+        assert c.text() == "م"
+        c.hide()
+    finally:
+        if flt is not None:
+            app.removeEventFilter(flt)

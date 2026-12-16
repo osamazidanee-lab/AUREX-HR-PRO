@@ -682,8 +682,9 @@ class SchedulePage(Page):
                 elif sh is None or A.is_weekend(x, sh):
                     row.append("راحة"); c = {"title": "عطلة أسبوعية" if sh is not None else "راحة", "sub": A.DAYS_AR[x.weekday()] if sh is not None else "تناوب", "tone": REST_T, "dash": True}
                 else:
-                    row.append(sh["name"]); count[j] += 1
-                    c = {"title": sh["name"], "sub": "\u200e%s – %s\u200e" % (sh.get("start_t", ""), sh.get("end_t", "")), "tone": tone.get(sh.get("id"), SHIFT_TONES[0])}
+                    nm = sh.get("name") or "دوام خاص"            # 100.39.1: دوام خاص لكل يوم بلا وردية مسمّاة كان يوقّع الصفحة
+                    row.append(nm); count[j] += 1
+                    c = {"title": nm, "sub": "\u200e%s – %s\u200e" % (sh.get("start_t", ""), sh.get("end_t", "")), "tone": tone.get(sh.get("id"), SHIFT_TONES[0])}
                 c["today"] = x == today; crow.append(c)
             self.data.append(row); cells.append(crow)
         self.t.setHorizontalHeaderLabels(["الموظف"] + ["%s\n%s" % (A.DAYS_AR[x.weekday()], x.strftime("%d-%m")) for x in days])

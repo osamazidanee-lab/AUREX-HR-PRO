@@ -4,6 +4,7 @@
 import time
 
 from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
@@ -339,11 +340,32 @@ class NavRow(QWidget):
         from . import design2
         self.ic.setPixmap(design2.pix(self.icon, 19, "#F3D98B", 1.9))
         self.ic.setStyleSheet("border-radius:10px;background:%s" % ("rgba(243,217,139,46)" if sel else "rgba(255,255,255,20)"))
-        self.t.setStyleSheet("font-size:14.5px;font-weight:%d;color:%s;background:transparent" % (900 if sel else 700, "#F3D98B" if sel else "#FFFFFF"))
+        self._sel = sel; self._fit()
         self.cnt.setStyleSheet("border-radius:8px;padding:1px 7px;font-weight:900;font-size:10.5px;background:rgba(255,255,255,30);color:#E2E8F0")
 
+    def _fit(self):
+        """100.39.1: العنوان بيصغر شوي لحد ما يساع جنب الشارة — بالإنجليزي «Language and region» و«Notifications and sounds»
+        كانوا ينقصّوا («Language and regio»)."""
+        sel = getattr(self, "_sel", False); w = self.t.width()
+        px = 14.5
+        if w > 20:
+            f = QFont(self.t.font()); f.setBold(True)
+            while px > 11.5:
+                f.setPixelSize(int(round(px))); f.setWeight(QFont.Black if sel else QFont.Bold)
+                if QFontMetrics(f).horizontalAdvance(self.t.text()) <= w - 6:
+                    break
+                px -= 0.5
+        self.t.setStyleSheet("font-size:%gpx;font-weight:%d;color:%s;background:transparent" % (px, 900 if sel else 700, "#F3D98B" if sel else "#FFFFFF"))
+        self.t.setToolTip(self.t.text() if px < 14.5 else "")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit()
+
+    def showEvent(self, e):
+        super().showEvent(e); QTimer.singleShot(0, self._fit)   # بعد ما الترجمة التلقائية تغيّر النص
+
     def set_count(self, on, total):
-        self.cnt.setText("%d/%d" % (on, total) if total else ""); self.cnt.setVisible(bool(total))
+        self.cnt.setText("%d/%d" % (on, total) if total else ""); self.cnt.setVisible(bool(total)); self._fit()
 
 
 class _Pages:
@@ -501,6 +523,7 @@ class SettingsBody(QWidget):
         tv = QVBoxLayout(); tv.setSpacing(0)
         self.h_title = QLabel(T("الإعدادات")); self.h_title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F1F5F9" if dk else "#141B3A"))
         self.h_sub = QLabel(T("حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد")); self.h_sub.setStyleSheet("font-size:13px;font-weight:600;color:#8A8FA3")
+        self.h_sub.setWordWrap(True)                          # 100.39.1: الشرح الطويل كان يفرض عرض أكبر من شاشة 1366 (مسطرة أفقية وأزرار نصّها برّا)
         tv.addWidget(self.h_title); tv.addWidget(self.h_sub); hh.addLayout(tv, 1)
         self.b_export, self.b_import, self.b_reset = _ghost("تصدير الإعدادات"), _ghost("استيراد"), _ghost("استعادة الافتراضي")
         self.b_export.clicked.connect(self.export_settings); self.b_import.clicked.connect(self.import_settings); self.b_reset.clicked.connect(self.reset_layout)

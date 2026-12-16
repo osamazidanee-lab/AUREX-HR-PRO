@@ -410,7 +410,7 @@ class UserCard(QToolButton):
     def __init__(self, name, role, dark=lambda: False, parent=None):
         super().__init__(parent); self.name, self.role, self.dark = name, role, dark
         self.setObjectName("usercard"); self.setCursor(Qt.PointingHandCursor); self.setPopupMode(QToolButton.InstantPopup)
-        self.setText("".join(w[:1] for w in name.split()[:2]) or "؟"); self.setToolTip(name)
+        self.setText("".join(w[:1] for w in name.split()[:2]) or "؟"); self.setToolTip(name); self.setProperty("no_tr", True)
         f1, f2 = _font(14), _font(11)
         from PySide6.QtGui import QFontMetrics
         w = max(QFontMetrics(f1).horizontalAdvance(name), QFontMetrics(f2).horizontalAdvance(role) + 26)

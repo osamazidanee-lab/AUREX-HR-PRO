@@ -33,6 +33,10 @@ class _Fx(QObject):
         self.top.setProperty("royal_fixed", True); self.top.hide(); self.top.clicked.connect(lambda: area.verticalScrollBar().setValue(0))
         self.more = QLabel("↓  " + T("في المزيد تحت"), area); self.more.setObjectName("morehint"); self.more.setProperty("royal_fixed", True)
         self.more.setAttribute(Qt.WA_TransparentForMouseEvents); self.more.hide()
+        # 100.39.1: العلامة كانت تضل فوق آخر سطر ظاهر (تغطي عنوان عمود أو اسم بطاقة) — بتبيّن 4 ثواني وبتختفي،
+        # وبترجع بس لما يتغيّر طول المحتوى
+        self._more_done = False; self._mx = -1
+        self._more_t = QTimer(self); self._more_t.setSingleShot(True); self._more_t.setInterval(4000); self._more_t.timeout.connect(self._more_off)
         sb = area.verticalScrollBar(); sb.valueChanged.connect(self.sync); sb.rangeChanged.connect(lambda *_: self.sync())
         area.installEventFilter(self); QTimer.singleShot(0, self.sync)
 
@@ -54,11 +58,26 @@ class _Fx(QObject):
         x = vw.left() + 14 if rtl else vw.right() - self.top.width() - 14
         self.top.move(x, vw.bottom() - self.top.height() - 12)
         self.more.move(vw.center().x() - self.more.width() // 2, vw.bottom() - self.more.height() - 8)
-        self.top.setVisible(long_ and v > 150); self.more.setVisible(long_ and v < 30)
+        if mx != self._mx:
+            self._mx = mx; self._more_done = False
+        if v >= 30:
+            self._more_done = True                           # المستخدم عرف إنه في تمرير
+        show_more = long_ and v < 30 and not self._more_done
+        if show_more and not self.more.isVisible():
+            self._more_t.start()
+        self.top.setVisible(long_ and v > 150); self.more.setVisible(show_more)
         if self.top.isVisible():
             self.top.raise_()
         if self.more.isVisible():
             self.more.raise_()
+
+
+    def _more_off(self):
+        self._more_done = True
+        try:
+            self.more.hide()
+        except RuntimeError:
+            pass
 
 
 class Installer(QObject):
