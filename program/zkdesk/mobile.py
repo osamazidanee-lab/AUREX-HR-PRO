@@ -16,6 +16,7 @@ from . import attendance as A
 from . import appctl, errands, phonebox, shield as SH, summary
 from . import punchkinds as PK
 from . import perms as _perms
+from . import fieldperms
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
@@ -49,6 +50,7 @@ def unscoped(repo, scope=None):
     r = copy.copy(repo)
     try:
         r.scope = scope; r._mobile_view = scope is None
+        r.fields = None                  # 100.41.0: درجات حقول مستخدم سطح المكتب ما بتنطبق على الخادم (كل رد بيتصفّى بحساب جواله)
     except Exception:
         return repo
     return r
@@ -2241,7 +2243,7 @@ def dash_route(st, method, path, body, headers, ip, J):
             raise ApiError(401, "تغيّرت كلمة السر — ادخل من جديد")
         if not r or not dash_allowed(dict(r)):
             raise ApiError(401, "الحساب لم يعد مسموحاً")
-        return J(dashdata.today_summary(unscoped(st.repo, perms.scope(dict(r)))))   # نطاق أقسام مستخدم اللوحة نفسه، لا مستخدم سطح المكتب
+        return J(fieldperms.scrub(dashdata.today_summary(unscoped(st.repo, perms.scope(dict(r)))), fieldperms.levels(dict(r))))   # نطاق أقسام مستخدم اللوحة نفسه، لا مستخدم سطح المكتب
     if method == "POST" and path == "/dash/logout":                    # 100.37.1: خروج يلغي الرمز من الخادم نفسه (لا من المتصفح فقط)
         tok = headers.get("X-Dash", "")
         with st.lock:
@@ -2406,6 +2408,9 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
     """طلبات تطبيق المدير بعد التحقق من التوقيع (فُصلت في 100.36.0 لتُستعمل أيضاً من /batch)."""
     acct = dev_account(st.repo, dev)                                     # 100.39.1: صلاحيات الحساب الحالية مش وقت الربط
     dev = cap_dev(dev, acct)
+    flv = fieldperms.levels(acct) if acct else None                     # 100.41.0: الحقول المخفية/المقنّعة لحساب هالجوال
+    if flv is not None:
+        J = (lambda o, s=200, _J=J: _J(fieldperms.scrub(o, flv), s))   # كل رد JSON بيمرّ من هون — المخفي ما بيطلع أبداً
     repo = unscoped(st.repo, dev_scope(dev))                              # 100.30.1 (F16): جوال مقيّد بأقسام حسابه
     money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
     if method == "POST" and path == API + "/pin-reset/request":

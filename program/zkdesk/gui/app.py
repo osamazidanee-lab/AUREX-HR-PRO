@@ -11,7 +11,7 @@ from .. import i18n
 from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
-from .. import perms
+from .. import perms, fieldperms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
 from . import paypages
 from . import appctl_page, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
@@ -717,6 +717,7 @@ class MainWindow(QMainWindow):
         self.user_name = (user or {}).get("full_name") or (user or {}).get("username", "")
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
         self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
+        repo.fields = fieldperms.levels(user) if hasattr(user, "get") else None      # 100.41.0: درجات الحقول الحسّاسة لهالجلسة
         repo.actor = (user or {}).get("username", "") if hasattr(user, "get") else ""   # 100.37.3: لسجل التعديلات
         self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
@@ -1250,8 +1251,8 @@ class MainWindow(QMainWindow):
 
     # ---- 100.39.1: الجلسة المفتوحة بتتابع حسابها. قبل كانت الصلاحيات تنقرأ مرة وحدة وقت الدخول: حساب موقوف أو محذوف
     # أو مسحوبة صلاحياته من جهاز تاني كان يضل شغّال بصلاحياته القديمة لحد ما يسكّر البرنامج.
-    ACCT_COLS = "id,role,perms,perms_x,dept_scope,max_amount,login_hours,active,pass_hash"
-    ACCT_KEYS = ("role", "perms", "perms_x", "dept_scope", "max_amount", "login_hours")
+    ACCT_COLS = "id,role,perms,perms_x,dept_scope,max_amount,login_hours,field_perms,active,pass_hash"
+    ACCT_KEYS = ("role", "perms", "perms_x", "dept_scope", "max_amount", "login_hours", "field_perms")
     ACCT_EVERY_MS = 30000
 
     def _acct_init(self):
@@ -1360,6 +1361,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         self.granted = perms.parse(row); self.max_amount = float(row.get("max_amount") or 0); self.repo.scope = perms.scope(row)
+        self.repo.fields = fieldperms.levels(row)
         for _k, w in list(dict.items(self.pages)):
             try:
                 w.max_amount = self.max_amount

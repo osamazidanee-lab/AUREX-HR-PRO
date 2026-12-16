@@ -192,6 +192,11 @@ class Repo:
         sets = ",".join("%s=?" % k for k in data)
         self.db.x("UPDATE employees SET %s WHERE id=?" % sets, tuple(data.values()) + (eid,))
 
+    def editable(self, data):
+        """100.41.0: التعديلات اللي مسموح لمستخدم الجلسة يكتبها بس — الحقل المخفي/المقنّع/للعرض ما بينكتب ولا بينمحى."""
+        from . import fieldperms
+        return fieldperms.editable(self.fields, data)
+
     def update_employee_code(self, eid, new_code):
         """تعديل رقم الموظف من داخل البرنامج (طلب المستخدم: "في تقارير الحضور بدي يكون رقم الموظف ...
         أني أعدله أنا يكون من البرنامج التعديل"). مفصول عن update_employee عمداً لأن رقم الموظف هو
@@ -226,6 +231,7 @@ class Repo:
             return None
         return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
 
+    fields = None       # 100.41.0: درجات حقول المستخدم الحالي {حقل: درجة} (None = بلا قيد) — تُضبط عند الدخول من fieldperms.levels()
     scope = None        # مجموعة أقسام المستخدم الحالي (None = الكل) — تُضبط عند الدخول من perms.scope()
 
     @staticmethod
@@ -1441,7 +1447,7 @@ class Repo:
 
     # ---------------- المستخدمون والتدقيق
     def users(self):
-        return self.db.q("SELECT id,username,full_name,role,perms,perms_x,dept_scope,max_amount,login_hours,active,created,last_login FROM users ORDER BY username")
+        return self.db.q("SELECT id,username,full_name,role,perms,perms_x,dept_scope,max_amount,login_hours,field_perms,active,created,last_login FROM users ORDER BY username")
 
     def add_user(self, username, full_name, password, role, perms, extra=None):
         from datetime import datetime
@@ -1511,7 +1517,7 @@ class Repo:
             self._guard_admin(uid)
         new = {"full_name": full_name.strip(), "role": role, "perms": perms, "active": 1 if active else 0}
         ex = extra or {}
-        new.update({k: ex[k] for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex})
+        new.update({k: ex[k] for k in ("perms_x", "dept_scope", "max_amount", "login_hours", "field_perms") if k in ex})
         nz = self._user_norm
 
         def work():
@@ -1532,7 +1538,7 @@ class Repo:
 
     def set_user_extra(self, uid, extra):
         ex = extra or {}
-        keys = [k for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex]
+        keys = [k for k in ("perms_x", "dept_scope", "max_amount", "login_hours", "field_perms") if k in ex]
         if keys:
             self.db.x("UPDATE users SET " + ",".join("%s=?" % k for k in keys) + " WHERE id=?", tuple(ex[k] for k in keys) + (uid,))
 

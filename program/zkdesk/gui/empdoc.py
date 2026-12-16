@@ -240,7 +240,7 @@ def body_html(data, cfg, can, issued, by, lang):
         if kind == "kv":
             kv = d.get("kv", {}); pairs = []
             for k, lbl, *_ in fl:
-                if k == "_table":
+                if k == "_table" or k in d.get("_hidden", ()):          # 100.41.0: حقل مخفي عن هالمستخدم = ما بيطلع ولا عنوانه
                     continue
                 v = kv.get(k, "")
                 if money_hide and k in X.MONEY.get(sec, ()):

@@ -295,6 +295,8 @@ USER_NEW = [
     ('login_hours', "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),        # ساعات الدخول «08:00-18:00» (فارغ = دائماً)
     ('fail_count', "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
     ('locked_until', "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    # 100.41.0: درجة كل حقل حسّاس (مخفي/مقنّع/عرض/تعديل) — JSON بالفروقات عن الافتراضي (فارغ = نفس السلوك القديم)
+    ('field_perms', "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 

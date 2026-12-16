@@ -1,7 +1,7 @@
 """تقارير تيليجرام الآلية (يومي/أسبوعي) + إرسال + جدولة. البوت بوت العميل نفسه (توكن يضعه في البرنامج)."""
 import json, urllib.request
 from datetime import date, datetime
-from . import summary
+from . import fieldperms, summary
 
 DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 
@@ -49,7 +49,8 @@ def due(repo, now=None):
 
 
 def build(repo, kind, day=None):
-    """نص التقرير. monthly يرجع قائمة رسالتين (موظفين + رواتب)، والباقي نصاً واحداً."""
+    """نص التقرير. monthly يرجع قائمة رسالتين (موظفين + رواتب)، والباقي نصاً واحداً.
+    100.41.0: حقول الرواتب بتتصفّى حسب «صلاحيات الحقول لتقارير تيليجرام» (fieldperms.channel)."""
     c = conf(repo); co = c["company"]
     if kind == "now":
         return summary.now_report(repo, day, co)
@@ -58,10 +59,10 @@ def build(repo, kind, day=None):
     if kind in ("monthly", "month", "payroll"):
         m = summary._prev_month(day or date.today()) if kind == "monthly" else (day or date.today()).strftime("%Y-%m")
         if kind == "payroll":
-            return summary.monthly_payroll_report(repo, m, co)
+            return summary.monthly_payroll_report(repo, m, co, fieldperms.channel(repo))
         if kind == "month":
             return summary.monthly_employees_report(repo, m, co)
-        return [summary.monthly_employees_report(repo, m, co), summary.monthly_payroll_report(repo, m, co)]
+        return [summary.monthly_employees_report(repo, m, co), summary.monthly_payroll_report(repo, m, co, fieldperms.channel(repo))]
     return (daily if kind == "daily" else weekly)(repo, day, co)
 
 
@@ -135,7 +136,7 @@ def poll_commands(repo, opener=None):
         cmd = parts[0].split("@")[0].lower() if parts else ""
         try:
             if cmd == "/emp":
-                txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"]) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"
+                txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"], fieldperms.channel(repo)) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"
                 send(c["token"], c["chat"], txt, opener); n += 1
             elif cmd in COMMANDS:
                 txt = build(repo, COMMANDS[cmd]); send(c["token"], c["chat"], txt, opener); n += 1

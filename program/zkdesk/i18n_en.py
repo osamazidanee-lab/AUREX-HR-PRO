@@ -4449,3 +4449,61 @@ for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0: صلاحيات الأعمدة والحقول
+_P41_COLPERMS = """
+الأعمدة والحقول|Columns & fields
+مخفي|Hidden
+مقنّع ••••|Masked ••••
+مقنّع|Masked
+عرض|View
+تعديل|Edit
+الحقل|Field
+بالتقارير والتصدير|In reports & exports
+الراتب الأساسي والأجر|Base salary & wage
+البدلات والعلاوات|Allowances
+الخصومات والاستقطاعات|Deductions
+أجر الإضافي|Overtime pay
+المكافآت والعمولات|Bonuses & commissions
+الحساب البنكي و IBAN|Bank account & IBAN
+السلف والأقساط|Loans & instalments
+صافي الراتب|Net pay
+رقم الهوية والجواز|National ID & passport
+رقم الهاتف|Phone number
+البريد الإلكتروني|Email
+العنوان|Address
+تاريخ الميلاد|Birth date
+صورة الهوية|ID photo
+محاسب|Accountant
+موارد بشرية|HR
+مدير قسم|Department manager
+مشرف|Supervisor
+دور جاهز:|Ready role:
+الافتراضي|Default
+حسب الصلاحيات العامة (نفس السلوك القديم)|Follows the general permissions (same as before)
+نسخ من مستخدم|Copy from user
+لكل حقل: «مخفي» ما بيطلع بالشاشة ولا بالتقارير ولا بالتصدير ولا بالجوال، «مقنّع» بيطلع ••••، «عرض» قراءة بس، «تعديل» كامل.|For each field: "Hidden" never appears on screen, in reports, exports or the mobile app; "Masked" shows ••••; "View" is read-only; "Edit" is full access.
+نتيجة حساب — ما في تعديل|Calculated result — not editable
+التقارير للقراءة بس|Reports are read-only
+بيطلع بالقيمة الحقيقية|Shows the real value
+بيطلع ••••|Shows ••••
+ما بيطلع أبداً|Never shown
+هالمستخدم|This user
+كل الحقول ظاهرة بقيمتها الحقيقية.|All fields show their real values.
+ما بيشوف:|Can't see:
+مقنّع:|Masked:
+حقول تقارير تيليجرام|Telegram report fields
+شو بيطلع برسائل البوت (كشف الرواتب وبطاقة الموظف)|What the bot messages show (payroll sheet and employee card)
+تقارير تيليجرام|Telegram reports
+حفظ|Save
+حقول تقارير تيليجرام بيضبطها مدير النظام بس.|Only the system administrator can set Telegram report fields.
+ليس لديك صلاحية تعديل هذا الحقل|You don't have permission to edit this field
+ليس لديك صلاحية رؤية هذا الحقل|You don't have permission to view this field
+هالمستند فيه حقول مش ظاهرة إلك (%s) — ما بيطلع. اطلب من مدير النظام «عرض» لهالحقول.|This document contains fields hidden from you (%s), so it can't be produced. Ask the system administrator for "View" on those fields.
+ما بتقدر تعطي حقول أوضح من حقولك أنت: %s|You can't give access to fields beyond your own: %s
+صلاحيات الحقول|Field permissions
+"""
+for _l in _P41_COLPERMS.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
