@@ -34,6 +34,7 @@ class BroadcastPage(Page):
         row.addWidget(QLabel(T("إلى:"))); row.addWidget(self.scope); row.addWidget(self.target); row.addWidget(self.sound); row.addStretch(); v.addLayout(row)
         send = QHBoxLayout(); send.setSpacing(12)
         for label, via, c1, c2, ico in (("إرسال داخل الشبكة\nواي فاي الشركة", "lan", "#2F5BFF", "#19C6B7", "phone"), ("إرسال خارج الشبكة\nعبر الإنترنت", "ext", "#7C5CFF", "#E8579A", "device")):
+            c1, c2 = theme.fit(c1), theme.fit(c2)            # 100.39.1: نص أبيض فوق التدرّج لازم يكون مقروء (الفيروزي كان 2.2:1)
             b = QPushButton(T(label)); b.setIcon(theme.lux(ico, 34)); b.setIconSize(QSize(34, 34)); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(66)
             b.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:1 %s);color:#FFFFFF;border:none;border-radius:22px;font-size:15px;font-weight:900;padding:8px 18px;}"
                             "QPushButton:hover{border:2px solid rgba(255,255,255,0.8);}" % (c1, c2))
@@ -79,7 +80,7 @@ class BroadcastPage(Page):
             for d in self.repo.departments():
                 self.target.addItem(d.get("name_ar") or d.get("name") or str(d["id"]), str(d["id"]))
         elif i == 2:
-            for e in self.repo.employees():
+            for e in self.repo.emp_brief():      # 100.39.1: قائمة خفيفة
                 self.target.addItem("%s — %s" % (e["code"], e["name"]), str(e["id"]))
 
     def send(self, via):

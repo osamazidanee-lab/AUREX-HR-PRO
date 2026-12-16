@@ -146,6 +146,22 @@ def decide(repo, kind, rid, approve, by="تيليجرام"):
     return False, None, "طلب غير معروف"
 
 
+def _presser(cb):
+    f = cb.get("from") or {}
+    return str(f.get("id", "")), ("@" + f["username"]) if f.get("username") else (f.get("first_name") or str(f.get("id", "")))
+
+
+def _may_decide(token, chat, uid, opener=None):
+    """100.39.1: مين بيقدر يضغط «موافقة/رفض»؟ محادثة خاصة مع البوت = صاحبها. مجموعة = مشرفين المجموعة بس
+    (قبل كان أي عضو بمجموعة المدير يقدر يعتمد إجازة أو سلفة أو إضافي)."""
+    if not chat.startswith("-"):
+        return True
+    if not uid:
+        return False
+    r = _api(token, "getChatMember", {"chat_id": chat, "user_id": int(uid) if uid.lstrip("-").isdigit() else uid}, opener)
+    return bool(r.get("ok")) and (r.get("result") or {}).get("status") in ("creator", "administrator")
+
+
 def on_callback(repo, conf, cb, opener=None):
     """ضغط زرّ. أزرار القرار من المدير فقط؛ أزرار الاختيار (lk/ek) من الموظف المربوط. يرجع 1 إن نُفِّذ شيء."""
     repo = _unscoped(repo)
@@ -160,10 +176,14 @@ def on_callback(repo, conf, cb, opener=None):
             _, kind, rid = data.split(":"); rid = int(rid)
         except ValueError:
             return 0
-        ok, eid, desc = decide(repo, kind, rid, data.startswith("ap:"))
+        uid, who = _presser(cb)
+        if not _may_decide(token, chat, uid, opener):
+            say(token, chat, "⛔ %s: الموافقة والرفض لمشرفين المجموعة بس." % _esc(who), opener)
+            return 0
+        ok, eid, desc = decide(repo, kind, rid, data.startswith("ap:"), "تيليجرام: %s" % who[:40])
         say(token, chat, ("%s — %s" % ("✅ تمت الموافقة" if data.startswith("ap:") else "❌ تم الرفض", _esc(desc))) if ok else "⚠️ " + _esc(desc), opener)
         if ok:
-            repo.audit("تيليجرام", "%s طلب (%s) %s" % ("موافقة على" if data.startswith("ap:") else "رفض", kind, desc))
+            repo.audit("تيليجرام: %s" % who[:40], "%s طلب (%s) %s" % ("موافقة على" if data.startswith("ap:") else "رفض", kind, desc))
             ec = _emp_chat(repo, eid)
             if ec:
                 say(token, ec, ("✅ تمت الموافقة على طلبك: " if data.startswith("ap:") else "❌ تم رفض طلبك: ") + _esc(desc), opener)

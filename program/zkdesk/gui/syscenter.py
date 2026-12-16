@@ -393,6 +393,7 @@ class HealthPage(Page):
         def done(n, err):
             if err:
                 return say(self, "تعذّرت الأرشفة: %s" % err, True, "الأرشفة")
+            self.repo.__dict__.pop("_cfg", None)          # 100.39.1: حد الأرشفة الجديد يبان فوراً للسحب الجاي
             self.log("أرشفة %d بصمة أقدم من %s" % (n, day)); say(self, "تمت أرشفة %d بصمة." % n, False, "الأرشفة"); self.scan()
         run_bg(self, lambda: health.archive_punches(self.repo.db, day), done)
 
@@ -423,6 +424,7 @@ class SqlServerPage(Page):
         top = QHBoxLayout()
         st, stv = _card(); st.setFixedWidth(280)
         self.state = QLabel("…"); self.state.setAlignment(Qt.AlignCenter); self.state.setStyleSheet("font-size:20px;font-weight:900")
+        self.state.setWordWrap(True)                          # 100.39.1: «Built-in database (SQLite)» كان ينقصّ على 1366
         self.state_s = QLabel(""); self.state_s.setAlignment(Qt.AlignCenter); self.state_s.setObjectName("hint"); self.state_s.setWordWrap(True)
         stv.addWidget(self.state); stv.addWidget(self.state_s)
         self.bar = QProgressBar(); self.bar.setRange(0, 1000); self.bar.setTextVisible(True); self.bar.setFixedHeight(22); stv.addWidget(self.bar)

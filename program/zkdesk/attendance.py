@@ -160,14 +160,17 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
         pk = day - timedelta(days=1)
         if not overnight(pk):
             return None
-        if not callable(shift) or holidays.get(day.isoformat()):
+        if holidays.get(day.isoformat()):
             return 720
-        sh = shift(day)
+        sh = shift(day) if callable(shift) else shift
         if not sh:
             return 720
         msh, wk = _merged(sh)
-        cs, ce, pe = _m(msh["start_t"]), _m(msh["end_t"]), _m(shift(pk)["end_t"])
-        if str(day.weekday()) in wk or ce <= cs or cs >= 720 or cs <= pe:
+        prev = shift(pk) if callable(shift) else shift
+        cs, pe = _m(msh["start_t"]), _m(prev["end_t"])
+        # 100.39.1: وردية ليلية بتبدأ قبل الظهر (مطعم 10:00 → 02:00) — نفس الوردية كل يوم كمان: بصمة دخول 10:00 كانت
+        # تنحسب خروج لليلة الأمس (قبل الظهر = للأمس)، فكل يوم يطلع 8 ساعات إضافي والباقي غياب. الفاصل منتصف المسافة.
+        if str(day.weekday()) in wk or cs >= 720 or cs <= pe:
             return 720
         return (pe + cs) / 2.0
     for ts in punches:
@@ -380,12 +383,14 @@ def _resolver(emp, shifts, patterns, dflt):
 
 
 def _ot_approval(repo, c):
-    """100.38.0: هل الإضافي محتاج اعتماد؟ يُقرأ مرة لكل دفعة (ctx)."""
+    """100.38.0: هل الإضافي محتاج اعتماد؟ يُقرأ مرة لكل دفعة (ctx).
+    100.39.1: بيرجع دالة day->bool حسب شهر تفعيل الميزة (الأشهر قبلها، خصوصاً المقفلة، ما بتتغيّر)، أو None."""
     if "ot_appr" not in c:
         try:
-            c["ot_appr"] = repo.setting("ot_approval", "0") == "1"
+            from . import otreq
+            c["ot_appr"] = otreq.active_fn(repo)
         except Exception:
-            c["ot_appr"] = False
+            c["ot_appr"] = None
     return c["ot_appr"]
 
 
@@ -394,17 +399,26 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     ctx (100.29.2): قاموس فارغ يُمرَّر لكل استدعاءات نفس الدفعة (تحليلات سنة كاملة، توقّعات، ملخص عدة أشهر) فتُقرأ
     البيانات غير المرتبطة بالشهر (الورديات، العطل، الإجازات، خصم الإذن/الاستراحة، السلف، الموظفون) مرة واحدة فقط."""
     c = ctx if ctx is not None else {}
+    # 100.39.1: موظف واحد ← إجازاته وسلفه هو بس (نفس النتيجة؛ تطبيق الموظف تحت الضغط كان يقرأ الكل). السياق بيتذكّر
+    # لمين قرأ ("one")؛ إذا انطلب بعدين موظف تاني أو الكل بنفس السياق، بيرجع يقرأ الكل
+    one = emp_id or None
+    if "shifts" in c and c.get("one") is not None and c["one"] != one:
+        for k in ("lm", "loans", "loans_by"):
+            c.pop(k, None)
+        c["one"] = None; one = None
+        c["lm"] = repo.leave_map()
     if "shifts" not in c:
+        c["one"] = one
         c["shifts"] = {s["id"]: s for s in repo.shifts()}
         c["pats"] = {p["id"]: p for p in repo.patterns()}
         c["hol"] = {h["day"]: h["name"] for h in repo.holidays()}
-        c["lm"] = repo.leave_map()
+        c["lm"] = repo.leave_map(one) if one else repo.leave_map()
     shifts, pats, hol, lm = c["shifts"], c["pats"], c["hol"], c["lm"]
     dflt = next((s for s in shifts.values() if s["active"]), None)
     ra_, rb_ = month_range(month)
     rmap = repo.roster_map(ra_.isoformat(), (rb_ + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
     if "loans" not in c:
-        c["loans"] = repo.loans()
+        c["loans"] = repo.loans(c.get("one")) if c.get("one") else repo.loans()
         c["ins_tax"] = (repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0))
         # 100.37.2: نسب التأمين والضريبة حسب الشهر — تغييرها بيسري من الشهر الحالي، والأشهر السابقة (خصوصاً المقفلة)
         # بتضل محسوبة بنسبها وقتها. بدون سجل (ما تغيّرت النسب من هالنسخة) = النسبة الحالية لكل الأشهر زي قبل.
@@ -483,8 +497,8 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
         c["sal_ch"] = by
     sal_ch = c["sal_ch"]
     # 100.38.0: اعتماد الإضافي — لما يكون مفعّل، إضافي كل يوم بينحسب بقدر المعتمد له بس (otreq)
-    amap = None
-    if emps and _ot_approval(repo, c):
+    amap, act = None, (_ot_approval(repo, c) if emps else None)
+    if act is not None and (act(w_a.isoformat()) or act(w_b.isoformat())):
         akey = (w_a, w_b)
         am = c.setdefault("ot_am", {})
         if akey not in am:
@@ -499,7 +513,7 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
             rows, s = month_rows(fn, allp.get(e["code"], []), month, hol, today, lm.get(e["id"]), em.get(e["id"]))
         if amap is not None:
             from . import otreq
-            otreq.apply(rows, s, amap.get(e["id"]))
+            otreq.apply(rows, s, amap.get(e["id"]), act)
         # تحسين أداء: كنا نستدعي fn(date) مرتين لكل يوم (بالشرط وبالقيمة) ونُعيد تحليل التاريخ من نص —
         # مع شركة فيها مئات الموظفين × أيام الشهر هذا يتضاعف بسرعة ويُبطئ فتح كشف الرواتب. نحسبها مرّة
         # واحدة فقط لكل يوم بدل تكرارها.
@@ -534,7 +548,7 @@ def range_ctx(repo, a, b, emp=None):
     except Exception:
         rmap = {}
     return {"shifts": shifts, "pats": {p["id"]: p for p in repo.patterns()}, "dflt": next((s for s in shifts.values() if s["active"]), None),
-            "hol": {h["day"]: h["name"] for h in repo.holidays()}, "lm": repo.leave_map(), "rmap": rmap or {},
+            "hol": {h["day"]: h["name"] for h in repo.holidays()}, "lm": repo.leave_map(emp["id"]) if emp else repo.leave_map(), "rmap": rmap or {},   # 100.39.1: إجازاته هو بس
             "em": errands.private_map(repo, a, b + timedelta(days=1), emp),
             "p_from": a.isoformat() + " 00:00:00", "p_to": extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00")}
 

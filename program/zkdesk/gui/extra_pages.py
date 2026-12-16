@@ -9,6 +9,7 @@ from .. import attendance as A, hrx
 from . import pages
 from .pages import Page, action_tile, ar, ask, card, dialog_header, fill, make_table, month_choices, rtl_form, say
 from . import pdf, theme
+from ..i18n import T, get_lang
 
 
 def _date(d=None):
@@ -17,7 +18,7 @@ def _date(d=None):
 
 def _emp_combo(repo):
     c = QComboBox()
-    for e in repo.employees():
+    for e in repo.emp_brief():                   # 100.39.1: قائمة خفيفة (بلا فك تشفير 123 عمود)
         c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
     c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
     c.completer().setFilterMode(Qt.MatchContains); c.completer().setCompletionMode(c.completer().CompletionMode.PopupCompletion)
@@ -92,15 +93,16 @@ class EndOfServicePage(Page):
         for c in self.c:
             c.hide()
         self.emp.currentIndexChanged.connect(self.load_emp)
-        for sig in (self.hire.dateChanged, self.end.dateChanged, self.reason.currentIndexChanged):
+        for sig in (self.hire.dateChanged, self.reason.currentIndexChanged):
             sig.connect(self.calc)
+        self.end.dateChanged.connect(self._end_changed)          # 100.39.1: باقي السلفة بيتبع شهر آخر يوم عمل
         self.res = {}
         self.load_emp()
 
     def refresh(self):
         """الصفحة تُبنى مرة واحدة، فنعيد قراءة الموظفين عند كل فتح (قد يكونوا أُضيفوا بعدها)."""
         keep = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
-        for e in self.repo.employees():
+        for e in self.repo.emp_brief():          # 100.39.1
             self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         self.emp.setCurrentIndex(max(self.emp.findData(keep), 0)); self.emp.blockSignals(False); self.load_emp()
 
@@ -114,6 +116,15 @@ class EndOfServicePage(Page):
             d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
             self.hire.setDate(d if d.isValid() else QDate.currentDate())
             self.wage.setValue(float(e.get("base_salary") or 0) if e.get("salary_type") != "hourly" else 0)
+            try:
+                self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
+            except Exception:
+                self.loans.setValue(0)
+        self.calc()
+
+    def _end_changed(self, *_):
+        e = self._cur_emp()
+        if e:
             try:
                 self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
             except Exception:
@@ -142,15 +153,15 @@ class EndOfServicePage(Page):
             c.big.setText(t)
         self.h_years.big.setText("%.2f" % y); self.h_eos.big.setText("%.2f" % total); self.h_net.big.setText("%.2f" % net)
         rows = "".join("<tr><td style='padding:3px 8px'>%s</td><td style='padding:3px 8px;color:%s;font-weight:800' align='left'>%s</td></tr>" % (k, c, v)
-                       for k, v, c in (("مكافأة نهاية الخدمة (%d%%)" % round(ratio * 100), "%.2f" % total, "#166534"), ("راتب الأيام غير المدفوعة", "%.2f" % sal, "#166534"),
-                                       ("بدل رصيد الإجازات", "%.2f" % leave, "#166534"), ("مستحقات أخرى", "%.2f" % self.other_due.value(), "#166534"),
-                                       ("إجمالي الاستقطاعات", "− %.2f" % ded, "#B91C1C")))
-        self.summary.setText("<table width='100%%'>%s<tr><td style='padding:6px 8px;font-size:15px;font-weight:900'>الصافي المستحق</td>"
-                             "<td align='left' style='padding:6px 8px;font-size:17px;font-weight:900;color:#1E3A8A'>%.2f</td></tr></table>" % (rows, net))
+                       for k, v, c in ((T("مكافأة نهاية الخدمة (%d%%)") % round(ratio * 100), "%.2f" % total, "#166534"), (T("راتب الأيام غير المدفوعة"), "%.2f" % sal, "#166534"),
+                                       (T("بدل رصيد الإجازات"), "%.2f" % leave, "#166534"), (T("مستحقات أخرى"), "%.2f" % self.other_due.value(), "#166534"),
+                                       (T("إجمالي الاستقطاعات"), "− %.2f" % ded, "#B91C1C")))
+        self.summary.setText("<table width='100%%'>%s<tr><td style='padding:6px 8px;font-size:15px;font-weight:900'>%s</td>"
+                             "<td align='left' style='padding:6px 8px;font-size:17px;font-weight:900;color:#1E3A8A'>%.2f</td></tr></table>" % (rows, T("الصافي المستحق"), net))
         left = [c.text() for c in self.checks if not c.isChecked()]
-        msg = "لا تُستحق المكافأة قبل إتمام سنة. " if y < 1 else ("أدخل آخر أجر شهري. " if not self.wage.value() else "")
+        msg = T("لا تُستحق المكافأة قبل إتمام سنة. ") if y < 1 else (T("أدخل آخر أجر شهري. ") if not self.wage.value() else "")
         if left:
-            msg += "بنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)
+            msg += T("بنود إخلاء طرف لم تُستكمل: %s") % (", " if get_lang() == "en" else "، ").join(left)
         self.note.setText(msg)
 
     def settlement_html(self):
@@ -312,9 +323,9 @@ class BarChart(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         p.setPen(QColor(theme.c("#C7D7FE", "line"))); p.setBrush(QColor(theme.c("#ffffff"))); p.drawRoundedRect(r, 12, 12)
         f = QFont(self.font()); f.setBold(True); p.setFont(f); p.setPen(QColor(theme.ink("#1E293B")))
-        p.drawText(QRectF(r.x(), r.y() + 6, r.width(), 22), Qt.AlignCenter, self.title)
+        p.drawText(QRectF(r.x(), r.y() + 6, r.width(), 22), Qt.AlignCenter, T(self.title))
         if not self.data:
-            p.drawText(r, Qt.AlignCenter, "لا توجد بيانات"); return p.end()
+            p.drawText(r, Qt.AlignCenter, T("لا توجد بيانات")); return p.end()
         top = max(v for _, v in self.data) or 1
         w = (r.width() - 20) / len(self.data); base = r.bottom() - 34; h = base - r.y() - 52
         f.setBold(False); f.setPointSizeF(7.5); p.setFont(f)
@@ -370,7 +381,7 @@ class ChartsPage(Page):
         t, k, u = self.METRICS[j]
         if self.series:
             self.area.set(self.series["labels"], self.series[k], u)
-        self.c_line.findChild(QLabel).setText("%s شهرياً" % t)
+        self.c_line.findChild(QLabel).setText(T("%s شهرياً") % T(t))
 
     def refresh(self):
         """يُحسب عند فتح الصفحة فقط (حساب سنة كاملة ثقيل) وبخيط خلفية."""
@@ -422,24 +433,24 @@ class ChartsPage(Page):
             if err:
                 return say(self, "تعذّر حساب التحليلات: %s" % err, True)
             per, depts, heat, first, daily = res
-            an = self.an; labels = [an.MONTHS[i] for i in range(len(per))]
+            an = self.an; labels = [an.month(i) for i in range(len(per))]
             self.series = {"labels": labels, "att": [x["att"] for x in per], "late": [x["late"] for x in per], "ot": [x["ot"] for x in per]}
             cur, prv = per[-1], (per[-2] if len(per) > 1 else per[-1])
-            self.k_att.set("%.1f%%" % cur["att"], "%s %.1f عن الشهر الماضي" % ("▲" if cur["att"] >= prv["att"] else "▼", abs(cur["att"] - prv["att"])), cur["att"] >= prv["att"], self.series["att"])
-            self.k_late.set("%.1f" % cur["late"], "%s %.1f س" % ("▼" if cur["late"] <= prv["late"] else "▲", abs(cur["late"] - prv["late"])), cur["late"] <= prv["late"], self.series["late"])
-            self.k_ot.set("%g س" % round(cur["ot"]), "%s %.0f س عن الشهر الماضي" % ("▲" if cur["ot"] >= prv["ot"] else "▼", abs(cur["ot"] - prv["ot"])), cur["ot"] <= prv["ot"], self.series["ot"])
-            self.k_abs.set(str(cur["abs"]), "%s %d أيام" % ("▼" if cur["abs"] <= prv["abs"] else "▲", abs(cur["abs"] - prv["abs"])), cur["abs"] <= prv["abs"], [x["abs"] for x in per])
+            self.k_att.set("%.1f%%" % cur["att"], T("%s %.1f عن الشهر الماضي") % ("▲" if cur["att"] >= prv["att"] else "▼", abs(cur["att"] - prv["att"])), cur["att"] >= prv["att"], self.series["att"])
+            self.k_late.set("%.1f" % cur["late"], T("%s %.1f س") % ("▼" if cur["late"] <= prv["late"] else "▲", abs(cur["late"] - prv["late"])), cur["late"] <= prv["late"], self.series["late"])
+            self.k_ot.set(T("%g س") % round(cur["ot"]), T("%s %.0f س عن الشهر الماضي") % ("▲" if cur["ot"] >= prv["ot"] else "▼", abs(cur["ot"] - prv["ot"])), cur["ot"] <= prv["ot"], self.series["ot"])
+            self.k_abs.set(str(cur["abs"]), T("%s %d أيام") % ("▼" if cur["abs"] <= prv["abs"] else "▲", abs(cur["abs"] - prv["abs"])), cur["abs"] <= prv["abs"], [x["abs"] for x in per])
             j = next((i for i, b in enumerate(self._seg) if b.isChecked()), 0); self._metric(j)
             avg = sum(self.series["att"]) / len(per)
             best = max(range(len(per)), key=lambda i: per[i]["att"])
-            self.c_line.sub.setText("المتوسط %.1f%% · أفضل شهر: %s" % (avg, an.MONTHS[best]))
+            self.c_line.sub.setText(T("المتوسط %.1f%% · أفضل شهر: %s") % (avg, an.month(best)))
             self.deptb.set(depts); self.heat.set(first, heat); self.daily.set_data(daily)
-            self.c_heat.findChild(QLabel).setText("خريطة حضور %s" % pages._month_title(self.m.currentText()))
+            self.c_heat.findChild(QLabel).setText(T("خريطة حضور %s") % T(pages._month_title(self.m.currentText())))
             late_pen = 100.0 * cur["late_days"] / cur["present"] if cur["present"] else 0
             score = 0.7 * cur["att"] + 0.3 * max(0, 100 - late_pen)
             ps = 0.7 * prv["att"] + 0.3 * max(0, 100 - (100.0 * prv["late_days"] / prv["present"] if prv["present"] else 0))
             self.gauge.set(score)
-            self.g_txt.setText("%s — %s من الشهر الماضي بـ %d نقاط\nيُحسب من الحضور والتأخير والغياب معاً" % (an.grade(score), "أعلى" if score >= ps else "أقل", abs(round(score - ps))))
+            self.g_txt.setText(T("%s — %s من الشهر الماضي بـ %d نقاط\nيُحسب من الحضور والتأخير والغياب معاً") % (T(an.grade(score)), T("أعلى" if score >= ps else "أقل"), abs(round(score - ps))))
         pages.run_bg(self, work, done)
 
     def on_pdf(self):
@@ -452,7 +463,7 @@ class ChartsPage(Page):
 
 def _reload_emps(combo, repo):
     keep = combo.currentData(); combo.blockSignals(True); combo.clear()
-    for e in repo.employees():
+    for e in repo.emp_brief():                   # 100.39.1
         combo.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
     combo.setCurrentIndex(max(combo.findData(keep), 0)); combo.blockSignals(False)
 
@@ -603,7 +614,7 @@ class ScheduleCell(QStyledItemDelegate):
             p.setPen(QColor("#E2E8F0" if _th.DARK else "#0B1B3F")); f.setBold(True); f.setPointSizeF(9.5); p.setFont(f)
             p.drawText(QRectF(r.left(), r.top() + 6, r.width() - 44, 22), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d["title"])
             p.setPen(QColor("#94A3B8" if _th.DARK else "#64748B")); f.setBold(False); f.setPointSizeF(8); p.setFont(f)
-            p.drawText(QRectF(r.left(), r.top() + 28, r.width() - 44, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d.get("sub", ""))
+            p.drawText(QRectF(r.left(), r.top() + 28, r.width() - 44, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, T(d.get("sub", "")))
             p.restore(); return
         bg, fg, bd = d["tone"]
         if _th.DARK and d["tone"] is REST_T:            # 100.10.2: خلية «راحة» كانت بيضاء ساطعة بالوضع الليلي
@@ -613,9 +624,9 @@ class ScheduleCell(QStyledItemDelegate):
             pen = QPen(QColor("#2563EB"), 2.5)
         p.setPen(pen); p.setBrush(QColor(bg)); p.drawRoundedRect(r, 10, 10)
         f.setBold(True); f.setPointSizeF(9); p.setFont(f); p.setPen(QColor(fg))
-        p.drawText(QRectF(r.left() + 8, r.top() + 6, r.width() - 16, 20), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d["title"])
+        p.drawText(QRectF(r.left() + 8, r.top() + 6, r.width() - 16, 20), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, T(d["title"]))
         f.setBold(False); f.setPointSizeF(8); p.setFont(f); c = QColor(fg); c.setAlpha(190); p.setPen(c)
-        p.drawText(QRectF(r.left() + 8, r.top() + 26, r.width() - 16, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, d.get("sub", ""))
+        p.drawText(QRectF(r.left() + 8, r.top() + 26, r.width() - 16, 18), Qt.AlignRight | Qt.AlignAbsolute | Qt.AlignVCenter, T(d.get("sub", "")))
         p.restore()
 
 
@@ -651,7 +662,7 @@ class SchedulePage(Page):
         d = self.day.date().toPython()
         start = d - timedelta(days=(d.weekday() + 2) % 7)          # الأسبوع يبدأ السبت
         days = [start + timedelta(days=i) for i in range(7)]
-        self.week_lbl.setText("الأسبوع  %s → %s" % (days[0].strftime("%d-%m"), days[-1].strftime("%d-%m-%Y")))
+        self.week_lbl.setText(T("الأسبوع  %s → %s") % (days[0].strftime("%d-%m"), days[-1].strftime("%d-%m-%Y")))
         shifts = {s["id"]: s for s in self.repo.shifts()}; dflt = next((s for s in shifts.values() if s["active"]), None)
         tone = {sid: SHIFT_TONES[i % len(SHIFT_TONES)] for i, sid in enumerate(sorted(shifts))}
         pats = {p["id"]: p for p in self.repo.patterns()}; hol = {h["day"]: h["name"] for h in self.repo.holidays()}; lm = self.repo.leave_map()
@@ -672,11 +683,12 @@ class SchedulePage(Page):
                 elif sh is None or A.is_weekend(x, sh):
                     row.append("راحة"); c = {"title": "عطلة أسبوعية" if sh is not None else "راحة", "sub": A.DAYS_AR[x.weekday()] if sh is not None else "تناوب", "tone": REST_T, "dash": True}
                 else:
-                    row.append(sh["name"]); count[j] += 1
-                    c = {"title": sh["name"], "sub": "\u200e%s – %s\u200e" % (sh.get("start_t", ""), sh.get("end_t", "")), "tone": tone.get(sh.get("id"), SHIFT_TONES[0])}
+                    nm = sh.get("name") or "دوام خاص"            # 100.39.1: دوام خاص لكل يوم أو بلا ورديات معرّفة كان يوقّع الصفحة
+                    row.append(nm); count[j] += 1
+                    c = {"title": nm, "sub": "\u200e%s – %s\u200e" % (sh.get("start_t", ""), sh.get("end_t", "")), "tone": tone.get(sh.get("id"), SHIFT_TONES[0])}
                 c["today"] = x == today; crow.append(c)
             self.data.append(row); cells.append(crow)
-        self.t.setHorizontalHeaderLabels(["الموظف"] + ["%s\n%s" % (A.DAYS_AR[x.weekday()], x.strftime("%d-%m")) for x in days])
+        self.t.setHorizontalHeaderLabels([T("الموظف")] + ["%s\n%s" % (T(A.DAYS_AR[x.weekday()]), x.strftime("%d-%m")) for x in days])
         fill(self.t, self.data, [None] * len(self.data))
         for i, crow in enumerate(cells):
             for j, c in enumerate(crow):
@@ -687,7 +699,7 @@ class SchedulePage(Page):
         for j in range(1, 8):
             hh.setSectionResizeMode(j, QHeaderView.Stretch)
         hh.setSectionResizeMode(0, QHeaderView.Fixed); self.t.setColumnWidth(0, 230)
-        self.foot.setText("المجدولون للعمل:   " + "   |   ".join("%s %d موظف" % (A.DAYS_AR[x.weekday()], n) for x, n in zip(days, count)))
+        self.foot.setText(T("المجدولون للعمل:   ") + "   |   ".join(T("%s %d موظف") % (T(A.DAYS_AR[x.weekday()]), n) for x, n in zip(days, count)))
         while self.legend.count():
             w_ = self.legend.takeAt(0).widget()
             if w_:
@@ -695,4 +707,4 @@ class SchedulePage(Page):
         for sid, sh in sorted(shifts.items()):
             bg, fg, bd = tone[sid]; l_ = QLabel(sh["name"]); l_.setStyleSheet("background:%s;color:%s;border:1px solid %s;border-radius:11px;padding:3px 12px;font-weight:800" % (bg, fg, bd)); self.legend.addWidget(l_)
         for t_, (bg, fg, bd) in (("راحة", REST_T), ("إجازة", LEAVE_T), ("عطلة رسمية", HOL_T)):
-            l_ = QLabel(t_); l_.setStyleSheet("background:%s;color:%s;border:1px dashed %s;border-radius:11px;padding:3px 12px;font-weight:800" % (bg, fg, bd)); self.legend.addWidget(l_)
+            l_ = QLabel(T(t_)); l_.setStyleSheet("background:%s;color:%s;border:1px dashed %s;border-radius:11px;padding:3px 12px;font-weight:800" % (bg, fg, bd)); self.legend.addWidget(l_)

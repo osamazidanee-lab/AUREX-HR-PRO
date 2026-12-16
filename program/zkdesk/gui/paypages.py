@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDoubleSpinBox, QF
 
 from .. import attendance as A, export
 from ..i18n import T
+from . import theme
 from .pages import Page, emp_names, export_table, fill, hero_stat, make_table, month_choices, run_bg, rtl_form, say
 
 
@@ -444,7 +445,7 @@ class CloseSteps(QWidget):
             xs = xs[::-1]
         y = 30
         for k in range(n - 1):
-            p.setPen(Qt.NoPen); p.setBrush(QColor("#16A34A" if k + 1 < done else "#E3E8F2"))
+            p.setPen(Qt.NoPen); p.setBrush(QColor("#16A34A" if k + 1 < done else theme.c("#E3E8F2", "line")))
             a, b = sorted((xs[k], xs[k + 1])); p.drawRect(QRectF(a, y - 2, b - a, 4))
         f = p.font(); f.setBold(True)
         for k, (key, lab) in enumerate(self.STEPS):
@@ -455,15 +456,17 @@ class CloseSteps(QWidget):
             elif st == "cur":
                 g = QLinearGradient(c.topLeft(), c.bottomRight()); g.setColorAt(0, QColor("#F3D98B")); g.setColorAt(1, QColor("#C99A2E")); p.setBrush(g); p.setPen(Qt.NoPen)
             else:
-                p.setBrush(QColor("#FFFFFF")); p.setPen(QColor("#E3E8F2"))
+                p.setBrush(QColor(theme.c("#FFFFFF"))); p.setPen(QColor(theme.c("#E3E8F2", "line")))
             p.drawEllipse(c)
-            p.setPen(QColor("#FFFFFF") if st == "done" else QColor("#0B1430")); f.setPointSize(13); p.setFont(f)
+            p.setPen(QColor("#FFFFFF") if st == "done" else QColor("#0B1430" if st == "cur" else theme.ink("#0B1430"))); f.setPointSize(13); p.setFont(f)
             p.drawText(c, Qt.AlignCenter, "✓" if st == "done" else str(k + 1))
-            f.setPointSize(10); p.setFont(f); p.setPen(QColor("#0B1B3F") if st != "todo" else QColor("#94A3B8"))
+            # 100.39.1: أسماء الخطوات كانت كحلي فوق كحلي بالليلي
+            f.setPointSize(10); p.setFont(f); p.setPen(QColor(theme.ink("#0B1B3F")) if st != "todo" else QColor(theme.ink("#64748B")))
             p.drawText(QRectF(xs[k] - 80, y + 26, 160, 24), Qt.AlignCenter, T(lab))
 
 
 class CloseMonthPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     NEXT = {"open": ("reviewed", "✓ خلّصت المراجعة"), "reviewed": ("approved", "✍️ اعتماد الكشف"), "approved": ("paid", "💳 تم الدفع"), "paid": ("closed", "🔒 إقفال الشهر")}
 
     def __init__(self, repo, lc):
@@ -521,8 +524,8 @@ class CloseMonthPage(Page):
                 it.widget().deleteLater()
         for ok, text, note in checks:
             row = QLabel("%s  %s%s" % ("✅" if ok else "⚠️", T(text), ("   ·   " + T(note)) if note else ""))
-            row.setWordWrap(True); row.setProperty("royal_fixed", True)
-            row.setStyleSheet("padding:10px 12px;border-radius:12px;font-weight:800;font-size:13.5px;border:1px solid %s;background:%s" %
+            row.setWordWrap(True)                         # 100.39.1: بلا royal_fixed — كان سطر أبيض بنص فاتح بالليلي
+            row.setStyleSheet("padding:10px 12px;border-radius:12px;font-weight:800;font-size:13.5px;color:#0B1430;border:1px solid %s;background:%s" %
                               (("#EEF1F7", "#FFFFFF") if ok else ("#FDE68A", "#FFFBEB")))
             self.cv.addWidget(row)
         self.cv.addStretch()
@@ -632,6 +635,7 @@ class Bars(QWidget):
 
 
 class PayCostPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "تكلفة الرواتب", "وين بتروح المصاري: كل شهر، كل قسم، والإضافي")
         self.k_year = hero_stat(self, "إجمالي 12 شهر"); self.k_last = hero_stat(self, "آخر شهر مكتمل"); self.k_ch = hero_stat(self, "عن الشهر اللي قبله"); self.k_ot = hero_stat(self, "نسبة الإضافي")
@@ -639,8 +643,8 @@ class PayCostPage(Page):
         c1, v1 = _card("📈 الرواتب كل شهر"); self.bars = Bars(300); v1.addWidget(self.bars, 1); body.addWidget(c1, 3)
         c2, self.v2 = _card("🏢 حسب القسم (آخر شهر مكتمل)"); body.addWidget(c2, 2)
         self.v.addLayout(body, 1)
-        self.tip = QLabel(); self.tip.setWordWrap(True); self.tip.setProperty("royal_fixed", True)
-        self.tip.setStyleSheet("background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;font-weight:800")
+        self.tip = QLabel(); self.tip.setWordWrap(True)                  # 100.39.1: لون نص صريح + بيتحوّل بالليلي (كان نص فاتح فوق بيج)
+        self.tip.setStyleSheet("background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;font-weight:800;color:#78350F")
         self.v.addWidget(self.tip)
         self.refresh()
 

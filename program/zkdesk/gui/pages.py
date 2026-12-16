@@ -2,12 +2,12 @@
 import base64, os
 from datetime import date, datetime, timedelta
 from PySide6.QtCore import QDate, QPoint, QRect, QRectF, QSize, QThread, QTime, QTimer, QUrl, Qt, Signal, Slot
-from PySide6.QtGui import QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTextDocument
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
+from PySide6.QtGui import QBrush, QColor, QDesktopServices, QFont, QIcon, QPageLayout, QPainter, QPen, QPixmap, QTextDocument
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QStyledItemDelegate, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QProgressBar, QPushButton, QScrollArea, QSizePolicy, QSpinBox, QTableWidget, QTableWidgetItem, QTimeEdit, QVBoxLayout, QWidget)
 from .. import attendance as A, export, hrx, perms, repo as repo_mod, zkdevice
-from ..i18n import T
+from ..i18n import T, get_lang
 from . import pdf, theme
 
 SYNC = False            # الاختبارات تضبطه True لتنفيذ العمليات الطويلة بدون خيوط
@@ -185,21 +185,78 @@ class NumItem(QTableWidgetItem):
 
 
 def fill(t, rows, colors=None):
+    t._fill_gen = getattr(t, "_fill_gen", 0) + 1            # 100.39.1: أي تعبئة جديدة بتلغي تكملة fill_progressive القديمة
     h = t.horizontalHeader()
     auto = [j for j in range(t.columnCount()) if h.sectionResizeMode(j) == QHeaderView.ResizeToContents]
     for j in auto:
         h.setSectionResizeMode(j, QHeaderView.Interactive)
     t.setUpdatesEnabled(False)
+    srt = t.isSortingEnabled()
+    if srt:                                                 # 100.39.1: الترتيب بعد التعبئة مش مع كل خلية (كان يخربط الأسطر)
+        t.setSortingEnabled(False)
     t.setRowCount(len(rows))
-    for i, r in enumerate(rows):
-        for j, c in enumerate(r):
-            it = NumItem("" if c is None else (T(str(c)) if isinstance(c, str) else str(c))); it.setTextAlignment(Qt.AlignCenter)
-            if colors and colors[i]:
-                it.setForeground(QColor(theme.ink(colors[i])))
-            t.setItem(i, j, it)
+    _put_rows(t, rows, colors, 0, len(rows), srt)
+    if srt:
+        t.setSortingEnabled(True)
     for j in auto:
         h.setSectionResizeMode(j, QHeaderView.ResizeToContents)
     t.setUpdatesEnabled(True)
+
+
+def _put_rows(t, rows, colors, a, b, srt=None):
+    # 100.39.1: خلية Qt عادية بدل صنف بايثون لكل خلية، واللغة واللون مرة لكل سطر — جدول 1500 موظف صار ينعبّى أسرع
+    # (كل حرف ببحث الموظفين كان ~150ms). الترتيب العددي (NumItem) بس لو الجدول فيه ترتيب مفعّل. ملاحظة: ما منستعمل
+    # clone() — نسخة C++ صافية ما بتبلّغ بايثون لما تنحذف، فبيضل غلاف قديم على عنوانها ويطلع لعنصر تاني (خطأ غريب).
+    srt = t.isSortingEnabled() if srt is None else srt
+    mk = NumItem if srt else QTableWidgetItem
+    center = Qt.AlignCenter
+    lang = get_lang()
+    for i in range(a, b):
+        r = rows[i]
+        fg = QBrush(QColor(theme.ink(colors[i]))) if colors and colors[i] else None
+        for j, c in enumerate(r):
+            it = mk("" if c is None else (T(str(c), lang) if isinstance(c, str) else str(c))); it.setTextAlignment(center)
+            if fg is not None:
+                it.setForeground(fg)
+            t.setItem(i, j, it)
+
+
+def fill_progressive(t, rows, colors=None, row_cb=None, first=400, step=1500):
+    """100.39.1: جدول فيه آلاف الأسطر (اعتماد الإضافي ~15 ألف يوم): أول {first} سطر فوراً وعدد الأسطر الكامل
+    محجوز (شريط التمرير والتحديد صحيحين)، والباقي بدفعات صغيرة بين الأحداث — الشاشة ما بتعلق.
+    row_cb(i) بتنادى لكل سطر بعد ما ينعبّى (تلوين خلية مثلاً). تعبئة جديدة بتلغي تكملة القديمة."""
+    n = len(rows)
+    if SYNC or n <= first or t.isSortingEnabled():
+        fill(t, rows, colors)
+        if row_cb:
+            for i in range(n):
+                row_cb(i)
+        return
+    fill(t, rows[:first], colors[:first] if colors else None)
+    t.setRowCount(n)
+    if row_cb:
+        for i in range(first):
+            row_cb(i)
+    gen = t._fill_gen
+
+    def more(a):
+        try:
+            if getattr(t, "_fill_gen", None) != gen or t.rowCount() != n:
+                return
+            b = min(n, a + step)
+            t.setUpdatesEnabled(False)
+            try:
+                _put_rows(t, rows, colors, a, b)
+                if row_cb:
+                    for i in range(a, b):
+                        row_cb(i)
+            finally:
+                t.setUpdatesEnabled(True)
+            if b < n:
+                QTimer.singleShot(0, lambda: more(b))
+        except RuntimeError:                  # الجدول انحذف (الصفحة انسكّرت)
+            pass
+    QTimer.singleShot(0, lambda: more(first))
 
 
 def card(big="0", cap="", accent="#2563EB", ic=None, c1=None, c2=None, mini=False):
@@ -244,10 +301,13 @@ def head(title, hint=""):
     w = QFrame(); w.setObjectName("pagehead"); h = QHBoxLayout(w); h.setContentsMargins(20, 14, 20, 14); h.setSpacing(14)
     icon_lbl = QLabel(); icon_lbl.setFixedSize(0, 0); icon_lbl.hide(); h.addWidget(icon_lbl)
     tl = QVBoxLayout(); tl.setContentsMargins(0, 0, 0, 0); tl.setSpacing(0)
-    t = QLabel(T(title)); t.setObjectName("pagetitle"); tl.addWidget(t)
+    # 100.39.1: محاذاة صريحة حسب لغة الواجهة — عنوان بيبدأ بإنجليزي («SQL Server — …») كان ينزاح لليسار بالعربي
+    side = Qt.AlignAbsolute | Qt.AlignVCenter | (Qt.AlignRight if QApplication.isRightToLeft() else Qt.AlignLeft)
+    t = QLabel(T(title)); t.setObjectName("pagetitle"); t.setAlignment(side); tl.addWidget(t)
     if hint:
-        hn = QLabel(T(hint)); hn.setObjectName("pagehint"); hn.setWordWrap(True); tl.addWidget(hn)
+        hn = QLabel(T(hint)); hn.setObjectName("pagehint"); hn.setWordWrap(True); hn.setAlignment(side); tl.addWidget(hn)
     h.addLayout(tl, 1); w._icon_lbl = icon_lbl
+    w.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)   # 100.39.1: اللافتة ما بتتمطّط لتحت لما الصفحة فاضية (إعدادات القاعدة المقفلة)
     try:                                              # 100.11.0: حركة أشكال فوق لافتة كل قسم
         from .bg import BannerFX
         w._fx = BannerFX(w)
@@ -294,11 +354,21 @@ def dialog_header(title, ic, c1, c2, sub=""):
     h.addLayout(tl, 1); return f
 
 
+def _no_emoji(t):
+    """100.39.1: الزر إله أيقونة البرنامج — الإيموجي بأول النص («🔳 …»، «✂ …») بيصير أيقونتين لازقتين ببعض، فبنشيله."""
+    import unicodedata
+    i = 0
+    while i < len(t) and (unicodedata.category(t[i]) == "So" or t[i] in " \ufe0f\u200d"):
+        i += 1
+    return t[i:] if i and t[i:].strip() else t
+
+
 def icon_btn(text, fn, ic, c1, c2, tip="", perm=None, primary=False, size=20):
     """زر بشارة أيقونة زجاجية بدل الإيموجي النصي بأول العنوان (طلب المستخدم المباشر: نظام أيقونات
     موحّد لكل الأزرار — طباعة/تصدير/استيراد/تعديل/حذف/تفعيل...)."""
-    b = QPushButton(T(text)); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm); b.setProperty("role", _role(text))
-    b.setCursor(Qt.PointingHandCursor); b.setIcon(theme.lux(ic, size)); b.setIconSize(QSize(size, size))
+    b = QPushButton(_no_emoji(T(text))); b.clicked.connect(lambda *_: fn()); b.setProperty("perm", perm); b.setProperty("role", _role(text))
+    # 100.39.1: الأيقونة كانت لازقة بأول النص — هامش 3px على جنبيها
+    b.setCursor(Qt.PointingHandCursor); b.setIcon(theme.lux_pad(ic, size, 3)); b.setIconSize(QSize(size + 6, size))
     if primary:
         b.setObjectName("primary")
     if tip:
@@ -566,10 +636,17 @@ def export_table(parent, title, headers, rows, name="report"):
 
 
 # ------------------------------------------------------------------ الصفحة الأم
+_HOST = [None]          # 100.39.1: منطقة تمرير جاهزة بالنافذة — أول Page بتنخلق بتدخلها فوراً (انظر MainWindow._build_page)
+
+
 class Page(QWidget):
     """صفحة قسم: تعرف صلاحيات المستخدم (can) وتسجّل في سجل التدقيق (log)."""
     def __init__(self, repo, lc, title, hint=""):
         super().__init__()
+        host = _HOST[0]
+        if host is not None:                  # الصفحة بتدخل مكانها وهي فاضية: عناصرها بتتلوّن مرة وحدة بس
+            _HOST[0] = None
+            host.setWidget(self)
         self.repo, self.lc = repo, lc
         self.can = lambda key: True; self.username = ""; self.max_amount = 0.0; self.setObjectName("page")
         self.v = QVBoxLayout(self); self.v.setSpacing(10); self._head = head(title, hint); self.v.addWidget(self._head)
@@ -589,6 +666,15 @@ class Page(QWidget):
         lbl.setPixmap(theme.lux(ic, size).pixmap(size, size)); lbl.setFixedSize(size, size); lbl.show()
 
     def need(self, key):
+        w = self.window()                     # 100.39.1: قبل الإجراء: هل الحساب لسا نشط وبنفس صلاحياته؟ (استعلام واحد، مرة كل 5 ثواني)
+        chk = getattr(w, "acct_recheck", None)
+        if chk is not None:
+            try:
+                chk(gate=True)
+            except Exception:
+                pass
+            if getattr(w, "_locked", False):
+                return False
         if self.can(key):
             return True
         say(self, "ليس لديك صلاحية لهذا الإجراء.", True, "صلاحيات")
@@ -779,11 +865,13 @@ class EmployeeDialog(QDialog):
         """رقم الموظف الجديد = الرقم التالي بالترتيب (يبدأ من 1)."""
         return repo.next_code()
 
+    @theme.bulk_init                      # 100.39.1: نافذة فيها ~600 عنصر — كانت تاخد أكثر من ثانية تنفتح
     def __init__(self, repo, emp=None, can_salary=True, can_sens=True, can_hours=True, can_enroll=True):
         super().__init__()
         from . import empplus, empui
         self.repo, self.emp, self.can_salary, self.can_sens, self.can_hours, self.can_enroll = repo, emp, can_salary, can_sens, can_hours, can_enroll
         self.setObjectName("empdlg"); self.setStyleSheet(empui.QSS)
+        theme._restyle(self)                 # 100.39.1: تحويل ألوان ستايل النافذة هلق وهي فاضية (بعد البناء كان يعيد تلوين 1200 عنصر)
         self.setWindowTitle(T("بيانات الموظف") if emp else T("موظف جديد")); fit_window(self, 1240, 780, margin=24, min_w=0, min_h=0)
         e = emp or {}
         self.rx = empplus.Reg(e)
@@ -849,9 +937,17 @@ class EmployeeDialog(QDialog):
         self.meth = {k: empui.Toggle(T(t)) for k, t in self.METHODS}; [self.meth[k].setChecked(k in have) for k in self.meth]
 
         pages_ = []                                  # (عنوان التبويب، الصفحة، يحتاج صلاحية الأجور)
+        # 100.39.1: البناء صار من فوق لتحت — كل تبويب بينحط بمكانه بالنافذة قبل ما تنعبّى عناصره. قبل كان ينبني لحاله
+        # وبعدين ينقل للنافذة، فـQt يعيد حساب الستايل لكل عنصر مع كل نقلة (ثلاث مرات أبطأ؛ النافذة كانت تاخد ~1.8 ثانية).
+        nav, stack = self._sidebar_begin(bv)
 
         def newpage(label, salary=False):
-            pg = empui.Page(); pages_.append((label, pg, salary)); return pg
+            pg = empui.Page(); pages_.append((label, pg, salary))
+            if salary and not can_salary:            # 100.32.0: صفحات الأجور المخفية تبقى حيّة مخفية (الحفظ بيقرأها)
+                pg.setParent(self); pg.hide()
+            else:
+                self._sidebar_add(nav, stack, label, pg)
+            return pg
         empplus.tab_basic(self, e, newpage("الأساسية")); empplus.tab_personal(self, e, newpage("الشخصية")); empplus.tab_social(self, e, newpage("الاجتماعية والتعليم"))
         empplus.tab_address(self, e, newpage("العنوان وجهة الطوارئ")); empplus.tab_work(self, e, newpage("الدوام والعمل")); empplus.tab_job(self, e, newpage("وظيفية إضافية"))
         empplus.tab_salary(self, e, newpage("الراتب", True)); empplus.tab_bank(self, e, newpage("البنك", True))
@@ -866,12 +962,11 @@ class EmployeeDialog(QDialog):
             for w in self._sens.values():
                 if w is not None:
                     w.setText("••••••"); w.setReadOnly(True); w.setToolTip(T("ليس لديك صلاحية رؤية هذا الحقل"))
-        for cb_ in self.findChildren(QComboBox):          # قوائم طويلة النص لا تفرض عرضاً أدنى كبيراً على الصفحة
+        in_tabs = set(stack.findChildren(QComboBox))       # 100.39.1: نفس الشكل القديم بالضبط — التبويبات كانت لسا برّا النافذة هون
+        for cb_ in [c for c in self.findChildren(QComboBox) if c not in in_tabs]:   # قوائم طويلة النص لا تفرض عرضاً أدنى كبيراً على الصفحة
             cb_.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cb_.setMinimumContentsLength(6)
-        for lbl, pg, sal in pages_:                        # 100.32.0: صفحات الأجور المخفية (بلا صلاحية الرواتب) تبقى حيّة مخفية —
-            if sal and not can_salary:                    # كانت تُحذف فيتعطّل «حفظ» لأي مستخدم بلا صلاحية الرواتب
-                pg.setParent(self); pg.hide()
-        self._sidebar(bv, [(lbl, pg) for lbl, pg, sal in pages_ if can_salary or not sal])
+        # 100.32.0: صفحات الأجور المخفية (بلا صلاحية الرواتب) تبقى حيّة مخفية — كانت تُحذف فيتعطّل «حفظ» (انظر newpage)
+        self._sidebar_end(nav, stack)
         foot = QHBoxLayout(); foot.setContentsMargins(16, 4, 16, 14)
         sv = QPushButton("✓  " + T("حفظ")); sv.setObjectName("savebtn"); sv.setCursor(Qt.PointingHandCursor); sv.clicked.connect(self.save); sv.setDefault(True)
         cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.setCursor(Qt.PointingHandCursor); cn.clicked.connect(self.reject)
@@ -940,19 +1035,30 @@ class EmployeeDialog(QDialog):
 
     def _sidebar(self, bv, pages_):
         """شريط جانبي بأيقونات + مؤشر اكتمال الملف."""
-        from PySide6.QtWidgets import QListWidget, QListWidgetItem, QProgressBar, QScrollArea, QStackedWidget
+        nav, stack = self._sidebar_begin(bv)
+        for label, pg in pages_:
+            self._sidebar_add(nav, stack, label, pg)
+        self._sidebar_end(nav, stack)
+
+    def _sidebar_begin(self, bv):
+        """100.39.1: الشريط والمكدّس بينحطوا بالنافذة أولاً، والتبويبات بتنضاف وهي فاضية (انظر __init__)."""
+        from PySide6.QtWidgets import QListWidget, QProgressBar, QStackedWidget
         box = QWidget(); h = QHBoxLayout(box); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(14)
+        bv.insertWidget(0, box, 1)
         nav = QListWidget(); nav.setFixedWidth(220); nav.setIconSize(QSize(28, 28)); nav.setSpacing(1); nav.setObjectName("empnav"); nav.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         stack = QStackedWidget()
-        for label, pg in pages_:
-            nav.addItem(QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 30), T(label)))
-            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QScrollArea.NoFrame); sc.setWidget(pg); stack.addWidget(sc)
-        nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
-        side = QVBoxLayout(); side.addWidget(nav, 1)
+        side = QVBoxLayout(); h.addWidget(stack, 1); h.addLayout(side); side.addWidget(nav, 1)
         self.fill_lbl = QLabel(); self.fill_lbl.setAlignment(Qt.AlignCenter); side.addWidget(self.fill_lbl)
         self.fill_bar = QProgressBar(); self.fill_bar.setRange(0, 100); self.fill_bar.setTextVisible(False); self.fill_bar.setFixedHeight(10); side.addWidget(self.fill_bar)
-        h.addWidget(stack, 1); h.addLayout(side)
-        bv.insertWidget(0, box, 1)
+        return nav, stack
+
+    def _sidebar_add(self, nav, stack, label, pg):
+        from PySide6.QtWidgets import QListWidgetItem, QScrollArea
+        nav.addItem(QListWidgetItem(theme.lux(self.ICONS.get(label, "emp"), 30), T(label)))
+        sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QScrollArea.NoFrame); stack.addWidget(sc); sc.setWidget(pg)
+
+    def _sidebar_end(self, nav, stack):
+        nav.currentRowChanged.connect(stack.setCurrentIndex); nav.setCurrentRow(0)
         t = QTimer(self); t.setInterval(700); t.timeout.connect(self._fill_calc); t.start(); self._fill_calc()
 
     def _fill_calc(self):
@@ -1046,8 +1152,9 @@ class EmployeeCardDialog(QDialog):
     """بطاقة موظف: أيام الدوام، الراتب الأساسي، ساعات بعد الدوام، السلف — لأي شهر.
     سهما التنقل (◀ ▶) بالأعلى يتحركان على نفس قائمة الموظفين المعروضة بفهرس الموظفين (rows) بلا حاجة
     لإغلاق البطاقة والعودة للفهرس ثم فتح موظف آخر — طلب المستخدم المباشر."""
-    def __init__(self, repo, emp, can_salary=True, can_devices=False, rows=None, idx=0):
+    def __init__(self, repo, emp, can_salary=True, can_devices=False, rows=None, idx=0, can=None, user=""):
         super().__init__()
+        self._can, self._user = can, user or ""
         from datetime import date as _d
         from .. import summary
         self.repo, self.emp, self.can_salary, self.can_devices, self.summary = repo, emp, can_salary, can_devices, summary
@@ -1078,7 +1185,14 @@ class EmployeeCardDialog(QDialog):
             acts.addWidget(icon_btn("سحب من الجهاز", self.pull_device, "finger", "", ""))
         if can_salary:
             acts.addWidget(icon_btn("سلفة جديدة", self.add_loan, "wallet", "", ""))
-        acts.addStretch(); v.addLayout(acts)
+        acts.addStretch()
+        if can is not None and can("export"):                    # 100.39.1: الزر الذهبي — تصدير ملف الموظف الكامل
+            xb = QPushButton("📄  " + T("تصدير الملف")); xb.setCursor(Qt.PointingHandCursor); xb.setProperty("royal_fixed", True)
+            xb.setToolTip(T("ملف الموظف الكامل — PDF · طباعة · صورة، مع التحكم بكل قسم وحقل"))
+            xb.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D77A,stop:1 #C99A2E);color:#1A1405;border:none;"
+                             "border-radius:12px;padding:7px 16px;font-weight:800;font-size:14px}QPushButton:hover{border:2px solid #B8901F}")
+            xb.clicked.connect(self.export_file); acts.addWidget(xb)
+        v.addLayout(acts)
         self.grid = QGridLayout(); self.grid.setSpacing(8); v.addLayout(self.grid, 1)
         self.net = QLabel(); self.net.setObjectName("empnet"); self.net.setAlignment(Qt.AlignCenter); v.addWidget(self.net)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Close)); bb.rejected.connect(self.reject); bb.button(QDialogButtonBox.Close).clicked.connect(self.accept); v.addWidget(bb)
@@ -1101,6 +1215,10 @@ class EmployeeCardDialog(QDialog):
         self.prev_btn.setEnabled(self.idx > 0); self.next_btn.setEnabled(self.idx < len(self.rows) - 1)
         self.prev_btn.setToolTip(T("الموظف السابق") if self.idx > 0 else T("هذا أول موظف بالقائمة"))
         self.next_btn.setToolTip(T("الموظف التالي") if self.idx < len(self.rows) - 1 else T("هذا آخر موظف بالقائمة"))
+
+    def export_file(self):
+        from .empexport import open_export
+        open_export(self, self.repo, [self.emp], self._can, self._user)
 
     def _nav(self, step):
         new_idx = self.idx + step
@@ -1744,8 +1862,11 @@ class DevicesPage(Page):
         self.emp_search = QLineEdit(); self.emp_search.setPlaceholderText(T("🔍 بحث…")); self.emp_search.setFixedWidth(220); self.emp_search.setClearButtonEnabled(True)
         self.emp_search.textChanged.connect(lambda *_: self._meth_filter()); mh.addWidget(self.emp_search)
         rd = QPushButton(theme.lux("refresh", 16), T("قراءة من الجهاز")); rd.setProperty("perm", "devices.ops"); rd.clicked.connect(self.on_read_methods); mh.addWidget(rd)
-        leg = _EL(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); mh.addWidget(leg, 1)   # 100.32.1: يختصر بدل ما يعرّض الصفحة
+        mh.addStretch(1)
         mv.addLayout(mh)
+        # 100.39.1: الشرح بسطر لحاله تحت (كان ينقصّ بـ «…» على شاشة 1366 وتضيع «الرقم = عدد الأصابع»)
+        leg = QLabel(T("🟢 مسجّل · ⚪ مش مسجّل — اضغط على الأيقونة لتسجيلها · الرقم = عدد الأصابع")); leg.setObjectName("hint"); leg.setWordWrap(True); mv.addWidget(leg)
+        palm = QLabel(T("✋ بصمة الكف: بتنسجّل من لوحة الجهاز نفسه — بروتوكول الجهاز ما بيسمح للبرنامج يفتح تسجيل الكف.")); palm.setObjectName("hint"); palm.setWordWrap(True); mv.addWidget(palm)
         self.meth_note = QLabel(""); self.meth_note.setObjectName("hint"); self.meth_note.setWordWrap(True); mv.addWidget(self.meth_note)
         self.mt = make_table(["الرقم", "الاسم", "القسم", "👆 " + T("إصبع"), "🙂 " + T("وجه"), "🔢 " + T("رمز"), "💳 " + T("كارت"), T("البصمة على الجهاز")])
         self.mt.setSelectionBehavior(QTableWidget.SelectRows); self.mt.verticalHeader().setDefaultSectionSize(40)
@@ -1786,7 +1907,7 @@ class DevicesPage(Page):
             self.list_v.addWidget(c, i // cols, i % cols)
             self.cards.append(c)
         total = len(self.rows)
-        emps = self.repo.employees()
+        emps = self._emps = self.repo.employees()          # 100.39.1: مرة وحدة لكل تحديث (جدول طرق الدخول بيستعملها كمان)
         self.c_total.big.setText(str(total)); self.c_fp.big.setText(str(len(emps)))
         self._emp_map = {"%s — %s" % (e["code"], e["name"]): e for e in emps}
         comp = QCompleter(sorted(self._emp_map)); comp.setCaseSensitivity(Qt.CaseInsensitive); comp.setFilterMode(Qt.MatchContains)
@@ -1802,14 +1923,19 @@ class DevicesPage(Page):
         devs = list(self.rows)
         timeout = 0.05 if SYNC else 1.2  # الاختبارات (SYNC=True) تشغّل هذا بلا خيط فتبقى سريعة بمهلة قصيرة جداً
 
+        def one(d):
+            try:
+                socket.create_connection((d["ip"], int(d["port"])), timeout=timeout).close(); return True
+            except Exception:
+                return False
+
         def probe():
-            out = {}
-            for d in devs:
-                try:
-                    socket.create_connection((d["ip"], int(d["port"])), timeout=timeout).close(); out[d["id"]] = True
-                except Exception:
-                    out[d["id"]] = False
-            return out
+            # 100.39.1: كل الأجهزة بنفس الوقت — 20 جهاز طافي كانوا ياخدوا 24 ثانية واحد ورا التاني، هلق ~1.2 ثانية
+            if len(devs) <= 1:
+                return {d["id"]: one(d) for d in devs}
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=min(24, len(devs)), thread_name_prefix="devprobe") as ex:
+                return dict(zip([d["id"] for d in devs], ex.map(one, devs)))
 
         def done(res, err):
             if err or not res:
@@ -1858,11 +1984,16 @@ class DevicesPage(Page):
         self.meth_note.setText((T("آخر قراءة من الجهاز: %s") % cache.get("t")) if cache.get("t") else T("اضغط «قراءة من الجهاز» لعرض المسجّل فعلاً على الجهاز — قبلها بيظهر الكارت ورقم البصمة من ملف الموظف بس."))
         caps = self._caps(d); deps = {x["id"]: x["name_ar"] for x in self.repo.departments()}
         self._meth_rows = []
-        for e in self.repo.employees():
+        emps = getattr(self, "_emps", None)
+        if emps is None:
+            emps = self._emps = self.repo.employees()
+        # 100.39.1: عدد الأسطر مرة وحدة والجدول ما بينرسم لحد ما يخلص (insertRow لكل موظف كان يعيد الحساب 1500 مرة)
+        self.mt.setUpdatesEnabled(False); self.mt.setRowCount(len(emps))
+        for r, e in enumerate(emps):
             u = users.get(str(e["code"])) or {}
             st = {"finger": int(u.get("fingers") or 0), "face": str(e["code"]) in faces, "pw": bool(u.get("pw")),
                   "card": bool(u.get("card")) or bool(str(e.get("card_no") or "").strip())}
-            r = self.mt.rowCount(); self.mt.insertRow(r); self._meth_rows.append(e)
+            self._meth_rows.append(e)
             for c, v in enumerate((e["code"], e["name"], deps.get(e.get("dept_id"), ""))):
                 self.mt.setItem(r, c, QTableWidgetItem(str(v)))
             for j, k in enumerate(("finger", "face", "pw", "card")):
@@ -1887,15 +2018,16 @@ class DevicesPage(Page):
                 s_it = QTableWidgetItem("✓ " + (T("على الجهاز · انسحبت %s") if cache.get("pulled") else T("على الجهاز · انقرت %s")) % hm)
                 s_it.setForeground(QColor("#166534")); s_it.setBackground(QColor("#F0FDF4"))
             self.mt.setItem(r, 7, s_it)
+        self.mt.setUpdatesEnabled(True)
         self._meth_filter()
 
     def _meth_filter(self):
         if not hasattr(self, "mt"):
             return
         t = self.emp_search.text().strip().lower()
-        for r in range(self.mt.rowCount()):
-            row = " ".join(self.mt.item(r, c).text() for c in range(3) if self.mt.item(r, c)).lower()
-            self.mt.setRowHidden(r, bool(t) and t not in row)
+        if not t and not any(self.mt.isRowHidden(r) for r in range(self.mt.rowCount())):
+            return                                          # 100.39.1: ما في بحث ولا سطر مخفي — ولا إشي نعمله
+        hide_rows(self.mt, lambda r: bool(t) and t not in " ".join(self.mt.item(r, c).text() for c in range(3) if self.mt.item(r, c)).lower())
 
     def on_read_methods(self):
         d = self.cur()
@@ -1924,30 +2056,59 @@ class DevicesPage(Page):
         if kind == "finger":
             from PySide6.QtWidgets import QInputDialog
             names = ["إبهام اليمين", "سبابة اليمين", "وسطى اليمين", "بنصر اليمين", "خنصر اليمين", "إبهام الشمال", "سبابة الشمال", "وسطى الشمال", "بنصر الشمال", "خنصر الشمال"]
-            pick, ok = QInputDialog.getItem(self, T("بصمة إصبع"), T("أي إصبع لـ «%s»؟") % e["name"], [T(x) for x in names], 1, False)
+            # 100.39.1: الأصابع المسجّلة عليها ✓، والاختيار الافتراضي أول إصبع فاضي — قبل كان دايماً «سبابة اليمين» حتى لو
+            # مسجّلة، فالجهاز يرفض التسجيل فوقها
+            fids = set(((self._meth_cache(d["id"]).get("users") or {}).get(str(e["code"])) or {}).get("fids") or [])
+            items = [("✓ " if i in fids else "") + T(x) + ((" — " + T("مسجّل")) if i in fids else "") for i, x in enumerate(names)]
+            first = next((i for i in (1, 0, 6, 5, 2, 7, 3, 8, 4, 9) if i not in fids), 1)
+            pick, ok = QInputDialog.getItem(self, T("بصمة إصبع"), T("أي إصبع لـ «%s»؟") % e["name"], items, first, False)
             if ok:
-                self._enroll_with([T(x) for x in names].index(pick))
+                i = items.index(pick)
+                if i in fids and not ask(self, "هاد الإصبع مسجّل أصلاً. بدك تمسح بصمته القديمة وتسجّلها من جديد؟"):
+                    return
+                self._enroll_with(i, replace=i in fids)
         elif kind == "face":
-            self._enroll_with(zkdevice.FACE_ID)
+            had = str(e["code"]) in set(self._meth_cache(d["id"]).get("faces") or [])
+            self._enroll_with(zkdevice.FACE_ID, replace=had)
         elif kind == "pw":
             self.on_set_password()
         else:
             self._set_card(e, d)
 
-    def _set_card(self, e, d):
+    def _set_card(self, e, d, read=None):
         from PySide6.QtWidgets import QInputDialog
-        num, ok = QInputDialog.getText(self, T("رقم الكارت"), T("رقم كارت «%s» (قرّب الكارت من القارئ أو اكتب الرقم):") % e["name"], text=str(e.get("card_no") or ""))
+        hik = (d.get("brand") or "zkteco").strip().lower() == "hikvision"
+        if hik and read is None:                     # 100.39.1: Hikvision: الجهاز نفسه بيقرأ الكارت لما الموظف يقرّبه
+            if ask(self, "قرّب كارت «%s» من قارئ الجهاز بعد ما تضغط «نعم» (خلال 30 ثانية).\nأو اضغط «لا» لتكتب الرقم بإيدك." % e["name"]):
+                self.log_box.appendPlainText("💳 «%s»: الجهاز بيستنى الكارت — قرّبه من القارئ الآن…" % d["name"])
+
+                def got(r, err):
+                    r = r or {}
+                    if err or not r.get("ok"):
+                        self.log_box.appendPlainText("❌ %s — اكتب الرقم بإيدك." % (err or r.get("msg")))
+                    else:
+                        self.log_box.appendPlainText("✅ انقرأ الكارت: %s" % r["card"])
+                    self._set_card(e, d, r.get("card") or "")
+                return run_bg(self, lambda: zkdevice.capture_card(d, 30, self.factory), got)
+        hint = T("رقم كارت «%s»:") % e["name"] if hik else T("رقم كارت «%s» (اكتب الرقم المطبوع على الكارت، أو امسحه بقارئ كروت USB):") % e["name"]
+        num, ok = QInputDialog.getText(self, T("رقم الكارت"), hint, text=str(read or e.get("card_no") or ""))
         if not ok:
             return
         num = num.strip()
         if num and not num.isdigit():
             return say(self, "رقم الكارت أرقام فقط.", True)
+        if num and not hik and int(num) > zkdevice.CARD_MAX:
+            return say(self, "رقم الكارت أطول من اللي بيقبله الجهاز.", True)
         self.repo.update_employee(e["id"], card_no=num); self.log("جهاز: كارت الموظف %s" % e["code"])
         self.log_box.appendPlainText("💳 «%s»: إرسال الكارت للجهاز…" % e["name"])
 
         def done(res, err):
-            ok_ = not err and (res or {}).get("sent")
-            self.log_box.appendPlainText("✅ تم تسجيل الكارت" if ok_ else "❌ تعذّر الإرسال: %s" % (err or "")); self.refresh()
+            r = res or {}
+            if not err and r.get("ok", bool(r.get("sent"))):
+                self.log_box.appendPlainText("✅ تم تسجيل الكارت للموظف «%s» — بيقدر يقرّبه من الجهاز للدخول والخروج من هلق" % e["name"])
+            else:
+                self.log_box.appendPlainText("❌ الكارت انحفظ بملف الموظف بس ما وصل للجهاز: %s" % (err or r.get("msg") or ""))
+            self.refresh()
         run_bg(self, lambda: zkdevice.set_device_card(self.repo, d, dict(e, card_no=num), self.factory), done)
 
     def _quick_test(self, dev):
@@ -2153,27 +2314,43 @@ class DevicesPage(Page):
             say(self, "اضغط على أيقونة الطريقة جنب الموظف بالجدول", True); return None, None
         return d, e
 
-    def _enroll_with(self, finger):
-        d, e = self._enroll_target()
+    def _enroll_with(self, finger, replace=False, target=None):
+        d, e = target or self._enroll_target()
         if not d:
             return
-        what = "الوجه" if finger == zkdevice.FACE_ID else "الإصبع"
-        self.log_box.appendPlainText("👆 «%s»: وضع تسجيل بصمة %s للموظف «%s» — اطلب منه الوقوف أمام الجهاز الآن ..." % (d["name"], what, e["name"]))
+        if getattr(self, "_enrolling", False):       # 100.39.1: ضغطتين ورا بعض كانوا يفتحوا تسجيلين على نفس الجهاز
+            return say(self, "في تسجيل شغّال هلق — استنى يخلص.", True)
+        face = finger == zkdevice.FACE_ID
+        what = "الوجه" if face else "الإصبع"
+        self._enrolling = True
+        self.log_box.appendPlainText(("🙂 «%s»: انفتحت على الجهاز شاشة تسجيل الوجه للموظف «%s» — خلّيه يوقف قدّام الكاميرا ويتبع التعليمات على الشاشة (عندك دقيقة)…"
+                                      if face else "👆 «%s»: الجهاز بوضع تسجيل الإصبع للموظف «%s» — خلّيه يحط نفس الإصبع 3 مرات حسب تعليمات الجهاز (عندك دقيقة)…")
+                                     % (d["name"], e["name"]))
         self.log("جهاز: تفعيل بصمة %s للموظف %s" % (what, e["code"]))
 
         def done(res, err):
+            self._enrolling = False
             r = res or {}
-            if err or not r.get("ok"):
+            if not err and r.get("exists"):
+                if ask(self, "هاد الإصبع مسجّل أصلاً للموظف «%s» على الجهاز. بدك تمسح بصمته القديمة وتسجّلها من جديد؟" % e["name"]):
+                    return self._enroll_with(finger, True, (d, e))
+                return self.log_box.appendPlainText("ℹ️ انلغى — البصمة القديمة بقيت زي ما هي.")
+            if not err and r.get("unknown"):
+                self.log_box.appendPlainText("⚠️ %s" % r.get("msg"))
+            elif err or not r.get("ok"):
                 self.log_box.appendPlainText("❌ تعذّر التسجيل: %s" % (err or r.get("msg") or "لم يُرصد شيء خلال المهلة"))
+                return
             else:
-                self.log_box.appendPlainText("✅ تم تسجيل بصمة %s للموظف «%s»" % (what, e["name"]))
-                c = self._meth_cache(d["id"])
-                if finger == zkdevice.FACE_ID:
-                    c["faces"] = sorted(set(c.get("faces") or []) | {str(e["code"])})
-                else:
-                    u = (c.setdefault("users", {})).setdefault(str(e["code"]), {}); u["fingers"] = int(u.get("fingers") or 0) + 1
-                self._meth_save(d["id"], c); self._fill_methods()
-        run_bg(self, lambda: zkdevice.enroll_employee(self.repo, d, e, finger, self.factory), done)
+                self.log_box.appendPlainText("✅ تم تسجيل بصمة %s للموظف «%s» — جاهز يبصم دخول/خروج من هلق" % (what, e["name"]))
+            c = self._meth_cache(d["id"])
+            if face:
+                c["faces"] = sorted(set(c.get("faces") or []) | {str(e["code"])})
+            else:
+                u = (c.setdefault("users", {})).setdefault(str(e["code"]), {})
+                fids = sorted(set(u.get("fids") or []) | {finger}); u["fids"] = fids
+                u["fingers"] = max(len(fids), int(u.get("fingers") or 0) + (0 if replace else 1))
+            self._meth_save(d["id"], c); self._fill_methods()
+        run_bg(self, lambda: zkdevice.enroll_employee(self.repo, d, e, finger, self.factory, replace=replace), done)
 
     def on_enroll_finger(self):
         self._enroll_with(0)
@@ -2186,16 +2363,30 @@ class DevicesPage(Page):
         if not d:
             return
         from PySide6.QtWidgets import QInputDialog
-        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
+        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام، لحد 8 خانات) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
         if not ok or not pw.strip():
             return
+        pw = pw.strip()
+        if not (pw.isdigit() and len(pw) <= 8):
+            return say(self, "كلمة مرور الجهاز أرقام فقط وبحد أقصى 8 خانات.", True)
+        # 100.39.1: الكلمة مخفية وهي بتنكتب، فمنطلب كتابتها مرة ثانية — غلطة بحرف كانت تقفل الموظف برّا
+        pw2, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("اكتب كلمة المرور مرة ثانية للتأكيد:"), QLineEdit.Password)
+        if not ok:
+            return
+        if pw2.strip() != pw:
+            return say(self, "الكلمتين مش متطابقتين — ما انبعث شي للجهاز.", True)
         self.log("جهاز: ضبط كلمة مرور للموظف %s" % e["code"])
 
         def done(res, err):
             r = res or {}
             ok = not err and r.get("ok")
-            self.log_box.appendPlainText("✅ ضُبطت كلمة مرور الجهاز للموظف «%s»" % e["name"] if ok else "❌ تعذّر ضبط كلمة المرور: %s" % (err or r.get("msg")))
-        run_bg(self, lambda: zkdevice.set_device_password(self.repo, d, e, pw.strip(), self.factory), done)
+            if ok:
+                self.log_box.appendPlainText("✅ ضُبطت كلمة مرور الجهاز للموظف «%s».\n   على الجهاز: بيكتب رقمه «%s» وبيضغط OK، والجهاز بيطلب منه كلمة المرور." % (e["name"], e["code"]))
+                c = self._meth_cache(d["id"]); u = (c.setdefault("users", {})).setdefault(str(e["code"]), {}); u["pw"] = True
+                self._meth_save(d["id"], c); self._fill_methods()
+            else:
+                self.log_box.appendPlainText("❌ تعذّر ضبط كلمة المرور: %s" % (err or r.get("msg")))
+        run_bg(self, lambda: zkdevice.set_device_password(self.repo, d, e, pw, self.factory), done)
 
 
 class PushUsersDialog(QDialog):
@@ -2208,7 +2399,7 @@ class PushUsersDialog(QDialog):
         self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.textChanged.connect(self._filter); b.addWidget(self.q)
         self.all = QCheckBox(T("تحديد الكل")); self.all.setChecked(True); self.all.toggled.connect(self._toggle_all); b.addWidget(self.all)
         self.lst = QListWidget(); b.addWidget(self.lst, 1)
-        for e in repo.employees():
+        for e in repo.emp_brief():               # 100.39.1
             it = QListWidgetItem("%s — %s" % (e["code"], e["name"])); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked); it.setData(Qt.UserRole, e["code"]); self.lst.addItem(it)
         self.cnt = QLabel(""); b.addWidget(self.cnt); self.lst.itemChanged.connect(lambda *_: self._count()); self._count()
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); b.addWidget(bb)
@@ -2240,7 +2431,7 @@ class EnrollDialog(QDialog):
     def __init__(self, repo):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("تفعيل بصمة لموظف")); f = rtl_form(QFormLayout(self))
         f.addRow(dialog_header(T("تفعيل بصمة لموظف"), "finger", "#2563EB", "#DBEAFE"))
-        self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"]) for e in repo.employees()]
+        self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"]) for e in repo.emp_brief()]
         f.addRow(T("الموظف"), self.emp)
         note = QLabel(T("بعد الضغط «موافق» يدخل جهاز البصمة بوضع تسجيل إصبع جديد لهذا الموظف مباشرة — اطلب منه الوقوف عند الجهاز فوراً ووضع إصبعه (عادة 3 مرات) حسب تعليمات الجهاز."))
         note.setWordWrap(True); f.addRow(note)
@@ -2263,7 +2454,7 @@ class ManualPunchDialog(QDialog):
     def __init__(self, repo):
         super().__init__(); self.repo = repo; self.setWindowTitle(T("إضافة بصمة يدوية")); f = rtl_form(QFormLayout(self))
         f.addRow(dialog_header(T("إضافة بصمة يدوية"), "finger", "#0ea5e9", "#2563EB"))
-        self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.employees()]
+        self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["code"]) for e in repo.emp_brief()]
         self.d = QDateEdit(QDate.currentDate()); self.d.setCalendarPopup(True); self.d.setDisplayFormat("yyyy-MM-dd")
         self.t = QTimeEdit(QTime.currentTime()); self.t.setLayoutDirection(Qt.LeftToRight); self.t.setDisplayFormat("HH:mm")
         from .. import punchkinds as _PK
@@ -2376,8 +2567,8 @@ class ReportsPage(Page):
         return h, d
 
     def _fill_emps(self):
-        cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem("كل الموظفين (ملخص)", None)
-        [self.e.addItem("%s — %s" % (x["code"], x["name"]), x["id"]) for x in self.repo.employees()]; self.e.setCurrentIndex(max(self.e.findData(cur), 0)); self.e.blockSignals(False)
+        cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem(T("كل الموظفين (ملخص)"), None)
+        [self.e.addItem("%s — %s" % (x["code"], x["name"]), x["id"]) for x in self.repo.emp_brief()]; self.e.setCurrentIndex(max(self.e.findData(cur), 0)); self.e.blockSignals(False)
 
     def manual(self):
         if self.need("punch.manual") and ManualPunchDialog(self.repo).exec() == QDialog.Accepted:
@@ -2412,9 +2603,9 @@ class ReportsPage(Page):
             sched = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
             here = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
             pdays = max(1, tot["present"]); n_abs = sum(1 for x in res if x["s"]["absent"])
-            vals = (("%.1f%%" % (100.0 * here / sched if sched else 0), "%d يوم حضور" % tot["present"]), ("%d" % tot["absent"], "موزعة على %d موظفاً" % n_abs),
-                    ("%d مرة" % tot["late_days"], "بمجموع %.1f ساعة" % (tot["late_min"] / 60.0)), ("{:,.0f}".format(tot["hours"]), "متوسط %.1f س يومياً" % (tot["hours"] / pdays)),
-                    ("%g س" % round(tot["ot"]), "%d موظف" % sum(1 for x in res if x["s"]["ot"])))
+            vals = (("%.1f%%" % (100.0 * here / sched if sched else 0), T("%d يوم حضور") % tot["present"]), ("%d" % tot["absent"], T("موزعة على %d موظفاً") % n_abs),
+                    (T("%d مرة") % tot["late_days"], T("بمجموع %.1f ساعة") % (tot["late_min"] / 60.0)), ("{:,.0f}".format(tot["hours"]), T("متوسط %.1f س يومياً") % (tot["hours"] / pdays)),
+                    (T("%g س") % round(tot["ot"]), T("%d موظف") % sum(1 for x in res if x["s"]["ot"])))
             for c, (big, sub) in zip(self.c, vals):
                 c.big.setText(big); c.sub.setText(sub)
             ndays = len(res[0]["rows"]) if res else 0; daily = []
@@ -2440,7 +2631,7 @@ class ReportsPage(Page):
                 self.t.setColumnCount(len(det["headers"])); self.t.setHorizontalHeaderLabels([T(x) for x in det["headers"]])
                 fill(self.t, det["rows"], [STATUS_COL.get(k) for k in det["kinds"]]); self.cur_rows = (det["headers"], det["rows"])
             else:
-                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels(self.SUM_H)
+                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels([T(h) for h in self.SUM_H])
                 data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
                 fill(self.t, data); self.cur_rows = (self.SUM_H, data); self._filter()
                 # عمود «الالتزام» كشريط (للعرض فقط؛ الطباعة والتصدير بنفس الأعمدة السابقة)

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QDateEdit, QGridLayout, QHBoxLayout, Q
                                QSpinBox, QTableWidgetItem, QWidget)
 
 from .. import analytics, assistant, roster
-from ..i18n import T
+from ..i18n import T, get_lang
 from .extra_pages import BarChart
 from .netdiag_page import _Kpi, _table
 from .pages import Page, ask, icon_btn, run_bg, say
@@ -36,7 +36,7 @@ class HeatMap(QWidget):
             p.setPen(QColor("#475569")); p.drawText(QRectF(r.x() + 10 + j * cw, r.y() + 6, cw, 18), Qt.AlignCenter, "%02d:00" % h)
         for i, wd in enumerate(order):
             y = r.y() + th + i * ch
-            p.setPen(QColor("#0F172A")); p.drawText(QRectF(r.right() - lw, y, lw - 10, ch), Qt.AlignVCenter | Qt.AlignRight, DAYS7[wd])
+            p.setPen(QColor("#0F172A")); p.drawText(QRectF(r.right() - lw, y, lw - 10, ch), Qt.AlignVCenter | Qt.AlignRight, T(DAYS7[wd]))
             for j, h in enumerate(hours):
                 v = self.data.get("%d:%d" % (wd, h), 0); a = v / top
                 c = QColor(int(254 - 64 * a), int(243 - 200 * a), int(199 - 160 * a)) if v else QColor("#F8FAFC")
@@ -47,14 +47,27 @@ class HeatMap(QWidget):
 
 
 def _fill(t, rows):
-    t.setRowCount(len(rows))
-    for i, row in enumerate(rows):
-        for j, v in enumerate(row):
-            it = QTableWidgetItem(str(v)); it.setTextAlignment(Qt.AlignCenter); t.setItem(i, j, it)
+    # 100.39.1: أعمدة «على قد المحتوى» كانت تنحسب من جديد مع كل خلية (1100 خلية = ~0.7 ثانية تعليق) — منوقفها لحد ما نخلص
+    from PySide6.QtWidgets import QHeaderView
+    h = t.horizontalHeader()
+    auto = [j for j in range(t.columnCount()) if h.sectionResizeMode(j) == QHeaderView.ResizeToContents]
+    for j in auto:
+        h.setSectionResizeMode(j, QHeaderView.Interactive)
+    t.setUpdatesEnabled(False)
+    try:
+        t.setRowCount(len(rows))
+        for i, row in enumerate(rows):
+            for j, v in enumerate(row):
+                it = QTableWidgetItem(str(v)); it.setTextAlignment(Qt.AlignCenter); t.setItem(i, j, it)
+    finally:
+        for j in auto:
+            h.setSectionResizeMode(j, QHeaderView.ResizeToContents)
+        t.setUpdatesEnabled(True)
 
 
 # ============================================================ التحليلات التنبؤية
 class PredictPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "التحليلات التنبؤية", "توقّع الإضافي وتكلفته، أوقات التأخير، والموظفين بخطر الاستقالة — من بيانات البصمة نفسها")
         h = QHBoxLayout()
@@ -94,20 +107,20 @@ class PredictPage(Page):
             self.gen.setText(T("تعذّر الحساب: %s") % err); return
         cur = self.repo.setting("currency_symbol", "") or "₪"
         prev = a["compliance_prev"]
-        diff = ("%+.1f عن الشهر الماضي" % (a["compliance"] - prev)) if prev is not None else ""
+        diff = (T("%+.1f عن الشهر الماضي") % (a["compliance"] - prev)) if prev is not None else ""
         self.k_comp.put("%.1f%%" % a["compliance"], diff, "ok" if a["compliance"] >= 90 else "warn" if a["compliance"] >= 75 else "bad")
-        self.k_ot.put("%.0f س" % a["ot_hours"], "%s %s" % ("{:,.0f}".format(a["ot_cost"]), cur))
+        self.k_ot.put(T("%.0f س") % a["ot_hours"], "%s %s" % ("{:,.0f}".format(a["ot_cost"]), cur))
         f = a["forecast"]
-        self.k_fc.put("{:,.0f} {}".format(f["end_cost"], cur), "%.0f ساعة · الاتجاه %+.0f%%" % (f["end_hours"], f.get("trend_pct", 0)), "warn" if f.get("trend_pct", 0) > 15 else "info")
+        self.k_fc.put("{:,.0f} {}".format(f["end_cost"], cur), T("%.0f ساعة · الاتجاه %+.0f%%") % (f["end_hours"], f.get("trend_pct", 0)), "warn" if f.get("trend_pct", 0) > 15 else "info")
         hi = [r for r in a["risk"] if r["score"] >= 60]
-        self.k_risk.put(str(len(a["risk"])), "%d بخطر عالٍ" % len(hi), "bad" if hi else "ok")
+        self.k_risk.put(str(len(a["risk"])), T("%d بخطر عالٍ") % len(hi), "bad" if hi else "ok")
         self.heat.set_data(a["heatmap"])
         bars = [(h["month"][2:], round(h["ot_cost"])) for h in sorted(a["history"], key=lambda h: h["month"])]
         bars.append((T("الحالي*"), round(f["end_cost"])))
         bars += [(T("+%d") % (i + 1), round(x)) for i, x in enumerate(f["next"])]
         self.bars.set_data(bars)
         _fill(self.t_late, [(r["name"], r["late_n"], "%.1f" % (r["late_min"] / 60.0), "{:,.0f}".format(r.get("late_cost", 0))) for r in a["top_late"]])
-        _fill(self.t_risk, [(r["name"], "%s %d%%" % (r["level"], r["score"]), "، ".join(r["why"])) for r in a["risk"]])
+        _fill(self.t_risk, [(r["name"], "%s %d%%" % (T("متوسطة" if r["level"] == "متوسط" else r["level"]), r["score"]), (", " if get_lang() == "en" else "، ").join(T(x) for x in r["why"])) for r in a["risk"]])
         self.gen.setText(T("آخر حساب: %s") % a["generated"])
 
 
@@ -160,7 +173,7 @@ class RosterPage(Page):
 
     def _render(self, names, grid, days, shift_names):
         cols = self._colors()
-        self.grid.setHorizontalHeaderLabels([T("الموظف")] + ["%s\n%s" % (DAYS7[date.fromisoformat(d).weekday()], d[5:]) for d in days])
+        self.grid.setHorizontalHeaderLabels([T("الموظف")] + ["%s\n%s" % (T(DAYS7[date.fromisoformat(d).weekday()]), d[5:]) for d in days])
         rows = sorted(grid.items(), key=lambda kv: names.get(kv[0], ""))
         self.grid.setRowCount(len(rows))
         for i, (eid, g) in enumerate(rows):
@@ -179,7 +192,7 @@ class RosterPage(Page):
     def show_saved(self):
         days = [d.isoformat() for d in self._week()]
         rm = self.repo.roster_map(days[0], days[-1])
-        names = {e["id"]: e.get("name_ar") or e.get("name", "") for e in self.repo.employees()}
+        names = {e["id"]: e.get("name_ar") or e.get("name", "") for e in self.repo.emp_brief()}     # 100.39.1
         sh = {s["id"]: s["name"] for s in self.repo.shifts()}
         self._render(names, {eid: rm.get(eid, {}) for eid in names}, days, sh)
         self.foot.setText(T("الجدول المعتمد لهذا الأسبوع: %d خانة. اضغط «توزيع تلقائي» لاقتراح جدول جديد.") % sum(len(v) for v in rm.values()))
@@ -200,18 +213,31 @@ class RosterPage(Page):
         self.foot.setText(T("هذا اقتراح — راجعه ثم اضغط «اعتماد الجدول». الحضور والتأخير والرواتب ستُحسب حسبه."))
 
     def apply(self):
-        if not self.plan:
+        """100.39.1: الاعتماد بخيط خلفي (الزر معطّل ورسالة «جاري الاعتماد») — كان يجمّد الشاشة دقائق على سيرفر بعيد."""
+        if not self.plan or getattr(self, "_applying", False):
             return
-        try:
-            n = roster.apply(self.repo, self.plan)
-        except ValueError as ex:
-            return say(self, str(ex), True, "الجدول الذكي")
-        try:
-            self.repo.audit(getattr(self.repo, "user", "") or "", "اعتماد جدول أسبوع %s (%d خانة)" % (self.plan["days"][0], n))
-        except Exception:
-            pass
-        self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
-        say(self, T("تم اعتماد الجدول ✔"), False, "الجدول الذكي"); self.show_saved()
+        plan = self.plan
+        self._applying = True; self.apply_b.setEnabled(False)
+        self.foot.setText("⏳ " + T("جاري اعتماد الجدول وحفظه… لحظات"))
+
+        def work():
+            return roster.apply(self.repo, plan)
+
+        def done(n, err):
+            self._applying = False
+            if err is not None:
+                self.apply_b.setEnabled(self.plan is not None)
+                self.foot.setText("")
+                if isinstance(err, ValueError):
+                    return say(self, str(err), True, "الجدول الذكي")
+                return say(self, T("ما زبط حفظ الجدول: %s") % str(err)[:200], True, "الجدول الذكي")
+            try:
+                self.repo.audit(getattr(self.repo, "user", "") or "", "اعتماد جدول أسبوع %s (%d خانة)" % (plan["days"][0], n))
+            except Exception:
+                pass
+            self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
+            say(self, T("تم اعتماد الجدول ✔"), False, "الجدول الذكي"); self.show_saved()
+        run_bg(self, work, done)
 
     def clear(self):
         days = [d.isoformat() for d in self._week()]
@@ -318,7 +344,7 @@ class ESignPage(Page):
         ec, ecv = _card("الموظفون", "اختر واحداً أو أكثر")
         self.emps = QListWidget(); self.emps.setSelectionMode(QAbstractItemView.MultiSelection)
         from PySide6.QtWidgets import QListWidgetItem
-        for e in repo.employees():
+        for e in repo.emp_brief():               # 100.39.1
             it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name_ar") or e.get("name", ""))); it.setData(Qt.UserRole, e["id"]); self.emps.addItem(it)
         ecv.addWidget(self.emps); ecv.addWidget(icon_btn("إرسال للتوقيع ✍", self.send, "upload", "", ""))
         g.addWidget(ec, 2); self.v.addLayout(g)

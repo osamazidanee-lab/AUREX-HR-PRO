@@ -5,6 +5,7 @@
 الاستعمال: من zkdesk import i18n ثم i18n.T("النص العربي الأصلي") في أي مكان بدل كتابة النص مباشرة.
 """
 import os
+import time as _time
 
 _PATH = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "lang.txt")
 
@@ -15,8 +16,7 @@ _LANG = [None, None, 0.0]          # (المسار، اللغة، وقت الق�
 def get_lang():
     """100.30.1: T() تستدعيها لكل خلية جدول (35 ألف مرة لجدول 5000 صف) وكانت تفتح ملف اللغة كل مرة —
     تُحفظ ثانيتين (وتُحدَّث فوراً مع set_lang)."""
-    import time as _t
-    now = _t.monotonic()
+    now = _time.monotonic()                  # 100.39.1: بلا import داخل الدالة (تنادى لكل خلية جدول)
     if _LANG[0] == _PATH and now - _LANG[2] < 2.0:
         return _LANG[1]
     try:
@@ -349,7 +349,8 @@ def install_auto(app):
     if get_lang() != "en":
         return None
     from PySide6.QtCore import QEvent, QObject
-    from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QTabBar, QTableWidget, QWidget)
+    from PySide6.QtWidgets import (QAbstractButton, QComboBox, QDoubleSpinBox, QGroupBox, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QSpinBox, QTabBar, QTableWidget,
+                                   QWidget)
 
     class _Auto(QObject):
         def eventFilter(self, obj, ev):
@@ -366,6 +367,8 @@ def install_auto(app):
             setter(n)
 
     def fix(w):
+        if w.property("no_tr"):                              # 100.39.1: نص مش للترجمة (أول حرف من اسم المستخدم «م» كان يطلع «#»)
+            return
         if w.isWindow():
             setif(w.windowTitle, w.setWindowTitle)
         setif(w.toolTip, w.setToolTip)
@@ -378,6 +381,8 @@ def install_auto(app):
             setif(w.title, w.setTitle)
         elif isinstance(w, (QLineEdit, QPlainTextEdit)):
             setif(w.placeholderText, w.setPlaceholderText)
+        elif isinstance(w, (QSpinBox, QDoubleSpinBox)):          # 100.39.1: لاحقة/بادئة الأرقام («30 دقيقة»، «0 يوم»)
+            setif(w.suffix, w.setSuffix); setif(w.prefix, w.setPrefix); setif(w.specialValueText, w.setSpecialValueText)
         elif isinstance(w, QComboBox):
             for i in range(w.count()):
                 n = tr(w.itemText(i))

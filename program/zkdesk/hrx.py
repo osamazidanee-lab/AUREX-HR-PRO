@@ -259,6 +259,17 @@ def week_pay(repo, emp, start, today=None):
     dflt, fn = c["dflt"], A.ctx_resolver(c, emp)
     punches = [p["ts"] for p in repo.punches(c["p_from"], c["p_to"]) if p["code"] == emp["code"]]
     rows, s = A.range_rows(fn, punches, start, end, c["hol"], today, c["lm"].get(emp["id"]), c["em"].get(emp["id"]))
+    # 100.39.1: نفس كشف الرواتب: الإضافي غير المعتمد ما بيندفع، والراتب حسب سجل الزيادات وقت هالأسبوع
+    from . import otreq
+    act = otreq.active_fn(repo)
+    if act is not None:
+        otreq.apply(rows, s, otreq.approved_map(repo, start.isoformat(), end.isoformat(), emp["id"]).get(emp["id"]), act)
+    emp = dict(emp)
+    try:
+        field = "hourly_rate" if emp.get("salary_type") == "hourly" else "base_salary"
+        emp[field] = repo.salary_at(emp, start, end)
+    except Exception:
+        pass
     weekly = {**emp, "base_salary": float(emp.get("base_salary") or 0) * 12 / 52, "allowances": float(emp.get("allowances") or 0) * 12 / 52}
     shift = next((fn(start + timedelta(days=i)) for i in range(7) if fn(start + timedelta(days=i))), dflt)
     return {"emp": emp, "start": start.isoformat(), "end": end.isoformat(), "rows": rows, "s": s, "pay": A.payroll(weekly, shift, s)}

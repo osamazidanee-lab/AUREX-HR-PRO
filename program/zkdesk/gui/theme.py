@@ -1,5 +1,5 @@
 """مظهر زجاجي (Glassmorphism) + أيقونات مرسومة بالكود (بلا ملفات خارجية)."""
-import os, tempfile
+import os, re, tempfile
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, Qt
 from PySide6.QtGui import QBrush, QColor, QIcon, QLinearGradient, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtWidgets import QWidget
@@ -398,6 +398,15 @@ def lux(name, size=44, colors=None):
     return QIcon(pm)
 
 
+def lux_pad(name, size=20, pad=3):
+    """100.39.1: نفس lux بس بهامش شفاف يمين ويسار — Qt بيلزق الأيقونة بالنص (4px بس)، فالهامش بيبعدها شوي
+    بدون ما نغيّر نص الزر. حجم الأيقونة لازم يكون QSize(size + 2*pad, size)."""
+    src = lux(name, size).pixmap(size * 2, size * 2)
+    pm = QPixmap((size + 2 * pad) * 2, size * 2); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.drawPixmap(pad * 2, 0, src); p.end()
+    return QIcon(pm)
+
+
 def soft(name, size=30, color=None):
     """100.28.0 — أيقونة «ناعمة» خفيفة للقوائم المنسدلة: دائرة بلون هادئ شفاف ورمز بخط رفيع بنفس اللون."""
     col = QColor(color or ICON_COLORS.get(name, BLUE)[1]); s = size * 2
@@ -436,8 +445,8 @@ QWidget#page QPushButton { background: #EFF6FF; color: #1D4ED8; border: 1px soli
 QWidget#page QPushButton:hover { background: #DBEAFE; }
 QWidget#page QPushButton#primary { background: #2563EB; color: #ffffff; border-color: #2563EB; }
 QWidget#page QPushButton#primary:hover { background: #1D4ED8; }
-QWidget#page QPushButton[role="file"] { background: #059669; color: #ffffff; border-color: #059669; }
-QWidget#page QPushButton[role="file"]:hover { background: #047857; }
+QWidget#page QPushButton[role="file"] { background: #047857; color: #ffffff; border-color: #047857; }
+QWidget#page QPushButton[role="file"]:hover { background: #065F46; }
 QWidget#page QPushButton[role="danger"] { background: #E11D48; color: #ffffff; border-color: #E11D48; }
 QWidget#page QPushButton[role="danger"]:hover { background: #BE123C; }
 QWidget#page QPushButton:disabled { background: #E2E8F0; color: #94A3B8; border-color: #E2E8F0; }
@@ -525,11 +534,32 @@ ROYAL = (("#2563EB", "#1B2A5E"), ("#2563eb", "#1B2A5E"), ("#1D4ED8", "#0B1430"),
          ("rgba(37, 99, 235,", "rgba(27, 42, 94,"), ("rgba(37,99,235,", "rgba(27,42,94,"))
 
 
+# 100.39.1: الرمادي الباهت للنصوص الثانوية كان تباينه 2.5–3.7 فوق الأبيض (ما بينقرأ منيح) — بنغمّقه شوي
+# بنفس درجته (≥ 4.5:1 فوق الأبيض والبيج) بكل خصائص «color:» بس، مش الخلفيات والحدود ولا حالة «معطّل».
+MUTED_FIX = {"#8a8fa3": "#5F6479", "#8a93ad": "#5D6683", "#9aa3bd": "#646E8C", "#7a84a3": "#5B6585",
+             "#9aa0b5": "#636A84", "#94a3b8": "#5A6A80", "#a0aec0": "#5A6A80", "#9ca3af": "#6B7280",
+             "#64748b": "#5A6A80"}
+_MUTED_RE = re.compile(r"(?<![\w-])(color\s*:\s*)(#[0-9a-fA-F]{6})\b")
+_RULE_RE = re.compile(r"([^{}]*)\{([^{}]*)\}")
+
+
+def legible(css):
+    """100.39.1: يغمّق ألوان النص الرمادية الباهتة (MUTED_FIX) — القواعد «:disabled» بتضل باهتة عن قصد."""
+    if "color" not in css:
+        return css
+
+    def body(b):
+        return _MUTED_RE.sub(lambda m: m.group(1) + MUTED_FIX.get(m.group(2).lower(), m.group(2)), b)
+    if "{" not in css:
+        return body(css)
+    return _RULE_RE.sub(lambda m: m.group(0) if ":disabled" in m.group(1) else m.group(1) + "{" + body(m.group(2)) + "}", css)
+
+
 def royal(qss):
     """يحوّل ألوان الهوية القديمة (أزرق/بنفسجي) إلى الكحلي الملكي والذهبي."""
     for a, b in ROYAL:
         qss = qss.replace(a, b)
-    return qss
+    return legible(qss)
 
 
 ROYAL_QSS = """
@@ -576,7 +606,7 @@ QFrame#navheader { background: transparent; border: none; border-radius: 0; }
 QFrame#navheader QLabel#title { color: #0B1430; font-weight: 900; }
 QFrame#navheader QLabel#hint { color: #8A6D1F; font-weight: 700; }
 QFrame#navheader QLabel#greet { color: #0B1430; font-size: 19px; font-weight: 900; }
-QFrame#navheader QLabel#greetsub { color: #7A84A3; font-size: 11px; }
+QFrame#navheader QLabel#greetsub { color: #343C55; font-size: 11px; }
 QFrame#navheader QLabel#clock { color: #0B1430; }
 QFrame#navheader QLabel#date { color: #8A6D1F; }
 QFrame#navheader QPushButton#netbtn, QFrame#navheader QPushButton#iconbtn, QFrame#navheader QToolButton, QFrame#navheader QPushButton#menubtn {
@@ -613,14 +643,14 @@ QFrame#homecard QLabel#cardtitle { color: #0B1430; font-size: 15px; font-weight:
 QFrame#homecard QLabel#cardtag { color: #0B1430; font-size: 10px; font-weight: 900; border-radius: 9px; padding: 1px 8px;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3D98B, stop:1 #D4AF37); }
 QFrame#homecard QLabel#cardbig { color: #0B1430; font-size: 38px; font-weight: 900; }
-QFrame#homecard QLabel#cardmuted { color: #7A84A3; font-size: 11px; }
+QFrame#homecard QLabel#cardmuted { color: #414A66; font-size: 11px; }
 QFrame#homecard QLabel#cardrow { color: #26314F; font-size: 12px; }
-QFrame#homecard QLabel#cardempty { color: #9AA3BD; font-size: 12px; }
+QFrame#homecard QLabel#cardempty { color: #464F6C; font-size: 12px; }
 QFrame#homecard QPushButton#cardbtn { background: #0B1430; color: #F3D98B; border: none; border-radius: 11px; padding: 6px 12px; font-size: 12px; font-weight: 800; }
 QFrame#homecard QPushButton#cardbtn:hover { background: #1B2A5E; }
 QFrame#homecard QPushButton#cardlink { background: #FFFFFF; color: #8A6D1F; border: 1px solid #ECD9A2; border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 800; }
 QFrame#footbar2 { background: transparent; border: none; }
-QFrame#footbar2 QLabel { color: #8A93AD; font-size: 11px; background: transparent; }
+QFrame#footbar2 QLabel { color: #3E4762; font-size: 11px; background: transparent; }
 /* ===== 100.29.0 — التصميم المعتمد الثاني: مجموعة أزرار الرأس، تبويبات بأيقونات ذهبية، قوائم منسدلة أكبر ===== */
 QFrame#navheader QFrame#hdrgroup { background: #FFFFFF; border: 1px solid #E6E9F2; border-radius: 18px; }
 QFrame#navrow QToolButton#navtab { padding: 5px 14px 5px 8px; font-size: 14px; }
@@ -794,6 +824,21 @@ def ink(color):
     return c(color, "text")
 
 
+def fit(color, bg="#FFFFFF", need=4.5):
+    """100.39.1: لون نص مقروء فوق bg بنفس درجة color (بيغمق/بيفتح لحد تباين need)."""
+    return darkmap.fit(color, bg, need)
+
+
+def solid(color, need=4.5):
+    """100.39.1: (خلفية، نص) لزر ملوّن: أبيض فوق اللون لو مقروء، أو كحلي فوقه لو اللون فاتح (برتقالي/أصفر)،
+    وإلا نفس الدرجة أغمق شوي تحت نص أبيض."""
+    if darkmap.ratio("#FFFFFF", color) >= need:
+        return color, "#FFFFFF"
+    if darkmap.ratio("#0B1430", color) >= 7:
+        return color, "#0B1430"
+    return darkmap.fit(color, "#FFFFFF", need), "#FFFFFF"
+
+
 _CONV = {}
 _BUSY = [False]
 
@@ -836,14 +881,99 @@ def _restyle(w):
             _BUSY[0] = False
 
 
+# 100.39.1: كان في 3 مُرشّحات أحداث بايثون على مستوى البرنامج (الألوان، شريط التمرير، خمول المستخدم) — كل حدث بكل
+# عنصر كان يعبر لبايثون 3 مرات (نافذة «تعديل موظف» لحالها ~80 ألف حدث ≈ ثانية تعليق). هلق مُرشّح واحد بيوزّع.
+_STYLE_EV = frozenset((QEvent.Polish, QEvent.StyleChange, QEvent.Show))
+_ACT_EV = frozenset((QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.MouseMove))
+_SHOW = QEvent.Show
+_ON_SHOW = []            # scrollfx: يركّب زر «للأعلى» على QScrollArea أول ما تظهر
+_ACTIVITY = []           # نوافذ رئيسية بدها تعرف إن المستخدم نشط (قفل الخمول) — مراجع ضعيفة
+
+
+def on_activity(fn):
+    """يسجّل دالة تنادى مع كل ضغطة/حركة (بدل ما كل نافذة تركّب مُرشّحها على البرنامج كله)."""
+    import weakref
+    try:
+        ref = weakref.WeakMethod(fn)
+    except TypeError:
+        ref = (lambda f=fn: f)
+    _ACTIVITY.append(ref)
+
+
 class _Restyler(QObject):
     def eventFilter(self, obj, e):
-        if e.type() in (QEvent.Polish, QEvent.StyleChange, QEvent.Show) and isinstance(obj, QWidget):
-            _restyle(obj)
+        t = e.type()
+        if t in _STYLE_EV:
+            if isinstance(obj, QWidget):
+                _restyle(obj)
+                if t is _SHOW and _ON_SHOW:
+                    for f in _ON_SHOW:
+                        f(obj)
+        elif t in _ACT_EV and _ACTIVITY:
+            dead = False
+            for ref in _ACTIVITY:
+                f = ref()
+                if f is None:
+                    dead = True
+                    continue
+                try:
+                    f()
+                except RuntimeError:              # نافذة انحذفت من Qt
+                    dead = True
+            if dead:
+                _ACTIVITY[:] = [r for r in _ACTIVITY if r() is not None]
         return False
 
 
 _FILTER = []
+_BULK = [0]
+
+
+class bulk:
+    """100.39.1: بناء شاشة كبيرة (صفحة، نافذة تعديل موظف) بيولّد عشرات آلاف الأحداث الداخلية (إضافة عنصر، تغيير أب...)
+    وكل حدث كان يعبر لبايثون عبر المُرشّح. خلال البناء بنشيل المُرشّح، وبعده بنلوّن الشجرة كلها مرة وحدة (restyle_tree).
+    العناصر لسا مش ظاهرة وقت البناء، فحدث Show (زر «للأعلى»، الألوان) بيوصل عادي بعد ما يرجع المُرشّح."""
+    def __enter__(self):
+        if _BULK[0] == 0 and _FILTER:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                app.removeEventFilter(_FILTER[0])
+        _BULK[0] += 1
+        return self
+
+    def __exit__(self, *exc):
+        _BULK[0] -= 1
+        if _BULK[0] == 0 and _FILTER:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                app.installEventFilter(_FILTER[0])
+        return False
+
+
+def restyle_tree(root):
+    """يطبّق تحويل الأنماط المضمّنة على عنصر وكل أولاده (بعد بناء تحت bulk)."""
+    if root is None or not _FILTER or _BULK[0]:
+        return
+    try:
+        for w in [root] + root.findChildren(QWidget):
+            if w.styleSheet():
+                _restyle(w)
+    except RuntimeError:
+        pass
+
+
+def bulk_init(f):
+    """مزخرف لـ __init__ نوافذ كبيرة: البناء تحت bulk ثم تلوين الشجرة مرة وحدة."""
+    import functools
+
+    @functools.wraps(f)
+    def g(self, *a, **k):
+        with bulk():
+            f(self, *a, **k)
+        restyle_tree(self)
+    return g
 
 
 def _palette(app, dark):

@@ -4,7 +4,7 @@ from datetime import datetime
 from PySide6.QtCore import QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import (QGridLayout, QStackedWidget, QCheckBox, QFileDialog, QFormLayout, QFrame, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTextBrowser, QSizePolicy, QTableWidgetItem, QVBoxLayout, QWidget)
 from .. import backup, dbpass, selfupdate
 from . import guide
 from . import pages
@@ -156,7 +156,7 @@ class BackupPage(Page):
         self.lst.clear(); self.paths = []
         for name, ts, kb, fp in backup.list_backups():
             self.lst.addItem("%s     %s     %d KB" % (name, ts, kb)); self.paths.append(fp)
-        self.where.setText("المجلد: " + backup.backup_dir())
+        self.where.setText(T("المجلد: ") + backup.backup_dir())
         d = backup.backup_dir()
         self.dirlbl.setText(d + ("   ☁️ (مجلد سحابة متزامن)" if backup.is_cloud_synced(d) else ""))
 
@@ -346,9 +346,9 @@ class AutoPage(Page):
         self.sync.setValue(int(self.repo.num_setting("sync_min", 0)) or _au.DEFAULT_MIN)
         self._fill_states()
         self.ts_on.setChecked(self.repo.setting("time_sync_on", "0") == "1"); self.ts_at.setTime(QTime.fromString(self.repo.setting("time_sync_at", "06:00") or "06:00", "HH:mm"))
-        self.ts_status.setText(self.repo.setting("time_sync_status", "") or "يمنع انحراف ساعة جهاز البصمة الذي يسبب تأخيراً وهمياً أو حضوراً مبكراً خاطئاً.")
+        self.ts_status.setText(T(self.repo.setting("time_sync_status", "") or "يمنع انحراف ساعة جهاز البصمة الذي يسبب تأخيراً وهمياً أو حضوراً مبكراً خاطئاً."))
         e = self.repo.setting("tg_last_error", ""); self.err.setText(("⚠️ آخر خطأ: " + e) if e else "")
-        self.status.setText(self.repo.setting("sync_status", "لم يُنفّذ بعد"))
+        self.status.setText(T(self.repo.setting("sync_status", "لم يُنفّذ بعد")))
         self._fill_devices()
 
     def _tab(self, k):
@@ -363,7 +363,7 @@ class AutoPage(Page):
         self.st_t = make_table(["الحركة", "رقمها على الجهاز", "اليوم"]); self.st_t.verticalHeader().setDefaultSectionSize(46); self.st_t.setShowGrid(False)
         self.st_t.setRowCount(len(PK.STATES)); self.st_spin = {}
         for i, (val, name, code) in enumerate(PK.STATES):
-            it = QTableWidgetItem("●  " + name); it.setForeground(QColor(PK.KIND_COL.get(code, "#334155"))); self.st_t.setItem(i, 0, it)
+            it = QTableWidgetItem("●  " + T(name)); it.setForeground(QColor(PK.KIND_COL.get(code, "#334155"))); self.st_t.setItem(i, 0, it)
             sp = QSpinBox(); sp.setRange(0, 255); sp.setProperty("perm", "automation"); sp.setToolTip("الرقم الذي يرسله الجهاز لهذه الحركة")
             self.st_t.setCellWidget(i, 1, sp); self.st_spin[val] = sp
             n_ = QTableWidgetItem("0"); n_.setTextAlignment(Qt.AlignCenter); f_ = n_.font(); f_.setBold(True); n_.setFont(f_)
@@ -426,7 +426,7 @@ class AutoPage(Page):
             b_ = QPushButton(T("سحب الآن")); b_.setProperty("perm", "automation"); b_.clicked.connect(lambda _=False, x=d: self._pull_one(x)); self.dev_t.setCellWidget(i, 6, b_)
         own = sum(1 for d in devs if int(d.get("sync_min") or 0) > 0)
         soon = sorted(x for x in nxts if ":" in x)
-        self.h_devs.big.setText(str(len(devs))); self.h_every.big.setText(("%d د" % mins if mins else "معطّل") + (" +%d خاص" % own if own else ""))
+        self.h_devs.big.setText(str(len(devs))); self.h_every.big.setText((T("%d د") % mins if mins else T("معطّل")) + (T(" +%d خاص") % own if own else ""))
         self.h_next.big.setText(soon[0] if soon else ("الآن" if "الآن" in nxts else "—"))
         try:
             logs = [r for r in self.repo.audit_list(400) if any(k in str(r.get("what", "")) for k in ("سحب", "تقرير", "تيليجرام", "التقارير الآلية", "ساعة"))][:80]
@@ -925,11 +925,11 @@ class ConnectionStatusPage(Page):
                  ("أجهزة البصمة", "finger", dev_state, dev_txt, dev_detail, frac),
                  ("خادم الجوال", "phone", mob[2] if mob else None, "يعمل" if mob and mob[2] else ("متوقف" if mob and mob[2] is False else "غير مفعّل"), mob[3] if mob else "", 1.0 if mob and mob[2] else 0.15),
                  ("بوت تيليجرام", "telegram", tg[2] if tg else None, "متصل" if tg and tg[2] else ("خطأ" if tg and tg[2] is False else "غير مضبوط"), tg[3] if tg else "", 1.0 if tg and tg[2] else 0.15),
-                 ("السحب التلقائي", "refresh", True if auto_on else None, ("كل %d دقائق" % sync_min) if auto_on else "متوقف", r.setting("sync_status", "") or "آخر سحب: %s" % (max((d.get("last_sync") or "" for d in devs), default="") or "—"), 0.6 if auto_on else 0.1),
+                 ("السحب التلقائي", "refresh", True if auto_on else None, (T("كل %d دقائق") % sync_min) if auto_on else "متوقف", r.setting("sync_status", "") or "آخر سحب: %s" % (max((d.get("last_sync") or "" for d in devs), default="") or "—"), 0.6 if auto_on else 0.1),
                  ("النسخ الاحتياطي", "save", True if last_bk != "—" else "warn", "آخر نسخة %s" % last_bk if last_bk != "—" else "لا توجد نسخة بعد", "نسخ مشفّرة بكلمة سر النسخ", 1.0 if last_bk != "—" else 0.3),
                  ("التحديث", "upload", "info", "الإصدار %s" % self.version, "اضغط للتحقق من شاشة «التحديث»", 1.0)]
         good = sum(1 for c in cards if c[2] is True)
-        sub = "%d من %d أجزاء تعمل بشكل سليم · آخر فحص %s" % (good, len(cards), datetime.now().strftime("%H:%M")) if live else "%d من %d أجزاء تعمل · اضغط «فحص الاتصال الآن» لفحص حيّ" % (good, len(cards))
+        sub = T("%d من %d أجزاء تعمل بشكل سليم · آخر فحص %s") % (good, len(cards), datetime.now().strftime("%H:%M")) if live else T("%d من %d أجزاء تعمل · اضغط «فحص الاتصال الآن» لفحص حيّ") % (good, len(cards))
         events = []
         try:
             for a in r.audit_list(8):
@@ -1085,7 +1085,8 @@ class CompanyInfoPage(Page):
         row = QHBoxLayout(); self.logo_prev = QLabel(); self.logo_prev.setFixedSize(84, 84); self.logo_prev.setAlignment(Qt.AlignCenter)
         self.logo_prev.setStyleSheet("border:1px solid #cbd5e1;border-radius:8px;background:#f8fafc")
         row.addWidget(self.logo_prev)
-        col = QVBoxLayout(); col.addWidget(btn("🖼 رفع شعار الشركة", self.pick_logo, perm="backup")); col.addWidget(btn("🗑 إزالة الشعار", self.rm_logo, perm="backup"))
+        # 100.39.1: أيقونات البرنامج الموحّدة بدل الإيموجي
+        col = QVBoxLayout(); col.addWidget(icon_btn("رفع شعار الشركة", self.pick_logo, "upload", "", "", perm="backup")); col.addWidget(icon_btn("إزالة الشعار", self.rm_logo, "trash", "", "", perm="backup"))
         row.addLayout(col); row.addStretch(); v1.addLayout(row)
         f1 = rtl_form(QFormLayout()); self.fields = {}
         for k, lbl in self.FIELDS:
@@ -1163,7 +1164,9 @@ class DbSettingsPage(Page):
         t = QLabel("🔒 " + T("أدخل كلمة سر قاعدة البيانات لفتح الإعدادات")); t.setStyleSheet("font-size:16px;font-weight:800"); gv.addWidget(t)
         self.gpw = QLineEdit(); self.gpw.setEchoMode(QLineEdit.Password); self.gpw.setPlaceholderText(T("كلمة سر قاعدة البيانات")); self.gpw.returnPressed.connect(self.unlock); gv.addWidget(self.gpw)
         gb = icon_btn("فتح الإعدادات", self.unlock, "lock", "#2563EB", "#2563EB", primary=True); gv.addWidget(gb); self.v.addWidget(self.gate)
+        self.gate.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Maximum)            # 100.39.1: بطاقة القفل بحجمها مش ممطوطة
         self.box = QWidget(); bv = QVBoxLayout(self.box); bv.setContentsMargins(0, 0, 0, 0); bv.setSpacing(10); self.v.addWidget(self.box, 1)
+        self.v.addStretch(0)                                       # 100.39.1: وهي مقفلة، الفراغ بيروح لتحت مش بين اللافتة والبطاقة
         # معلومات
         self.card_info = QFrame(); self.card_info.setObjectName("card"); fi = rtl_form(QFormLayout(self.card_info))
         self.l_kind, self.l_where, self.l_size, self.l_rows = QLabel(), QLabel(), QLabel(), QLabel()

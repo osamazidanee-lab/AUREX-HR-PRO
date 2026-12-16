@@ -2992,7 +2992,7 @@ for _l in _P356.strip("\n").splitlines():
 # 100.38.0: اعتماد الإضافي والانضباط الشهري
 _P380 = """
 اعتماد الإضافي|Overtime approval
-الانضباط الشهري|Monthly punctuality
+الانضباط الشهري|Monthly discipline
 اشتغله بدون طلب|Worked without a request
 إضافي البصمة|Punched overtime
 المطلوب|Requested
@@ -3038,7 +3038,7 @@ _P380 = """
 ما في أيام دوام كفاية بهالشهر لاختيار موظف الشهر.|Not enough work days this month to pick an employee of the month.
 ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير.|You don't have permission to change this setting. Ask the manager.
 تعذّر تحميل الإضافي: %s|Couldn't load overtime: %s
-تعذّر حساب الانضباط: %s|Couldn't compute punctuality: %s
+تعذّر حساب الانضباط: %s|Couldn't compute discipline scores: %s
 إجازات وسلف وإضافي ومستندات|Leaves, loans, overtime and documents
 طلبات إضافي|Overtime requests
 """
@@ -3060,7 +3060,7 @@ _P390 = """
 مقاسات البطاقات|Card sizes
 إضافة بطاقات من المكتبة|Add cards from the library
 الخطوط والأحجام|Fonts and sizes
-الألوان والمظهر|Colours and appearance
+الألوان والمظهر|Colors and appearance
 شريط الحالة|Status bar
 حفظ أكثر من تخطيط|Save several layouts
 لم يحضروا|Not arrived
@@ -3123,7 +3123,7 @@ _P390 = """
 شكل العرض|Display type
 التصفية والتجميع|Filter and grouping
 المقاس والمكان|Size and place
-اللون والتنبيه|Colour and alert
+اللون والتنبيه|Color and alert
 الاسم والتحديث|Name and refresh
 المقاس|Size
 المكان بالصف|Position in row
@@ -3154,17 +3154,17 @@ _P390 = """
 حجم الخط يُضبط للبرنامج كله من الإعدادات ← الأمان والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).|Font size is set for the whole program in Settings → Security and lock → "Font and interface size" (applied on restart).
 فتح المظهر والألوان|Open appearance and colours
 الشريط الرئيسي (الرئيسية والمجموعات) ثابت لكل المستخدمين ولا يدخل ضمن التخصيص.|The main bar (Home and groups) is fixed for all users and is not customisable.
-تخصيص الواجهة|Customise interface
+تخصيص الواجهة|Customize interface
 تطبيق|Apply
 اسم التخطيط…|Layout name…
 صانع البطاقات|Card builder
 معاينة حيّة|Live preview
-صلاحيات تخصيص الواجهة|Interface customisation permissions
+صلاحيات تخصيص الواجهة|Interface customization permissions
 مستوى السماح|Permission level
 المسموح بالتفصيل (للمستوى «مخصّص»)|Allowed in detail (for the "Custom" level)
 قفل التخطيط مؤقتاً (يرى تخطيطه ولا يغيّره)|Lock layout temporarily (sees it, cannot change it)
 الشريط الرئيسي والقوائم ثابتة للجميع. من مستواه «ممنوع» يرى التخطيط الافتراضي الذي تحفظه أنت بزر «افتراضي للجميع».|The main bar and menus are fixed for everyone. A user at "Not allowed" sees the default layout you save with "Default for all".
-تم حفظ صلاحية التخصيص.|Customisation permission saved.
+تم حفظ صلاحية التخصيص.|Customization permission saved.
 يحفظ هذا التخطيط تخطيطاً افتراضياً لكل من ليس له تخطيط خاص|Saves this layout as the default for everyone without their own layout
 لم تُحدَّد بطاقة بعد — اضغط على أي بطاقة بالشاشة الرئيسية.|No card selected yet — click any card on the Home screen.
 حسب الأقسام|By department
@@ -3178,7 +3178,7 @@ _P390 = """
 المكان|Place
 الصف السفلي|Bottom row
 العمود الجانبي|Side column
-اللون|Colour
+اللون|Color
 حدّ التنبيه: تتحوّل البطاقة للأحمر إذا وصل الرقم إليه (0 = بدون)|Alert threshold: the card turns red when the number reaches it (0 = none)
 اسم البطاقة|Card name
 إضافة البطاقة|Add card
@@ -3203,7 +3203,7 @@ _P390 = """
 قوالب التقارير والترويسة|Report templates and header
 قاعدة البيانات والنسخ|Database and backups
 الفروع، البورتات، الحماية|Branches, ports, protection
-فتح تخصيص الواجهة|Open interface customisation
+فتح تخصيص الواجهة|Open interface customization
 حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد|System status at a glance, and the key settings in one place
 تصدير الإعدادات|Export settings
 استعادة الافتراضي|Restore default
@@ -3212,9 +3212,9 @@ _P390 = """
 العربية / English|Arabic / English
 صوت التنبيهات|Alert sound
 بتفتح لوحة صغيرة عائمة فوق البرنامج: بتضغط على أي بطاقة بالشاشة الرئيسية فبتتحدد، وبتغيّر مقاسها ومكانها وإظهارها، وبتضيف بطاقات جديدة من المكتبة أو بتصنع بطاقتك من «صانع البطاقات» — وكل تغيير بتشوفه فوراً على الشاشة تحتك. الشريط الرئيسي والقوائم ثابتين.|Opens a small floating panel over the program: click any Home card to select it, change its size, position and visibility, add new cards from the library or build your own with the Card builder — every change shows instantly on the screen underneath. The main bar and menus stay fixed.
-صلاحيات المستخدمين للتخصيص|User customisation permissions
+صلاحيات المستخدمين للتخصيص|User customization permissions
 يُغيَّر من «الأمان والقفل» ← التشغيل|Changed in "Security and lock" → Start-up
-تم تصدير الإعدادات (التفضيلات والتنبيهات وتخطيطات الواجهة — بدون كلمات سر أو تراخيص).|Settings exported (preferences, alerts and interface layouts — no passwords or licences).
+تم تصدير الإعدادات (التفضيلات والتنبيهات وتخطيطات الواجهة — بدون كلمات سر أو تراخيص).|Settings exported (preferences, alerts and interface layouts — no passwords or licenses).
 استيراد الإعدادات|Import settings
 رجع تخطيط الواجهة للافتراضي.|Interface layout restored to default.
 الإصدار الحالي|Current version
@@ -3227,7 +3227,7 @@ _P390 = """
 ترجّع تخطيط واجهتك (ترتيب ومقاسات وبطاقات الشاشة الرئيسية) للافتراضي؟ لا يتغيّر أي شيء آخر.|Restore your interface layout (order, sizes and Home cards) to default? Nothing else changes.
 التغيير يُحفظ من شريط الحفظ تحت|Changes are saved from the save bar below
 رتّب الشاشة الرئيسية وأضف بطاقات وغيّر المقاسات — والبرنامج ظاهر تحتك|Arrange the Home screen, add cards and change sizes — with the program visible underneath
-المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.|The manager has not allowed you to customise the interface — ask them.
+المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.|The manager has not allowed you to customize the interface — ask them.
 استيراد %d إعداد من الملف؟ القيم الحالية لهذه الإعدادات ستُستبدل.|Import %d settings from the file? Current values of these settings will be replaced.
 تعذّر حفظ الملف: %s|Could not save the file: %s
 ما في نسخة احتياطية بعد|No backup yet
@@ -3253,7 +3253,7 @@ _P390 = """
 الأجهزة والشبكة|Devices and network
 الحماية والمتابعة|Protection and monitoring
 المستخدمون والفروع|Users and branches
-البيانات والترخيص|Data and licence
+البيانات والترخيص|Data and license
 المساعدة والتحديث|Help and update
 النظام والدعم|System and support
 ربط جوال جديد|Link a new phone
@@ -3279,6 +3279,1173 @@ _P390 = """
 للمدير فقط|Manager only
 """
 for _l in _P390.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.39.1: نصوص صفحتي الإضافي والانضباط ومركز الإعدادات اللي كانت تطلع عربي أو نص بنص بالإنجليزي
+_P391 = """
+مفعّل: إضافي كل يوم بينحسب بالراتب بقدر الساعات المعتمدة بس. الموظف بيطلب من صفحة الجوال أو تيليجرام (/overtime)، وإنت بتقدر تعتمد كمان إضافي اشتغله بدون طلب. الشهر المقفل ما بيتغيّر.|On: each day's overtime counts in pay only up to the approved hours. Employees request it from the phone page or Telegram (/overtime), and you can also approve overtime worked without a request. A closed month never changes.
+مطفّي: الإضافي بينحسب تلقائياً من البصمات زي قبل. فعّل الخيار فوق لما بدك تعتمد الإضافي قبل ما ينحسب.|Off: overtime is counted automatically from punches, as before. Turn the option above on when you want to approve overtime before it counts.
+لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب بالراتب من الشهر الحالي وطالع. الأشهر اللي قبله بتضل زي ما هي. بدك تكمل؟|Once on, overtime without approval won't count in pay from the current month onward. Earlier months stay as they are. Continue?
+ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير.|You don't have permission to change this setting — ask the manager.
+اختار يوم أو أكثر بيستنى قرار (بانتظار الاعتماد أو بدون طلب).|Select one or more days awaiting a decision (pending approval or without a request).
+ملاحظة: اعتماد الإضافي مطفّي، فالإضافي بينحسب تلقائياً لحد ما تفعّله. القرار بينحفظ وبيشتغل على الأشهر من تفعيله وطالع.|Note: overtime approval is off, so overtime counts automatically until you turn it on. The decision is saved and applies to months from when it is turned on.
+اختار يوم واحد بس عشان تحدد عدد ساعاته.|Select a single day to set its hours.
+كم ساعة إضافي تعتمد لـ %s يوم %s؟|How many overtime hours to approve for %s on %s?
+<b>كيف بتنحسب؟</b> الحضور 50 نقطة (البصمة الناقصة بنص يوم)، الوصول بالوقت 30 نقطة (وكل ساعة تأخير بالشهر بتنقص نقطة لحد 10)، والانصراف بدون خروج مبكر 20 نقطة. العطل والراحة والإجازات المعتمدة ما بتنحسب. موظف الشهر لازم يكون اشتغل نص أيام الدوام عالأقل.|<b>How is it calculated?</b> Attendance 50 points (a missing punch counts as half a day), arriving on time 30 points (each hour late in the month takes off one more point, up to 10), and leaving without early departure 20 points. Holidays, rest days and approved leave are not counted. The employee of the month must have worked at least half of the working days.
+🏆 <b>موظف الشهر: %s</b> — درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وطلع بكير %d مرة.|🏆 <b>Employee of the month: %s</b> — score %d of 100 (%s): present %d of %d days, late %d times, left early %d times.
+الساعات المطلوبة|Requested hours
+حضور|Present
+التفضيلات|Preferences
+ — أعد تشغيل البرنامج ليتغيّر حجم الواجهة.| — restart the program to apply the interface size.
+طلبات الإضافي واعتماده قبل ما ينحسب بالراتب|Overtime requests and approval before it counts in pay
+درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر|A score out of 100 per employee, ranking and employee of the month
+تكرار التحديث|Refresh rate
+العاملون الآن · يتقلّبون تلقائياً|Working now · pages rotate automatically
+العاملون الآن|Working now
+فحص الشبكة وقاعدة SQL|Network & SQL check
+الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server|Links between PCs, network speed, and SQL Server check & repair
+يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ|Runs without sign-in, automatic SQL maintenance and port protection
+كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة|Every open port, its risk, and one-click closing
+الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز|Open/close, block after 3 tries, the log and each PC's firewall
+ربط جوال الموظف|Employee phone link
+تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف|Attendance app — QR code + 8-character code
+تطبيق المدير من خارج النظام — 4 طبقات حماية|Manager app from outside — 4 layers of protection
+توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة|Forecast overtime and its cost, lateness times and resignation risk
+توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة|Fair automatic shift planning that respects leave and rest
+مساعد ذكي يجيب عن الدوام والموظفين بالعربي|Smart assistant for attendance and employee questions
+عقود وإنذارات يوقّعها الموظف من الجوال|Contracts and warnings signed by the employee on the phone
+مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه|A second workplace with its own staff, devices, users and payroll
+راسل مزوّد البرنامج من داخل البرنامج|Message the software provider from inside the program
+دوام خاص|Custom hours
+البيانات الحساسة مشفّرة|Sensitive data is encrypted
+⛔ الحظر|⛔ Blocks
+⚠️ المحاولات|⚠️ Attempts
+🚪 البورتات|🚪 Ports
+🔗 التفعيل والربط|🔗 Activation and linking
+🧱 جدار الأجهزة|🧱 Device firewall
+الفتح والإغلاق والحظر والسجل — من داخل البرنامج|Open, close, block and log — from inside the program
+محاولة اختراق اليوم|Intrusion attempts today
+عنوان IP محظور الآن|IP addresses blocked now
+بورت خطِر مغلق|Risky ports closed
+جوال مرتبط وموثوق|Linked, trusted phones
+🌐 الجوالات من خارج الشركة|🌐 Phones from outside the company
+التجهيز والبورتات والمايكروتك كلها في «ربط جوال المدير» ← ① الاتصال|Setup, ports and MikroTik are all in «Manager phone link» → ① Connection
+🛡 طبقات الحماية — طريق الطلب من الجوال حتى السيرفر|🛡 Protection layers — a request's path from the phone to the server
+كل طبقة تحمي لوحدها، وأي فشل يُسجَّل|Each layer protects on its own, and every failure is logged
+⛔ قاعدة الحظر التلقائي|⛔ Automatic block rule
+🛡 تشغيل جدار حماية AUREX|🛡 Turn on the AUREX firewall
+📶 لا تحظر أجهزة شبكة الشركة الداخلية أبداً|📶 Never block devices on the company's internal network
+🧱 أضف الحظر إلى جدار ويندوز|🧱 Add blocks to the Windows firewall
+📡 أرسل الحظر إلى المايكروتك (قبل أن يصل للسيرفر)|📡 Send blocks to the MikroTik (before they reach the server)
+✈️ أشعرني على تيليجرام وجوال المدير عند كل حظر|✈️ Notify me on Telegram and the manager phone for every block
+🔑 كود التحقق عند ربط الجوال (8 أحرف)|🔑 Verification code when linking a phone (8 characters)
+🔑 كود التحقق إلزامي للربط من خارج الشركة|🔑 Verification code required for linking from outside the company
+📶 إلزامي أيضاً داخل الشركة|📶 Also required inside the company
+🔒 جوال المدير: كلمة سر حسابه في البرنامج (طبقة ثالثة)|🔒 Manager phone: their program account password (third layer)
+📱 جوال واحد لكل موظف (الربط الجديد يلغي القديم)|📱 One phone per employee (a new link cancels the old one)
+⏳ فصل جوال المدير إذا لم يُستخدم 30 يوماً|⏳ Unlink a manager phone unused for 30 days
+🧱 جدار حماية ويندوز — يُدار من البرنامج|🧱 Windows firewall — managed by the program
+يحتاج تشغيل البرنامج كمسؤول|Requires running the program as administrator
+📡 المايكروتك|📡 MikroTik
+الدخول والبورتات والتحويل في «ربط جوال المدير» ← ① الاتصال|Sign-in, ports and forwarding are in «Manager phone link» → ① Connection
+📝 سجل الحماية — يكتبه البرنامج بنفسه|📝 Protection log — written by the program itself
+⛔ العناوين المحظورة الآن|⛔ Addresses blocked now
+🗂 تفاصيل الحدث المختار|🗂 Selected event details
+📱 الأجهزة المرتبطة|📱 Linked devices
+اضغط على جوال لفتح جداره|Click a phone to open its firewall
+🧱 جدار حماية الجهاز|🧱 Device firewall
+🚪 ما يُفتح له — حسب عمله فقط|🚪 What it can open — only what the job needs
+الباقي مغلق تلقائياً|Everything else is closed automatically
+🕒 متى يُفتح له — وقت دوامه|🕒 When it is open — working hours
+📄 مدة العقد|📄 Contract period
+🌐 من أين يُسمح له|🌐 Where it is allowed from
+📝 سجل هذا الجهاز|📝 This device's log
+⛔ فصل وحظر|⛔ Unlink and block
+تعديل إعدادات جدار الحماية|Change firewall settings
+حُفظ|Saved
+تم التصدير.|Exported.
+تم حفظ جدار هذا الجهاز.|This device's firewall was saved.
+بقرار المدير|By the manager's decision
+جوال مربوط|Linked phones
+موظف بدون جوال|Employees without a phone
+متوقف مؤقتاً|Paused
+محاولة ربط مرفوضة اليوم|Rejected link attempts today
+👁 إخفاء الكود|👁 Hide code
+① امسح بتطبيق الموظف|① Scan with the employee app
+🚪 ما سيُفتح له|🚪 What will be opened
+🔔 حالة الطلب|🔔 Request status
+📲 تطبيق الموظف|📲 Employee app
+📋 قوالب الصلاحيات|📋 Permission templates
+🛡 حماية الربط|🛡 Link protection
+🔑 كود 8 أحرف إلزامي|🔑 8-character code required
+📱 جوال واحد لكل موظف|📱 One phone per employee
+⛔ 3 أخطاء = حظر|⛔ 3 errors = block
+أُنشئ|Created
+📶 الشبكة المسموحة|📶 Allowed network
+الربط والبصمة من شبكة الشركة فقط — إلا الأجهزة المستثناة|Linking and punching from the company network only — except exempted devices
+محاولة ربط أو بصمة من خارج الشبكة ← رفض + تسجيل في جدار الحماية|A link or punch attempt from outside the network → rejected + logged in the firewall
+📍 الموقع GPS في تطبيق الموظفين|📍 GPS location in the employee app
+بقرار مدير النظام — الموقع يؤخذ لحظة البصمة فقط، بلا تتبع|The system manager decides — location is taken only at the moment of punching, no tracking
+⚠️ رفض الموقع الوهمي (Fake GPS)|⚠️ Reject fake locations (Fake GPS)
+شبكة جوالات الموظفين|Employee phone network
+الشبكة|Network
+سُمح من الخارج|Allowed from outside
+تم الحفظ. التطبيق يطبّق الإعداد من البصمة التالية.|Saved. The app applies the setting from the next punch.
+الموقع|Location
+تطبيق المدير — من خارج النظام بأعلى درجة حماية|Manager app — from outside, with the highest level of protection
+🔗 ربط جوال لمستخدم|🔗 Link a phone to a user
+✓ موافقة وربط|✓ Approve and link
+✖ رفض وحظر|✖ Reject and block
+🚪 ما يظهر في جوال هذا المدير|🚪 What this manager's phone shows
+تُختار قبل الموافقة|Chosen before approval
+🛡 الطبقات الأربع لجوال المدير|🛡 The four layers of the manager phone
+📱 جوالات المدراء المرتبطة|📱 Linked manager phones
+🔒 حماية إضافية للمدير|🔒 Extra protection for the manager
+🔒 كلمة سر الحساب إلزامية|🔒 Account password required
+⏳ فصل إذا لم يُستخدم 30 يوماً|⏳ Unlink if unused for 30 days
+إنشاء رمز وكود ربط جوال مدير|Create a manager phone link QR and code
+المالك|Owner
+🔌 البورتات — غيّرها من هنا|🔌 Ports — change them here
+عند الحفظ تنتقل لجدار ويندوز والمايكروتك والخادم تلقائياً|On save, Windows firewall, MikroTik and the server are updated automatically
+📶 طريقة الاتصال والمايكروتك|📶 Connection method and MikroTik
+RouterOS 7 · خدمة www-ssl|RouterOS 7 · www-ssl service
+⚡ تطبيق طريقة الاتصال المختارة|⚡ Apply the selected connection method
+🌐 متابعة الـ IP الخارجي كل 5 دقائق، وعند تغيّره يتحدث كل شيء|🌐 Check the external IP every 5 minutes and update everything when it changes
+🛠 إصلاح ذاتي: إذا انحذفت قاعدة من المايكروتك يرجعها البرنامج|🛠 Self-repair: if a MikroTik rule is deleted, the program restores it
+🔔 إشعار للمدير عند أي تغيير أو فشل|🔔 Notify the manager on any change or failure
+🌐 الحالة الآن|🌐 Status now
+✅ فحص شامل — يتأكد البرنامج من كل خطوة|✅ Full check — every step verified
+فعّل «ربط الجوال» واحفظ أولاً (خادم الجوال لا يعمل على هذا الجهاز).|Enable «Phone link» and save first (the mobile server isn't running on this PC).
+🛡 جدار حماية AUREX|🛡 AUREX firewall
+كل الفتح والإغلاق على جدار الحماية يتم من هنا — أي محاولة اختراق تُسجَّل مع سببها، ويُحظر العنوان بعد 3 محاولات|All opening and closing on the firewall happens here — every intrusion attempt is logged with its reason, and the address is blocked after 3 attempts
+⚙️  الإعدادات المتقدمة|⚙️  Advanced settings
+📋  السجل والحظر|📋  Log and blocks
+🧱  جدار الأجهزة|🧱  Device firewall
+🌐 تجهيز الاتصال والبورتات|🌐 Connection and ports setup
+جوال الموظف / المدير|Employee / manager phone
+مرتبط بموافقتك|Linked with your approval
+مفتاح خاص بكل جوال|A private key per phone
+اتصال مشفّر TLS|Encrypted TLS connection
+بصمة شهادة مثبّتة|Pinned certificate fingerprint
+المايكروتك|MikroTik
+قائمة حظر · فخ|Blocklist · trap
+كشف الفحص · حد الاتصالات|Scan detection · connection limit
+جدار ويندوز|Windows firewall
+بورت البرنامج فقط مفتوح|Only the program port open
+RDP · SMB · SQL مغلقة|RDP · SMB · SQL closed
+خادم AUREX|AUREX server
+توقيع كل طلب · منع التكرار|Every request signed · no replay
+3 محاولات = حظر|3 attempts = block
+📋 كل السجل|📋 Full log
+مدة الحظر تتصاعد تلقائياً إذا رجع نفس العنوان:  ① 24 ساعة  ⬅  ② 7 أيام  ⬅  ③ 30 يوماً  ⬅  ④ دائم|Block time grows automatically if the same address returns:  ① 24 hours  ➡  ② 7 days  ➡  ③ 30 days  ➡  ④ permanent
+رمز QR وحده لا يكفي: بعد مسحه يطلب التطبيق كوداً من 8 أحرف يظهر على شاشة البرنامج ويُعطى للموظف شفهياً. صالح لمرة واحدة، و3 أخطاء = يُلغى الكود ويُحظر العنوان.|A QR code alone isn't enough: after scanning, the app asks for an 8-character code shown on the program screen and given to the employee verbally. Single use, and 3 errors = the code is cancelled and the address blocked.
+ دقائق| min
+القاعدة|Rule
+البورت|Port
+✓ تطبيق القواعد|✓ Apply rules
+فحص الآن|Check now
+إزالة قواعد AUREX|Remove AUREX rules
+⚙ إعدادات المايكروتك|⚙ MikroTik settings
+🔄 مزامنة الحظر|🔄 Sync blocks
+🔎 بحث بالعنوان أو النص…|🔎 Search by address or text…
+ماذا حدث|What happened
+المحاولات|Attempts
+الإجراء والسبب|Action and reason
+بواسطة|By
+المرة|Strike
+🔓 فك الحظر|🔓 Unblock
+⛔ حظر عنوان يدوياً|⛔ Block an address manually
+اختر حدثاً من السجل|Select an event from the log
+📝 أضف ملاحظة على هذا الحدث…|📝 Add a note to this event…
+حفظ الملاحظة|Save note
+اختر جوالاً من القائمة|Select a phone from the list
+نفس صلاحيات الدور|Same permissions as the role
+البصمة فقط (الأقل)|Punching only (minimum)
+مفتوح وقت دوامه فقط (يتبع ورديته تلقائياً)|Open only during working hours (follows the shift automatically)
+يُغلق تلقائياً عند انتهاء عقد الموظف|Closes automatically when the employee's contract ends
+📶 من داخل الشركة|📶 From inside the company
+🌐 من خارج الشركة|🌐 From outside the company
+⏸ إيقاف مؤقت / تشغيل|⏸ Pause / resume
+🔗 كود ربط جديد|🔗 New link code
+✂ فصل الجهاز|✂ Unlink device
+✓ حفظ جدار هذا الجهاز|✓ Save this device's firewall
+غير مربوط|Not linked
+● مفعّل ويعمل من الخارج|● On and working from outside
+○ داخل الشركة فقط|○ Company network only
+الحظر بعد %d محاولات خلال %d دقيقة|Block after %d attempts within %d minutes
+⏳ جارِ التطبيق…|⏳ Applying…
+اختر عنواناً من قائمة المحظورين.|Select an address from the blocked list.
+فك الحظر|Unblock
+سبب فك الحظر (يُكتب في السجل):|Reason for unblocking (written to the log):
+حظر عنوان|Block an address
+تصدير السجل|Export log
+اختر جوالاً أولاً.|Select a phone first.
+تعديل جدار جوال %s|Edit the firewall of %s's phone
+مفتوح له %d خدمة · %s|%d services open · %s
+تعديل جدار جوال: %s|Edit phone firewall: %s
+فصل جوال %s|Unlink %s's phone
+فُصل|Unlinked
+شاشة كاملة لكل الموظفين: من مربوط ومن لا — الربط بالرمز + كود 8 أحرف، وما يُفتح لكل جوال|One screen for all employees: who is linked and who isn't — link with the QR + 8-character code, and what each phone can open
+🔳 إنشاء الرمز والكود|🔳 Create QR and code
+🔄 كود جديد|🔄 New code
+🖨 حفظ الرمز فقط (صورة)|🖨 Save the QR only (image)
+② كود التحقق (8 أحرف) — أعطه للموظف شفهياً|② Verification code (8 characters) — give it to the employee verbally
+أعطِ الكود للموظف شفهياً أو بالهاتف — لا تصوّره مع الرمز|Give the code to the employee verbally or by phone — don't photograph it with the QR
+يُستخدم مرة واحدة لهذا الموظف فقط|Used once, for this employee only
+3 أخطاء = يُلغى الكود ويُحظر العنوان ويُسجَّل السبب|3 errors = the code is cancelled, the address blocked and the reason logged
+صالح 10 دقائق فقط ثم ينتهي تلقائياً|Valid for 10 minutes only, then expires automatically
+تعديل (جدار الجهاز)|Edit (device firewall)
+أنشئ الرمز والكود لهذا الموظف|Create the QR and code for this employee
+✖ إلغاء الطلب|✖ Cancel request
+جوالات هذا الموظف|This employee's phones
+✂ فصل الجوال المحدد|✂ Unlink selected phone
+① يمسح الرمز|① Scans the QR
+② يكتب كود الـ8 أحرف|② Types the 8-character code
+③ يُربط فوراً بعد الكود الصحيح|③ Linked right after the correct code
+④ يضع رمز قفل للتطبيق|④ Sets an app lock code
+البصمة فقط|Punching only
+الأقل|Minimum
+موظف عادي|Regular employee
+حسب دور الموظف|By employee role
+مشرف قسم|Department supervisor
++ فريقي|+ My team
+كل الخدمات|All services
+🔗  ① ربط الجوال|🔗  ① Phone link
+🌐  ② الشبكة والموقع GPS|🌐  ② Network and GPS location
+إنشاء رمز + كود ربط لجوال %s|Create link QR + code for %s's phone
+صالح 10 دقائق لمرة واحدة (%s)|Valid 10 minutes, single use (%s)
+إنشاء رمز وكود ربط جوال للموظف: %s|Create phone link QR and code for employee: %s
+⏱ الكود ينتهي بعد %02d:%02d|⏱ Code expires in %02d:%02d
+أُلغي الطلب.|Request cancelled.
+أنشئ الرمز أولاً.|Create the QR first.
+حفظ الرمز|Save QR
+قالب صلاحيات (%s) للموظف %s|Permission template (%s) for employee %s
+فصل هذا الجوال؟|Unlink this phone?
+📶 تطبيق الموظف يعمل فقط من داخل شبكة الشركة (الافتراضي)|📶 Employee app works only inside the company network (default)
+🌐 داخل + خارج لكل الموظفين (غير موصى به)|🌐 Inside + outside for all employees (not recommended)
+ℹ️ جوالات المدير لا تتأثر بهذا الخيار. كل محاولة من خارج الشبكة تُرفض قبل أي تحقق وتُسجَّل في سجل جدار الحماية (مرة كل 10 دقائق لكل عنوان) — بلا حظر تلقائي، فالموظف في بيته ليس مهاجماً. شبكة مزوّد الإنترنت 100.64.x.x لا تُعدّ شبكة الشركة.|ℹ️ Manager phones aren't affected by this option. Every attempt from outside the network is rejected before any check and logged in the firewall log (once every 10 minutes per address) — with no automatic block, since an employee at home isn't an attacker. The ISP network 100.64.x.x doesn't count as the company network.
+مسموح حتى|Allowed until
++ إضافة جهاز للاستثناء|+ Exempt a device
+إلغاء الاستثناء|Remove exemption
+✓ حفظ الشبكة|✓ Save network
+📍 تسجيل فقط (يُحفظ مع البصمة)|📍 Record only (saved with the punch)
+🎯 إلزامي ضمن النطاق|🎯 Required within the range
+📋 لصق من خرائط جوجل|📋 Paste from Google Maps
+من خرائط جوجل: اضغط مطوّلاً على مكان الشركة ← انسخ الإحداثيات ← «لصق». للفروع المستقلة نطاق خاص من «الفروع المستقلة».|From Google Maps: long-press the company location → copy the coordinates → «Paste». Independent branches have their own range in «Independent branches».
+اختيار|Choose
+✓ حفظ إعدادات الموقع|✓ Save location settings
+شبكة جوالات الموظفين: %s|Employee phone network: %s
+لا توجد جوالات مرتبطة بدون استثناء.|No linked phones without an exemption.
+الاستثناء|Exemption
+إضافة جهاز للاستثناء|Exempt a device
+مدة السماح|Allowed period
+مسموح حتى تاريخ (2027-12-31) — اتركه فارغاً = دائم:|Allowed until date (2027-12-31) — leave empty = permanent:
+استثناء جوال %s من «داخل الشركة فقط»|Exempt %s's phone from «Company network only»
+إلغاء السماح من خارج الشركة لهذا الجوال؟|Remove outside access for this phone?
+موظفون مستثنون من الـ GPS|Employees exempt from GPS
+موقع GPS لتطبيق الموظفين: %s|Employee app GPS location: %s
+🛡 ربط جوال المدير — كل شيء من شاشة واحدة|🛡 Manager phone link — everything from one screen
+① تجهيز الاتصال: البورتات والمايكروتك والتحديث التلقائي والفحص  ·  ② الرمز والكود والطلبات والجوالات|① Connection setup: ports, MikroTik, auto update and checks  ·  ② QR, code, requests and phones
+📶 داخل الشركة|📶 Inside the company
+🌐 من الخارج|🌐 From outside
+① امسح بتطبيق المدير|① Scan with the manager app
+② كود التحقق — للمدير فقط|② Verification code — manager only
+بعد الكود يُطلب اسم المستخدم وكلمة سر حسابه في البرنامج على الجوال|After the code, the phone asks for the username and password of their program account
+ثم قفل التطبيق برمز وبالبصمة أو الوجه|Then the app is locked with a PIN and fingerprint or face
+أي خطأ في الكود أو كلمة السر 3 مرات = حظر + إشعار فوري|Any wrong code or password 3 times = block + instant alert
+رفض فقط|Reject only
+1. رمز QR|1. QR code
+عنوان السيرفر + بصمة الشهادة|Server address + certificate fingerprint
+2. كود 8 أحرف|2. 8-character code
+مرة واحدة · صلاحية قصيرة|Single use · short validity
+3. كلمة سر حساب المدير|3. Manager account password
+نفس حسابه في البرنامج|Same account as in the program
+4. موافقة المالك|4. Owner approval
+من هذه الشاشة|From this screen
+طريقة الربط|Link method
+🔑 كود استرجاع|🔑 Recovery code
+✂ فصل|✂ Unlink
+🌐  ① الاتصال والبورتات|🌐  ① Connection and ports
+🔗  ② الربط والجوالات|🔗  ② Linking and phones
+— أي حساب (يكتبه المدير على الجوال) —|— Any account (the manager types it on the phone) —
+الصلاحيات تُختار أدناه|Permissions are chosen below
+مدير عام · كل الصلاحيات|General manager · all permissions
+صلاحيات محددة|Specific permissions
+الوصول الخارجي مغلق — جهّزه من التبويب «① الاتصال والبورتات».|External access is closed — set it up from the «① Connection and ports» tab.
+إنشاء رمز + كود ربط جوال مدير %s|Create manager phone link QR + code %s
+صالح %d دقائق|Valid %d minutes
+بانتظارك|Waiting for you
+اختر طلباً من القائمة.|Select a request from the list.
+انتهت مهلة طلب الربط (3 دقائق) — اطلب من الجوال المحاولة من جديد.|The link request timed out (3 minutes) — ask the phone to try again.
+بقرار المالك|By the owner's decision
+اختر جوالاً.|Select a phone.
+اختر جوالاً (والخادم يعمل).|Select a phone (with the server running).
+كود الاسترجاع|Recovery code
+بورت عشوائي آمن|Secure random port
+عند الحفظ يتم تلقائياً: ① نقل قاعدة جدار ويندوز للبورت الجديد وإغلاق القديم ② تحديث تحويل البورت في المايكروتك ③ إعادة تشغيل الخادم ④ الرموز الجديدة تحمل البورت الجديد|Saving does it all: ① moves the Windows firewall rule to the new port ② updates the MikroTik forward ③ restarts the server ④ new QR codes use the new port
+✓ حفظ وتطبيق على كل شيء|✓ Save and apply everywhere
+📡 عبر المايكروتك|📡 Via MikroTik
+✋ فتحت البورت بنفسي|✋ I opened the port myself
+🔄 راوتر عادي (UPnP)|🔄 Regular router (UPnP)
+📶 داخل الشركة فقط|📶 Company network only
+اتركها فارغة للإبقاء على المحفوظة|Leave empty to keep the saved one
+🔍 اكتشاف المايكروتك|🔍 Discover MikroTik
+🔌 اختبار الدخول|🔌 Test sign-in
+📋 نسخ الأوامر|📋 Copy commands
+🔐 إعادة ضبط تثبيت الشهادة|🔐 Reset certificate pinning
+⚡ إصلاح كل المشاكل تلقائياً|⚡ Fix all problems automatically
+المايكروتك غير مربوط|MikroTik not connected
+IP الخارجي|External IP
+البورت الخارجي ← الداخلي|External → internal port
+آخر فحص|Last check
+لا توجد شهادة مثبّتة — ستُثبَّت عند أول دخول ناجح.|No pinned certificate — it will be pinned on the first successful sign-in.
+إعادة ضبط تثبيت شهادة الراوتر؟|Reset the router's certificate pinning?
+افعل هذا فقط إن غيّرت الراوتر أو عنوانه أو شهادته بنفسك.|Do this only if you changed the router, its address or its certificate yourself.
+الاتصال التالي سيثق بالشهادة التي يقدّمها الراوتر وقتها.|The next connection will trust whatever certificate the router presents then.
+إعادة ضبط تثبيت شهادة المايكروتك|Reset MikroTik certificate pinning
+البورتات لم تتغير.|The ports didn't change.
+البورتات|Ports
+⏳ جارِ التطبيق على كل شيء…|⏳ Applying everywhere…
+تغيير البورتات|Change ports
+⏳ جارِ الدخول…|⏳ Signing in…
+أوامر المايكروتك|MikroTik commands
+إغلاق الوصول الخارجي|Close external access
+أُغلق|Closed
+داخل الشركة فقط — بقرار المدير|Company network only — by the manager's decision
+داخل الشركة فقط: أُغلق الوصول الخارجي|Company network only: external access closed
+⏳ جارِ الفحص…|⏳ Checking…
+⏳ جارِ الإصلاح…|⏳ Repairing…
+إصلاح تلقائي|Auto repair
+احظر العنوان بعد|Block the address after
+محاولات خاطئة خلال|wrong attempts within
+⭐ عناوين موثوقة لا تُحظر:|⭐ Trusted addresses never blocked:
+صلاحية كود جوال المدير:|Manager phone code validity:
+بصمة دخول وخروج — مفتوحة دائماً|Check-in and check-out punch — always open
+سماح قبل الدوام وبعده:|Allowance before and after hours:
+أو حتى تاريخ:|Or until date:
+موثوق|Trusted
+مشفّر|Encrypted
+غير مربوط (اختياري)|Not connected (optional)
+غير مطبّق بعد|Not applied yet
+متوقف على هذا الجهاز|Stopped on this PC
+عنوان غير صالح: %s|Invalid address: %s
+إزالة كل قواعد AUREX من جدار ويندوز؟|Remove all AUREX rules from the Windows firewall?
+حظر يدوي|Manual block
+الإجراء|Action
+أين|Where
+🔴 انتهى العقد|🔴 Contract ended
+وردية اليوم: %s – %s|Today's shift: %s – %s
+نهاية عقد الموظف: %s|Employee contract ends: %s
+%s جوال %s|%s phone %s
+فصل وحظر جوال %s|Unlink and block %s's phone
+ وحُظر| and blocked
+اختيار الموظف|Choose the employee
+من القائمة|from the list
+ما يُفتح له|What opens for them
+الخدمات ووقت الدوام|Services and working hours
+الرمز + الكود|QR + code
+على جواله الآن|on their phone now
+مربوط|Linked
+يظهر هنا تلقائياً|appears here automatically
+🟢 مربوط|🟢 Linked
+⚪ بدون جوال|⚪ No phone
+✓ مربوط|✓ Linked
+انتهى|Expired
+🧩 شبكات إضافية للشركة (اختياري):|🧩 Extra company networks (optional):
+📍 خط العرض|📍 Latitude
+📍 خط الطول|📍 Longitude
+⭕ نصف القطر|⭕ Radius
+👥 موظفون مستثنون من الـ GPS:|👥 Employees exempt from GPS:
+الموقع وقت البصمة فقط — بلا تتبع مستمر (ثابت)|Location at punch time only — no continuous tracking (fixed)
+لا أحد|Nobody
+شبكات غير صالحة أو واسعة جداً: %s|Invalid or too-wide networks: %s
+اكتب الشبكة بصيغة 10.20.0.0/16 (لا تقبل أوسع من /8).|Write the network as 10.20.0.0/16 (nothing wider than /8).
+داخل الشركة فقط|Company network only
+داخل + خارج|Inside + outside
+شبكات إضافية: |Extra networks: 
+حتى |until 
+انسخ الإحداثيات من خرائط جوجل أولاً (مثل: 31.50412, 34.46658).|Copy the coordinates from Google Maps first (e.g. 31.50412, 34.46658).
+👤 حساب المستخدم:|👤 User account:
+يمسحه بتطبيق المدير|Scanned with the manager app
+كود 8 أحرف|8-character code
+صالح 3 دقائق|Valid 3 minutes
+كلمة سر الحساب|Account password
+على الجوال|on the phone
+موافقة المالك|Owner approval
+هنا|here
+إشعار فوري عند الدخول من عنوان جديد — مفعّل دائماً|Instant alert on sign-in from a new address — always on
+⏱ ينتهي بعد %02d:%02d|⏱ Expires in %02d:%02d
+رفض ربط جوال مدير %s|Reject manager phone link %s
+رُفض|Rejected
+رفض طلب ربط جوال مدير|Reject manager phone link request
+كود استرجاع كلمة سر التطبيق (صالح 10 دقائق، لمرة واحدة):|App password recovery code (valid 10 minutes, single use):
+أعطه لصاحب الجوال فقط بعد التأكد من هويته.|Give it only to the phone's owner after confirming their identity.
+فصل جوال %s؟|Unlink %s's phone?
+فصل جوال مدير %s|Unlink manager phone %s
+🖥 بورت البرنامج (داخلي)|🖥 Program port (internal)
+🌐 البورت الخارجي|🌐 External port
+🔌 بورت الـ API|🔌 API port
+عند تغيير البورت ← تتحدث قاعدة التحويل والحماية في المايكروتك دائماً|When the port changes → the MikroTik forwarding and protection rules always update
+🔐 لم تُثبَّت شهادة الراوتر بعد — تُثبَّت تلقائياً عند أول دخول ناجح. كلمة السر محفوظة على هذا الجهاز فقط.|🔐 The router certificate isn't pinned yet — it's pinned automatically on the first successful sign-in. The password is stored on this PC only.
+تغيير البورتات إلى: داخلي %d ، خارجي %d ؟|Change the ports to: internal %d , external %d ?
+سيُنقل جدار ويندوز والمايكروتك ويُعاد تشغيل الخادم. الجوالات المرتبطة من داخل الشركة تحتاج رمزاً جديداً.|The Windows firewall and MikroTik will be moved and the server restarted. Phones linked from inside the company need a new QR code.
+إعادة تشغيل الخادم|Restart the server
+تغيير بورتات الجوال: %d / %d|Change phone ports: %d / %d
+⏳ جارِ البحث عن المايكروتك على %s …|⏳ Searching for the MikroTik on %s …
+فشل الدخول|Sign-in failed
+نُسخت للحافظة ✔ — الصقها في Winbox ← New Terminal:|Copied to the clipboard ✔ — paste them in Winbox → New Terminal:
+إغلاق الوصول من خارج الشركة؟|Close access from outside the company?
+جوالات داخل الشركة تبقى تعمل.|Phones inside the company keep working.
+تفعيل الوصول الخارجي عبر UPnP|Enable external access via UPnP
+تجهيز اتصال الجوال: %s|Phone connection setup: %s
+عنوان الجوالات|Phones' address
+السيرفر|Server
+متصل · يحظر|Connected · blocking
+انتهت|Expired
+جدار حماية: جوال|Firewall: phone
+مربوط منذ|linked since
+بـ|via
+التاريخ بصيغة 2027-12-31|Date as 2027-12-31
+وقت الدوام فقط|Working hours only
+كل الوقت|All the time
+بدون جوال|No phone
+الربط من داخل الشركة ومن خارجها (اختيار المدير)|Linking from inside and outside the company (manager's choice)
+العقد حتى|Contract until
+الرمز جاهز — بانتظار مسح الموظف|QR ready — waiting for the employee to scan
+بانتظار إدخال الكود…|Waiting for the code…
+داخلي ثم خارجي|Internal then external
+🌐 استثناء: أجهزة مسموح لها من الخارج|🌐 Exemption: devices allowed from outside
+شبكة الشركة:|Company network:
+اكتُشفت تلقائياً|detected automatically
+التاريخ يجب أن يكون بالشكل 2027-12-31|The date must be in the format 2027-12-31
+اكتب موقع الشركة (خط العرض والطول) أولاً.|Enter the company location (latitude and longitude) first.
+خطأ %d من 3|Error %d of 3
+🔁 التحديث التلقائي|🔁 Auto update
+📝 سجل التحديث التلقائي|📝 Auto update log
+🔐 شهادة الراوتر المثبّتة: %s:%s — %s|🔐 Pinned router certificate: %s:%s — %s
+فتح البورت على الراوتر (UPnP)|Open the port on the router (UPnP)
+تحويل يدوي|Manual forwarding
+الراوتر (UPnP)|Router (UPnP)
+أُزيلت قواعد AUREX.|AUREX rules removed.
+حُظر|Blocked
+إعادة تشغيل|Restart
+فصل جوال %s وحظر آخر عنوان له؟|Unlink %s's phone and block its last address?
+الربط من داخل الشركة فقط — الرمز يحمل العنوان الداخلي %s|Linking from inside the company only — the QR carries the internal address %s
+انتهى الرمز أو أُلغي — أنشئ رمزاً جديداً|The QR expired or was cancelled — create a new one
+مسح الرمز|Clear QR
+QR + كود|QR + code
+يعمل على %d|Running on %d
+لم يُعثر على المايكروتك — تأكد أن خدمة www-ssl مفعّلة (IP ← Services) واكتب العنوان يدوياً|MikroTik not found — make sure the www-ssl service is enabled (IP → Services) and enter the address manually
+الدخول ناجح|Sign-in succeeded
+حذف التحويل من المايكروتك|Remove the forwarding from the MikroTik
+مطبّق|Applied
+؟|?
+رُبط الجوال بنجاح|Phone linked successfully
+كود خاطئ %d من 3|Wrong code %d of 3
+وُجد راوتر يرد على %s:%d — اكتب المستخدم وكلمة السر واضغط «اختبار الدخول»|Found a router answering on %s:%d — enter the user and password and press «Test sign-in»
+تعذّر: |Failed: 
+🔄 تمت المزامنة — %d عنوان جديد من المايكروتك|🔄 Synced — %d new addresses from the MikroTik
+🔢 المحاولات|🔢 Attempts
+⛔ الإجراء|⛔ Action
+🧱 أين طُبّق|🧱 Applied at
+👤 بواسطة|👤 By
+؛ |; 
+الإثنين|Monday
+توقّع الإضافي وتكلفته، أوقات التأخير، والموظفين بخطر الاستقالة — من بيانات البصمة نفسها|Forecast overtime and its cost, lateness times and employees at risk of resigning — from the punch data itself
+نسبة الالتزام|Compliance rate
+الإضافي حتى الآن|Overtime so far
+توقّع آخر الشهر|Month-end forecast
+بخطر الاستقالة|At risk of resigning
+متى يكثر التأخير؟|When is lateness highest?
+عدد البصمات المتأخرة حسب اليوم والساعة|Late punches by day and hour
+الإضافي: الأشهر الماضية والتوقّع|Overtime: past months and forecast
+آخر 5 أشهر + الشهر الحالي متوقّعاً + 3 أشهر قادمة|Last 5 months + the current month forecast + the next 3 months
+الأكثر تأخيراً|Most late
+موظفون بخطر الاستقالة|Employees at risk of resigning
+مؤشرات: ارتفاع الغياب والتأخير عن عادته، إنذارات، توقف الإضافي، أقدمية قصيرة|Signals: rising absence and lateness compared with their usual, warnings, overtime stopping, short tenure
+الجدول الذكي للورديات|Smart shift roster
+توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة|Automatic planning of a full week that respects the minimum per shift, leave, rest between shifts and fairness
+اعتماد الجدول|Approve roster
+الحد الأدنى من الموظفين لكل وردية|Minimum staff per shift
+اتركه 0 لوردية لا يلزمها عدد معيّن|Leave 0 for a shift that needs no specific number
+اسأل بالعربي العادي عن الدوام والموظفين والإضافي — يقرأ فقط ولا يعدّل شيئاً|Ask in plain language about attendance, employees and overtime — read only, it changes nothing
+الذكاء الاصطناعي (اختياري)|Artificial intelligence (optional)
+بدون مفتاح: يجيب على الأسئلة الشائعة محلياً مجاناً. مع مفتاح Claude: يجيب على أي سؤال — يُرسل ملخص أرقام فقط بلا هويات ولا هواتف، ولكل سؤال تكلفة بسيطة من حساب المفتاح.|Without a key: answers common questions locally for free. With a Claude key: answers any question — only a summary of numbers is sent, no identities or phone numbers, and each question costs a little from the key's account.
+بانتظار التوقيع|Awaiting signature
+موقّع ✔|Signed ✔
+أرسل عقداً أو إنذاراً أو استلام عهدة — الموظف يوقّع من تطبيق البصمة، ويُحفظ التوقيع ببصمة تمنع التلاعب|Send a contract, warning or custody receipt — the employee signs from the attendance app, and the signature is saved with a fingerprint that prevents tampering
+مستند جديد|New document
+اختر واحداً أو أكثر|Select one or more
+المستندات المرسلة|Sent documents
+«سليم» = لم يُعدّل النص أو التوقيع بعد التوقيع|«Intact» = the text or signature wasn't changed after signing
+تكلفة الإضافي|Overtime cost
+التكلفة التقريبية|Approximate cost
+الخطر|Risk
+الأسباب|Reasons
+…جاري الحساب|…Calculating
+%+.1f عن الشهر الماضي|%+.1f vs last month
+%.0f ساعة · الاتجاه %+.0f%%|%.0f hours · trend %+.0f%%
+%d بخطر عالٍ|%d at high risk
+✨ توزيع تلقائي|✨ Auto plan
+مسح الأسبوع|Clear week
+هذا اقتراح — راجعه ثم اضغط «اعتماد الجدول». الحضور والتأخير والرواتب ستُحسب حسبه.|This is a suggestion — review it, then press «Approve roster». Attendance, lateness and payroll will be calculated from it.
+تم اعتماد الجدول ✔|Roster approved ✔
+اكتب سؤالك… مثلاً: مين أكثر 3 تأخروا هالشهر؟|Type your question… e.g. Who were the 3 most late this month?
+محلي فقط|Local only
+حفظ المفتاح|Save key
+مرحباً 👋 أنا AUREX. اسألني عن الحضور اليوم، المتأخرين، الإضافي وتوقّعه، أو من بخطر الاستقالة.|Hi 👋 I'm AUREX. Ask me about today's attendance, who's late, overtime and its forecast, or who is at risk of resigning.
+تم حفظ المفتاح مشفّراً ✔|Key saved encrypted ✔
+عنوان المستند|Document title
+نص المستند كما سيقرؤه الموظف…|Document text as the employee will read it…
+إرسال للتوقيع ✍|Send for signature ✍
+المستند|Document
+أُرسل|Sent
+وقت التوقيع|Signed at
+الحالي*|Current*
+آخر حساب: %s|Last calculated: %s
+أسبوع يبدأ قرب:|Week starting near:
+أيام راحة:|Rest days:
+الجدول المعتمد لهذا الأسبوع: %d خانة. اضغط «توزيع تلقائي» لاقتراح جدول جديد.|Approved roster for this week: %d slots. Press «Auto plan» to suggest a new roster.
+✔ كل الورديات مغطّاة بالحد الأدنى|✔ Every shift is covered at the minimum
+اعتماد جدول أسبوع %s (%d خانة)|Approve week roster %s (%d slots)
+مسح جدول الأسبوع %s؟ يرجع كل موظف لورديته المعتادة.|Clear the roster for the week of %s? Every employee goes back to their usual shift.
+حدث خطأ: %s|An error occurred: %s
+اختر موظفاً واحداً على الأقل|Select at least one employee
+أُرسل لـ %d موظف — يظهر عندهم في تطبيق البصمة|Sent to %d employees — it appears in their attendance app
+تعذّر الحساب: %s|Couldn't calculate: %s
+⚠ معدّل!|⚠ Modified!
+مكان عمل ثاني داخل الشركة: موظفوه، أجهزته، طرق البصمة، ومستخدمون يديرون رواتبه وحقوقه فقط|A second workplace inside the company: its employees, devices, punch methods, and users who manage only its payroll and entitlements
+فرع مستقل|Independent branch
+موظفو الفرع وأجهزته وطرق البصمة — ومستخدموه لا يرون إلا بياناته|Branch employees, devices and punch methods — its users see only its data
+مثال: فرع المنطقة الصناعية|e.g. Industrial zone branch
+اسم الفرع|Branch name
+جهاز البصمة|Fingerprint device
+بصمة الجوال (تطبيق الموظف)|Phone punch (employee app)
+نطاق موقع خاص بالفرع لبصمة الجوال|Branch-specific location range for phone punches
+خط العرض|Latitude
+خط الطول|Longitude
+نصف القطر (م)|Radius (m)
+حفظ الفرع|Save branch
+مستخدم للفرع|Branch user
+يدخل باسم مستخدم وكلمة سر ولا يرى إلا موظفي الفرع|Signs in with a username and password and sees only the branch employees
+اسم المستخدم (إنجليزي)|Username (English)
+تقدر تعدّل صلاحياته بالتفصيل لاحقاً من «المستخدمون والصلاحيات».|You can fine-tune their permissions later in «Users and permissions».
+إنشاء المستخدم|Create user
+فرع مستقل جديد|New independent branch
+كيف يعمل: اختر أقسام موظفي الفرع وأجهزته ← أنشئ له مستخدماً ← يدخل المستخدم من أي جهاز متصل بالسيرفر فلا يرى إلا موظفي فرعه: الحضور، الإجازات، السلف، المكافآت والخصومات، والرواتب.|How it works: choose the branch's departments and devices → create a user for it → the user signs in from any PC connected to the server and sees only their branch's employees: attendance, leaves, loans, bonuses and deductions, and payroll.
+بصمة الجوال|Phone punch
+إضافة مستخدم|Add user
+حذف الفرع|Delete branch
+تم إنشاء المستخدم — يدخل باسمه وكلمة سره من أي جهاز متصل بالسيرفر.|User created — they sign in with their username and password from any PC connected to the server.
+تعديل الفرع|Edit branch
+أقسام موظفي الفرع|Branch employees' departments
+أجهزة البصمة الخاصة بالفرع|Branch fingerprint devices
+طرق البصمة المسموحة لموظفي الفرع|Punch methods allowed for branch employees
+اختر طريقة بصمة واحدة على الأقل|Choose at least one punch method
+مستخدم لفرع «%s»|User for branch «%s»
+لا توجد فروع مستقلة بعد — اضغط «فرع مستقل جديد».|No independent branches yet — press «New independent branch».
+تعديل فرع %s|Edit branch %s
+حذف فرع «%s»؟ الموظفون والبيانات لا تُحذف — فقط يُلغى تقسيم الفرع.|Delete branch «%s»? Employees and data aren't deleted — only the branch split is removed.
+حذف فرع %s|Delete branch %s
+نطاق موقع خاص: %d م|Own location range: %d m
+أرسل مشكلتك لمزوّد البرنامج مباشرة — تصله مع نسخة البرنامج ونظام التشغيل، ويصلك الرد هنا|Send your issue straight to the software provider — it arrives with the program version and operating system, and the reply comes here
+طلب دعم جديد|New support request
+لا تُرسل أسماء موظفين أو رواتب — فقط وصف المشكلة|Don't send employee names or salaries — only describe the problem
+المحادثة مع الدعم|Conversation with support
+تتحدّث تلقائياً كل بضع ساعات — أو اضغط «تحديث»|Updates automatically every few hours — or press «Refresh»
+عنوان المشكلة — مثلاً: جهاز البصمة لا يسحب|Problem title — e.g. the fingerprint device doesn't pull
+اشرح ماذا حدث ومتى…|Explain what happened and when…
+إرفاق آخر سطور سجل الأخطاء|Attach the last lines of the error log
+إرسال للدعم|Send to support
+…جاري الإرسال|…Sending
+✔ وصل طلبك للدعم — سيصلك الرد هنا|✔ Your request reached support — the reply will arrive here
+<table width="100%%" cellspacing="4"><tr><td align="right"><table cellpadding="9"><tr><td bgcolor="#E0E7FF">%s<br><span style="color:#64748B;font-size:11px">أنت · %s</span></td></tr></table></td></tr></table>|<table width="100%%" cellspacing="4"><tr><td align="right"><table cellpadding="9"><tr><td bgcolor="#E0E7FF">%s<br><span style="color:#64748B;font-size:11px">You · %s</span></td></tr></table></td></tr></table>
+لا توجد رسائل بعد.|No messages yet.
+✖ تعذّر الإرسال: %s|✖ Couldn't send: %s
+لا يوجد اتصال بالإنترنت|No internet connection
+اختر مجلد النسخ الاحتياطي (يُفضَّل مجلد Google Drive/OneDrive المتزامن)|Choose the backup folder (a synced Google Drive/OneDrive folder is best)
+ لاحظ: هذا المجلد لا يبدو مجلد سحابة متزامناً؛ تأكد أنه كذلك إن كنت تريد نسخاً سحابية.| Note: this folder doesn't look like a synced cloud folder; make sure it is if you want cloud backups.
+كلمة السر الجديدة (%d أحرف على الأقل). النسخ القديمة تبقى بكلمتها القديمة:|New password (at least %d characters). Old backups keep their old password:
+تعذّر الكتابة في هذا المجلد:|Couldn't write to this folder:
+تم تغيير مجلد النسخ.|Backup folder changed.
+تفعيل السحب التلقائي من أجهزة البصمة|Enable automatic pulling from fingerprint devices
+يُسحب مع كل بصمة نوعها: حضور، انصراف، خروج استراحة، رجوع من الاستراحة، خروج بإذن، رجوع من الإذن. اضبط أرقام أزرار الجهاز من تبويب «حالات البصمة».|Pulled with every punch type: check-in, check-out, break out, back from break, permitted exit, back from permission. Set the device button numbers in the «Punch states» tab.
+تنبيه قبل انتهاء الوثائق (الهوية، الجواز، تصريح العمل، الفحص الطبي، العقد، فترة التجربة)|Alert before documents expire (ID, passport, work permit, medical check, contract, probation)
+التقارير المجدولة على تيليجرام|Scheduled reports on Telegram
+أول تنبيه للوثيقة قبل انتهائها بـ|First document alert before expiry by
+رسالة الوثائق بتوصل مرة عند دخول المدة، ومرة قبل أسبوع، ومرة يوم الانتهاء (بعد الساعة 8 الصبح).|The documents message is sent once when the period starts, once a week before, and once on the expiry day (after 8 AM).
+السماح للموظفين بطلب إجازة / سلفة / مشوار عبر البوت (يربط الموظف محادثته برقمه ورمزه الشخصي)|Allow employees to request leave / an advance / an errand through the bot (the employee links their chat with their number and personal code)
+<b>كيف تجهّز تيليجرام؟</b> 1) أنشئ بوتاً من @BotFather وانسخ التوكن.  2) أرسل /start للبوت من حسابك (أو أضفه لمجموعة).  3) رقم المحادثة: أرسل رسالة لـ @userinfobot فيعطيك رقمك.  <br>ملاحظة: التقارير تُرسل والبرنامج مفتوح (يمكن تصغيره) والكمبيوتر متصل بالإنترنت.|<b>How to set up Telegram?</b> 1) Create a bot with @BotFather and copy the token.  2) Send /start to the bot from your account (or add it to a group).  3) Chat ID: send a message to @userinfobot and it gives you your ID.  <br>Note: reports are sent while the program is open (it can be minimized) and the PC is connected to the internet.
+سجل الإرسال والسحب|Send and pull log
+ربط أزرار الجهاز بنوع الحركة|Map device buttons to punch type
+كيف أضبط الجهاز؟|How do I set up the device?
+1) من قائمة الجهاز: <b>إعدادات الحضور ← خيارات حالة الحضور</b> (أو «مفاتيح الاختصار»).<br>2) اربط كل زر (F1..F6 أو زر على الشاشة) بحالة واكتب اسمه بالعربي: حضور، انصراف، استراحة، رجوع، إذن، رجوع إذن.<br>3) الموظف يضغط الزر ثم يبصم، فتصل الحركة بنوعها مع السحب التلقائي.<br><br>الأرقام الافتراضية تطابق أجهزة ZKTeco (0 حضور، 1 انصراف، 2 خروج استراحة، 3 رجوع، 4 خروج بإذن، 5 رجوع من الإذن). إن كان جهازك يرقّم أزراره بشكل آخر غيّر الرقم هنا. أجهزة Hikvision تُقرأ حالتها تلقائياً.<br><br>إن نسي الموظف الضغط على الزر: أول بصمة باليوم حضور وآخر بصمة انصراف، وما بينهما يُصنَّف بالترتيب.|1) From the device menu: <b>Attendance settings → Attendance state options</b> (or «Shortcut keys»).<br>2) Map each button (F1..F6 or an on-screen key) to a state and name it: check-in, check-out, break, back, permission, back from permission.<br>3) The employee presses the button and then punches, so the punch arrives with its type on the automatic pull.<br><br>The default numbers match ZKTeco devices (0 check-in, 1 check-out, 2 break out, 3 back, 4 permitted exit, 5 back from permission). If your device numbers its buttons differently, change the number here. Hikvision devices report their state automatically.<br><br>If the employee forgets to press the button: the first punch of the day is check-in and the last is check-out, and those in between are classified in order.
+ضبط ساعة الأجهزة يدوياً|Set the devices' clock manually
+الحركة|Punch type
+رقمها على الجهاز|Its number on the device
+الرقم الذي يرسله الجهاز لهذه الحركة|The number the device sends for this punch type
+استعادة الافتراضي (ZKTeco)|Restore defaults (ZKTeco)
+عام|General
+فترة سحب خاصة بهذا الجهاز — «عام» يتبع الفترة العامة|A pull interval just for this device — «General» follows the general interval
+ضبط الساعة|Set clock
+حالات البصمة|Punch states
+✓ تم|✓ Done
+ +%d خاص| +%d custom
+✅ %s: سُحبت %s بصمة جديدة|✅ %s: pulled %s new punches
+سحب|Pull
+التقارير الآلية|Automatic reports
+%d من %d متصلة|%d of %d connected
+%d من %d أجزاء تعمل بشكل سليم · آخر فحص %s|%d of %d parts working properly · last check %s
+يسجّل|Logging
+مطبّقة|Applied
+عند فحص التحديث|When checking for updates
+%d جهاز — اضغط «فحص الاتصال»|%d devices — press «Check connection»
+فعّل البرنامج من «الترخيص»|Activate the program from «License»
+صالح حتى %s|Valid until %s
+كل %d دقائق|Every %d minutes
+آخر نسخة %s|Last backup %s
+<p style='margin-top:10px'>أُقرّ أنا الموقّع أدناه باستلامي كامل مستحقاتي المذكورة أعلاه، وأنه لم يعد لي أي حق أو مطالبة تجاه الشركة عن فترة عملي لديها.</p>|<p style='margin-top:10px'>I, the undersigned, acknowledge receiving all my dues stated above in full, and that I have no further right or claim against the company for my period of employment with it.</p>
+نموذج مخالصة نهائية وإخلاء طرف|Final settlement and clearance form
+نموذج المخالصة|Settlement form
+بند إخلاء الطرف|Clearance item
+المدير العام|General manager
+تأكد من التواريخ أولاً|Check the dates first
+اختر الموظف وتأكد من التواريخ أولاً|Choose the employee and check the dates first
+اعتماد مخالصة %s بصافي %.2f|Approve settlement for %s with net %.2f
+✅ اعتُمدت المخالصة وأُوقف الموظف.|✅ Settlement approved and the employee deactivated.
+راتب أيام غير مدفوعة (%d)|Salary for unpaid days (%d)
+بدل رصيد إجازات (%g يوم)|Leave balance allowance (%g days)
+طباعة مخالصة %s|Print settlement for %s
+اعتماد مخالصة «%s» بصافي %.2f؟|Approve the settlement of «%s» with net %.2f?
+سيتم: إيقاف الموظف، حذفه من أجهزة البصمة، وفكّ ربط هاتفه بتطبيق الموظفين.%s|This will: deactivate the employee, remove them from the fingerprint devices, and unlink their phone from the employee app.%s
+📱 فُكّ ربط %d جهاز هاتف.|📱 Unlinked %d phones.
+✔ تم|✔ Done
+🖐 حُذف من «%s»|🖐 Removed from «%s»
+⚠️ تعذّر الحذف من «%s»: %s|⚠️ Couldn't remove from «%s»: %s
+مكافأة نهاية الخدمة (%d%%)|End-of-service gratuity (%d%%)
+خريطة حضور الشهر|Month attendance map
+المتوسط %.1f%% · أفضل شهر: %s|Avg %.1f%% · Best: %s
+%s — %s من الشهر الماضي بـ %d نقاط|%s — %s than last month by %d points
+تعذّر حساب التحليلات: %s|Couldn't calculate the analytics: %s
+أعلى|higher
+أقل|lower
+تناوب|Rotation
+سجل التعديلات بالقيم|Change log with values
+تسجيل إنذار للموظف «%s» بسبب: %s؟|Record a warning for employee «%s» for: %s?
+سُجّل الإنذار في «الإنذارات والمخالفات».|The warning was recorded in «Warnings and violations».
+أيام/دقائق|Days/minutes
++ %d حالة أخرى — اضغط «تصدير الكل» لعرضها كاملة|+ %d more cases — press «Export all» to see them all
+متوسط|Average
+عرض الحضور|View attendance
+إنذار|Warning
+تجديد|Renew
+تثبيت / تجديد|Confirm / renew
+تقييم أداء|Performance review
+مخالصة|Settlement
+إنذار — غياب/تأخير متكرر|Warning — repeated absence/lateness
+مسجّل|Recorded
+إنذار للموظف %s|Warning for employee %s
+غياب/تأخير|Absence/lateness
+وثيقة|Document
+عقد/تجربة|Contract/probation
+تصريح العمل|Work permit
+الفحص الطبي|Medical check
+انتهاء العقد|Contract end
+تأخير %d مرات (%d د)|Late %d times (%d min)
+أيام غياب %s · تأخير %s|Absence days %s · lateness %s
+مرحباً %s، نود التنبيه بخصوص: %s هذا الشهر.|Hello %s, we would like to draw your attention to: %s this month.
+الإجازة السنوية تنحسب بأيام الدوام (بدون العطلة الأسبوعية والعطل الرسمية)|Annual leave counts working days (excluding weekly rest and public holidays)
+التأمين = النسبة × (الأساسي بعد خصم الغياب + البدلات). الضريبة = النسبة × (الدخل بعد التأمين شاملاً الإضافي والمكافآت). للشرائح الضريبية المعقّدة راجع محاسبك. تغيير النسب بيسري من الشهر الحالي، والأشهر السابقة بتضل بنسبها.|Insurance = rate × (basic after absence deduction + allowances). Tax = rate × (income after insurance, including overtime and bonuses). For complex tax brackets, ask your accountant. Rate changes apply from the current month; earlier months keep their rates.
+عالية|High
+ ث| s
+<b>كيف تقرأ النتائج؟</b><br>• <b>بصمة عن زميل</b>: موظفان يبصمان على نفس الجهاز بفارق ثوانٍ. مرة واحدة قد تكون طابوراً؛ المهم «نسبة التزامن»: إذا تزامنا في أغلب الأيام التي حضرا فيها معاً فهو مؤشر قوي (التزامن العابر في الطوابير لا يُعرض).<br>• <b>تنقّل مستحيل</b>: نفس الموظف على جهازين بفارق دقائق — قد يعني مشاركة الرمز أو البطاقة.<br>• <b>بصمات كثيرة</b>: عبث بالجهاز أو خلل فيه.<br>أجهزة «فتح الأبواب» والبصمات اليدوية لا تُفحص.|<b>How to read the results?</b><br>• <b>Buddy punching</b>: two employees punching on the same device seconds apart. Once may just be a queue; what matters is the «sync rate»: if they were in sync on most days they attended together, it's a strong sign (passing sync in queues isn't shown).<br>• <b>Impossible travel</b>: the same employee on two devices minutes apart — may mean a shared code or card.<br>• <b>Too many punches</b>: tampering with the device or a device fault.<br>«Door opening» devices and manual punches aren't checked.
+ و | and 
+تنزيل الملفات من مايكروسوفت|Download the files from Microsoft
+تثبيت SQL Server Express|Install SQL Server Express
+إنشاء القاعدة ونقل البيانات|Create the database and move the data
+جاهز للشبكة|Network ready
+myco.ddns.net,1433  أو  100.64.10.5|myco.ddns.net,1433  or  100.64.10.5
+فروع بعيدة|Remote branches
+أدخل كلمة سر قاعدة البيانات لتأكيد التحويل:|Enter the database password to confirm the conversion:
+أدخل كلمة سر قاعدة البيانات لإنشاء رمز ربط:|Enter the database password to create a link code:
+كلمة سر قاعدة البيانات غير صحيحة.|Wrong database password.
+تحويل الجهاز إلى سيرفر رئيسي|Make this PC the main server
+تحويل هذا الجهاز إلى السيرفر الرئيسي|Make this PC the main server
+يُنزَّل SQL Server Express المجاني (2025، أو 2022 على Windows Server 2016) من موقع مايكروسوفت الرسمي ويُثبَّت تلقائياً، ثم تُنقل بياناتك كاملة. بياناتك الحالية تبقى نسخة أمان كما هي.|The free SQL Server Express (2025, or 2022 on Windows Server 2016) is downloaded from Microsoft's official site and installed automatically, then all your data is moved. Your current data stays as a safety copy.
+ابدأ التحويل|Start conversion
+ربط جهاز فرعي|Link a branch PC
+رمز ربط جهاز فرعي|Branch PC link code
+1) اختر رقماً سرياً للربط.  2) انسخ الرمز أو احفظه كملف وانقله للجهاز الفرعي.  3) في الجهاز الفرعي اختر «ربط بسيرفر الشبكة» وأدخل الرمز والرقم السري.|1) Choose a secret number for linking.  2) Copy the code or save it as a file and move it to the branch PC.  3) On the branch PC choose «Connect to network server» and enter the code and the secret number.
+8 خانات على الأقل|At least 8 characters
+إنشاء الرمز|Create code
+اختياري: عنوان يصل له الفرع البعيد عبر الإنترنت أو VPN. افصل بين أكثر من عنوان بفاصلة منقوطة ;|Optional: an address the remote branch reaches over the internet or VPN. Separate multiple addresses with a semicolon ;
+نسخ الرمز|Copy code
+حفظ كملف .aurexnet|Save as .aurexnet file
+⚠️ الرمز يحمل مفتاح بياناتك: لا تشاركه إلا مع أجهزة شركتك، واحتفظ بالرقم السري منفصلاً عنه.|⚠️ The code carries your data key: share it only with your company's PCs, and keep the secret number separate from it.
+حفظ رمز الربط|Save link code
+ربط بسيرفر الشبكة|Connect to network server
+ربط هذا الجهاز كجهاز فرعي|Link this PC as a branch PC
+الصق «رمز الربط» الذي أنشأته من الجهاز الرئيسي (صفحة الشبكة والسيرفر)، أو افتح ملف .aurexnet.|Paste the «link code» you created on the main PC (Network and server page), or open a .aurexnet file.
+فتح ملف .aurexnet|Open .aurexnet file
+اختياري — مثال 192.168.1.10,1433|Optional — e.g. 192.168.1.10,1433
+ربط الآن|Link now
+رمز الربط|Link code
+جارِ الاتصال بالسيرفر…|Connecting to the server…
+كلمة سر الجهاز|PC password
+تم الربط بالسيرفر %s ✓|Connected to server %s ✓
+الجهاز الرئيسي: %s|Main PC: %s
+سجّل الدخول الآن باسم المستخدم وكلمة السر.|Sign in now with your username and password.
+لم يُنشر تحديث للفروع بعد.|No branch update published yet.
+نشر تلقائي عند تحديث هذا الجهاز|Publish automatically when this PC updates
+التحديث إلزامي على الأجهزة الفرعية|Update is mandatory on branch PCs
+📱 لوحة المدير على الجوال: فعّل «تطبيق الجوال» من صفحة الجوال أولاً، ثم افتح https://IP:8787/dash|📱 Manager dashboard on the phone: enable «Mobile app» from the phone page first, then open https://IP:8787/dash
+اسم الموقع|Site name
+اسم هذا الموقع أو الفرع (يظهر في قائمة الأجهزة المتصلة):|Name of this site or branch (shown in the connected PCs list):
+ربط فرع في مدينة أخرى بالجهاز الرئيسي — طريقتان:|Link a branch in another city to the main PC — two ways:
+1) الأفضل والأكثر أماناً: شبكة VPN بين المقرين (مثل Tailscale أو ZeroTier أو VPN الراوتر). بعدها يحصل الجهاز الرئيسي على عنوان VPN (مثل 100.x.x.x) — اكتبه في «عنوان خارجي / VPN» عند إنشاء رمز الربط.|1) Best and most secure: a VPN between the two sites (such as Tailscale, ZeroTier or the router's VPN). The main PC then gets a VPN address (like 100.x.x.x) — enter it in «External address / VPN» when creating the link code.
+2) عبر الإنترنت مباشرة: عنوان ثابت أو اسم DDNS للراوتر في المقر الرئيسي، مع تحويل المنفذ 1433 إلى الجهاز الرئيسي. الاتصال مشفّر (TLS) وبحساب SQL خاص بالبرنامج، لكن يُفضّل VPN دائماً.|2) Directly over the internet: a static address or DDNS name for the router at the main site, with port 1433 forwarded to the main PC. The connection is encrypted (TLS) and uses a program-specific SQL account, but a VPN is always preferred.
+الفرع يجرّب عناوين الشبكة المحلية أولاً ثم العناوين الخارجية تلقائياً. تأكد أن سرعة الإنترنت مناسبة — كل الشاشات تعمل على القاعدة المركزية.|The branch tries local network addresses first, then external addresses automatically. Make sure the internet speed is adequate — every screen works on the central database.
+تثبيت SQL Server متاح على ويندوز فقط.|Installing SQL Server is available on Windows only.
+إلغاء التحويل إلى سيرفر — بلا كود المالك|Cancel server conversion — no owner code
+سيُنزَّل SQL Server Express (مجاني من مايكروسوفت: 2025، أو 2022 على Windows Server 2016؛ يحتاج إنترنت ونحو 300 ميغا) ويُثبَّت على هذا الجهاز، ثم تُنقل كل بياناتك إليه.|SQL Server Express (free from Microsoft: 2025, or 2022 on Windows Server 2016; needs internet and about 300 MB) will be downloaded and installed on this PC, then all your data moved to it.
+اجعل هذا الجهاز هو الذي يبقى شغّالاً طوال الدوام. متابعة؟|Make this the PC that stays on throughout working hours. Continue?
+تحويل الجهاز إلى سيرفر رئيسي (SQL Server)|Make this PC the main server (SQL Server)
+اكتمل التحويل. سيُعاد تشغيل البرنامج الآن على SQL Server.|Conversion complete. The program will now restart on SQL Server.
+إنشاء رمز ربط جهاز فرعي|Create a branch PC link code
+ربط هذا الجهاز بسيرفر يعني أنه سيعمل على بيانات الجهاز الرئيسي بدل قاعدته المحلية الحالية (تبقى محفوظة كما هي). متابعة؟|Linking this PC to a server means it will work on the main PC's data instead of its current local database (which stays saved as is). Continue?
+تم. سيُعاد تشغيل البرنامج على السيرفر.|Done. The program will restart on the server.
+المنفذ 1433 مفتوح ويستقبل الاتصال ✓|Port 1433 is open and accepting connections ✓
+المنفذ 1433 لا يستقبل الاتصال — استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.|Port 1433 isn't accepting connections — use «Install/repair SQL Server» or check the firewall.
+عنوان السيرفر|Server address
+اختر أو اكتب عنوان السيرفر (IP,1433 أو اسم الجهاز):|Choose or type the server address (IP,1433 or PC name):
+حُفظ العنوان. أعد تشغيل البرنامج ليتصل به.|Address saved. Restart the program to connect to it.
+متاح على ويندوز فقط.|Available on Windows only.
+إعادة تشغيل تثبيت/إصلاح SQL Server وضبط المنفذ والجدار الناري؟|Re-run SQL Server install/repair and set up the port and firewall?
+إعادة المحاولة|Retry
+وافق على نافذة ويندوز (صلاحية المدير) ليبدأ التثبيت…|Approve the Windows prompt (administrator rights) to start the installation…
+متابعة|Continue
+تم تثبيت SQL Server ✓ — أكمل إنشاء قاعدة البيانات.|SQL Server installed ✓ — continue to create the database.
+الرقم السري للربط|Secret link number
+عنوان خارجي / VPN (لفرع في مدينة أخرى)|External address / VPN (for a branch in another city)
+عناوين السيرفر داخل الرمز: |Server addresses in the code: 
+كلمة سر هذا الجهاز|This PC's password
+عنوان السيرفر (يدوي)|Server address (manual)
+إنشاء رمز ربط لجهاز فرعي|Create a link code for a branch PC
+🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL|🔌 Check connection, network speed and SQL database
+نشر التحديث للأجهزة الفرعية|Publish the update to branch PCs
+اسم هذا الموقع / الفرع|Name of this site / branch
+فروع في مدن أخرى (إنترنت / VPN)|Branches in other cities (internet / VPN)
+فحص منفذ الشبكة 1433|Check network port 1433
+تثبيت/إصلاح SQL Server وتعريف ODBC|Install/repair SQL Server and the ODBC driver
+تغيير عنوان السيرفر|Change server address
+تثبيت تعريف ODBC 18 (أسرع وأكثر أماناً)|Install ODBC Driver 18 (faster and more secure)
+كل الأجهزة المتصلة على نفس الإصدار ✓|All connected PCs are on the same version ✓
+التحديث المنشور للفروع: %s (%.0f ميغا) — %s|Update published to branches: %s (%.0f MB) — %s
+📱 لوحة المدير على الجوال: %s|📱 Manager dashboard on the phone: %s
+افتحها من جوال على نفس الشبكة وادخل بحساب البرنامج (صلاحية التقارير).|Open it from a phone on the same network and sign in with a program account (reports permission).
+جلب مثبّت نسختك الحالية (%s) من الإنترنت ونشره للأجهزة الفرعية؟|Fetch the installer of your current version (%s) from the internet and publish it to branch PCs?
+(لا — لاختيار ملف مثبّت من جهازك)|(No — to choose an installer file from your PC)
+اختر مثبّت البرنامج|Choose the program installer
+اسم الملف يجب أن يحتوي رقم النسخة مثل AUREX_HR_PRO_Setup_100.10.1.exe|The file name must contain the version number, like AUREX_HR_PRO_Setup_100.10.1.exe
+نشر التحديث %s للأجهزة الفرعية|Publish update %s to branch PCs
+✅ نُشرت النسخة %s — ستظهر رسالة التحديث على الأجهزة الفرعية خلال دقيقة.|✅ Version %s published — the update message will appear on branch PCs within a minute.
+الاتصال بالسيرفر %s سليم ✓ (%d ms)|Connection to server %s is OK ✓ (%d ms)
+تغيير عنوان السيرفر إلى %s|Change server address to %s
+بدأ التثبيت في الخلفية (نافذة ويندوز). عند الانتهاء أعد تشغيل البرنامج.|Installation started in the background (Windows window). Restart the program when it finishes.
+لم تتم الموافقة على صلاحية المدير — التثبيت يحتاجها مرة واحدة.|Administrator rights weren't approved — the installation needs them once.
+تم ✓ هذا الجهاز الآن هو السيرفر الرئيسي. أعد تشغيل البرنامج، ثم أنشئ «رمز ربط» لكل جهاز فرعي.|Done ✓ This PC is now the main server. Restart the program, then create a «link code» for each branch PC.
+تم|Done
+فشل التثبيت: %s|Installation failed: %s
+نُسخ الرمز.|Code copied.
+رئيسي|Main
+فرعي|Branch
+السيرفر: %s · قاعدة %s|Server: %s · database %s
+عناوين الربط: %s|Link addresses: %s
+يضع مثبّت نسختك الحالية في القاعدة فتتحدث كل الأجهزة الفرعية منه بدون إنترنت|Puts your current version's installer in the database so every branch PC updates from it without internet
+مرتبط بالسيرفر: %s|Connected to server: %s
+الأعمال الآلية (السحب التلقائي، تيليجرام، خادم الجوال، النسخ المجدول) يقوم بها الرئيسي فقط.|Automatic jobs (auto pull, Telegram, mobile server, scheduled backup) run on the main PC only.
+⚠️ أجهزة تعمل بإصدار مختلف (%s) — حدّثها حتى تعمل كل الأجهزة بنفس النسخة.|⚠️ PCs running a different version (%s) — update them so all PCs run the same version.
+هذا المثبّت غير موقّع بمفتاح البرنامج (لم أجد بصمته في ملف التحديث latest.json الموقّع). انشره من الإنترنت، أو ضع ملف latest.json الرسمي بجانبه في نفس المجلد.|This installer isn't signed with the program key (its fingerprint isn't in the signed latest.json update file). Publish it from the internet, or put the official latest.json file next to it in the same folder.
+تعذّر النشر: %s|Couldn't publish: %s
+تعذّر الاتصال بالسيرفر %s:|Couldn't connect to server %s:
+تعذّر التنزيل: %s|Couldn't download: %s
+%s — %.1f / %.1f ميغا|%s — %.1f / %.1f MB
+تعذّر تنزيل الملفات من مايكروسوفت: %s|Couldn't download the files from Microsoft: %s
+تعذّر إنشاء القاعدة أو نقل البيانات: %s|Couldn't create the database or move the data: %s
+تعذّر حفظ كلمة سر الجهاز تلقائياً. احتفظ بها — يطلبها البرنامج عند الفتح:|Couldn't save the PC password automatically. Keep it — the program asks for it at startup:
+⬆ تحديث من الجهاز الرئيسي إلى %s|⬆ Update from the main PC to %s
+تعذّر جلب المثبّت من الإنترنت|Couldn't fetch the installer from the internet
+تعذّر الربط: |Couldn't link: 
+النسخة على الإنترنت (%s) أحدث من هذا الجهاز — حدّث الجهاز الرئيسي أولاً ثم انشر.|The online version (%s) is newer than this PC — update the main PC first, then publish.
+جارِ تجربة العنوان|Trying address
+اضغط «افحص الآن»|Press «Check now»
+تخفّف القاعدة وتسرّعها — البصمات تُنقل لجدول أرشيف ولا تُحذف|Makes the database lighter and faster — punches are moved to an archive table, not deleted
+أرشف البصمات الأقدم من|Archive punches older than
+ننصح بنسخة احتياطية قبل الأرشفة. كشوف الأشهر المؤرشفة تحتاج إرجاع الأرشيف.|We recommend a backup before archiving. Archived months' reports need the archive restored.
+أرشفة|Archive
+الأرشفة|Archiving
+لا توجد كلمة سر للنسخ الاحتياطي — خذ نسخة من «النسخ الاحتياطي»|No backup password — take a backup from «Backup»
+الصيانة|Maintenance
+صيانة النظام: %s|System maintenance: %s
+أرشفة كل البصمات قبل %s؟|Archive all punches before %s?
+أرشفة %d بصمة أقدم من %s|Archive %d punches older than %s
+تمت أرشفة %d بصمة.|%d punches archived.
+تعذّر الإصلاح: %s|Couldn't repair: %s
+آخر إصلاح: |Last repair: 
+تعذّرت الأرشفة: %s|Couldn't archive: %s
+تقرير الحضور اليومي — معاينة|Daily attendance report — preview
+معاينة التقرير.pdf|Report preview.pdf
+افصل بين التواقيع بالفاصلة «،»|Separate signatures with a comma
+حفظ المعاينة|Save preview
+تعذّرت المعاينة: |Couldn't preview: 
+تقرير الحضور %s%s|Attendance report %s%s
+تقرير الحضور|Attendance report
+تصدير تقرير الحضور %s|Export attendance report %s
+الصلاحيات والإعدادات التي تصل جوالات الموظفين|Permissions and settings sent to employee phones
+تعديل صلاحيات وإعدادات تطبيق الموظفين|Change employee app permissions and settings
+حُفظت الصلاحيات والإعدادات — تصل للجوالات مع المزامنة التالية|Permissions and settings saved — they reach phones on the next sync
+حُفظ دور الموظف واستثناءاته|Employee role and exceptions saved
+صلاحيات تطبيق الموظفين للموظف #%s|Employee app permissions for employee #%s
+👆  البصمة فقط  —  الأقل|👆  Punching only  —  minimum
+👤  موظف عادي  —  حسب دور الموظف|👤  Regular employee  —  by employee role
+⭐  مشرف قسم  —  + فريقي|⭐  Department supervisor  —  + my team
+🏢  Admin staff  —  كل الخدمات|🏢  Admin staff  —  all services
+📶 شبكة الشركة:|📶 Company network:
+· اكتُشفت تلقائياً|· detected automatically
+👁 الموقع وقت البصمة فقط — بلا تتبع مستمر (ثابت)|👁 Location at punch time only — no continuous tracking (fixed)
+حالة السيرفر والشبكة وإشعاراتها|Server and network status and alerts
+تنبيهات الحماية والاختراق|Security and intrusion alerts
+أجهزة البصمة وسحب البصمات الآن|Fingerprint devices and pull punches now
+إضافة بصمة يدوية لموظف|Add a manual punch for an employee
+✓ عند تغيير البورت ← تتحدث قاعدة التحويل والحماية في المايكروتك دائماً|✓ When the port changes → the MikroTik forwarding and protection rules always update
+🖥  حالة السيرفر والشبكة وإشعاراتها|🖥  Server and network status and alerts
+🛡  تنبيهات الحماية والاختراق|🛡  Security and intrusion alerts
+👆  أجهزة البصمة وسحب البصمات الآن|👆  Fingerprint devices and pull punches now
+✍️  إضافة بصمة يدوية لموظف|✍️  Add a manual punch for an employee
+🔔 إشعار فوري عند الدخول من عنوان جديد — مفعّل دائماً|🔔 Instant alert on sign-in from a new address — always on
+👆  بصمة دخول وخروج — مفتوحة دائماً|👆  Check-in and check-out punch — always open
+✓ موثوق|✓ Trusted
+🔒 مشفّر|🔒 Encrypted
+مين أكثر 3 تأخروا هالشهر؟|Who were the 3 most late this month?
+مين غايب اليوم؟|Who is absent today?
+قديش رح يكلّفنا الإضافي آخر الشهر؟|How much will overtime cost us by month-end?
+مين بخطر يستقيل؟|Who is at risk of resigning?
+شو نسبة الالتزام؟|What is the compliance rate?
+كم طلب بانتظاري؟|How many requests are waiting for me?
+كم موجود الآن؟|How many are in now?
+قديش صافي الرواتب هالشهر؟|What is net payroll this month?
+استلام عهدة|Custody receipt
+سياسة / تعميم|Policy / circular
+مستند|Document
+1) من قائمة الجهاز:|1) From the device menu:
+إعدادات الحضور ← خيارات حالة الحضور|Attendance settings → Attendance state options
+(أو «مفاتيح الاختصار»).|(or «Shortcut keys»).
+2) اربط كل زر (F1..F6 أو زر على الشاشة) بحالة واكتب اسمه بالعربي: حضور، انصراف، استراحة، رجوع، إذن، رجوع إذن.|2) Map each button (F1..F6 or an on-screen key) to a state and name it: check-in, check-out, break, back, permission, back from permission.
+3) الموظف يضغط الزر ثم يبصم، فتصل الحركة بنوعها مع السحب التلقائي.|3) The employee presses the button and then punches, so the punch arrives with its type on the automatic pull.
+الأرقام الافتراضية تطابق أجهزة ZKTeco (0 حضور، 1 انصراف، 2 خروج استراحة، 3 رجوع، 4 خروج بإذن، 5 رجوع من الإذن). إن كان جهازك يرقّم أزراره بشكل آخر غيّر الرقم هنا. أجهزة Hikvision تُقرأ حالتها تلقائياً.|The default numbers match ZKTeco devices (0 check-in, 1 check-out, 2 break out, 3 back, 4 permitted exit, 5 back from permission). If your device numbers its buttons differently, change the number here. Hikvision devices report their state automatically.
+إن نسي الموظف الضغط على الزر: أول بصمة باليوم حضور وآخر بصمة انصراف، وما بينهما يُصنَّف بالترتيب.|If the employee forgets to press the button: the first punch of the day is check-in and the last is check-out, and those in between are classified in order.
+كيف تجهّز تيليجرام؟|How to set up Telegram?
+1) أنشئ بوتاً من @BotFather وانسخ التوكن.  2) أرسل /start للبوت من حسابك (أو أضفه لمجموعة).  3) رقم المحادثة: أرسل رسالة لـ @userinfobot فيعطيك رقمك.|1) Create a bot with @BotFather and copy the token.  2) Send /start to the bot from your account (or add it to a group).  3) Chat ID: send a message to @userinfobot and it gives you your ID.
+ملاحظة: التقارير تُرسل والبرنامج مفتوح (يمكن تصغيره) والكمبيوتر متصل بالإنترنت.|Note: reports are sent while the program is open (it can be minimized) and the PC is connected to the internet.
+شجرة الترابط · اضغط أي جزء|Connection tree · click any part
+ما هو؟|What is it?
+تسجّل حضور الموظفين بالإصبع أو الوجه أو البطاقة أو كلمة المرور.|Records employee attendance by finger, face, card or password.
+كيف يرتبط؟|How is it connected?
+متصلة بالبرنامج عبر الشبكة المحلية: سحب البصمات منها، وإرسال الموظفين إليها.|Connected to the program over the local network: punches are pulled from it and employees are sent to it.
+كيف تتحكم به؟|How do you control it?
+من «أجهزة البصمة»: إضافة، فحص، سحب، إرسال، تفعيل بصمة.|From «Fingerprint devices»: add, check, pull, send, enroll fingerprint.
+دليل الخطوط|Line guide
+شبكة محلية|Local network
+إنترنت|Internet
+داخل البرنامج|Inside the program
+تحكم وصلاحيات|Control and permissions
+النقاط المضيئة المتحركة تبيّن اتجاه انتقال البيانات.|The moving glowing dots show the direction of data flow.
+كيف تقرأ النتائج؟|How to read the results?
+: موظفان يبصمان على نفس الجهاز بفارق ثوانٍ. مرة واحدة قد تكون طابوراً؛ المهم «نسبة التزامن»: إذا تزامنا في أغلب الأيام التي حضرا فيها معاً فهو مؤشر قوي (التزامن العابر في الطوابير لا يُعرض).|: two employees punching on the same device seconds apart. Once may just be a queue; what matters is the «sync rate»: if they were in sync on most days they attended together, it's a strong sign (passing sync in queues isn't shown).
+: نفس الموظف على جهازين بفارق دقائق — قد يعني مشاركة الرمز أو البطاقة.|: the same employee on two devices minutes apart — may mean a shared code or card.
+بصمات كثيرة|Too many punches
+: عبث بالجهاز أو خلل فيه.|: tampering with the device or a device fault.
+أجهزة «فتح الأبواب» والبصمات اليدوية لا تُفحص.|«Door opening» devices and manual punches aren't checked.
+بلا حد / بلا حد|Unlimited / unlimited
+حركات الواجهة (أطفئها لوضع الأداء الفائق)|Interface animations (turn off for maximum performance mode)
+سرعة الاتصال بقاعدة البيانات|Database connection speed
+حجم قاعدة البيانات|Database size
+حجم البيانات|Data size
+ℹ معلومة|ℹ Info
+فهارس السرعة|Speed indexes
+إحصائيات الاستعلامات|Query statistics
+تحديثها يسرّع التقارير الكبيرة|Refreshing them speeds up large reports
+لا توجد أي نسخة احتياطية بعد — خذ نسخة الآن|No backup yet — take one now
+الشبكة والأجهزة|Network and devices
+لا توجد أجهزة بصمة مسجلة|No fingerprint devices registered
+البرنامج|The program
+استهلاك الذاكرة|Memory usage
+الذاكرة المؤقتة للبرنامج|Program cache
+تفريغها يخفف البرنامج بعد الاستعمال الطويل|Clearing it lightens the program after long use
+# ساعة · الاتجاه +#%|# hours · trend +#%
+# ساعة · الاتجاه -#%|# hours · trend -#%
+# بخطر عالٍ|# at high risk
+آخر حساب: # #|Last calculated: # #
+الجدول المعتمد لهذا الأسبوع: # خانة. اضغط «توزيع تلقائي» لاقتراح جدول جديد.|Approved roster for this week: # slots. Press «Auto plan» to suggest a new roster.
+غياب # أيام|Absent # days
+غياب # يوم|Absent # day
+غياب %d %s|Absent %d %s
+كل # دقائق|Every # minutes
+# ملّي ثانية لكل استعلام|# ms per query
+# MB — بلا حد حجم|# MB — no size limit
+# موظف · # بصمة · # سجل تدقيق|# employees · # punches · # audit records
+كل الفهارس موجودة (#)|All indexes present (#)
+تأخير # ملّي ثانية — أغلق الصفحات الثقيلة أو أعد تشغيل البرنامج|# ms delay — close heavy pages or restart the program
+%d يوم حضور|%d attendance days
+موزعة على %d موظفاً|across %d employees
+%d مرة|%d times
+بمجموع %.1f ساعة|%.1f hours in total
+متوسط %.1f س يومياً|avg %.1f h per day
+%g س|%g h
+تأخير · %.1f ساعة|Lateness · %.1f hours
+الأسبوع  %s → %s|Week  %s → %s
+الأسبوع  # → #|Week  # → #
+المجدولون للعمل:   |Scheduled to work:   
+%s %d موظف|%s: %d staff
+%s %.1f عن الشهر الماضي|%s %.1f vs last month
+%s %.1f س|%s %.1f h
+%s %.0f س عن الشهر الماضي|%s %.0f h vs last month
+%s %d أيام|%s %d days
+%s شهرياً|%s by month
+خريطة حضور %s|Attendance map %s
+المتوسط #% · أفضل شهر: %s|Avg #% · Best: %s
+# من # أجزاء تعمل · اضغط «فحص الاتصال الآن» لفحص حيّ|# of # parts working · press «Check connection now» for a live check
+%d من %d أجزاء تعمل · اضغط «فحص الاتصال الآن» لفحص حيّ|%d of %d parts working · press «Check connection now» for a live check
+المجلد: |Folder: 
+لا تُستحق المكافأة قبل إتمام سنة. |No gratuity is due before completing a year. 
+أدخل آخر أجر شهري. |Enter the last monthly wage. 
+بنود إخلاء طرف لم تُستكمل: %s|Clearance items not completed: %s
+⏸ متوقف|⏸ Paused
+🟢 مفعّل|🟢 Active
+سبت|Sat
+أحد|Sun
+اثنين|Mon
+ثلاثاء|Tue
+أربعاء|Wed
+خميس|Thu
+جمعة|Fri
+لا توجد بيانات بعد|No data yet
+لا توجد أقسام|No departments
+أنت · %s|You · %s
+خادم الجوال AUREX|AUREX mobile server
+مفتوح لتطبيق الجوال فقط — كل طلب مشفّر وموقّع|Open to the mobile app only — every request encrypted and signed
+سطح المكتب البعيد|Remote desktop
+لا يلزم من الإنترنت — أكثر بورت يُهاجَم|Not needed from the internet — the most attacked port
+مشاركة الملفات|File sharing
+هدف الفيروسات والفدية الأول|Top target of viruses and ransomware
+خدمات ويندوز البعيدة|Windows remote services
+لا يلزم من الإنترنت|Not needed from the internet
+قاعدة البيانات SQL|SQL database
+للأجهزة الفرعية داخل الشبكة فقط|For branch PCs inside the network only
+التحكم عن بعد VNC|VNC remote control
+●  حضور|●  Check-in
+●  انصراف|●  Check-out
+●  خروج استراحة|●  Break out
+●  رجوع من الاستراحة|●  Back from break
+●  خروج بإذن|●  Permitted exit
+●  رجوع من الإذن|●  Back from permission
+رجوع من الاستراحة|Back from break
+رجوع من الإذن|Back from permission
+انصراف|Check-out
+ دقيقة| min
+ يوم| days
+ د| min
+ بصمة| punches
+ س| h
+أنت|You
+تأخير # مرات (# د)|Late # times (# min)
+غياب متزايد (# مقابل #)|Rising absence (# vs #)
+تأخير متزايد|Rising lateness
+إجازات بلا راتب|Unpaid leave
+إنذارات (#)|Warnings (#)
+فترة شائعة للتنقل (# سنة)|Common job-change period (# years)
+إرهاق: إضافي # س|Fatigue: # h overtime
+عالي|High
+%d د|%d min
+مدير الفرع — الرواتب والحضور وكل حقوق الموظفين|Branch manager — payroll, attendance and all employee entitlements
+محاسب رواتب الفرع|Branch payroll accountant
+مشرف حضور الفرع|Branch attendance supervisor
+✔ سحب البصمات وتطبيق الجوال والخدمة على السيرفر تعمل كالمعتاد — لا يُحذف أي شيء.|✔ Punch pulling, the phone app and the service keep working on the server as usual — nothing is deleted.
+…جاري التحقق|…Checking
+طلب دعم|Support request
+عنوان المشكلة|Problem title
+التفعيل بدون إنترنت|Offline activation
+1) صوّر الرمز بجوالك وأرسله لمزوّد البرنامج (واتساب أو تيليجرام).|1) Photograph the code with your phone and send it to the software provider (WhatsApp or Telegram).
+2) يصلك كود تفعيل — الصقه في نافذة التفعيل واضغط «تفعيل».|2) You'll receive an activation code — paste it in the activation window and press «Activate».
+✔ تم الإرسال|✔ Sent
+نوع القاعدة|Database type
+الموضع|Location
+الحجم|Size
+المحتوى|Contents
+اطلب كلمة سر القاعدة عند كل تشغيل (بدل الفتح التلقائي)|Ask for the database password at every start (instead of opening automatically)
+نسخة تلقائية كاملة عند إغلاق البرنامج|Full automatic backup when the program closes
+نسخة تلقائية كل|Automatic backup every
+عدد النسخ المحفوظة|Number of backups kept
+آخر النسخ (انقر مرتين للاسترجاع):|Latest backups (double-click to restore):
+بحث باسم الموظف أو المستخدم أو البيان|Search by employee, user or details
+يفتح الموظف صفحة تسجيل الحضور من جواله بإدخال رقمه الوظيفي وهذا الرمز، ثم يفتح القفل ببصمة جهازه (الوجه/الإصبع).|The employee opens the attendance page on their phone by entering their employee number and this code, then unlocks it with the phone's biometrics (face/finger).
+<b>سجل البصمات</b> (دخول / خروج / خروج بإذن ورجوع)|<b>Punch log</b> (in / out / permitted exit and return)
+هذا الجهاز مخصَّص لفتح الأبواب فقط: بصماته لن تدخل حساب الحضور أو الرواتب أبداً، وستظهر فقط في «سجل التدقيق».|This device is for door opening only: its punches never count toward attendance or payroll, and appear only in the «Audit log».
+أيام حضور %d  •  غياب %d  •  تأخير %d يوم  •  الساعات %.2f  •  الإضافي %.2f|Attendance days %d  •  absent %d  •  late %d days  •  hours %.2f  •  overtime %.2f
+ ثانية| s
+عدد الاتصالات المتوازية (أكثر = أسرع مع شاشات كثيرة)|Parallel connections (more = faster with many screens)
+مهلة الاستعلام قبل الإلغاء (يمنع التعليق)|Query timeout before cancelling (prevents hanging)
+كود المالك — SQL Server|Owner code — SQL Server
+🔐 هذه العملية تحتاج كود المالك|🔐 This operation needs the owner code
+تأكيد الكود والمتابعة|Confirm code and continue
+✔ متصل بـ SQL Server|✔ Connected to SQL Server
+الاتصال مشفّر ومجمّع (عدة اتصالات متوازية)|The connection is encrypted and pooled (several parallel connections)
+%s لا يتم إلا بكود يصدره مالك البرنامج لهذا الجهاز بالذات. اطلبه عبر تيليجرام أو البريد، ثم الصقه هنا. الكود صالح 48 ساعة.|%s can only be done with a code issued by the program owner for this specific PC. Request it via Telegram or email, then paste it here. The code is valid for 48 hours.
+لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد.|Telegram bot isn't set up in this version — use email.
+%s MB من %s MB — حد نسخة Express|%s MB of %s MB — Express edition limit
+✔ الإدارة مفتوحة بكود المالك حتى نهاية %s|✔ Administration unlocked with the owner code until the end of %s
+ك2|Jan
+ت1|Oct
+ت2|Nov
+ك1|Dec
+إزالة الشعار|Remove logo
+"""
+for _l in _P391.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
+
+# 100.39.1: تسجيل البصمة/الوجه/الكارت/كلمة المرور على الجهاز
+_P391_DEV = """
+✋ بصمة الكف: بتنسجّل من لوحة الجهاز نفسه — بروتوكول الجهاز ما بيسمح للبرنامج يفتح تسجيل الكف.|✋ Palm: enrol it on the device itself — the device protocol doesn't let the program open palm enrolment.
+مسجّل|Registered
+كلمة مرور (أرقام، لحد 8 خانات) للموظف «%s» على الجهاز:|Device password (digits, up to 8) for «%s»:
+اكتب كلمة المرور مرة ثانية للتأكيد:|Type the password again to confirm:
+رقم كارت «%s»:|Card number for «%s»:
+رقم كارت «%s» (اكتب الرقم المطبوع على الكارت، أو امسحه بقارئ كروت USB):|Card number for «%s» (type the number printed on the card, or scan it with a USB card reader):
+هاد الإصبع مسجّل أصلاً للموظف على الجهاز. بدك تمسح بصمته القديمة وتسجّلها من جديد؟|This finger is already registered on the device. Delete the old print and enrol it again?
+انلغى — البصمة القديمة بقيت زي ما هي.|Cancelled — the old print was kept.
+تم تعيين كلمة المرور على الجهاز. الموظف بيكتب رقمه على الجهاز وبيضغط OK، والجهاز بيطلب منه كلمة المرور.|Password set on the device. The employee types their ID on the device and presses OK, then the device asks for the password.
+"""
+for _l in _P391_DEV.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
+
+# 100.39.1: حسابات المستخدمين — حدود من يدير المستخدمين، تعارض التعديل من جهازين، ومتابعة الجلسة لحسابها
+_P391_USERS = """
+حسابك ممنوع من «%s» — ما بتقدر تعطيها لغيرك. خلّيها ممنوعة عنده كمان.|Your account is blocked from «%s» — you can't give it to someone else. Keep it blocked for them too.
+نطاق الأقسام لازم يكون ضمن أقسامك أنت بس (ما بتقدر تعطي «كل الأقسام» أو قسم مش إلك)|The department scope must stay within your own departments (you can't give «All departments» or a department that isn't yours)
+حد المبالغ لازم يكون %g أو أقل (حدّك أنت) — «بلا حد» لمدير النظام بس|The amount limit must be %g or less (your own limit) — «No limit» is for the system administrator only
+ساعات الدخول لازم تكون ضمن ساعاتك أنت (%s)|Login hours must stay within your own hours (%s)
+هالحساب تعدّل من جهاز تاني بعد ما فتحت النافذة — سكّرها وافتحها من جديد لتشوف آخر نسخة.|This account was changed from another computer after you opened this window — close it and open it again to see the latest version.
+هالحساب انحذف من جهاز تاني.|This account was deleted from another computer.
+تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.|Conflict with a change made from another computer at the same moment — try again.
+هذا حسابك: بتقدر تغيّر اسمك وكلمة سرك بس. الصلاحيات والقيود بيغيّرها مدير النظام.|This is your own account: you can change only your name and password. Permissions and restrictions are changed by the system administrator.
+حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.|Your account was disabled or deleted by the system administrator, so the program is locked. Contact the system administrator.
+كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.|Your account password was changed from another computer — sign in with the new password to continue.
+صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)|Your permissions were updated by the system administrator (new sections appear in the menu after signing in again)
+الحساب|Account
+"""
+for _l in _P391_USERS.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
+
+# 100.39.1: الشبكة والأداء (انقطاع SQL Server، الجدول الذكي، سحب الأجهزة بالتوازي)
+_P391_NET = """
+السيرفر مشغول هلّق بعمليات تانية (كل اتصالات قاعدة البيانات مستعملة) — استنى شوي وجرّب كمان مرة. البيانات سليمة.|The server is busy with other work right now (all database connections are in use) — wait a moment and try again. Your data is safe.
+جاري اعتماد الجدول وحفظه… لحظات|Approving and saving the roster… one moment
+ما زبط حفظ الجدول: %s|Couldn't save the roster: %s
+الجهاز ما بيرد على %s:%s (فحص سريع %d ثواني) — تأكد إنه شغّال وموصول بالشبكة|The device isn't answering at %s:%s (quick %d-second check) — make sure it's on and connected to the network
+متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s|Paused after %d failed attempts in a row — next try at %s
+"""
+for _l in _P391_NET.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b
+
+# 100.39.1: تصدير ملف الموظف الكامل (gui/empexport.py + زر بطاقة الموظف وقائمة الموظفين)
+_P391_EMPEXP = """
+تصدير الملف|Export file
+ملف الموظف الكامل — PDF · طباعة · صورة، مع التحكم بكل قسم وحقل|Full employee file — PDF · print · image, with control over every section and field
+تصدير ملف الموظف الكامل — PDF · طباعة · صورة|Export the full employee file — PDF · print · image
+تصدير ملفات الموظفين المحددين (PDF / طباعة / صورة)|Export files of the selected employees (PDF / print / image)
+تصدير ملف الموظف الكامل|Export full employee file
+ملف الموظف الكامل|full employee file
+تحكّم بكل قسم وكل حقل — ما تخفيه هنا لا يظهر في PDF ولا الطباعة ولا الصورة|Control every section and field — what you hide here won't appear in the PDF, print or image
+الأقسام والحقول|Sections & fields
+اسحب ⋮⋮ لتغيير الترتيب|Drag ⋮⋮ to reorder
+اسحب لتغيير الترتيب|Drag to reorder
+معاينة حية|Live preview
+تتحدث فوراً|Updates instantly
+الإخراج|Output
+الصيغة|Format
+فترة الدوام والرواتب|Attendance & payroll period
+الخصوصية|Privacy
+الشكل|Appearance
+إخفاء جزئي للهوية والحساب|Partially hide ID and account numbers
+إخفاء كل المبالغ|Hide all amounts
+علامة مائية «سري»|“Confidential” watermark
+قفل PDF بكلمة مرور|Lock PDF with a password
+الصورة الشخصية والشعار|Photo and logo
+رمز QR للتحقق|Verification QR code
+ختم «معتمد»|“Approved” stamp
+ألوان / أبيض وأسود|Color / black & white
+أبيض وأسود|Black & white
+حجم الورق|Paper size
+الاتجاه|Orientation
+عمودي|Portrait
+أفقي|Landscape
+حفظ PDF|Save PDF
+حفظ كصورة|Save as image
+يُحفظ اختيارك تلقائياً لهذا المستخدم|Your choices are saved automatically for this user
+حفظ كقالب|Save as template
+اسم القالب (مثل: للسفارة):|Template name (e.g. For the embassy):
+حذف القالب|Delete template
+زر يمين للحذف|Right-click to delete
+الملف الكامل|Full file
+للبنك|For the bank
+للموظف|For the employee
+دوام فقط|Attendance only
+آخر 30 يوماً|Last 30 days
+الشهر الحالي|This month
+الشهر السابق|Last month
+آخر 3 أشهر|Last 3 months
+هذه السنة|This year
+فترة مخصّصة|Custom period
+تحديد الكل|Select all
+إلغاء الكل|Clear all
+⚙ إخفاء جزئي: %s|⚙ Partial hiding: %s
+%d/%d حقل|%d/%d fields
+%d موظفين|%d employees
+ملء العرض|Fit width
+قفل PDF|Lock PDF
+كلمة مرور الملف (4 أحرف على الأقل):|File password (at least 4 characters):
+أعد كتابة كلمة المرور:|Re-enter the password:
+كلمة المرور قصيرة — 4 أحرف على الأقل|Password too short — at least 4 characters
+كلمتا المرور غير متطابقتين|The passwords don't match
+اختر مجلد حفظ الصور|Choose a folder for the images
+تعذّر حفظ الصورة|Couldn't save the image
+ليس لديك صلاحية التصدير|You don't have export permission
+اختر موظفاً أو أكثر من الجدول أولاً|Select one or more employees in the table first
+ملف موظف — بطاقة شاملة|Employee file — full record
+تابع ملف الموظف|Employee file (continued)
+امسح للتحقق|Scan to verify
+سري — للاستخدام الداخلي|Confidential — internal use
+البيانات الشخصية|Personal details
+البيانات الوظيفية|Job details
+الرواتب والمستحقات|Salary & entitlements
+ملخص الدوام|Attendance summary
+سجل الدوام التفصيلي|Detailed attendance log
+الأذونات والمهام|Permissions & errands
+الإنذارات والمخالفات|Warnings & violations
+المستندات المرفقة|Attached documents
+خانات التوقيع|Signature boxes
+"""
+for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)

@@ -4,8 +4,9 @@
 import time
 
 from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QFont, QFontMetrics
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..i18n import T
 from . import theme
@@ -98,7 +99,7 @@ class SetCard(QFrame):
 
 def _section_title(text):
     w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(4, 10, 4, 2)
-    lb = QLabel(T(text)); lb.setStyleSheet("color:#B45309;font-weight:900;font-size:14px;background:transparent"); h.addWidget(lb)
+    lb = QLabel(T(text)); lb.setStyleSheet("color:#A14A08;font-weight:900;font-size:14px;background:transparent"); h.addWidget(lb)   # 100.39.1: أغمق شوي (كان 4.4:1)
     line = QFrame(); line.setFrameShape(QFrame.HLine); line.setStyleSheet("color:rgba(180,83,9,60);background:rgba(180,83,9,60);max-height:1px")
     h.addWidget(line, 1)
     return w
@@ -328,7 +329,7 @@ class NavRow(QWidget):
         self.ic = QLabel(); self.ic.setFixedSize(34, 34); self.ic.setAlignment(Qt.AlignCenter)
         self.t = QLabel(T(title)); self.s = QLabel(T(sub)); self.s.hide(); self.setToolTip(T(sub))
         self.new = QLabel(T("جديد"), self); self.new.setFixedHeight(18)
-        self.new.setStyleSheet("border-radius:7px;padding:0 7px;font-weight:900;font-size:10.5px;background:#10B981;color:#FFFFFF")
+        self.new.setStyleSheet("border-radius:7px;padding:0 7px;font-weight:900;font-size:10.5px;background:#047857;color:#FFFFFF")   # 100.39.1: أبيض فوق أخضر فاتح كان 2.5:1
         self.cnt = QLabel("", self); self.cnt.setAlignment(Qt.AlignCenter); self.cnt.hide()
         h.addWidget(self.ic); h.addWidget(self.t, 1); h.addWidget(self.new); h.addWidget(self.cnt); self.new.setVisible(bool(new))
         for x in (self, self.ic, self.t, self.s, self.cnt, self.new):
@@ -339,11 +340,32 @@ class NavRow(QWidget):
         from . import design2
         self.ic.setPixmap(design2.pix(self.icon, 19, "#F3D98B", 1.9))
         self.ic.setStyleSheet("border-radius:10px;background:%s" % ("rgba(243,217,139,46)" if sel else "rgba(255,255,255,20)"))
-        self.t.setStyleSheet("font-size:14.5px;font-weight:%d;color:%s;background:transparent" % (900 if sel else 700, "#F3D98B" if sel else "#FFFFFF"))
+        self._sel = sel; self._fit()
         self.cnt.setStyleSheet("border-radius:8px;padding:1px 7px;font-weight:900;font-size:10.5px;background:rgba(255,255,255,30);color:#E2E8F0")
 
+    def _fit(self):
+        """100.39.1: العنوان بيصغر شوي لحد ما يساع جنب الشارة — بالإنجليزي «Language and region» و«Notifications and sounds»
+        كانوا ينقصّوا («Language and regio»)."""
+        sel = getattr(self, "_sel", False); w = self.t.width()
+        px = 14.5
+        if w > 20:
+            f = QFont(self.t.font()); f.setBold(True)
+            while px > 11.5:
+                f.setPixelSize(int(round(px))); f.setWeight(QFont.Black if sel else QFont.Bold)
+                if QFontMetrics(f).horizontalAdvance(self.t.text()) <= w - 6:
+                    break
+                px -= 0.5
+        self.t.setStyleSheet("font-size:%gpx;font-weight:%d;color:%s;background:transparent" % (px, 900 if sel else 700, "#F3D98B" if sel else "#FFFFFF"))
+        self.t.setToolTip(self.t.text() if px < 14.5 else "")
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit()
+
+    def showEvent(self, e):
+        super().showEvent(e); QTimer.singleShot(0, self._fit)   # بعد ما الترجمة التلقائية تغيّر النص
+
     def set_count(self, on, total):
-        self.cnt.setText("%d/%d" % (on, total) if total else ""); self.cnt.setVisible(bool(total))
+        self.cnt.setText("%d/%d" % (on, total) if total else ""); self.cnt.setVisible(bool(total)); self._fit()
 
 
 class _Pages:
@@ -368,8 +390,11 @@ class KpiTile(QFrame):
         h = QHBoxLayout(self); h.setContentsMargins(14, 10, 14, 10); h.setSpacing(10)
         self.ic = QLabel(); self.ic.setFixedSize(42, 42); self.ic.setAlignment(Qt.AlignCenter); h.addWidget(self.ic)
         v = QVBoxLayout(); v.setSpacing(0); dk = _dark()
-        c = QLabel(T(cap)); c.setStyleSheet("font-size:12px;font-weight:700;color:%s;background:transparent" % ("#94A3B8" if dk else "#8A8FA3"))
+        c = QLabel(T(cap)); c.setStyleSheet("font-size:12px;font-weight:700;color:%s;background:transparent" % ("#94A3B8" if dk else "#5F6479"))
         self.val = QLabel("…"); self.val.setStyleSheet("font-size:14.5px;font-weight:900;background:transparent;color:%s" % ("#F1F5F9" if dk else "#141B3A"))
+        # 100.39.1: النصوص بتنضغط بدل ما تفرض عرض — على شاشة 1366 كانت النظرة العامة تطلع 288px برّا الشاشة
+        for lb in (c, self.val):
+            lb.setMinimumWidth(0); lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         v.addWidget(c); v.addWidget(self.val); h.addLayout(v, 1)
         self.pill = QLabel(""); self.pill.setAlignment(Qt.AlignCenter); h.addWidget(self.pill)
         self.setStyleSheet("QFrame#kpitile{background:%s;border:1px solid %s;border-radius:18px}" % (("#111827", "#334155") if dk else ("#FFFFFF", "#ECE8DE")))
@@ -379,11 +404,17 @@ class KpiTile(QFrame):
         """color: لون الحالة (أخضر افتراضياً). pill: نص الكبسولة (افتراضي حسب اللون)."""
         from . import design2
         col = color or "#10B981"
-        self.val.setText(text)
+        self.val.setText(text); self.val.setToolTip(text)
         self.ic.setPixmap(design2.pix(self.icon, 22, col, 1.9)); self.ic.setStyleSheet("border-radius:13px;background:%s" % _tint(col, 30))
         label = pill or (T("سليم") if col in ("#10B981", "#15803D") else T("تنبيه") if col in ("#DC2626", "#B45309") else "")
         self.pill.setText("● " + label if label else ""); self.pill.setVisible(bool(label))
-        self.pill.setStyleSheet("border-radius:8px;padding:1px 9px;font-weight:900;font-size:11.5px;color:%s;background:%s" % (col, _tint(col, 30)))
+        # 100.39.1: نص الكبسولة بنفس اللون بس مقروء فوق خلفيتها الفاتحة/الغامقة
+        self.pill.setStyleSheet("border-radius:8px;padding:1px 9px;font-weight:900;font-size:11.5px;color:%s;background:%s" % (col if _dark() else theme.fit(col, "#EEF2F0", 4.6), _tint(col, 30)))
+
+
+def _muted():
+    """100.39.1: رمادي النص الثانوي — #8A8FA3 كان 3.2:1 فوق الأبيض؛ هاد ≥ 5:1 بالوضعين."""
+    return "#94A3B8" if _dark() else "#474C62"
 
 
 def _tint(hex_color, alpha):
@@ -444,7 +475,7 @@ class QuickRow(QWidget):
         tv = QVBoxLayout(); tv.setSpacing(0)
         t = QLabel(T(title)); t.setStyleSheet("font-size:15px;font-weight:800;background:transparent;color:%s" % ("#F1F5F9" if dk else "#141B3A")); tv.addWidget(t)
         if sub:
-            sl = QLabel(T(sub)); sl.setStyleSheet("font-size:12px;font-weight:600;color:#8A8FA3;background:transparent"); tv.addWidget(sl)
+            sl = QLabel(T(sub)); sl.setStyleSheet("font-size:12px;font-weight:600;color:%s;background:transparent" % _muted()); tv.addWidget(sl)
         h.addLayout(tv, 1); h.addWidget(ctl)
 
 
@@ -497,7 +528,8 @@ class SettingsBody(QWidget):
         ic.setStyleSheet("border-radius:16px;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E)"); hh.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0)
         self.h_title = QLabel(T("الإعدادات")); self.h_title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F1F5F9" if dk else "#141B3A"))
-        self.h_sub = QLabel(T("حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد")); self.h_sub.setStyleSheet("font-size:13px;font-weight:600;color:#8A8FA3")
+        self.h_sub = QLabel(T("حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد")); self.h_sub.setStyleSheet("font-size:13px;font-weight:600;color:%s" % _muted())
+        self.h_sub.setWordWrap(True)                          # 100.39.1: الشرح الطويل كان يفرض عرض أكبر من شاشة 1366 (مسطرة أفقية وأزرار نصّها برّا)
         tv.addWidget(self.h_title); tv.addWidget(self.h_sub); hh.addLayout(tv, 1)
         self.b_export, self.b_import, self.b_reset = _ghost("تصدير الإعدادات"), _ghost("استيراد"), _ghost("استعادة الافتراضي")
         self.b_export.clicked.connect(self.export_settings); self.b_import.clicked.connect(self.import_settings); self.b_reset.clicked.connect(self.reset_layout)
@@ -539,6 +571,20 @@ class SettingsBody(QWidget):
             self._ensure(self.keys.index(k))
         self.nav.currentRowChanged.connect(self._sel)
         self.nav.setCurrentRow(self.keys.index(start) if start in self.keys else 0)
+        # 100.39.1: أول حرف بالبحث كان يبني كل الأقسام دفعة وحدة (~400ms تعليق). هلق بتنبنى قسم قسم وقت الفراغ بعد الفتح.
+        self._idle = QTimer(self); self._idle.setInterval(60); self._idle.timeout.connect(self._idle_build)
+        QTimer.singleShot(1500, self._idle.start)
+
+    def _idle_build(self):
+        try:
+            if not self.isVisible():
+                return
+            i = next((n for n in range(len(self.keys)) if n not in self._built), None)
+            if i is None:
+                self._idle.stop(); return
+            self._ensure(i)
+        except RuntimeError:                               # الصفحة انسكّرت
+            pass
 
     def _ensure(self, i):
         """يبني قسماً عند أول حاجة له ويرجعه."""
@@ -573,16 +619,18 @@ class SettingsBody(QWidget):
 
     def _overview(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14); dk = _dark()
-        kp = QHBoxLayout(); kp.setSpacing(12)
+        kp = QGridLayout(); kp.setSpacing(12)
         self.k_db, self.k_bk, self.k_dev, self.k_lic, self.k_ver = (KpiTile("db", "قاعدة البيانات"), KpiTile("sync", "آخر نسخة احتياطية"),
                                                                     KpiTile("finger", "أجهزة البصمة"), KpiTile("shield", "الترخيص"), KpiTile("flag", "الإصدار"))
-        for k in (self.k_db, self.k_bk, self.k_dev, self.k_lic, self.k_ver):
-            kp.addWidget(k, 1)
+        for n, k in enumerate((self.k_db, self.k_bk, self.k_dev, self.k_lic, self.k_ver)):   # 100.39.1: صفين (3 + 2) بدل صف واحد
+            kp.addWidget(k, n // 3, n % 3)
+        for c in range(3):
+            kp.setColumnStretch(c, 1)
         v.addLayout(kp)
         two = QHBoxLayout(); two.setSpacing(14); v.addLayout(two, 1)
         # الأكثر استخداماً — أدوات مربوطة بنفس إعدادات «الأمان والقفل» و«الإشعارات»
         most = _card("mostbox"); mv = QVBoxLayout(most); mv.setContentsMargins(22, 14, 22, 12); mv.setSpacing(0)
-        ht = QLabel("☆  " + T("الأكثر استخداماً") + "  <span style='font-size:12px;color:#8A8FA3;font-weight:600'>· " + T("التغيير يُحفظ من شريط الحفظ تحت") + "</span>")
+        ht = QLabel("☆  " + T("الأكثر استخداماً") + "  <span style='font-size:12px;color:#5F6479;font-weight:600'>· " + T("التغيير يُحفظ من شريط الحفظ تحت") + "</span>")
         ht.setStyleSheet("font-size:18px;font-weight:900;color:%s" % ("#F1F5F9" if dk else "#141B3A")); mv.addWidget(ht)
         p, a = self.prefs, self.alerts
         lang = QPushButton("English" if _lang() == "ar" else "العربية"); lang.setCursor(Qt.PointingHandCursor); lang.setObjectName("ghostbtn")
@@ -629,7 +677,7 @@ class SettingsBody(QWidget):
         f.setStyleSheet("QFrame#recrow{background:%s;border-radius:12px;border-right:4px solid %s}QFrame#recrow QLabel{background:transparent}" % ("#0B1220" if dk else "#FBFAF6", color))
         h = QHBoxLayout(f); h.setContentsMargins(12, 8, 12, 8); h.setSpacing(10)
         m = QLabel(mark); m.setStyleSheet("font-size:18px;color:%s" % color); h.addWidget(m)
-        t = QLabel("<b style='font-size:14.5px;color:%s'>%s</b><br><span style='font-size:12px;color:#8A8FA3'>%s</span>" % ("#F1F5F9" if dk else "#141B3A", title, sub)); t.setWordWrap(True); h.addWidget(t, 1)
+        t = QLabel("<b style='font-size:14.5px;color:%s'>%s</b><br><span style='font-size:12px;color:%s'>%s</span>" % ("#F1F5F9" if dk else "#141B3A", title, "#94A3B8" if dk else "#5F6479", sub)); t.setWordWrap(True); h.addWidget(t, 1)
         if btn and fn:
             b = _ghost(btn); b.setMinimumHeight(30); b.clicked.connect(fn); h.addWidget(b)
         return f
@@ -642,7 +690,7 @@ class SettingsBody(QWidget):
         box = _card("czpage"); bv = QVBoxLayout(box); bv.setContentsMargins(24, 20, 24, 20); bv.setSpacing(10)
         t = QLabel(T("تخصيص الواجهة")); t.setStyleSheet("font-size:20px;font-weight:900;color:%s" % ("#F1F5F9" if dk else "#141B3A")); bv.addWidget(t)
         d = QLabel(T("بتفتح لوحة صغيرة عائمة فوق البرنامج: بتضغط على أي بطاقة بالشاشة الرئيسية فبتتحدد، وبتغيّر مقاسها ومكانها وإظهارها، وبتضيف بطاقات جديدة من المكتبة أو بتصنع بطاقتك من «صانع البطاقات» — وكل تغيير بتشوفه فوراً على الشاشة تحتك. الشريط الرئيسي والقوائم ثابتين."))
-        d.setWordWrap(True); d.setStyleSheet("font-size:13.5px;font-weight:600;color:#8A8FA3"); bv.addWidget(d)
+        d.setWordWrap(True); d.setStyleSheet("font-size:13.5px;font-weight:600;color:%s" % _muted()); bv.addWidget(d)
         hb = QHBoxLayout(); go = _ghost("فتح تخصيص الواجهة", gold=True); go.clicked.connect(self._open_customizer); go.setEnabled(ok); hb.addWidget(go)
         if user is not None and uiprefs.is_admin(user):
             pb = _ghost("صلاحيات المستخدمين للتخصيص"); pb.clicked.connect(self._open_ui_perms); hb.addWidget(pb)
@@ -655,7 +703,7 @@ class SettingsBody(QWidget):
     def _region(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10); p = self.prefs
         lang = _ghost("English" if _lang() == "ar" else "العربية"); lang.clicked.connect(self._switch_lang)
-        cur = QLabel(T("يُغيَّر من «الأمان والقفل» ← التشغيل")); cur.setStyleSheet("font-weight:700;color:#8A8FA3;background:transparent")
+        cur = QLabel(T("يُغيَّر من «الأمان والقفل» ← التشغيل")); cur.setStyleSheet("font-weight:700;color:%s;background:transparent" % _muted())
         _sec(w, v, "اللغة والمنطقة", [SetCard("🌐", "لغة البرنامج", "العربية أو English — يُعاد فتح البرنامج لتطبيقها", None, lang),
                                       SetCard("🕐", "ساعة 12 ساعة", "ص / م بدل 24 ساعة", _mirror_switch(p.h12)),
                                       SetCard("🏠", "الصفحة الأولى", "بتفتح أول ما تدخل البرنامج", None, _mirror_combo(p.start)),

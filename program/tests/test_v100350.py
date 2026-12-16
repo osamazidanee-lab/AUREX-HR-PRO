@@ -40,6 +40,9 @@ def _close(w):
         w._idle_timer.stop(); w.notify.stop()
     except Exception:
         pass
+    t = getattr(w, "_acct_timer", None)          # 100.39.1: متابعة الحساب كل 30 ثانية — ما تضل شغّالة بنافذة مسكّرة
+    if t is not None:
+        t.stop()
     w.hide()
     for x in QApplication.topLevelWidgets():
         if x is not w and type(x).__name__ in ("RoyalNav", "SettingsCenter", "SettingsBody", "SettingsHubPage"):

@@ -237,7 +237,7 @@ class CustomizePanel(QFrame):
         self._h(lay, "بطاقات جاهزة")
         for spec in homecustom.LIBRARY:
             f = QFrame(); f.setObjectName("czrow"); h = QHBoxLayout(f); h.setContentsMargins(12, 5, 8, 5)
-            lb = QLabel("<b>%s</b><br><span style='color:#8A8FA3;font-size:11.5px'>%s</span>" % (T(spec["title"]), T(dict(homecustom.VIZ)[spec["viz"]]))); h.addWidget(lb, 1)
+            lb = QLabel("<b>%s</b><br><span style='color:%s;font-size:11.5px'>%s</span>" % (T(spec["title"]), theme.ink("#5F6479"), T(dict(homecustom.VIZ)[spec["viz"]]))); h.addWidget(lb, 1)
             b = _btn("إضافة"); b.clicked.connect(lambda _=False, s=spec: self._add(dict(s, title=T(s["title"])))); h.addWidget(b); lay.addWidget(f)
 
     def _add(self, spec):
@@ -263,7 +263,7 @@ class CustomizePanel(QFrame):
         self._h(lay, "مظاهر جاهزة")
         for key, name, desc, _s in homecustom.LOOKS:
             f = QFrame(); f.setObjectName("czrow"); h = QHBoxLayout(f); h.setContentsMargins(12, 5, 8, 5)
-            lb = QLabel("<b>%s</b><br><span style='color:#8A8FA3;font-size:11.5px'>%s</span>" % (T(name), T(desc))); h.addWidget(lb, 1)
+            lb = QLabel("<b>%s</b><br><span style='color:%s;font-size:11.5px'>%s</span>" % (T(name), theme.ink("#5F6479"), T(desc))); h.addWidget(lb, 1)
             b = _btn("تطبيق"); b.clicked.connect(lambda _=False, k=key: self._look(k)); h.addWidget(b); lay.addWidget(f)
         self._h(lay, "تخطيطاتك المحفوظة"); hh = QHBoxLayout()
         self.lay_name = QLineEdit(); self.lay_name.setPlaceholderText(T("اسم التخطيط…")); self.lay_name.setMaxLength(40); hh.addWidget(self.lay_name, 1)
@@ -377,7 +377,7 @@ class CardBuilder(QDialog):
     def _s_name(self, lay):
         lay.addWidget(QLabel(T("اسم البطاقة")))
         self.name = QLineEdit(self.spec.get("title", "")); self.name.setMaxLength(40); self.name.textChanged.connect(lambda x: self._put("title", x)); lay.addWidget(self.name)
-        lay.addWidget(QLabel(T("التحديث"))); self._group(lay, homecustom.REFRESH, "refresh", 3)
+        lay.addWidget(QLabel(T("تكرار التحديث"))); self._group(lay, homecustom.REFRESH, "refresh", 3)
 
     def _preview(self):
         s = homecustom.clean(self.spec); data = getattr(self.win.homebody, "_data", None) or ({}, [])

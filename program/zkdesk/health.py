@@ -437,11 +437,24 @@ def archive_punches(db, before, dest_db=None):
                     cur.execute("SET IDENTITY_INSERT punches_archive ON")
             else:
                 cur.execute("CREATE TABLE IF NOT EXISTS punches_archive AS SELECT %s FROM punches WHERE 0" % ARCH_COLS)
+            # 100.39.1: فهرس للتحقق السريع وقت السحب (add_punches) ومنع النسخ المكرر للأرشيف
+            if db.kind == "mssql":
+                cur.execute("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_parch_dev_ts') CREATE INDEX ix_parch_dev_ts ON punches_archive(device_id, ts)")
+            else:
+                cur.execute("CREATE INDEX IF NOT EXISTS ix_parch_dev_ts ON punches_archive(device_id, ts)")
             cur.execute("INSERT INTO punches_archive(%s) SELECT %s FROM punches WHERE ts<?" % (ARCH_COLS, ARCH_COLS), (cut,))
             if ident:
                 cur.execute("SET IDENTITY_INSERT punches_archive OFF")
             cur.execute("DELETE FROM punches WHERE ts<?", (cut,))
             n = cur.rowcount
+            # 100.39.1: حد الأرشفة — جهاز البصمة بيرجّع كل سجله مع كل سحب، فالبصمات المؤرشفة كانت ترجع للجدول الأساسي
+            # ومع الأرشفة الجاية تنسخ للأرشيف مرة تانية (تكرار). add_punches بيتجاهل بصمات السحب الأقدم من هالحد.
+            cur.execute("SELECT v FROM meta WHERE k=?", ("cfg_archive_cut",))
+            old = cur.fetchone()
+            if not old:
+                cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", ("cfg_archive_cut", cut))
+            elif str(old[0] or "") < cut:
+                cur.execute("UPDATE meta SET v=? WHERE k=?", (cut, "cfg_archive_cut"))
             raw.commit()
         except Exception:
             raw.rollback()

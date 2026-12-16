@@ -5,7 +5,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QWidget
 from .. import attendance as A, discipline, otreq
 from ..i18n import T
-from .pages import Page, ask, export_table, fill, hero_stat, icon_btn, make_table, run_bg, say
+from .pages import Page, ask, debounce, export_table, fill, fill_progressive, hero_stat, icon_btn, make_table, run_bg, say
 
 ST_COLOR = {"pending": "#B45309", "none": "#7C3AED", "approved": "#15803D", "rejected": "#B91C1C"}
 ST_AR = {"none": "اشتغله بدون طلب", **otreq.STATUS_AR}
@@ -39,7 +39,7 @@ def _fmt_h(h):
 
 
 class OvertimePage(Page):
-    H = ["الموظف", "اليوم", "إضافي البصمة", "المطلوب", "المعتمد", "الحالة", "ملاحظة"]
+    H = ["الموظف", "اليوم", "إضافي البصمة", "الساعات المطلوبة", "المعتمد", "الحالة", "ملاحظة"]
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "اعتماد الإضافي", "الإضافي ما بينحسب بالراتب إلا بعد ما تعتمده — طلبات الموظفين والإضافي اللي اشتغلوه بدون طلب")
@@ -57,7 +57,8 @@ class OvertimePage(Page):
         for k, t in (("open", "اللي بيستنى قرارك"), ("all", "الكل"), ("approved", "المعتمد"), ("rejected", "المرفوض")):
             self.filt.addItem(T(t), k)
         self.filt.currentIndexChanged.connect(lambda *_: self.show_rows())
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setMinimumHeight(36); self.q.textChanged.connect(lambda *_: self.show_rows())
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setMinimumHeight(36)
+        debounce(self.q, self.show_rows, 250, lambda: len(self._all) < 400)       # 100.39.1: آلاف الأيام — كل حرف كان يعبّي الجدول من جديد
         for lab, w in (("الشهر", self.month), ("عرض", self.filt)):
             l_ = QLabel(T(lab)); l_.setStyleSheet("font-weight:800;color:#334155"); top.addWidget(l_); top.addWidget(w)
         top.addWidget(self.q)
@@ -88,7 +89,7 @@ class OvertimePage(Page):
         if not self.can("adjust"):
             self.on.blockSignals(True); self.on.setChecked(not v); self.on.blockSignals(False)
             return say(self, T("ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير."), True)
-        if v and not ask(self, T("لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب برواتب الأشهر المفتوحة، ومنها الشهر الحالي. بدك تكمل؟")):
+        if v and not ask(self, T("لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب بالراتب من الشهر الحالي وطالع. الأشهر اللي قبله بتضل زي ما هي. بدك تكمل؟")):
             self.on.blockSignals(True); self.on.setChecked(False); self.on.blockSignals(False)
             return
         otreq.set_enabled(self.repo, v, self.username)
@@ -110,11 +111,14 @@ class OvertimePage(Page):
         rows = [r for r in self._all if (f == "all" or (f == "open" and r["status"] in ("pending", "none")) or r["status"] == f)
                 and (not q or q in str(r["name"]).lower() or q in str(r["code"]).lower())]
         self._shown = rows
-        fill(self.t, [(r["name"], r["day"], _fmt_h(r["worked"]), _fmt_h(r["asked"]), _fmt_h(r["approved"]), T(ST_AR[r["status"]]), r["note"] or "") for r in rows])
-        for i, r in enumerate(rows):
+        cols = {k: QColor(c) for k, c in ST_COLOR.items()}
+
+        def paint(i):
             it = self.t.item(i, 5)
             if it:
-                it.setForeground(QColor(ST_COLOR[r["status"]]))
+                it.setForeground(cols[rows[i]["status"]])
+        fill_progressive(self.t, [(r["name"], r["day"], _fmt_h(r["worked"]), _fmt_h(r["asked"]), _fmt_h(r["approved"]), T(ST_AR[r["status"]]), r["note"] or "")
+                                  for r in rows], row_cb=paint)
         al = self._all
         self.h_pend.big.setText(str(sum(1 for r in al if r["status"] == "pending")))
         self.h_none.big.setText(str(sum(1 for r in al if r["status"] == "none")))
@@ -133,6 +137,9 @@ class OvertimePage(Page):
                 if r["status"] == "pending" and r["rid"]:
                     if otreq.decide(self.repo, r["rid"], approve, self.username, hours):
                         done += 1
+                elif r["status"] == "approved" and approve and hours is not None:
+                    otreq.set_day_hours(self.repo, r["emp_id"], r["day"], hours, self.username)   # 100.39.1: استبدال مش جمع
+                    done += 1
                 elif r["status"] == "none" or (approve and hours is not None):
                     otreq.approve_worked(self.repo, r["emp_id"], r["day"], hours if hours is not None else r["worked"], self.username, approve)
                     done += 1
@@ -150,8 +157,15 @@ class OvertimePage(Page):
         if not items:
             return say(self, T("اختار يوم أو أكثر بيستنى قرار (بانتظار الاعتماد أو بدون طلب)."), True)
         if not otreq.enabled(self.repo) and approve is not None:
-            say(self, T("ملاحظة: اعتماد الإضافي مطفّي، فالإضافي بينحسب تلقائياً لحد ما تفعّله. القرار بينحفظ وبيشتغل لما تفعّله."))
-        self._apply(items, approve)
+            say(self, T("ملاحظة: اعتماد الإضافي مطفّي، فالإضافي بينحسب تلقائياً لحد ما تفعّله. القرار بينحفظ وبيشتغل على الأشهر من تفعيله وطالع."))
+
+        def done(res, err):                       # 100.39.1: دفعة وحدة بالخلفية بدل يوم يوم على خيط الواجهة
+            if err:
+                say(self, str(err), True)
+            elif res[1]:
+                say(self, "\n".join(res[1][:8]), True)
+            self.refresh()
+        run_bg(self, lambda: otreq.bulk(self.repo, items, approve, self.username), done)
 
     def decide_hours(self):
         if not self.need_act("approve"):
@@ -182,7 +196,8 @@ class DisciplinePage(Page):
                                                            hero_stat(self, "ممتاز (90+)"), hero_stat(self, "ضعيف (أقل من 60)"))
         bar = uikit.panel(); top = QHBoxLayout()
         self.month = _month_combo(); self.month.currentIndexChanged.connect(lambda *_: self.refresh())
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setMinimumHeight(36); self.q.textChanged.connect(lambda *_: self.show_rows())
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setMinimumHeight(36)
+        debounce(self.q, self.show_rows, 250, lambda: len(self._all) < 400)       # 100.39.1
         l_ = QLabel(T("الشهر")); l_.setStyleSheet("font-weight:800;color:#334155")
         top.addWidget(l_); top.addWidget(self.month); top.addWidget(self.q, 1)
         top.addWidget(icon_btn("تحديث", self.refresh, "refresh", "", ""))

@@ -1,15 +1,16 @@
 # AUREX HR PRO — مكتبات البرنامج (Python 3.12)
 # نسخة ويندوز 10/11 تُبنى على أحدث PySide6، ونسخة Windows Server 2016 تُبنى على PySide6 6.7.3 (آخر نسخة تدعمه).
-PySide6>=6.12
-pyodbc>=5.2
+PySide6>=6.12.1
+pyodbc>=5.5
 pyzk>=0.9
-requests>=2.32
-cryptography>=44
-qrcode>=8.0
+requests>=2.34
+cryptography>=51
+qrcode>=8.3
 openpyxl>=3.1.5
-pillow>=11
+pillow>=13
+pypdf>=6.1              # 100.39.1: قفل PDF ملف الموظف بكلمة مرور
 # مدير التراخيص (zkmanager)
-flask>=3.1
+flask>=3.1.3
 waitress>=3.0.2
 # البناء
-pyinstaller>=6.12
+pyinstaller>=6.22

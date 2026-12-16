@@ -5,9 +5,9 @@
 Alt+1… للتبديل بين المجموعات، Enter للفتح، Esc للإغلاق. بتنفتح بحركة ناعمة قصيرة."""
 import json
 
-from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, Qt, QTimer
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRect, QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPen
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
 from ..i18n import T
 from . import theme
@@ -34,6 +34,8 @@ CATS = (("الأساسي", ("liveboard", "employees", "departments", "files")),
         ("النظام والدعم", ("health", "sqlserver", "contactus")))
 _CAT_OF = {k: n for n, ks in CATS for k in ks}
 TILE_W, TILE_H, ICON = 118, 158, 72
+TILE_H_MAX = 236                     # 100.39.1: البلاطة بتطول على قد نصّها (لحد هالحد) بدل ما ينقصّ الشرح
+_FL = int(Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap)
 
 
 def _clear(lay):
@@ -74,16 +76,52 @@ class _BadgeText:
         return self._t._badge
 
 
+class _FitScroll(QScrollArea):
+    """منطقة تمرير شفافة بتاخد طول محتواها (فالقائمة بتضل على قد أيقوناتها)، وبتتمرّر بس لما الشاشة ما بتساع."""
+    def __init__(self):
+        super().__init__(); self.setWidgetResizable(True); self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); self.setStyleSheet("QScrollArea{background:transparent;border:none}")
+        self.viewport().setAutoFillBackground(False); self.setProperty("no_scrollfx", True)   # بلا علامة «في المزيد تحت» فوق الأيقونات (المسطرة ظاهرة)
+
+    def sizeHint(self):
+        w = self.widget()
+        if w is None:
+            return super().sizeHint()
+        s = w.sizeHint(); sb = self.verticalScrollBar().sizeHint().width()
+        return QSize(s.width() + sb, s.height())
+
+    def minimumSizeHint(self):
+        w = self.widget()
+        return QSize(w.minimumSizeHint().width() if w is not None else 0, 60)
+
+
 class Tile(QPushButton):
     """صفحة بالقائمة (مرسومة، مقاس ثابت): أيقونة ملوّنة كبيرة بظل ناعم بلونها — بلا لمعة زجاجية — تحتها الاسم وسطر شرح،
     وشارة حمراء (عدد ينتظرك) أو ذهبية («جديد») على زاوية الأيقونة."""
-    def __init__(self, key, title, sub, ic, c1, c2, badge=""):
-        super().__init__(); self.key, self.title_, self.sub, self._badge = key, title, sub, str(badge or "")
+    def __init__(self, key, title, sub, ic, c1, c2, badge="", ar=""):
+        super().__init__(); self.key, self.title_, self.sub, self._badge = key, title, sub, str(badge or ""); self.ar_title = ar or title
         self.setCursor(Qt.PointingHandCursor); self.setToolTip(sub); self.setFixedSize(TILE_W, TILE_H); self.badge = _BadgeText(self)
         self.pm = theme.lux(ic, ICON).pixmap(ICON, ICON); self.c2 = QColor(theme.ICON_COLORS.get(ic, theme.BLUE)[1])
 
     def set_badge(self, b):
         self._badge = str(b or ""); self.update()
+
+    def _fonts(self):
+        f = QFont(self.font()); f.setPixelSize(14); f.setBold(True)
+        f2 = QFont(f); f2.setPixelSize(10); f2.setBold(False)
+        return f, f2
+
+    def text_h(self):
+        """100.39.1: ارتفاع الاسم والشرح ملفوفين على عرض البلاطة — كان الاسم محصور بـ 40px والشرح ينقصّ من تحت
+        (مثلاً «التحليلات التنبؤية» و«الانضباط الشهري» سطر الشرح الثالث ما كان يبيّن، وبالإنجليزي لحد سطرين)."""
+        f, f2 = self._fonts(); w = TILE_W - 6
+        th = QFontMetrics(f).boundingRect(QRect(0, 0, w, 10000), _FL, self.title_).height()
+        sh = QFontMetrics(f2).boundingRect(QRect(0, 0, w, 10000), _FL, self.sub).height() if self.sub else 0
+        return th, sh
+
+    def need_h(self):
+        th, sh = self.text_h()
+        return 10 + ICON + 8 + th + 2 + sh + 6
 
     def enterEvent(self, e):
         self.update(); super().enterEvent(e)
@@ -105,14 +143,14 @@ class Tile(QPushButton):
             f = QFont(self.font()); f.setPixelSize(11); f.setBold(True); p.setFont(f)
             w = max(21, p.fontMetrics().horizontalAdvance(self._badge) + 12); br = QRectF(x - 7, y - 6, w, 20)
             new = self._badge in (T("جديد"), "جديد")
-            p.setPen(QPen(QColor("#111A36" if d else "#FFFFFF"), 2)); p.setBrush(QColor(GOLD_L if new else "#EF4444")); p.drawRoundedRect(br, 10, 10)
+            p.setPen(QPen(QColor("#111A36" if d else "#FFFFFF"), 2)); p.setBrush(QColor(GOLD_L if new else "#DC2626")); p.drawRoundedRect(br, 10, 10)
             p.setPen(QColor(NAVY if new else "#FFFFFF")); p.drawText(br, Qt.AlignCenter, self._badge)
-        f = QFont(self.font()); f.setPixelSize(14); f.setBold(True); p.setFont(f); p.setPen(QColor("#F1F5F9" if d else "#141B3A"))
-        tr = QRectF(3, y + ICON + 8, self.width() - 6, 40); fl = int(Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap)
-        used = p.boundingRect(tr, fl, self.title_); p.drawText(tr, fl, self.title_)
-        f.setPixelSize(10); f.setBold(False); p.setFont(f); p.setPen(QColor("#94A3B8" if d else "#8A8FA3"))
-        sr = QRectF(3, min(used.bottom(), tr.bottom()) + 1, self.width() - 6, self.height() - min(used.bottom(), tr.bottom()) - 5)
-        p.setClipRect(sr); p.drawText(sr, fl, self.sub); p.end()
+        f, f2 = self._fonts(); th, _sh = self.text_h()
+        p.setFont(f); p.setPen(QColor("#F1F5F9" if d else "#141B3A"))
+        tr = QRectF(3, y + ICON + 8, self.width() - 6, th + 1); p.drawText(tr, _FL, self.title_)
+        p.setFont(f2); p.setPen(QColor("#A3B1C9" if d else "#5F6479"))   # 100.39.1: الشرح تحت الأيقونة أوضح (كان 3.2:1)
+        sr = QRectF(3, tr.top() + th + 2, self.width() - 6, max(0.0, self.height() - (tr.top() + th + 2) - 3))
+        p.setClipRect(sr); p.drawText(sr, _FL, self.sub); p.end()
 
 
 class RoyalNav(QFrame):
@@ -139,7 +177,9 @@ class RoyalNav(QFrame):
         self.tabs = []
         for k, (_name, _items) in enumerate(win.nav_items):
             b = QPushButton(self); b.setCheckable(True); b.hide(); self.tabs.append(b)
-        self.body = QVBoxLayout(); self.body.setSpacing(2); v.addLayout(self.body)
+        # 100.39.1: الأيقونات جوّا منطقة تمرير: على شاشة 768 القائمة الطويلة كانت تنقصّ من تحت (وتختفي الأزرار والشرح)
+        inner = QWidget(); inner.setStyleSheet("background:transparent"); self.body = QVBoxLayout(inner); self.body.setContentsMargins(0, 0, 0, 0); self.body.setSpacing(2)
+        self.scroll = _FitScroll(); self.scroll.setWidget(inner); v.addWidget(self.scroll, 1)
         line = QFrame(); line.setFixedHeight(1); line.setStyleSheet("background:%s" % ("#2A3A7A" if d else "#EFE8D6")); v.addWidget(line)
         self.foot = QHBoxLayout(); self.foot.setSpacing(10); self.foot.setContentsMargins(0, 8, 0, 0); v.addLayout(self.foot)
         from PySide6.QtGui import QKeySequence, QShortcut
@@ -185,14 +225,17 @@ class RoyalNav(QFrame):
             used += w + 18
             box = QWidget(); box.setStyleSheet("background:transparent"); bv = QVBoxLayout(box); bv.setContentsMargins(0, 6, 0, 0); bv.setSpacing(4)
             h = QLabel(T(sname)); h.setStyleSheet("color:%s;font-size:13.5px;font-weight:900;background:transparent;padding:0 4px 5px 4px;border-bottom:2px solid %s" % (
-                ("#E9C46A", "#2A3A7A") if d else ("#B8892E", "#F1E7CC")))
+                ("#E9C46A", "#2A3A7A") if d else ("#8A6D1F", "#F1E7CC")))   # 100.39.1: عنوان المجموعة الذهبي كان 3.2:1 فوق الأبيض
             bv.addWidget(h); tr = QHBoxLayout(); tr.setSpacing(4)
             mine = []
             for key, title, ic, c1, c2 in sitems:
                 sub = T(SECTIONS.get(key, ("", "", "", "", "", ""))[5]) if key in SECTIONS else ""
-                t = Tile(key, title, sub, ic, c1, c2, badges.get(key, ""))
+                t = Tile(key, T(title), sub, ic, c1, c2, badges.get(key, ""), ar=title)   # 100.39.1: الاسم كان يطلع عربي بالواجهة الإنجليزية
                 t.clicked.connect(lambda _=False, k=key: self._open(k)); self.tiles.append(t); mine.append(t); tr.addWidget(t)
             tr.addStretch(1); bv.addLayout(tr); bv.addStretch(1); row.insertWidget(row.count() - 1, box, 0, Qt.AlignTop); self._secs.append((box, mine))
+        th = min(TILE_H_MAX, max([TILE_H] + [t.need_h() for t in self.tiles]))   # 100.39.1: كل البلاطات بنفس الطول، على قد أطول نص
+        for t in self.tiles:
+            t.setFixedHeight(th)
         self._footer(gi, items)
         self.q.clear()
 
@@ -242,13 +285,13 @@ class RoyalNav(QFrame):
             self.foot.addWidget(b)
         self.foot.addStretch()
         hint = QLabel("Esc " + T("للإغلاق") + " · Alt+1…%d " % len(self.tabs) + T("للمجموعات") + " · Enter " + T("للفتح"))
-        hint.setStyleSheet("color:%s;font-weight:700;font-size:12px;background:transparent" % ("#64748B" if d else "#9AA0B5")); self.foot.addWidget(hint)
+        hint.setStyleSheet("color:%s;font-weight:700;font-size:12px;background:transparent" % ("#94A3B8" if d else "#636A84")); self.foot.addWidget(hint)   # 100.39.1: تلميح الاختصارات كان باهت بالوضعين
 
     # ---------------------------------------------------------------- تفاعل
     def _filter(self, text):
         q = (text or "").strip().casefold()
         for t in self.tiles:
-            t.setVisible(not q or q in t.title_.casefold() or q in t.key)
+            t.setVisible(not q or q in t.title_.casefold() or q in t.key or q in t.ar_title.casefold())
         for box, mine in getattr(self, "_secs", []):
             box.setVisible(any(not t.isHidden() for t in mine))
 

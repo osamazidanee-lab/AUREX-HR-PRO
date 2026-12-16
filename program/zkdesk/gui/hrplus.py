@@ -467,17 +467,17 @@ class ContractsPage(pages.Page):
         pages.say(self, "اختر عقداً من الجدول أولاً"); return None
 
     def add(self):
-        if self.need("employees.edit") and ContractDialog(self.repo).exec() == QDialog.Accepted:
+        if self.need("employees.edit") and self.need_act("add") and ContractDialog(self.repo).exec() == QDialog.Accepted:
             self.log("عقد عمل جديد"); self.refresh()
 
     def edit(self):
-        c = self.cur()
-        if c and self.need("employees.edit") and ContractDialog(self.repo, c).exec() == QDialog.Accepted:
+        c = self.cur()                                       # 100.39.1: النقر المزدوج بيوصل هون — المنع التفصيلي ينفحص بالدالة
+        if c and self.need("employees.edit") and self.need_act("edit") and ContractDialog(self.repo, c).exec() == QDialog.Accepted:
             self.refresh()
 
     def rm(self):
         c = self.cur()
-        if c and self.need("employees.edit"):
+        if c and self.need("employees.edit") and self.need_act("delete"):
             self.repo.delete_contract(c["id"]); self.log("حذف عقد %s" % c["no"]); self.refresh()
 
     def _html(self):
@@ -527,7 +527,7 @@ class EmployeePickerDialog(QDialog):
             b = QPushButton(T(text)); b.clicked.connect(fn); row.addWidget(b)
         v.addLayout(row)
         self.lst = QListWidget(); v.addWidget(self.lst, 1)
-        for e in repo.employees():
+        for e in repo.emp_brief():               # 100.39.1
             it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name", ""))); it.setData(Qt.UserRole, e["id"])
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if e["id"] in set(chosen) else Qt.Unchecked); self.lst.addItem(it)
         self.cnt = QLabel(""); v.addWidget(self.cnt)

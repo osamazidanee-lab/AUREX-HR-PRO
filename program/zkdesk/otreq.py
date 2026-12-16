@@ -16,13 +16,77 @@ AHEAD_DAYS = 31                    # أبعد يوم قدّام بينطلب ع�
 OFF_MSG = "الإضافي عندكم بينحسب تلقائياً من البصمات، وما بيحتاج طلب"
 
 
+AUDIT_ON, AUDIT_OFF = "تفعيل اعتماد الإضافي قبل احتسابه بالراتب", "إيقاف اعتماد الإضافي قبل احتسابه بالراتب"
+
+
 def enabled(repo):
     return repo.setting("ot_approval", "0") == "1"
 
 
-def set_enabled(repo, on, by=""):
-    repo.set_setting("ot_approval", "1" if on else "0")
-    repo.audit(by or "system", "%s اعتماد الإضافي قبل احتسابه بالراتب" % ("تفعيل" if on else "إيقاف"))
+def _next_month(m):
+    y, mo = int(m[:4]), int(m[5:7])
+    return "%04d-%02d" % (y + mo // 12, mo % 12 + 1)
+
+
+def _first_open(repo, today=None):
+    """أول شهر مفتوح من الشهر الحالي وطالع (نفس قاعدة نسب الضريبة والتأمين)."""
+    m = (today or date.today()).strftime("%Y-%m")
+    for _ in range(120):
+        if not repo.month_closed(m):
+            break
+        m = _next_month(m)
+    return m
+
+
+def history(repo):
+    """100.39.1: سجل تشغيل الميزة [[من_شهر، 1/0], ...] مرتّب. قبل كان تفعيلها بيسري على كل الأشهر حتى المقفلة،
+    فإضافي شهر مقفل كان يصير صفر وما في طريقة ترجّعه. هلق التفعيل/الإيقاف بيسري من أول شهر مفتوح بس.
+    قواعد فعّلت الميزة بـ 100.38.0 (بلا سجل): السجل بينبني من سجل التدقيق (شهر كل تفعيل وإيقاف)."""
+    h = [r for r in repo._json_setting("ot_appr_hist", []) if isinstance(r, list) and len(r) == 2]
+    if h:
+        return sorted(h, key=lambda r: str(r[0]))
+    if not enabled(repo):
+        return []
+    try:
+        ev = repo.db.q("SELECT ts, what FROM audit WHERE what=? OR what=? ORDER BY id", (AUDIT_ON, AUDIT_OFF))
+    except Exception:
+        ev = []
+    out = []
+    for r in ev:
+        m, on = str(r.get("ts") or "")[:7], 1 if r.get("what") == AUDIT_ON else 0
+        if len(m) == 7:
+            out = [x for x in out if x[0] < m] + [[m, on]]
+    if not out or not out[-1][1]:
+        out = [["0000-00", 1]]                     # مفعّلة وما لقينا متى: زي سلوك 100.38.0
+    return out
+
+
+def active_fn(repo):
+    """دالة day->bool: هل الإضافي بهاليوم محتاج اعتماد؟ None إذا الميزة عمرها ما اشتغلت (أسرع)."""
+    h = history(repo)
+    if not any(on for _m, on in h):
+        return None
+
+    def on_day(day):
+        m, got = str(day)[:7], 0
+        for fm, on in h:
+            if str(fm) <= m:
+                got = on
+        return bool(got)
+    return on_day
+
+
+def set_enabled(repo, on, by="", today=None):
+    from .repo import SHARED_LOCK
+    with SHARED_LOCK:
+        h = history(repo)
+        m = _first_open(repo, today)
+        if h or on:                                # إيقاف ميزة عمرها ما اشتغلت: ما في شي ينسجّل
+            h = [r for r in h if str(r[0]) < m] + [[m, 1 if on else 0]]
+            repo._set_json_setting("ot_appr_hist", h)
+        repo.set_setting("ot_approval", "1" if on else "0")
+    repo.audit(by or "system", AUDIT_ON if on else AUDIT_OFF)
+    return m
 
 
 def _day(v):
@@ -39,7 +103,7 @@ def _hours(v):
         h = round(float(v), 2)
     except (TypeError, ValueError):
         raise ValueError("عدد الساعات غير صالح")
-    if not (0 < h <= MAX_HOURS):                 # يرفض أيضاً nan و inf
+    if not (0.25 <= h <= MAX_HOURS):             # يرفض أيضاً nan و inf (100.39.1: والأقل من ربع ساعة زي ما بتقول الرسالة)
         raise ValueError("عدد الساعات من 0.25 إلى %d" % int(MAX_HOURS))
     return h
 
@@ -102,8 +166,10 @@ def decide(repo, rid, approve, by="", hours=None):
     h = r["hours"]
     if approve and hours is not None:
         h = _hours(hours)
-    repo.db.x("UPDATE ot_requests SET status=?, hours=?, decided_by=?, decided=? WHERE id=? AND status='pending'",
-              ("approved" if approve else "rejected", h, str(by or "")[:60], datetime.now().strftime("%Y-%m-%d %H:%M"), r["id"]))
+    n = repo.db.x("UPDATE ot_requests SET status=?, hours=?, decided_by=?, decided=? WHERE id=? AND status='pending'",
+                  ("approved" if approve else "rejected", h, str(by or "")[:60], datetime.now().strftime("%Y-%m-%d %H:%M"), r["id"]))
+    if n == 0:                                     # 100.39.1: مدير تاني سبقه (جوال/تيليجرام/الكمبيوتر بنفس اللحظة)
+        return None
     r.update(status="approved" if approve else "rejected", hours=h)
     repo.audit(by or "system", "%s طلب إضافي #%d (%s ساعة ليوم %s)" % ("اعتماد" if approve else "رفض", r["id"], h, r["day"]))
     return r
@@ -119,6 +185,52 @@ def approve_worked(repo, emp_id, day, hours, by="", approve=True):
                                          "decided": datetime.now().strftime("%Y-%m-%d %H:%M")})
     repo.audit(by or "system", "%s إضافي %s ساعة للموظف #%d ليوم %s" % ("اعتماد" if approve else "رفض", h, int(emp_id), d.isoformat()))
     return rid
+
+
+def set_day_hours(repo, emp_id, day, hours, by=""):
+    """100.39.1: «اعتماد بعدد ساعات» ليوم إله اعتماد من قبل = الرقم الجديد هو المعتمد لليوم (مش زيادة عليه).
+    قبل كان بيضيف قرار جديد فوق القديم: معتمد ساعة + 2 = 3، وما كان في طريقة لتقليل يوم معتمد."""
+    d, h = _day(day), _hours(hours)
+    repo.guard_open_month(d.isoformat()[:7], "اعتماد إضافي")
+    rows = repo.db.q("SELECT id, hours FROM ot_requests WHERE emp_id=? AND day=? AND status='approved' ORDER BY id", (int(emp_id), d.isoformat()))
+    if not rows:
+        return approve_worked(repo, emp_id, d, h, by)
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    with repo.db.tx():                            # raw_x: نفس اتصال المعاملة (على SQL Server db.x بياخذ اتصال تاني من المجمع)
+        for r in rows[:-1]:                       # قرارات قديمة لنفس اليوم: بتنطوى تحت الرقم الجديد
+            repo.raw_x("UPDATE ot_requests SET hours=0, decided_by=?, decided=? WHERE id=?", (str(by or "")[:60], now, r["id"]))
+        repo.raw_x("UPDATE ot_requests SET hours=?, decided_by=?, decided=? WHERE id=?", (h, str(by or "")[:60], now, rows[-1]["id"]))
+    old = round(sum(float(r.get("hours") or 0) for r in rows), 2)
+    repo.audit(by or "system", "تعديل الإضافي المعتمد للموظف #%d ليوم %s من %s إلى %s ساعة" % (int(emp_id), d.isoformat(), old, h))
+    return rows[-1]["id"]
+
+
+def bulk(repo, items, approve, by=""):
+    """100.39.1: اعتماد/رفض مجموعة أيام من صفحة الاعتماد دفعة وحدة (بالخلفية). قبل كان كل يوم 4 رحلات للقاعدة على
+    خيط الواجهة: 800 يوم = ~3300 رحلة (~7 ثواني تعليق على السيرفر). items: صفوف board() بحالة pending أو none.
+    يرجع (عدد المنفّذ، [أخطاء])."""
+    closed = set(repo.closed_months())
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    st, who = ("approved" if approve else "rejected"), str(by or "")[:60]
+    done, errs, log = 0, [], []
+    with repo.db.tx():
+        for r in items:
+            if r["day"][:7] in closed:
+                errs.append("%s %s: %s" % (r["name"], r["day"], "الشهر مقفل")); continue
+            if r["status"] == "pending" and r.get("rid"):
+                if repo.raw_x("UPDATE ot_requests SET status=?, decided_by=?, decided=? WHERE id=? AND status='pending'", (st, who, now, r["rid"])):
+                    done += 1; log.append("#%d" % r["rid"])
+            elif r["status"] == "none":
+                try:
+                    h = _hours(r["worked"])
+                except ValueError as ex:
+                    errs.append("%s %s: %s" % (r["name"], r["day"], ex)); continue
+                repo.raw_x("INSERT INTO ot_requests(emp_id, day, hours, note, status, src, created, decided_by, decided) VALUES(?,?,?,?,?,?,?,?,?)",
+                           (int(r["emp_id"]), r["day"], h, "اعتماد من المدير", st, "manager", now, who, now))
+                done += 1; log.append("%s %s %s" % (r.get("code") or r["emp_id"], r["day"], h))
+    if done:
+        repo.audit(by or "system", "%s إضافي لـ %d يوم: %s%s" % ("اعتماد" if approve else "رفض", done, "، ".join(log[:25]), "…" if len(log) > 25 else ""))
+    return done, errs
 
 
 def approved_map(repo, d_from, d_to, emp_id=None):
@@ -138,19 +250,25 @@ def decided_days(repo, month, emp_id=None):
     return out
 
 
-def apply(rows, s, amap):
+def apply(rows, s, amap, active=None):
     """يقص إضافي كل يوم على المعتمد له. بيعدّل rows و s بمكانهم:
     row["ot"] = المعتمد، row["ot_raw"] = إضافي البصمة، row["ot_wait"] = غير المعتمد.
-    s["ot"] = مجموع المعتمد، s["ot_raw"]، s["ot_wait"] (ساعات ما بتندفع — حتى بالراتب بالساعة)."""
+    s["ot"] = مجموع المعتمد، s["ot_raw"]، s["ot_wait"] (ساعات ما بتندفع — حتى بالراتب بالساعة).
+    active (100.39.1): دالة day->bool؛ الأيام قبل تفعيل الميزة بيضل إضافيها تلقائي زي ما كان."""
     amap = amap or {}
+    if active is not None and not any(active(r["date"]) for r in rows if float(r.get("ot") or 0) > 0):
+        return rows, s
     raw = wait = 0.0
     for r in rows:
         o = float(r.get("ot") or 0)
         if o <= 0:
             continue
+        raw += o
+        if active is not None and not active(r["date"]):
+            continue
         ok = round(min(o, float(amap.get(r["date"], 0) or 0)), 2)
         r["ot_raw"], r["ot"], r["ot_wait"] = o, ok, round(o - ok, 2)
-        raw += o; wait += o - ok
+        wait += o - ok
     s["ot_raw"] = round(raw, 2) if raw else round(float(s.get("ot") or 0), 2)
     s["ot_wait"] = round(wait, 2)
     s["ot"] = round(max(0.0, float(s.get("ot") or 0) - wait), 2)
@@ -163,6 +281,9 @@ def board(repo, month, data=None):
     from . import attendance as A
     data = data if data is not None else A.month_all(repo, month)
     names = {x["emp"]["id"]: x["emp"] for x in data}
+    act = active_fn(repo)
+    if act is not None and not act(str(month)[:7] + "-01"):
+        return []                                  # 100.39.1: شهر قبل تفعيل الاعتماد — إضافيه تلقائي، ما في شي يستنى
     reqs = requests(repo, None, None, month)
     by_day = {}
     for r in sorted(reqs, key=lambda x: x["id"]):

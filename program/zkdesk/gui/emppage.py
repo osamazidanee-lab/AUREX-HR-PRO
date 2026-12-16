@@ -9,10 +9,10 @@
 import base64
 from datetime import date
 
-from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
+from PySide6.QtCore import QEvent, QRectF, QSize, Qt
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QKeySequence, QPainter, QPainterPath, QPen, QPixmap, QShortcut
 from PySide6.QtWidgets import (QStyledItemDelegate, QCheckBox, QComboBox, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QVBoxLayout, QWidget)
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 from PySide6.QtCore import QTimer
 
 from .. import export, zkdevice
@@ -89,6 +89,79 @@ def vline():
     f = QFrame(); f.setFixedWidth(1); f.setFixedHeight(26); f.setStyleSheet("background:#E2E8F0;border:none"); return f
 
 
+class _HeroBtns(QWidget):
+    """100.39.1: أزرار اللافتة — على شاشة 1366 ما كانت تساع: زر «استيراد» ينقصّ برّا الشاشة وتطلع مسطرة أفقية للصفحة
+    وأسماء العدّادات تنقصّ («بصموا…»). لما المكان ما بيكفي الأزرار بتصير أيقونات بس (والاسم بالتلميح)."""
+    def __init__(self):
+        super().__init__(); self.setStyleSheet("background:transparent")
+        self.h = QHBoxLayout(self); self.h.setContentsMargins(0, 0, 0, 0); self.h.setSpacing(10); self.h.addStretch(1); self._compact = 0
+
+    def _btns(self):
+        return [b for b in self.findChildren(QPushButton) if b.parentWidget() is self and not b.isHidden()]
+
+    def _full_w(self, b):
+        if b.text() and b.property("full_text") is not None and b.text() != b.property("full_text"):
+            b.setProperty("full_text", b.text())          # النص تغيّر بعد البناء (ترجمة/«تصدير وطباعة»)
+        t = b.property("full_text")
+        t = b.text() if t is None else t
+        if b.icon().isNull() or not t.strip():
+            return b.sizeHint().width()
+        if b.text():
+            return b.sizeHint().width()
+        return b.sizeHint().width() + b.fontMetrics().horizontalAdvance(t) + 12
+
+    def _compact_w(self, b):
+        if b.icon().isNull() or not (b.property("full_text") or b.text()).strip():
+            return b.sizeHint().width()
+        if not b.text():
+            return max(46, b.sizeHint().width())
+        return max(46, b.sizeHint().width() - b.fontMetrics().horizontalAdvance(b.text()) - 4)
+
+    def _sum(self, fn):
+        bs = self._btns()
+        return sum(fn(b) for b in bs) + self.h.spacing() * max(0, len(bs) - 1)
+
+    def sizeHint(self):
+        return QSize(self._sum(self._full_w), 40)
+
+    def minimumSizeHint(self):
+        return QSize(self._sum(self._compact_w), 40)
+
+    def _apply(self, n):
+        """أول n أزرار من الآخر (الأقل أهمية) بيصيروا أيقونات؛ «إضافة موظف» آخر واحد بيصغر."""
+        bs = [b for b in self._btns() if not b.icon().isNull() and ((b.property("full_text") if b.property("full_text") is not None else b.text()).strip())]
+        order = bs[1:][::-1] + bs[:1]
+        for k, b in enumerate(order):
+            if b.property("full_text") is None:
+                b.setProperty("full_text", b.text())
+            full = b.property("full_text"); on = k < n
+            b.setText("" if on else full); b.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+            if on:
+                b.setMinimumWidth(0); b.setMaximumWidth(16777215); b.setFixedWidth(max(46, b.sizeHint().width()))
+                if not b.toolTip():
+                    b.setToolTip(full.strip(" ▾"))
+            else:
+                b.setMinimumWidth(0); b.setMaximumWidth(16777215)
+        self._compact = n
+
+    def _fit(self):
+        bs = [b for b in self._btns() if not b.icon().isNull() and ((b.property("full_text") if b.property("full_text") is not None else b.text()).strip())]
+        order = bs[1:][::-1] + bs[:1]
+        need = self._sum(self._full_w); n = 0
+        while need > self.width() and n < len(order):
+            need -= self._full_w(order[n]) - self._compact_w(order[n]); n += 1
+        if n != self._compact:
+            self._apply(n)
+
+    def event(self, e):
+        if e.type() == QEvent.LayoutRequest:               # زر انضاف/اختفى أو تغيّر نصّه (الترجمة) → حجم جديد وقياس من جديد
+            self.updateGeometry(); QTimer.singleShot(0, self._fit)
+        return super().event(e)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit()
+
+
 class StatTile(QFrame):
     """رقم + عنوان + أيقونة فوق اللافتة الداكنة؛ الضغط عليه يطبّق فلتر الحالة المرتبط (إن وُجد)."""
     def __init__(self, cap, ic, color, on_click=None):
@@ -101,6 +174,8 @@ class StatTile(QFrame):
         self.big.setStyleSheet("color:%s;font-size:24px;font-weight:900;background:transparent;border:none" % color); v.addWidget(self.big)
         from .homecards import ElideLabel
         c = ElideLabel(T(cap)); c.setAlignment(Qt.AlignCenter)
+        f = QFont(c.font()); f.setPixelSize(12); f.setBold(True)           # 100.39.1: العنوان كامل دايماً («بصموا اليوم» كان يطلع «بصموا…»)
+        self.setMinimumWidth(max(78, QFontMetrics(f).horizontalAdvance(T(cap)) + 32))
         c.setStyleSheet("color:rgba(255,255,255,200);font-size:11.5px;font-weight:700;background:transparent;border:none"); v.addWidget(c)
         if on_click:
             self.setCursor(Qt.PointingHandCursor); self.setToolTip(T("اضغط للتصفية"))
@@ -300,13 +375,16 @@ class NameCell(QStyledItemDelegate):
 
 class FaintActions(QStyledItemDelegate):
     """🪪 ✎ 🗑 باهتة بعمود «إجراءات» بآخر كل سطر (وبتوضح وبتنضغط لما يمرّ الماوس — RowActions). 100.39.0: كانت جنب الاسم وتاكل من عرضه."""
-    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"))
+    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"),
+            ("#FFF6DB", "#E9C46A", "#8A6A12", "📄"))         # 100.39.1: تصدير ملف الموظف الكامل
 
     def __init__(self, page):
         super().__init__(page.t); self.page = page
 
     def _keys(self):
         pg = self.page; ks = [0]
+        if pg.can("export"):
+            ks.append(3)
         if pg.can("employees.edit") and pg.can_act("edit"):
             ks.append(1)
         if pg.can("employees.delete") and pg.can_act("delete"):
@@ -334,13 +412,15 @@ class RowActions(QFrame):
            "QPushButton#ra_card{background:#EFF6FF;border:1px solid #BFDBFE;color:#1D4ED8}"
            "QPushButton#ra_edit{background:#FFFBEB;border:1px solid #FDE68A;color:#B45309}"
            "QPushButton#ra_del{background:#FEF2F2;border:1px solid #FECACA;color:#DC2626}"
+           "QPushButton#ra_exp{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D77A,stop:1 #C99A2E);border:1px solid #B8901F;color:#1A1405}"
            "QPushButton:hover{border-width:2px}QPushButton:disabled{background:#F1F5F9;border-color:#E2E8F0;color:#CBD5E1}")
 
     def __init__(self, page):
         t = page.t; super().__init__(t.viewport()); self.page, self.t, self.row = page, t, -1
         self.setObjectName("rowact"); self.setProperty("royal_fixed", True); self.setStyleSheet(self.QSS)
         h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4); self.btns = {}
-        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
+        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("exp", "📄", "تصدير ملف الموظف الكامل — PDF · طباعة · صورة", page.on_export_file),
+                                 ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
             b = QPushButton(ic); b.setObjectName("ra_" + key); b.setFixedSize(28, 28); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip))
             b.clicked.connect(lambda _=False, f=fn: self._go(f)); h.addWidget(b); self.btns[key] = b
         self.adjustSize(); self.hide()
@@ -367,6 +447,7 @@ class RowActions(QFrame):
         pg = self.page
         self.btns["edit"].setEnabled(bool(pg.can("employees.edit")) and pg.can_act("edit"))
         self.btns["del"].setEnabled(bool(pg.can("employees.delete")) and pg.can_act("delete"))
+        self.btns["exp"].setVisible(bool(pg.can("export")))
         self.btns["edit"].setVisible(self.btns["edit"].isEnabled()); self.btns["del"].setVisible(self.btns["del"].isEnabled()); self.adjustSize()
         self.move(r.left() + (r.width() - self.width()) // 2, r.top() + (r.height() - self.height()) // 2); self.show(); self.raise_()
 
@@ -380,12 +461,13 @@ class RowActions(QFrame):
 
 
 class EmployeesPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     # رقم البصمة ظاهر دائماً (طلب سابق: "رقم الموظف واسمه ورقم البصمة يكون موجود بأي مكان").
     # الاسم الإنجليزي انتقل للوحة التفاصيل لتخفيف الجدول.
     HEAD = ["الرقم", "الاسم", "رقم البصمة", "التحقق", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
     COL_SALARY = 8
     COL_ACT = 10                  # عمود «إجراءات» (ليس ضمن التصدير)
-    WIDTHS = ((0, 70), (2, 104), (3, 150), (4, 150), (5, 130), (6, 110), (7, 128), (8, 112), (9, 92), (10, 116))
+    WIDTHS = ((0, 70), (2, 104), (3, 150), (4, 150), (5, 130), (6, 110), (7, 128), (8, 112), (9, 92), (10, 148))
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وحذف الموظفين — الهاتف والهوية والأجور مشفّرة")
@@ -429,7 +511,10 @@ class EmployeesPage(Page):
         tv = QVBoxLayout(); tv.setSpacing(2)
         t = QLabel(T("الموظفون")); t.setStyleSheet("color:#FFFFFF;font-size:21px;font-weight:900;background:transparent"); tv.addWidget(t)
         from .homecards import ElideLabel
-        s = ElideLabel("🔒 " + T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
+        # 100.39.1: جملة قصيرة بتساع على 1366 (الطويلة كانت تطلع «كل بيانات فر…»)، والكاملة بالتلميح
+        s = ElideLabel("🔒 " + T("البيانات الحساسة مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
+        s.setToolTip(T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة"))
+        sf = QFont(s.font()); sf.setPixelSize(12); sf.setBold(True); s.setMinimumWidth(QFontMetrics(sf).horizontalAdvance(s.text()) + 8)
         tv.addWidget(s); h.addLayout(tv, 1)
         self.stat = [StatTile("الكل", "emp", "#FFFFFF", lambda: self._set_status("all")),
                      StatTile("نشط", "check", "#4ADE80", lambda: self._set_status("active")),
@@ -437,8 +522,9 @@ class EmployeesPage(Page):
                      StatTile("الأقسام", "dept", "#C4B5FD"),
                      StatTile("بصموا اليوم", "finger", "#F3D98B")]
         for c in self.stat:
-            c.setMinimumWidth(78); h.addWidget(c)
+            h.addWidget(c)
         h.addSpacing(8)
+        hero_btns = _HeroBtns(); h.addWidget(hero_btns); outer, h = h, hero_btns.h
         # 100.32.0: أزرار الصفحة فوق بالشريط (والتعديل/الحذف/البطاقة جنب كل اسم بالجدول)
         hb = lambda text, fn, ic, perm, kind="hero", tip="": tool_btn(text, fn, ic, perm, kind, tip, 40)
         self.add_btn = hb("إضافة موظف", self.on_add, "new", "employees.add", "herogold"); h.addWidget(self.add_btn)
@@ -450,6 +536,7 @@ class EmployeesPage(Page):
         m = QMenu(more)
         m.addAction(theme.lux("download", 18), T("تصدير كامل Excel (للاستيراد)"), self.on_export_full)
         m.addAction(theme.lux("upload", 18), T("استيراد Excel"), self.on_import_xlsx)
+        m.addAction(theme.lux("print", 18), T("تصدير ملفات الموظفين المحددين (PDF / طباعة / صورة)"), self.on_export_file)
         more.setMenu(m); h.addWidget(more)
         return hero
 
@@ -519,6 +606,7 @@ class EmployeesPage(Page):
             if err:
                 self.count.setText(T("تعذّر تحميل الموظفين: %s") % err); return
             self._all, depts, shifts, self._pal, self._pdev, self._pmeth, self._devs, today_codes, self._fpd = res
+            self._hays = {}
             self._dn = {d["id"]: d["name_ar"] for d in depts}; self._dc = {d["id"]: d["color"] for d in depts}; self._sn = {s["id"]: s["name"] for s in shifts}
             self._today = sum(1 for e in self._all if e["code"] in today_codes)
             self._fill_depts(); self._build_legend(); self._apply_filter()
@@ -547,11 +635,21 @@ class EmployeesPage(Page):
     def _dev_of(self, e):
         d = self._pdev.get(e["code"]); return -1 if d is None else d
 
+    def _hay(self, e):
+        """100.39.1: نص البحث لكل موظف بينحسب مرة وحدة (كان ينبني من جديد مع كل حرف). المفتاح هو السطر نفسه —
+        أي تحميل أو تعديل بيجيب سطر جديد فبينحسب من جديد تلقائياً."""
+        c = self.__dict__.setdefault("_hays", {})
+        k = id(e); h = c.get(k)
+        if h is None or h[0] is not e:
+            h = c[k] = (e, " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], e["phone"], e["job_title"], e.get("device_uid"))).lower())
+        return h[1]
+
     def _apply_filter(self):
         q = self.q.text().strip().lower(); did = self.dept.currentData(); st = self._status
+        hay = self._hay
         self.rows = [e for e in self._all
                      if (st == "all" or (st == "active") == bool(e["active"])) and (not did or e["dept_id"] == did)
-                     and (not q or q in " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], e["phone"], e["job_title"], e.get("device_uid"))).lower())
+                     and (not q or q in hay(e))
                      and (self._devf is None or self._dev_of(e) == self._devf)]
         can_sal, can_sens = self.can("employees.salary"), self.can("employees.sensitive")
         data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._verify_text(e), self._dn.get(e["dept_id"], ""), e["job_title"],
@@ -560,19 +658,33 @@ class EmployeesPage(Page):
                  "● نشط" if e["active"] else "● معطّل", "") for e in self.rows]
         self.t.blockSignals(True)
         fill(self.t, data, [None] * len(self.rows))
+        # 100.39.1: الألوان والخط العريض بينحسبوا مرة لكل لون (مش لكل خلية) — نفس الشكل بالضبط بنص الوقت
+        t = self.t; bold = QFont(); bold.setBold(True)          # نفس item.font() القديمة (خط البرنامج الافتراضي)
+        _ink, _bg = {}, {}
+
+        def ink(c):
+            b = _ink.get(c)
+            if b is None:
+                b = _ink[c] = QColor(theme.ink(c))
+            return b
+
+        def tint(c):
+            b = _bg.get(c)
+            if b is None:
+                b = QColor(c); b.setAlpha(20); _bg[c] = b
+            return b
         for i, e in enumerate(self.rows):
             fc = self._color_of(e)
-            name = self.t.item(i, 1); name.setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
+            name = t.item(i, 1); name.setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
             name.setData(NameCell.SUB, " · ".join(x for x in (self._dn.get(e["dept_id"], ""), e["job_title"] or "") if x))
             if not e["active"]:
-                name.setForeground(QColor(theme.ink("#94A3B8")))
-            code = self.t.item(i, 0); code.setForeground(QColor(theme.ink(BLUE))); f = code.font(); f.setBold(True); code.setFont(f)
+                name.setForeground(ink("#94A3B8"))
+            code = t.item(i, 0); code.setForeground(ink(BLUE)); code.setFont(bold)
             for j in (2, 3):                                   # خليتا البصمة والتحقق بلون جهاز البصمة
-                it = self.t.item(i, j); col = QColor(fc); it.setForeground(QColor(theme.ink(fc))); f = it.font(); f.setBold(True); it.setFont(f)
-                col.setAlpha(20); it.setBackground(col)
+                it = t.item(i, j); it.setForeground(ink(fc)); it.setFont(bold); it.setBackground(tint(fc))
             if e["dept_id"] in self._dc:
-                self.t.item(i, 4).setForeground(QColor(theme.ink(self._dc[e["dept_id"]])))
-            stc = self.t.item(i, 9); c = GREEN if e["active"] else RED; stc.setForeground(QColor(theme.ink(c))); f = stc.font(); f.setBold(True); stc.setFont(f)
+                t.item(i, 4).setForeground(ink(self._dc[e["dept_id"]]))
+            stc = t.item(i, 9); stc.setForeground(ink(GREEN if e["active"] else RED)); stc.setFont(bold)
         self.t.blockSignals(False); self._fit_name(True)
         on = sum(1 for e in self._all if e["active"])
         for c, n in zip(self.stat, (len(self._all), on, len(self._all) - on, len(self._dn), self._today)):
@@ -584,11 +696,14 @@ class EmployeesPage(Page):
         """عمود الاسم يأخذ كل العرض الباقي، ولا يقل أبداً عن أطول اسم (فلا يظهر «…»)؛ باقي الأعمدة بمقاسات ثابتة مريحة."""
         if measure:
             f = QFont(self.t.font()); f.setBold(True); f.setPixelSize(15)
-            from PySide6.QtGui import QFontMetrics
             fm = QFontMetrics(f); self._name_w = max([fm.horizontalAdvance(e["name"]) for e in self.rows] or [0]) + 74
-        for j, w in self.WIDTHS:
-            self.t.setColumnWidth(j, w)
-        left = self.t.viewport().width() - sum(w for _j, w in self.WIDTHS) - 2
+        hf = QFont(self.t.horizontalHeader().font()); hf.setBold(True); hfm = QFontMetrics(hf)
+        ws = []
+        for j, w in self.WIDTHS:                       # 100.39.1: العمود ما بيصغر عن عنوانه («Fingerprint no» كان ينقصّ بالإنجليزي)
+            it = self.t.horizontalHeaderItem(j)
+            w = max(w, hfm.horizontalAdvance(it.text()) + 28) if it is not None else w
+            self.t.setColumnWidth(j, w); ws.append(w)
+        left = self.t.viewport().width() - sum(ws) - 2
         self.t.setColumnWidth(1, max(240, getattr(self, "_name_w", 0), left))
 
     def resizeEvent(self, e):
@@ -658,7 +773,18 @@ class EmployeesPage(Page):
     def on_card(self, *_):
         e = self.cur()
         if e:
-            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=self.rows.index(e)).exec()
+            EmployeeCardDialog(self.repo, e, bool(self.can("employees.salary")), bool(self.can("devices.ops")), rows=self.rows, idx=self.rows.index(e),
+                               can=self.can, user=self.username).exec()
+
+    def on_export_file(self, *_):
+        """100.39.1: تصدير ملف الموظف الكامل — للمحدد (واحد أو أكثر) أو للسطر الحالي."""
+        if not self.need("export"):
+            return
+        sel = self.selected() or ([self.cur()] if self.cur() else [])
+        if not sel:
+            return say(self, "اختر موظفاً أو أكثر من الجدول أولاً")
+        from .empexport import open_export
+        open_export(self, self.repo, sel, self.can, self.username)
 
     def on_add(self):
         if not self.need("employees.add") or not self.need_act("add"):
@@ -696,8 +822,7 @@ class EmployeesPage(Page):
         if not sel or not self.need("employees.edit"):
             return
         flag = not all(e["active"] for e in sel)                # لو فيهم معطَّل واحد على الأقل: تفعيل الكل، وإلا تعطيل الكل
-        for e in sel:
-            self.repo.set_employee_active(e["id"], flag)
+        self.repo.set_employees_active([e["id"] for e in sel], flag)     # 100.39.1: طلب واحد بدل طلب لكل موظف
         self.log("%s %d موظف: %s" % ("تفعيل" if flag else "تعطيل", len(sel), "، ".join(e["code"] for e in sel[:20]))); self.refresh()
 
     def on_del(self):

@@ -8,7 +8,14 @@ from . import crypto
 # قبل كان طلب من الجوال يكتب نسخة قديمة فوق قرار المدير (طلب معتمد يرجع «معلّق»، جوال ملغى ربطه يرجع).
 SHARED_LOCK = threading.RLock()
 FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_list", "bc_reads", "esign_docs", "mobile_devices",
-                        "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails"))
+                        "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails",
+                        "app_emp_role", "app_emp_over", "archive_cut", "ot_appr_hist"))   # 100.39.1
+
+
+def _chunks(ids, n=500):
+    """100.39.1: تقسيم قائمة معرّفات لدفعات (SQL Server بيقبل لحد 2100 معامل بالطلب الواحد)."""
+    ids = list(ids)
+    return [ids[i:i + n] for i in range(0, len(ids), n)]
 
 
 def _sig_tables(*tables):
@@ -346,6 +353,19 @@ class Repo:
         return {r["id"]: (r.get("name_ar") or r.get("name_en") or r.get("code")) for r in rows
                 if not self.scope or r.get("dept_id") in self.scope}
 
+    def emp_brief(self, active_only=True):
+        """100.39.1: قائمة خفيفة للقوائم المنسدلة (رقم/اسم): نفس ترتيب ونطاق employees() ونفس قاعدة الاسم، بس 7 أعمدة
+        بلا فك تشفير ولا صور — employees() بتقرأ 123 عمود لكل موظف (~50ms لكل 1500 موظف) وكانت تنادى بكل قائمة منسدلة."""
+        rows = self.db.q("SELECT id, code, name_ar, name_en, dept_id, active, device_uid FROM employees" + (" WHERE active=1" if active_only else ""))
+        out = []
+        for r in rows:
+            if self.scope and r.get("dept_id") not in self.scope:
+                continue
+            r = dict(r); r["name"] = r.get("name_ar") or r.get("name_en") or r.get("code")
+            out.append(r)
+        out.sort(key=self._code_key)
+        return out
+
     def employee(self, eid):
         rows = self._emp_rows(" WHERE id=?", (eid,))
         r = rows[0] if rows else None
@@ -556,6 +576,13 @@ class Repo:
     def set_employee_active(self, eid, flag):
         self.db.x("UPDATE employees SET active=? WHERE id=?", (1 if flag else 0, eid))
 
+    def set_employees_active(self, ids, flag):
+        """100.39.1: تفعيل/تعطيل عدة موظفين بطلب واحد لكل 500 (كان طلب لكل موظف على خيط الواجهة)."""
+        n = 0
+        for part in _chunks(list(ids)):
+            n += self.db.x("UPDATE employees SET active=? WHERE id IN (%s)" % ",".join("?" * len(part)), (1 if flag else 0, *part)) or 0
+        return n
+
     # ---------------- أجهزة
     def devices(self):
         rows = self.db.q("SELECT * FROM devices ORDER BY name")
@@ -611,6 +638,18 @@ class Repo:
         if source in self.HAND_SOURCES:                  # 100.35.4: بصمة يدوية/تصحيح ما بتنزل على شهر رواتبه مقفلة
             for m in sorted({r[1][:7] for r in rows}):
                 self.guard_open_month(m, "إضافة بصمة يدوية")
+        if source not in self.HAND_SOURCES:              # 100.39.1: سحب الجهاز ما بيرجّع بصمات انأرشفت
+            cut = self.setting("archive_cut", "")
+            old = [r for r in rows if cut and r[1] < cut]
+            if old:                                      # بس اللي موجودة فعلاً بالأرشيف (جهاز جديد ببصمات قديمة بتنضاف عادي)
+                try:
+                    arch = {(x["code"], x["ts"]) for x in self.db.q("SELECT code,ts FROM punches_archive WHERE device_id=? AND ts>=? AND ts<?",
+                                                                   (device_id, min(r[1] for r in old), cut))}
+                except Exception:
+                    arch = set()
+                rows = [r for r in rows if not (r[1] < cut and (r[0], r[1]) in arch)]
+                if not rows:
+                    return 0
         lo, hi = min(r[1] for r in rows), max(r[1] for r in rows)
         have = {(r["code"], r["ts"]) for r in self.db.q("SELECT code,ts FROM punches WHERE device_id=? AND ts>=? AND ts<=?", (device_id, lo, hi))}
         new, seen = [], set()
@@ -839,27 +878,53 @@ class Repo:
         return out
 
     def save_roster(self, cells, clear_from=None, clear_to=None, emp_ids=None):
-        """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين."""
+        """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين.
+        100.39.1: كان 3 طلبات للقاعدة لكل خانة (300 موظف × 7 أيام = 4500 طلب على خيط الواجهة — دقيقتين تجمّد على
+        سيرفر بعيد). هلق: حذف واحد للمدى + حذف/إدخال دفعة واحدة، بنفس المعاملة ونفس النتيجة بالضبط."""
         days = [str(c[1]) for c in cells] + ([str(clear_from), str(clear_to)] if clear_from and clear_to else [])
         if days:
             self.guard_open_range(min(days), max(days), "تعديل جدول الدوام")
+        final = {}                                       # آخر قيمة لنفس (الموظف، اليوم) هي اللي بتضل — متل الحذف/الإدخال المتتالي قبل
+        for eid, iso, sid in cells:
+            final[(eid, iso)] = int(sid or 0)
         with self.db.tx():
+            covered = lambda k: False
             if clear_from and clear_to:
+                a, b = str(clear_from), str(clear_to)
                 ids = list(emp_ids or {c[0] for c in cells})
-                for i in ids:
-                    self.raw_x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(clear_from), str(clear_to)))
-            for eid, iso, sid in cells:
-                self.raw_x("DELETE FROM roster WHERE emp_id=? AND day=?", (eid, iso))
-                self.raw_x("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", (eid, iso, int(sid or 0)))
+                for part in _chunks(ids):
+                    self.raw_x("DELETE FROM roster WHERE day>=? AND day<=? AND emp_id IN (%s)" % ",".join("?" * len(part)), (a, b, *part))
+                idset = set(ids)
+                covered = lambda k: k[0] in idset and a <= str(k[1]) <= b
+            rest = [k for k in final if not covered(k)]
+            if rest:
+                self.raw_many("DELETE FROM roster WHERE emp_id=? AND day=?", rest)
+            if final:
+                self.raw_many("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", [(e, d, v) for (e, d), v in final.items()])
+        _sig_tables("roster")
 
     def raw_x(self, sql, params=()):
         cur = self.db.raw.cursor(); cur.execute(sql, tuple(params)); return cur.rowcount
 
+    def raw_many(self, sql, rows):
+        """100.39.1: دفعة صفوف على اتصال المعاملة (داخل db.tx()) — طلب واحد للسيرفر بدل طلب لكل صف."""
+        rows = [tuple(r) for r in rows]
+        if not rows:
+            return 0
+        cur = self.db.raw.cursor()
+        if self.db.kind == "mssql":
+            try:
+                cur.fast_executemany = True
+            except Exception:
+                pass
+        cur.executemany(sql, rows)
+        return len(rows)
+
     def clear_roster(self, a, b, emp_ids=None):
         self.guard_open_range(str(a), str(b), "تعديل جدول الدوام")
         if emp_ids:
-            for i in emp_ids:
-                self.db.x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(a), str(b)))
+            for part in _chunks(list(emp_ids)):          # 100.39.1: طلب واحد لكل 500 موظف بدل طلب لكل موظف
+                self.db.x("DELETE FROM roster WHERE day>=? AND day<=? AND emp_id IN (%s)" % ",".join("?" * len(part)), (str(a), str(b), *part))
         else:
             self.db.x("DELETE FROM roster WHERE day>=? AND day<=?", (str(a), str(b)))
 
@@ -958,26 +1023,57 @@ class Repo:
         if l:
             self.log_change(by, "leave", lid, l["emp_id"], "حذف إجازة", self._leave_text(l), "")
 
-    def leave_map(self):
-        """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط."""
+    def leave_map(self, emp_id=None):
+        """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط.
+        100.39.1: emp_id = إجازات موظف واحد بس (طلبات تطبيق الموظف — كانت تمشي على إجازات كل الشركة بكل طلب)."""
         from datetime import date, timedelta
         out = {}
-        for r in self.db.q("SELECT * FROM leaves WHERE status='approved'"):
+        sql, args = "SELECT * FROM leaves WHERE status='approved'", ()
+        if emp_id is not None:
+            sql, args = sql + " AND emp_id=?", (emp_id,)
+        for r in self.db.q(sql, args):
             d, end = date.fromisoformat(r["start_d"]), date.fromisoformat(r["end_d"])
             m = out.setdefault(r["emp_id"], {})
             while d <= end:
                 m[d.isoformat()] = (r["kind"], self.LEAVE_KINDS.get(r["kind"], ("", True))[1]); d += timedelta(days=1)
         return out
 
+    def _annual_year_days(self, r, year):
+        """100.39.1: أيام إجازة سنوية من سنة معيّنة. إجازة بتقطع آخر السنة (27/12 → 7/1) كانت تنحسب كلها على سنة بدايتها؛
+        هلق كل سنة بتاخذ أيام دوامها منها بس."""
+        from datetime import date
+        ya, yb = "%d-01-01" % year, "%d-12-31" % year
+        a, b = str(r["start_d"])[:10], str(r.get("end_d") or r["start_d"])[:10]
+        if ya <= a and b <= yb:
+            return float(r["days"] or 0)
+        lo, hi = max(a, ya), min(b, yb)
+        if lo > hi:
+            return 0.0
+        try:
+            da, db_, dl, dh = (date.fromisoformat(x) for x in (a, b, lo, hi))
+        except ValueError:
+            return float(r["days"] or 0) if ya <= a <= yb else 0.0
+        part = ((dh - dl).days + 1) / max(1, (db_ - da).days + 1)
+        return float(self.leave_work_days(r["emp_id"], dl, dh, fallback=round(float(r["days"] or 0) * part)))
+
+    def _annual_rows(self, year, emp_id=None):
+        sql = "SELECT emp_id, start_d, end_d, days FROM leaves WHERE kind='annual' AND status='approved' AND start_d<=? AND end_d>=?"
+        p = ["%d-12-31" % year, "%d-01-01" % year]
+        if emp_id is not None:
+            sql += " AND emp_id=?"; p.append(emp_id)
+        return self.db.q(sql, tuple(p))
+
     def annual_used_map(self, year):
         """{emp_id: أيام الإجازة السنوية المعتمدة بالسنة} لكل الموظفين باستعلام واحد (= used في annual_balance)."""
-        return {r["emp_id"]: r["n"] for r in self.db.q("SELECT emp_id, SUM(days) AS n FROM leaves WHERE kind='annual' AND status='approved' AND start_d>=? AND start_d<=? "
-                                                        "GROUP BY emp_id", ("%d-01-01" % year, "%d-12-31" % year))}
+        out = {}
+        for r in self._annual_rows(year):
+            out[r["emp_id"]] = out.get(r["emp_id"], 0) + self._annual_year_days(r, year)
+        return {k: (int(v) if float(v).is_integer() else v) for k, v in out.items()}
 
     def annual_balance(self, emp_id, year):
         ent = self.num_setting("annual_days", 21)
-        used = sum(r["days"] for r in self.db.q("SELECT days FROM leaves WHERE emp_id=? AND kind='annual' AND status='approved' AND start_d>=? AND start_d<=?",
-                                                  (emp_id, "%d-01-01" % year, "%d-12-31" % year)))
+        used = sum(self._annual_year_days(r, year) for r in self._annual_rows(year, emp_id))
+        used = int(used) if float(used).is_integer() else used
         return ent, used, ent - used
 
     # ---------------- السلف
@@ -985,7 +1081,8 @@ class Repo:
         amount, installment = float(amount), float(installment)
         if amount <= 0 or installment <= 0:
             raise ValueError("المبلغ والقسط يجب أن يكونا أكبر من صفر")
-        self.guard_open_month(start_month, "تسجيل سلفة تبدأ")
+        # 100.39.1: سلفة بتبدأ قبل شهر مقفل كانت تغيّر قسط ذاك الشهر — كل الأشهر من بدايتها لازم تكون مفتوحة
+        self.guard_open_range(start_month, "9999-12", "تسجيل سلفة تبدأ")
         return self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
                                         "start_month": start_month, "note": note, "stopped": 0})
 
@@ -1021,9 +1118,13 @@ class Repo:
     def settlements(self):
         return self._json_setting("settlements", [])
 
-    def loans(self):
+    def loans(self, emp_id=None):
+        # 100.39.1: emp_id = سلف موظف واحد بس — بدل فك تشفير سلف كل الشركة بكل طلب من تطبيق الموظف
         out = []
-        for r in self.db.q("SELECT * FROM loans ORDER BY start_month DESC"):
+        sql, args = "SELECT * FROM loans", ()
+        if emp_id is not None:
+            sql, args = sql + " WHERE emp_id=?", (emp_id,)
+        for r in self.db.q(sql + " ORDER BY start_month DESC", args):
             r["amount"] = self.f.dec_num("loan_amount", r["amount"]); r["installment"] = self.f.dec_num("loan_inst", r["installment"]); out.append(r)
         pauses = self._json_setting("loan_pauses", {}) if out else {}          # 100.37.1: فترات الإيقاف السابقة لكل سلفة
         for r in out:
@@ -1163,7 +1264,8 @@ class Repo:
         e = self.employee(emp_id)
         if not e:
             raise ValueError("الموظف غير موجود")
-        self.guard_open_month(str(day)[:7], "تسجيل زيادة تاريخها")
+        # 100.39.1: الزيادة بتسري من تاريخها لقدّام، فزيادة بأثر رجعي قبل شهر مقفل كانت تغيّر راتبه
+        self.guard_open_range(str(day)[:7], "9999-12", "تسجيل زيادة تاريخها")
         field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
         old = float(e.get(field) or 0); new_val = round(float(new_val), 2)
         if new_val < 0:
@@ -1313,6 +1415,18 @@ class Repo:
         return self.db.insert("adjustments", {"emp_id": emp_id, "month": month, "kind": kind, "hours": float(hours), "amount": self.f.enc("adj_amount", float(amount)),
                                               "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
 
+    def add_adjustments(self, emp_ids, month, kind, amount=0.0, hours=0.0, note=""):
+        """100.39.1: نفس add_adjustment لعدة موظفين — فحص واحد للشهر ودفعة إدخال واحدة (كانت طلبين لكل موظف)."""
+        from datetime import datetime
+        if kind not in ("bonus", "deduction", "overtime"):
+            raise ValueError("نوع غير معروف")
+        if float(amount) < 0 or float(hours) < 0:
+            raise ValueError("القيم يجب ألا تكون سالبة")
+        self.guard_open_month(month, "إضافة مكافأة أو خصم")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        rows = [(eid, month, kind, float(hours), self.f.enc("adj_amount", float(amount)), note, now) for eid in emp_ids]
+        return self.db.many("INSERT INTO adjustments(emp_id, month, kind, hours, amount, note, created) VALUES(?,?,?,?,?,?,?)", rows)
+
     def adjustments(self, month=None):
         out = []
         for r in self.db.q("SELECT * FROM adjustments" + (" WHERE month=?" if month else "") + " ORDER BY month DESC, id DESC", (month,) if month else ()):
@@ -1345,12 +1459,76 @@ class Repo:
         self.set_user_extra(uid, extra)
         return uid
 
-    def update_user(self, uid, full_name, role, perms, active, extra=None):
-        """extra: perms_x, dept_scope, max_amount, login_hours (اختياري)."""
+    USER_CONFLICT = "هالحساب تعدّل من جهاز تاني بعد ما فتحت النافذة — سكّرها وافتحها من جديد لتشوف آخر نسخة."
+
+    @staticmethod
+    def _user_norm(k, v):
+        if k == "active":
+            return 1 if (v and str(v) not in ("0", "False")) else 0
+        if k == "max_amount":
+            try:
+                return round(float(v or 0), 4)
+            except (TypeError, ValueError):
+                return 0.0
+        return "" if v is None else str(v).strip() if k == "full_name" else str(v)
+
+    def _raw_one(self, sql, params=()):
+        cur = self.db.raw.cursor(); cur.execute(sql, tuple(params))
+        rows = cur.fetchall()                       # كلها: مؤشر SQLite مفتوح بيضل ماسك قفل قراءة
+        return dict(zip([c[0] for c in cur.description], rows[0])) if rows else None
+
+    def _admins_left(self):
+        """عدد مدراء النظام النشطين، داخل نفس المعاملة (SQL Server: بقفل قراءة حتى لا تتزامن عمليتان على آخر مدير)."""
+        hint = " WITH (UPDLOCK, HOLDLOCK)" if self.db.kind == "mssql" else ""
+        cur = self.db.raw.cursor()
+        cur.execute("SELECT COUNT(*) FROM users%s WHERE active=1 AND (role='admin' OR perms='*')" % hint)
+        rows = cur.fetchall()
+        return int(rows[0][0] or 0) if rows else 0
+
+    def _user_tx(self, work):
+        """100.39.1: كتابة على المستخدمين بمعاملة وحدة، وبعدها نعدّ مدراء النظام النشطين بنفس المعاملة: لو صاروا صفر
+        (مديرين نزّلوا بعض بنفس اللحظة من جهازين) بنتراجع — قبل كان الفحص قبل الكتابة بس فيضل البرنامج بلا مدير."""
+        try:
+            with self.db.tx():
+                out = work()
+                if self._admins_left() < 1:
+                    raise ValueError("يجب أن يبقى مدير نظام نشط واحد على الأقل")
+        except ValueError:
+            raise
+        except Exception as e:
+            if "1205" in str(e) or "deadlock" in str(e).lower():          # SQL Server اختار هالعملية ضحية تعارض
+                raise ValueError("تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.") from e
+            raise
+        _sig_tables("users")
+        return out
+
+    def update_user(self, uid, full_name, role, perms, active, extra=None, orig=None):
+        """extra: perms_x, dept_scope, max_amount, login_hours (اختياري).
+        100.39.1: orig = نسخة الصف وقت فتح النافذة. بننكتب بس الحقول اللي غيّرها هالمستخدم، ولو حقل منها تغيّر بالقاعدة
+        من جهاز تاني بعد فتح النافذة بنرفض (قبل كانت النافذة القديمة تكتب كل الأعمدة فوق تعديل المدير التاني).
+        يرجع أسماء الحقول اللي انكتبت."""
         if not (active and (role == "admin" or perms == "*")):
             self._guard_admin(uid)
-        self.db.x("UPDATE users SET full_name=?, role=?, perms=?, active=? WHERE id=?", (full_name.strip(), role, perms, 1 if active else 0, uid))
-        self.set_user_extra(uid, extra)
+        new = {"full_name": full_name.strip(), "role": role, "perms": perms, "active": 1 if active else 0}
+        ex = extra or {}
+        new.update({k: ex[k] for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex})
+        nz = self._user_norm
+
+        def work():
+            cur = self._raw_one("SELECT * FROM users WHERE id=?", (uid,))
+            if cur is None:
+                raise ValueError("هالحساب انحذف من جهاز تاني.")
+            if orig is None:
+                keys = list(new)
+            else:
+                keys = [k for k in new if nz(k, new[k]) != nz(k, orig.get(k))]
+                if any(nz(k, cur.get(k)) != nz(k, orig.get(k)) for k in keys):
+                    raise ValueError(self.USER_CONFLICT)
+            keys = [k for k in keys if nz(k, new[k]) != nz(k, cur.get(k))]
+            if keys:
+                self.raw_x("UPDATE users SET " + ",".join("%s=?" % k for k in keys) + " WHERE id=?", tuple(new[k] for k in keys) + (uid,))
+            return keys
+        return self._user_tx(work)
 
     def set_user_extra(self, uid, extra):
         ex = extra or {}
@@ -1367,8 +1545,39 @@ class Repo:
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(password), uid))
 
     def delete_user(self, uid):
+        """100.39.1: الحذف بمعاملة مع فحص آخر مدير بعد الكتابة، وبعده بننسى «يغيّر كلمة السر أول ما يدخل» وبنلغي
+        ربط جوالات المدير المرتبطة بالحساب — حساب جديد بنفس الاسم ما بيورثهم."""
         self._guard_admin(uid)
-        self.db.x("DELETE FROM users WHERE id=?", (uid,))
+        row = self.db.one("SELECT username FROM users WHERE id=?", (uid,))
+        self._user_tx(lambda: self.raw_x("DELETE FROM users WHERE id=?", (uid,)))
+        if row:
+            self.forget_user_links(row["username"])
+
+    def forget_user_links(self, username):
+        u = str(username or "").strip().lower()
+        if not u:
+            return 0
+        n = 0
+        try:
+            if self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_pwforce_" + u,)):
+                self.db.x("DELETE FROM meta WHERE k=?", ("cfg_pwforce_" + u,))
+                c = self.__dict__.get("_cfg")
+                if c is not None:
+                    c[1].pop("pwforce_" + u, None)
+        except Exception:
+            pass
+        with SHARED_LOCK:
+            devs = self._json_setting("mobile_devices", {})
+            for did, d in devs.items():
+                if isinstance(d, dict) and u in (str(d.get("account") or "").lower(), str(d.get("user") or "").lower()) and d.get("active", True):
+                    d["active"] = False; d["account"] = ""; n += 1
+                    try:
+                        self.set_secret("mdev_" + did, "")
+                    except Exception:
+                        pass
+            if n:
+                self._set_json_setting("mobile_devices", devs)
+        return n
 
     def _guard_admin(self, excluding):
         """يمنع إلغاء/حذف/تنزيل آخر مدير نظام نشط."""

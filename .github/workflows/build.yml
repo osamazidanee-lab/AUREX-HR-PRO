@@ -11,12 +11,12 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 80
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: '3.12' }
       - name: Install test dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow
+        run: python -m pip install --upgrade pip; python -m pip install PySide6==6.7.3 pyodbc pytest cryptography flask waitress pyzk requests openpyxl qrcode pillow pypdf
       - name: Start SQL Server LocalDB
         shell: pwsh
         run: |
@@ -63,12 +63,12 @@ jobs:
     needs: desktop-tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: '3.12' }
       - name: Install build dependencies
         shell: pwsh
-        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow pefile psutil
+        run: python -m pip install --upgrade pip; python -m pip install PySide6 pyodbc cryptography pyzk requests openpyxl pyinstaller qrcode pillow pefile psutil pypdf
       - name: Embed owner key / email / bot
         shell: pwsh
         run: |
@@ -95,7 +95,7 @@ jobs:
         run: |
           $mods = Get-Content hidden_mods.txt
           $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
-          python -m PyInstaller --noconfirm --clean --onedir --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole --noupx --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL --hidden-import pypdf @hidden run_desktop.py
           # 100.37.2: مجلد بدل ملف واحد — الملف الواحد كان يفك ~225MB في Temp مع كل تشغيل (بطء بالفتح، خصوصاً مع مضاد
           # الفيروسات والهارد العادي، ومجلدات _MEI متروكة). ترجمات Qt غير مستعملة بالبرنامج (لا QTranslator) فتُحذف.
           Remove-Item -Recurse -Force dist\AUREX_HR_PRO\_internal\PySide6\translations -ErrorAction SilentlyContinue
@@ -118,7 +118,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit 1 }
           $mods = Get-Content hidden_mods.txt
           $hidden = @(); foreach ($m in $mods) { $hidden += '--hidden-import'; $hidden += $m }
-          python -m PyInstaller --noconfirm --clean --onedir --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL @hidden run_desktop.py
+          python -m PyInstaller --noconfirm --clean --onedir --noconsole --noupx --distpath dist_legacy --workpath build_legacy --name AUREX_HR_PRO --icon assets\oz_logo.ico --paths . --add-data "zkdesk\assets\fonts;zkdesk\assets\fonts" --add-data "integrity.json;." --hidden-import deps_hidden --hidden-import pyodbc --hidden-import zk --hidden-import requests --hidden-import openpyxl --hidden-import qrcode --hidden-import PIL --hidden-import pypdf @hidden run_desktop.py
           Remove-Item -Recurse -Force dist_legacy\AUREX_HR_PRO\_internal\PySide6\translations -ErrorAction SilentlyContinue
           $env:AUREX_SELFTEST = '1'
           $p = Start-Process dist_legacy\AUREX_HR_PRO\AUREX_HR_PRO.exe -PassThru -Wait -NoNewWindow
@@ -199,8 +199,8 @@ jobs:
     needs: desktop-tests
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: '3.12' }
       - name: Install build dependencies
         shell: pwsh

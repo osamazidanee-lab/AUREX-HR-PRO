@@ -75,7 +75,7 @@ class UnitUserDialog(QDialog):
         super().__init__(parent); self.repo, self.unit = repo, unit
         self.setWindowTitle(T("مستخدم للفرع")); self.setMinimumWidth(480)
         v = QVBoxLayout(self)
-        v.addWidget(dialog_header("مستخدم لفرع «%s»" % unit["name"], "key", "#059669", "#0EA5E9", "يدخل باسم مستخدم وكلمة سر ولا يرى إلا موظفي الفرع"))
+        v.addWidget(dialog_header(T("مستخدم لفرع «%s»") % unit["name"], "key", "#059669", "#0EA5E9", "يدخل باسم مستخدم وكلمة سر ولا يرى إلا موظفي الفرع"))
         f = rtl_form(QFormLayout())
         self.u, self.fn, self.p1, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         self.u.setLayoutDirection(Qt.LeftToRight); self.u.setPlaceholderText("branch2.manager")
@@ -95,13 +95,10 @@ class UnitUserDialog(QDialog):
     def save(self):
         if self.p1.text() != self.p2.text():
             return self.err.setText(T("كلمتا السر غير متطابقتين"))
-        from .. import perms                                       # 100.29.2: لا يمنح غير المدير صلاحيات لا يملكها
-        keys = workunits.UNIT_ROLES.get(self.role.currentData(), ("", []))[1]
-        bad = perms.manage_error(getattr(self.parent().window() if self.parent() else None, "user", None), None, set(keys))
-        if bad:
-            return self.err.setText(T(bad))
+        # 100.29.2 + 100.39.1: لا يمنح غير المدير صلاحيات أو قيوداً أوسع منه — الفحص داخل add_unit_user (يرفع ValueError)
+        actor = getattr(self.parent().window() if self.parent() else None, "user", None)
         try:
-            workunits.add_unit_user(self.repo, self.unit, self.u.text(), self.fn.text(), self.p1.text(), self.role.currentData())
+            workunits.add_unit_user(self.repo, self.unit, self.u.text(), self.fn.text(), self.p1.text(), self.role.currentData(), actor=actor)
         except (ValueError, KeyError) as e:
             return self.err.setText(T(str(e)))
         self.accept()

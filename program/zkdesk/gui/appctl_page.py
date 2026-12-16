@@ -6,7 +6,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFormLayout, QGridLayout, Q
 from .. import appctl
 from . import glassui
 from .pages import Page, icon_btn, rtl_form, say
-from ..i18n import T
+from ..i18n import T, get_lang
 
 LAV1, LAV2 = "#7B6CB8", "#B3A6D6"           # هوية تطبيق الموظفين (لافندر وحليب)
 OVER_CHOICES = [("role", "حسب الدور"), ("add", "مسموح له دائماً"), ("del", "ممنوع عنه دائماً")]
@@ -93,7 +93,7 @@ class AppControlPage(Page):
             else:
                 w.setCurrentIndex(max(0, w.findData(c[k])))
         cur = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
-        for e in self.repo.employees():
+        for e in self.repo.emp_brief():          # 100.39.1: قائمة خفيفة
             self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         if cur is not None and self.emp.findData(cur) >= 0:
             self.emp.setCurrentIndex(self.emp.findData(cur))
@@ -108,7 +108,7 @@ class AppControlPage(Page):
         for k, cb in self.over.items():
             cb.setCurrentIndex(cb.findData("add" if k in o["add"] else "del" if k in o["del"] else "role"))
         eff = appctl.ordered(appctl.allowed(self.repo, eid))
-        self.eff.setText(T("يرى الآن: ") + ("، ".join(T(appctl.SVC_AR[s]) for s in eff) or T("الدخول والخروج فقط")))
+        self.eff.setText(T("يرى الآن: ") + ((", " if get_lang() == "en" else "، ").join(T(appctl.SVC_AR[s]) for s in eff) or T("الدخول والخروج فقط")))
 
     def collect_roles(self):
         out = {r: [] for r in appctl.ROLE_KEYS}

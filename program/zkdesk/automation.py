@@ -1,5 +1,5 @@
 """المهام الآلية: سحب البصمات من كل الأجهزة كل N دقيقة + تنبيه عند انقطاع جهاز (يُرسل لتيليجرام إن كان مضبوطاً)."""
-import time, json
+import time, json, threading
 from datetime import datetime
 from . import tgreport, zkdevice
 
@@ -28,22 +28,62 @@ def interval(repo):
     return v if v > 0 else DEFAULT_MIN
 
 
-def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None):
-    """يسحب بصمات كل الأجهزة النشطة (أو الأجهزة only فقط). يرجع [(الجهاز، نجح؟، رسالة)] ويحفظ الحالة، ويرسل تنبيهاً عند الفشل."""
-    res = []
-    for d in repo.devices():
-        if not d.get("active", 1) or (only is not None and d["id"] not in only):
-            continue
-        try:
-            r = zkdevice.collect(repo, d, limit, factory)
-            if r.get("door"):
-                res.append((d["name"], True, "فتح أبواب: %d حركة" % r.get("count", 0)))
+PULL_WORKERS = 4       # 100.39.1: كم جهاز بينسحب بنفس الوقت (كان واحد ورا التاني: 3 أجهزة معلّقة = 90 ثانية قبل الجهاز السليم)
+BACKOFF_AFTER = 3      # بعد كم فشل متتالي بيتأجّل الجهاز بالسحب التلقائي
+_fails = {}            # معرّف الجهاز -> [عدد الفشل المتتالي، ما بنجرّب قبل (time.time())]
+_fails_lock = threading.Lock()
+
+
+def _backoff_min(n):
+    """دقائق التأجيل بعد n فشل متتالي: 5، 10، 20، 40، ثم ساعة كحد أقصى."""
+    return min(60, 5 * 2 ** max(0, n - BACKOFF_AFTER))
+
+
+def _pull_one(repo, d, limit, factory):
+    try:
+        r = zkdevice.collect(repo, d, limit, factory)
+        if r.get("door"):
+            return (d["name"], True, "فتح أبواب: %d حركة" % r.get("count", 0))
+        from .punchkinds import summary_ar
+        det = summary_ar(r.get("kinds") or {})
+        return (d["name"], True, "جديد %d بصمة" % r["new"] + (" (%s)" % det if det else ""))
+    except Exception as e:
+        return (d["name"], False, str(e)[:120])
+
+
+def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto=False):
+    """يسحب بصمات كل الأجهزة النشطة (أو الأجهزة only فقط). يرجع [(الجهاز، نجح؟، رسالة)] ويحفظ الحالة، ويرسل تنبيهاً عند الفشل.
+    100.39.1: الأجهزة بتنسحب بالتوازي (لحد PULL_WORKERS)، وجهاز ما بيرد بينكشف بفحص سريع، والسحب التلقائي (auto)
+    بيأجّل الجهاز اللي فشل كذا مرة ورا بعض بدل ما يحاول فيه كل دورة (السحب اليدوي دايماً بيجرّب)."""
+    devs = [d for d in repo.devices() if d.get("active", 1) and (only is None or d["id"] in only)]
+    slot, todo, tnow = {}, [], time.time()
+    for i, d in enumerate(devs):
+        with _fails_lock:
+            n, until = _fails.get(d["id"], (0, 0))
+        if auto and n >= BACKOFF_AFTER and tnow < until:
+            from .i18n import T
+            slot[i] = (d["name"], False, T("متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s")
+                       % (n, datetime.fromtimestamp(until).strftime("%H:%M")))
+        else:
+            todo.append(i)
+    if len(todo) <= 1:
+        for i in todo:
+            slot[i] = _pull_one(repo, devs[i], limit, factory)
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+        with ThreadPoolExecutor(max_workers=min(PULL_WORKERS, len(todo)), thread_name_prefix="devpull") as ex:
+            futs = {i: ex.submit(_pull_one, repo, devs[i], limit, factory) for i in todo}
+            for i, f in futs.items():
+                slot[i] = f.result()
+    for i in todo:
+        did, ok = devs[i]["id"], slot[i][1]
+        with _fails_lock:
+            if ok:
+                _fails.pop(did, None)
             else:
-                from .punchkinds import summary_ar
-                det = summary_ar(r.get("kinds") or {})
-                res.append((d["name"], True, "جديد %d بصمة" % r["new"] + (" (%s)" % det if det else "")))
-        except Exception as e:
-            res.append((d["name"], False, str(e)[:120]))
+                n = _fails.get(did, (0, 0))[0] + 1
+                _fails[did] = (n, time.time() + _backoff_min(n) * 60 if n >= BACKOFF_AFTER else 0)
+    res = [slot[i] for i in range(len(devs))]
     stamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
     ok = sum(1 for _, o, _ in res if o)
     repo.set_setting("sync_status", "%s — %d/%d جهاز بنجاح" % (stamp, ok, len(res)) + ("" if ok == len(res) else " ⚠️ " + "، ".join(n for n, o, _ in res if not o)))
@@ -170,7 +210,7 @@ def tick(repo, limit=0, factory=None, opener=None, now=None):
         for i in due:
             last[str(i)] = stamp
         repo.set_setting("sync_last_dev", json.dumps(last)); repo.set_setting("sync_last", stamp)
-        out["sync"] = sync_all(repo, limit, factory, opener, now, only=set(due))
+        out["sync"] = sync_all(repo, limit, factory, opener, now, only=set(due), auto=True)
         try:
             from . import anomalies
             out["tamper"] = anomalies.alert_new(repo, now, opener)

@@ -294,8 +294,11 @@ class AdjustDialog(QDialog):
         if self.limit and amt > self.limit:
             return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
         try:
-            for eid in (self.multi or [self.emp.currentData()]):
-                self.repo.add_adjustment(eid, self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
+            ids = self.multi or [self.emp.currentData()]
+            if len(ids) == 1:
+                self.repo.add_adjustment(ids[0], self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
+            else:                                           # 100.39.1: دفعة واحدة لعدة موظفين (كانت طلبين لكل موظف)
+                self.repo.add_adjustments(ids, self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
@@ -376,6 +379,11 @@ class UserDialog(QDialog):
     و«القيود» (نطاق الأقسام، حد المبالغ، ساعات الدخول). تحت ملخّص بكلام واضح لما يقدر عليه المستخدم وما يُمنع منه."""
     def __init__(self, repo, user=None, actor=None):
         super().__init__(); self.repo, self.user, self.actor = repo, user, actor
+        self.orig = dict(user) if user else None             # 100.39.1: نسخة الصف وقت الفتح (كشف تعديل من جهاز تاني)
+        # 100.39.1: غير مدير النظام ما بيغيّر صلاحياته ولا دوره ولا قيوده بنفسه (الاسم وكلمة السر بس)
+        self.self_locked = bool(user and actor and not perms.is_admin_user(actor)
+                                and (str(actor.get("id", "")) == str(user.get("id", "")) or actor.get("username") == user.get("username")))
+        self.change_note = ""
         self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 1280, 820, margin=24, min_w=0, min_h=0)
         from PySide6.QtWidgets import QGridLayout, QScrollArea, QTabWidget, QWidget, QLineEdit as _LE
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
@@ -535,6 +543,11 @@ class UserDialog(QDialog):
         cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.clicked.connect(self.reject)
         foot.addWidget(sv); foot.addWidget(cn); foot.addStretch(); v.addLayout(foot)
         self._pw_check(); self._summary()
+        if self.self_locked:
+            for w_ in [self.role_cards, tabs, qt, self.active, b1, b2] + [self.cb[k] for k in SENSITIVE if k in self.cb]:
+                w_.setEnabled(False)
+            note = QLabel("🔒 " + T("هذا حسابك: بتقدر تغيّر اسمك وكلمة سرك بس. الصلاحيات والقيود بيغيّرها مدير النظام."))
+            note.setWordWrap(True); note.setStyleSheet("color:#B45309;font-weight:800"); rv.addWidget(note)
 
     def _filter_rows(self, text):
         q = (text or "").strip().casefold()
@@ -699,13 +712,23 @@ class UserDialog(QDialog):
             return say(self, "اختر قسماً واحداً على الأقل أو فعّل «كل الأقسام».", True)
         hours = "%02d:00-%02d:59" % (self.t1.value(), self.t2.value()) if self.hrs_on.isChecked() else ""
         extra = {"perms_x": xstr, "dept_scope": scope, "max_amount": self.max_amt.value(), "login_hours": hours}
-        # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
-        bad = perms.manage_error(self.actor, self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}))
-        if bad:
-            return say(self, bad, True)
+        active = self.active.isChecked()
+        if self.self_locked:                                 # 100.39.1: حسابه هو — الصلاحيات والقيود والحالة تبقى كما هي
+            o = self.orig
+            role, pstr, active = o.get("role"), o.get("perms") or "", bool(o.get("active", 1))
+            extra = {k: o.get(k) if o.get(k) is not None else ("" if k != "max_amount" else 0) for k in ("perms_x", "dept_scope", "max_amount", "login_hours")}
+            xstr = extra["perms_x"]
+        else:
+            # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
+            # 100.39.1: ولا فوق قيوده (المنع التفصيلي، الأقسام، حد المبالغ، ساعات الدخول)
+            bad = perms.manage_error(self.actor, self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}), extra)
+            if bad:
+                return say(self, bad, True)
         try:
             if self.user:
-                self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, self.active.isChecked(), extra)
+                self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, active, extra, orig=self.orig)
+                after = dict(self.orig, full_name=self.fn.text().strip(), role=role, perms=pstr, active=1 if active else 0, **extra)
+                self.change_note = "، ".join(x for x in (perms.change_summary(self.orig, after), "كلمة السر" if self.pw.text() else "") if x)
                 if self.pw.text():
                     self.repo.set_password(self.user["id"], self.pw.text())
             else:
@@ -788,20 +811,30 @@ class UsersPage(Page):
         i = self.t.currentRow(); return self.rows[i] if 0 <= i < len(self.rows) else None
 
     def add(self):
-        if self.need("users") and UserDialog(self.repo, actor=self._actor()).exec() == QDialog.Accepted:
-            self.log("إنشاء مستخدم"); self.refresh()
+        if self.need("users") and self.need_act("add"):
+            d = UserDialog(self.repo, actor=self._actor())
+            if d.exec() == QDialog.Accepted:
+                self.log("إنشاء مستخدم %s" % d.u.text().strip().lower()); self.refresh()
 
     def edit(self, *_):
+        # 100.39.1: النقر المزدوج على السطر بيوصل هون كمان — المنع التفصيلي («تعديل» بهالقسم) لازم ينفحص هون مش بالزر بس
         u = self.cur()
-        if u and self.need("users") and UserDialog(self.repo, u, actor=self._actor()).exec() == QDialog.Accepted:
-            self.log("تعديل المستخدم %s" % u["username"]); self.refresh()
+        if not u or not self.need("users") or not self.need_act("edit"):
+            return
+        d = UserDialog(self.repo, u, actor=self._actor())
+        if d.exec() == QDialog.Accepted:
+            self.log("تعديل المستخدم %s%s" % (u["username"], (" — " + d.change_note) if d.change_note else "")); self.refresh()
+            w = self.window()
+            me = getattr(w, "user", None) or {}
+            if hasattr(w, "acct_recheck") and str(me.get("id", "")) == str(u.get("id")):     # حسابي أنا: كلمة السر الجديدة ما بتقفل
+                w.acct_recheck(own=True)
 
     def _actor(self):
         w = self.window(); return getattr(w, "user", None)
 
     def rm(self):
         u = self.cur()
-        if not u or not self.need("users"):
+        if not u or not self.need("users") or not self.need_act("delete"):
             return
         bad = perms.manage_error(self._actor(), u)                       # 100.29.2
         if bad:
@@ -1045,10 +1078,10 @@ class FollowUpPage(Page):
             f = QFrame(); f.setObjectName("fucard"); f.setStyleSheet("QFrame#fucard{background:#fff;border:1px solid #F1F5F9;border-right:4px solid %s;border-radius:14px}QLabel{background:transparent}" % col)
             v = QVBoxLayout(f); v.setContentsMargins(12, 10, 12, 10); h = QHBoxLayout()
             n_ = QLabel(name); n_.setStyleSheet("font-weight:900;font-size:14px;color:#0B1B3F"); h.addWidget(n_); h.addStretch()
-            bd = QLabel("عاجل" if urgent else "متوسط"); bd.setStyleSheet("background:%s;color:%s;border-radius:9px;padding:2px 10px;font-weight:800;font-size:11px" % (("#FFE4E6", "#BE123C") if urgent else ("#FEF3C7", "#B45309"))); h.addWidget(bd)
+            bd = QLabel(T("عاجل" if urgent else "متوسطة")); bd.setStyleSheet("background:%s;color:%s;border-radius:9px;padding:2px 10px;font-weight:800;font-size:11px" % (("#FFE4E6", "#BE123C") if urgent else ("#FEF3C7", "#B45309"))); h.addWidget(bd)
             v.addLayout(h)
             parts = (["غياب %d %s" % (ab, "يوم" if ab == 1 else "أيام")] if ab else []) + (["تأخير %d مرات (%d د)" % (ld, lm)] if ld else [])
-            d_ = QLabel(" · ".join(parts)); d_.setStyleSheet("color:#475569;font-size:12px"); v.addWidget(d_)
+            d_ = QLabel(" · ".join(T(x) for x in parts)); d_.setStyleSheet("color:#475569;font-size:12px"); v.addWidget(d_)
             r = QHBoxLayout(); r.addStretch()
             r.addWidget(self._btn("عرض الحضور", "#1E293B", "#CBD5E1", lambda _=False, x=e: self._show(x)))
             r.addWidget(self._btn("إنذار", "#B45309", "#FCD34D", lambda _=False, x=e, t=" · ".join(parts): self._warn(x, t)))

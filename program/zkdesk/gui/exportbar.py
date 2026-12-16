@@ -539,7 +539,7 @@ def make_bar(src, title="", like=None):
     if isinstance(like, pages.ActionTile):
         b = pages.ActionTile("تصدير وطباعة", "print")
     else:
-        b = QPushButton("  " + text + "  ▾"); b.setObjectName((like.objectName() if like is not None else "") or "exportbar")
+        b = QPushButton("  " + text.replace("&", "&&") + "  ▾"); b.setObjectName((like.objectName() if like is not None else "") or "exportbar")
         if like is not None and like.styleSheet():
             b.setStyleSheet(like.styleSheet())
         try:
