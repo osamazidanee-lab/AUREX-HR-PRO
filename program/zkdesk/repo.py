@@ -1682,6 +1682,18 @@ class Repo:
             out.append(r)
         return out
 
+    def recent_changes(self, limit=8):
+        """100.41.0: آخر التعديلات لأداة «آخر التعديلات» بالرئيسية — استعلام واحد صغير (TOP/LIMIT) من change_log
+        بلا فك تشفير القيم: [{ts, usr, entity, field, emp_name}] الأحدث أولاً، ضمن نطاق أقسام المستخدم."""
+        n = max(1, min(int(limit or 8), 50))
+        top, lim = ("TOP %d " % n, "") if self.db.kind == "mssql" else ("", " LIMIT %d" % n)
+        try:
+            rows = self.db.q("SELECT " + top + "c.ts, c.usr, c.entity, c.field, c.emp_id, e.name_ar AS emp_name, e.dept_id FROM change_log c "
+                             "LEFT JOIN employees e ON e.id=c.emp_id ORDER BY c.id DESC" + lim)
+        except Exception:
+            return []
+        return [dict(r) for r in rows if not self.scope or not r.get("emp_id") or r.get("dept_id") in self.scope]
+
     def audit_verify(self, limit=5000):
         """100.30.1: فحص سلسلة سجل التدقيق المفتاحية (انظر auditchain.verify)."""
         from . import auditchain

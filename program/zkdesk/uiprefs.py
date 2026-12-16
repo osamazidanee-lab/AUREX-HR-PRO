@@ -21,7 +21,7 @@ ALLOW = (("cards", "البطاقات: ترتيب وإظهار وإخفاء"), ("
          ("fonts", "الخطوط والأحجام"), ("colors", "الألوان والمظهر"), ("dock", "شريط الحالة"), ("layouts", "حفظ أكثر من تخطيط"))
 MAX_CUSTOM = 8                 # حد البطاقات المضافة على الرئيسية (حتى تبقى الشاشة سريعة وبلا تمرير)
 
-DEFAULTS = {"v": 1, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal",
+DEFAULTS = {"v": 1, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal", "duty_side": "end",
             "cards": {}, "order": {}, "dock": {}, "custom": [], "layouts": {}}
 
 
@@ -65,6 +65,8 @@ def normalize(p):
         out["font_scale"] = min(140, max(90, int(p.get("font_scale", 100))))
     except (TypeError, ValueError):
         pass
+    if p.get("duty_side") in ("start", "end"):             # 100.41.0: «المداومون الآن» بأي طرف من الصف
+        out["duty_side"] = p["duty_side"]
     if p.get("density") in ("comfort", "normal", "compact"):
         out["density"] = p["density"]
     for k, c in (p.get("cards") or {}).items():
@@ -78,7 +80,7 @@ def normalize(p):
         out["dock"] = {str(k): bool(v) for k, v in p["dock"].items()}
     cs = []
     for c in (p.get("custom") or [])[:MAX_CUSTOM]:
-        if isinstance(c, dict) and c.get("id") and c.get("source"):
+        if isinstance(c, dict) and c.get("id") and (c.get("source") or c.get("wkey")):
             c = dict(c); c["size"] = c.get("size") if c.get("size") in SIZES else "M"; c["vis"] = bool(c.get("vis", True)); cs.append(c)
     out["custom"] = cs
     if isinstance(p.get("layouts"), dict):

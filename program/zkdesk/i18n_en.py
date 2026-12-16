@@ -4449,3 +4449,146 @@ for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0: home edit mode, tools gallery, shortcut icons and multiple dashboards
+_P10041_HOME = """
+مربع مدوّر|Rounded square
+دائرة|Circle
+بطاقة عريضة|Wide card
+بدون|None
+طلبات إجازة بانتظار|Pending leave requests
+قائمة الموجودين الآن|Present now list
+قائمة الغائبين اليوم|Absent today list
+قائمة المتأخرين اليوم|Late today list
+طلبات السلف|Loan requests
+تعديل الشاشة|Edit screen
+لوحة فارغة|Blank dashboard
+تبنيها من معرض الأدوات|Build it from the tools gallery
+المالية|Finance
+الرواتب والسلف والإضافي والاعتمادات|Payroll, loans, overtime and approvals
+الدوام|Attendance
+المداومون والمتأخرون والأجهزة|On duty, late and devices
+الموظفين|Employees
+العقود والميلاد والتعيينات الجديدة|Contracts, birthdays and new hires
+مجلد|Folder
+اختصار|Shortcut
+لوحة|Dashboard
+تكلفة الأقسام|Department cost
+خصم / مكافأة|Deduction / bonus
+سحب البصمات|Pull punches
+بحث بصمة|Find a punch
+العقود|Contracts
+الاعتمادات|Approvals
+التقارير|Reports
+تكلفة رواتب الشهر|Payroll cost this month
+رقم + مقارنة بالشهر الماضي|Number + comparison with last month
+تكلفة الرواتب حسب القسم|Payroll cost by department
+أشرطة لكل قسم (الشهر الماضي)|Bars per department (last month)
+السلف المفتوحة|Open loans
+المجموع والمتبقي وقسط الشهر|Total, remaining and this month's instalment
+من تطبيق الجوال بانتظار الرد|From the mobile app, awaiting a reply
+موعد صرف الرواتب|Payday
+كم يوم باقي على الرواتب|Days left until payday
+حالة إقفال الشهر|Month closing status
+إضافي بانتظار الاعتماد|Overtime awaiting approval
+مع زر اعتماد سريع|With a quick approve button
+إجازات بانتظار الموافقة|Leaves awaiting approval
+آخر الطلبات المعلّقة|Latest pending requests
+عقود وتعهدات بانتظار الموظف|Contracts and pledges awaiting the employee
+الفعّالون الآن|Active now
+الموظفون حسب القسم|Employees by department
+أشرطة لكل قسم|Bars per department
+تعيينات هذا الشهر|Hires this month
+موظفون جدد|New employees
+أعياد ميلاد هذا الشهر|Birthdays this month
+مين عيد ميلاده هالشهر|Who has a birthday this month
+عقود تنتهي هذا الشهر|Contracts ending this month
+تنبيه قبل انتهاء العقد|Alert before a contract ends
+هويات وجوازات وتصاريح خلال 30 يوم|IDs, passports and permits within 30 days
+حالة أجهزة البصمة|Fingerprint devices status
+متصل / غير متصل وبصمات اليوم|Online / offline and today's punches
+أجهزة لم تُسحب|Devices not pulled
+أكثر من ساعتين بلا سحب|More than two hours without a pull
+عدد البصمات المسحوبة اليوم|Punches pulled today
+آخر التعديلات|Recent changes
+مين عدّل شو وإمتى|Who changed what and when
+عمليات اليوم|Today's operations
+عدد العمليات بسجل التدقيق اليوم|Operations in the audit log today
+العطل القادمة|Upcoming holidays
+أقرب العطل الرسمية|Nearest public holidays
+ساعة وتاريخ|Clock and date
+الوقت الآن والتاريخ|Current time and date
+نص حر لمكتبك|Free text for your desk
+أيقونات اختصار|Shortcut icons
+صمّم أيقوناتك بنفسك|Design your own icons
+صافي|net
+متبقٍّ|remaining
+قيد المراجعة|Under review
+بانتظار توقيع الموظف|Awaiting employee signature
+عملية|Action
+الفعّالون|Active
+من %d جهاز|of %d devices
+أضف أيقونة|Add icon
+صمّم أيقونة اختصار|Design a shortcut icon
+اللي بيطلع تحت الأيقونة|Shown under the icon
+شو بتعمل لما تكبسها|What it does when clicked
+تفتح صفحة، أو تقرير، أو تعمل عملية مباشرة|Opens a page or a report, or runs an action directly
+الأيقونة|Icon
+اللون والشكل|Colour and shape
+رقم صغير فوق الأيقونة|Small number on the icon
+مثلاً عدد الطلبات المعلّقة|e.g. number of pending requests
+اختصار كيبورد|Keyboard shortcut
+بدون مجلد|No folder
+اسم مجلد جديد…|New folder name…
+تجمع أكثر من أيقونة بمجلد واحد|Groups several icons in one folder
+حذف الأيقونة|Delete icon
+بالوضع النهاري:|In light mode:
+بالوضع الليلي:|In dark mode:
+بتقدر تجمع أكثر من أيقونة بمجلد واحد بالسحب فوق بعض بوضع التعديل|You can group icons into a folder by dragging one onto another in edit mode
+إضافة للشاشة|Add to screen
+حفظ الأيقونة|Save icon
+تعذّر التحميل|Could not load
+لا طلبات إضافي بانتظارك ✓|No overtime requests waiting for you ✓
+اكتب ملاحظتك هنا…|Write your note here…
+اعتماد الإضافي غير مفعّل — الإضافي بينحسب تلقائياً|Overtime approval is off — overtime is counted automatically
+اسحب لتكبير أو تصغير المربع|Drag to resize the block
+اسحبها لمكانها على الشاشة، أو اضغط +|Drag it to its place on the screen, or press +
+أضف أداة للشاشة|Add a tool to the screen
+اسحب أي مربع لمكان جديد، كبّره من الزاوية، الترس لإعداداته، × لإخفائه|Drag any block to a new place, resize from the corner, gear for settings, × to hide
+الأدوات|Tools
+إظهار/إخفاء معرض الأدوات|Show/hide the tools gallery
+رجوع للشكل الأصلي|Back to original layout
+البطاقات الأساسية تتبدّل مع بطاقات نفس صفّها فقط.|Core cards can only swap with cards in the same row.
+تغيير الاسم|Rename
+الاسم الجديد:|New name:
+تعديل الشاشة الرئيسية|Edit the home screen
+إخفاء|Hide
+ابحث بين %d أداة…|Search %d tools…
+لا توجد أداة بهذا الاسم|No tool with this name
+تغيير الاسم…|Rename…
+حذف من اللوحة|Remove from dashboard
+رجوع للشكل الأصلي؟ كل التعديلات على هذه الشاشة بتنشال (بعد «حفظ»).|Back to the original layout? All changes on this screen will be removed (after "Save").
+سحب ونقل وتكبير وإخفاء وإضافة أدوات وأيقونات|Drag, move, resize, hide and add tools and icons
+نقله للطرف الآخر|Move to the other side
+هذا الصف ممتلئ — اسحب الأداة فوق بطاقة لتحلّ مكانها، أو أخفِ بطاقة أولاً (×).|This row is full — drag the tool onto a card to replace it, or hide a card first (×).
+وصلت الحد الأقصى للأيقونات (%d).|You reached the maximum number of icons (%d).
+لوحة جهّزها المدير لدورك — للعرض فقط|Dashboard prepared by the admin for your role — view only
+لوحة جديدة|New dashboard
+وصلت الحد الأقصى لأدوات اللوحة (%d).|You reached the maximum number of tools on this dashboard (%d).
+حذف اللوحة|Delete dashboard
+إلغاء نشرها للدور|Unpublish from role
+إخراج من المجلد|Take out of folder
+نشرها لوحة مقفلة لدور…|Publish as a locked dashboard for a role…
+اسم اللوحة:|Dashboard name:
+نشر لوحة مقفلة|Publish locked dashboard
+الدور اللي بتظهر له اللوحة (للعرض فقط):|Role that will see the dashboard (view only):
+حذف هذه اللوحة؟ (الرئيسية ما بتتأثر)|Delete this dashboard? (Home is not affected)
+تم النشر — بتظهر لكل مستخدمي الدور مقفلة.|Published — it shows locked to every user in the role.
+الحد %d لوحات — احذف لوحة أولاً.|The limit is %d dashboards — delete one first.
+عملية: %s|Action: %s
+صفحة: %s|Page: %s
+"""
+for _l in _P10041_HOME.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

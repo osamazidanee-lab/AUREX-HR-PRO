@@ -3,7 +3,7 @@ import os, sys
 import time as _time
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPen, QPixmap, QColor
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QInputDialog, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from .. import auditchain, backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
@@ -512,6 +512,12 @@ class ExitDialog(QDialog):
 
     def ask(self):
         self.exec(); return self.choice
+
+
+def homeboards_home(boards):
+    """أيقونات «الرئيسية» من لوحات المستخدم."""
+    from .. import homeboards
+    return (homeboards.board(boards, "home") or {}).get("shortcuts", [])
 
 
 def _oz_pixmap(which="LOGO_PNG_B64"):
@@ -1550,6 +1556,15 @@ class MainWindow(QMainWindow):
         role = T("مدير النظام") if (self.user.get("role") == "admin" or self.user.get("perms") == "*") else T("مستخدم")
         h.addWidget(QLabel("%s  ·  %s" % (self.user.get("full_name") or self.user.get("username", ""), role)))
         self.foot_msg = QLabel(""); self.foot_msg.setStyleSheet("color:#B91C1C;font-weight:800"); h.addWidget(self.foot_msg); h.addStretch()
+        # 100.41.0: لوحات المستخدم + «لوحة جديدة» + زر «تعديل الشاشة» بمنتصف الشريط السفلي (على الرئيسية فقط)
+        from .. import homeboards
+        try:
+            self.boards = homeboards.load(self.repo, self.user)
+        except Exception:
+            self.boards = homeboards.default()
+        self.boards["active"] = "home"
+        from .homeedit import BoardTabs
+        self.board_tabs = BoardTabs(self); h.addWidget(self.board_tabs); h.addStretch()
         ver = QLabel("AUREX HR PRO %s · %s" % (VERSION, BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
         return f
 
@@ -1813,8 +1828,9 @@ class MainWindow(QMainWindow):
         # 100.29.0 — مطابق للتصميم المعتمد (الصورة رقم 1): المناوبون الآن بعدّاد حي، نسبة الحضور، حضور الأسبوع، ثم بانتظار
         # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
         # 100.31.0 — التصميم المعتمد الأخير: شريط تنبيهات، «المداومون الآن» لوحة كحلية تتقلّب تلقائياً، الجوالات المتصلة برادار.
-        self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); v.addWidget(hb, 1)
-        QTimer.singleShot(0, self.apply_ui_prefs)
+        self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); hb.win = self; v.addWidget(hb, 1)
+        hb.shortcuts.set_items(homeboards_home(self.boards)); hb.shortcuts.activated.connect(self.run_shortcut)
+        QTimer.singleShot(0, self.apply_ui_prefs); QTimer.singleShot(0, self._bind_shortcut_keys)
         hb.duty.view_changed.connect(self._duty_view_saved)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
         hb.open_section.connect(self._home_open)
@@ -1825,8 +1841,12 @@ class MainWindow(QMainWindow):
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)                # 100.31.0: على مقاس الشاشة بلا تمرير
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
-        self.home_scroll = sc
-        return sc
+        self.home_scroll = sc; self.home_inner = inner
+        # 100.41.0: لوحات أخرى (المالية، الدوام…) بنفس مكان الرئيسية، ومعرض الأدوات يظهر بجانبها أثناء التعديل
+        page = QWidget(); box = self.home_page_box = QHBoxLayout(page); box.setContentsMargins(0, 0, 0, 0); box.setSpacing(12)
+        self.home_stack = QStackedWidget(); self.home_stack.addWidget(sc); box.addWidget(self.home_stack, 1)
+        self._board_views, self._home_editor = {}, None
+        return page
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -1836,6 +1856,8 @@ class MainWindow(QMainWindow):
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
         self._fit_home()
+        if getattr(self, "_home_editor", None) is not None:
+            self._home_editor.place()
 
     def _fit_home(self):
         """100.31.0: الرئيسية تأخذ مقاس الشاشة تلقائياً — لا تمرير لأعلى أو لأسفل."""
@@ -1963,6 +1985,7 @@ class MainWindow(QMainWindow):
             if over:
                 pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
             hb.fill_all(feed, items, pend, can, getattr(self, "_health_alerts", []))
+            self._feed_boards()
         pages.run_bg(self, lambda: (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else []), done)
 
     def _pull_now(self):
@@ -1999,6 +2022,191 @@ class MainWindow(QMainWindow):
         if key in SECTIONS and self.can_sec(key):
             self.open(key)
 
+    # ---------------------------------------------------------- 100.41.0: لوحات الرئيسية، أيقونات الاختصار، وضع التعديل
+    def board_view(self, bid):
+        """اللوحة الحرّة (تُبنى أول مرة تُفتح)."""
+        from .. import homeboards
+        from .homeboard import BoardView
+        v = self._board_views.get(bid)
+        b = homeboards.board(self.boards, bid)
+        if v is None and b is not None:
+            v = BoardView(self, b); v.shortcut.connect(self.run_shortcut)
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(v); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.viewport().setAutoFillBackground(False); sc.setProperty("no_scrollfx", True)
+            self.home_stack.addWidget(sc); self._board_views[bid] = v; v._scroll = sc
+        return v
+
+    def switch_board(self, bid):
+        from .. import homeboards
+        if getattr(self, "_home_editor", None) is not None:
+            return self.board_tabs.rebuild()
+        if self.cur != "home":
+            self.open("home")
+        if homeboards.board(self.boards, bid) is None:
+            bid = "home"
+        self.boards["active"] = bid
+        if bid == "home":
+            self.home_stack.setCurrentIndex(0); QTimer.singleShot(0, self._fit_home)
+        else:
+            v = self.board_view(bid); self.home_stack.setCurrentWidget(v._scroll); self._feed_boards()
+        self.board_tabs.rebuild()
+
+    def refresh_boards(self, rebuild=False):
+        """بعد حفظ/إلغاء التعديل: أيقونات الرئيسية واللوحات واختصارات الكيبورد من آخر نسخة محفوظة."""
+        from .. import homeboards
+        self.homebody.shortcuts.set_items(homeboards_home(self.boards), False); self._fit_home()
+        for bid in list(self._board_views):
+            v = self._board_views[bid]; b = homeboards.board(self.boards, bid)
+            if b is None or rebuild:
+                self.home_stack.removeWidget(v._scroll); v._scroll.setParent(None); v._scroll.deleteLater(); self._board_views.pop(bid)
+            else:
+                v.rebuild(b); v.set_editing(False)
+        self._bind_shortcut_keys(); self.switch_board(self.boards.get("active", "home"))
+
+    def _feed_boards(self):
+        from .. import homeboards
+        data = getattr(self.homebody, "_data", None)
+        if not data:
+            return
+        bid = self.boards.get("active", "home")
+        if bid != "home" and bid in self._board_views:
+            self._board_views[bid].feed(data[1], data[0], homeboards.badge_counts(data[0], data[1]))
+
+    def open_home_editor(self):
+        from .. import homeboards, uiprefs
+        from . import homeedit
+        if not uiprefs.can_any(self.repo, self.user):
+            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+        b = homeboards.active(self.boards)
+        if b.get("locked") and not uiprefs.is_admin(self.user):
+            return pages.say(self, "هذه اللوحة جهّزها المدير لدورك — للعرض فقط.", True, "تعديل الشاشة")
+        if getattr(self, "_customizer", None) is not None:
+            self._customizer.cancel()
+        if self.cur != "home":
+            self.open("home")
+        if self._home_editor is None:
+            self._home_editor = homeedit.HomeEditor(self)
+        return self._home_editor
+
+    def new_board(self, preset, name):
+        from .. import homeboards
+        nm, ok = QInputDialog.getText(self, T("لوحة جديدة"), T("اسم اللوحة:"), text=name)
+        if not ok or not nm.strip():
+            return
+        b = homeboards.add_board(self.boards, nm.strip(), preset)
+        if b is None:
+            return pages.say(self, T("الحد %d لوحات — احذف لوحة أولاً.") % homeboards.MAX_BOARDS, True, "لوحة جديدة")
+        self.boards["active"] = b["id"]; homeboards.save(self.repo, self.user, self.boards)
+        self.boards = homeboards.load(self.repo, self.user); self.switch_board(b["id"])
+        if preset == "blank":
+            self.open_home_editor()
+
+    def rename_board(self, bid):
+        from .. import homeboards
+        b = homeboards.board(self.boards, bid)
+        nm, ok = QInputDialog.getText(self, T("تغيير الاسم"), T("اسم اللوحة:"), text=T(b["name"]) if b else "")
+        if ok and nm.strip():
+            homeboards.rename_board(self.boards, bid, nm); homeboards.save(self.repo, self.user, self.boards); self.board_tabs.rebuild()
+
+    def delete_board(self, bid):
+        from .. import homeboards
+        if not pages.ask(self, T("حذف هذه اللوحة؟ (الرئيسية ما بتتأثر)")):
+            return
+        homeboards.remove_board(self.boards, bid); homeboards.save(self.repo, self.user, self.boards); self.refresh_boards(rebuild=True)
+
+    def publish_board(self, bid):
+        """المدير: نسخة مقفلة من اللوحة لكل مستخدمي دور معيّن."""
+        from .. import homeboards
+        from .homeedit import role_choices
+        roles = role_choices(); names = [T(t) for _k, t in roles]
+        nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور اللي بتظهر له اللوحة (للعرض فقط):"), names, 0, False)
+        if ok and nm in names and homeboards.set_role_board(self.repo, roles[names.index(nm)][0], homeboards.board(self.boards, bid)):
+            self.repo.audit(self.user.get("username", ""), "نشر لوحة رئيسية مقفلة للدور %s" % roles[names.index(nm)][0])
+            pages.say(self, T("تم النشر — بتظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
+
+    def unpublish_board(self, bid):
+        from .. import homeboards
+        b = homeboards.board(self.boards, bid)
+        if b and b.get("locked"):
+            homeboards.drop_role_board(self.repo, b.get("role"), b["name"]); self.boards = homeboards.load(self.repo, self.user); self.refresh_boards(rebuild=True)
+
+    SC_ICON = {"emp": "users", "money": "money", "leave": "leave", "wallet": "wallet", "chart": "chart", "shift": "timer", "finger": "finger",
+               "device": "finger", "db": "db", "list": "report", "check": "check", "settings": "settings", "shield": "shield", "phone": "phone",
+               "cal": "cal", "lock": "lock", "dept": "building", "print": "report", "key": "lock", "gift": "gift", "telegram": "bell"}
+    SC_OPS_ICON = {"act:pull": "clockin", "act:new_emp": "useradd", "act:loan_req": "bank", "act:search": "search", "act:lock": "lock", "act:customize": "settings"}
+
+    def shortcut_actions(self):
+        """ما تقدر تفعله أيقونة الاختصار لهذا المستخدم: [(المفتاح، الاسم، الأيقونة)] — صفحات وتقارير وعمليات مسموحة فقط."""
+        from .. import homeboards
+        out = []
+        for k, t, need in homeboards.OPS:
+            if not need or self.can_sec(need):
+                out.append((k, T("عملية: %s") % T(t), self.SC_OPS_ICON.get(k, "star")))
+        if self.can("reports"):
+            out += [(k, T("تقرير: %s") % T(t), "report") for k, t, _ic in homeboards.REPORTS if k != "report:daily" or self.can("export")]
+        for key, sec in SECTIONS.items():
+            if key in self.index and self.can_sec(key):
+                out.append(("page:" + key, T("صفحة: %s") % T(sec[0]), self.SC_ICON.get(sec[1], "star")))
+        return out
+
+    def run_shortcut(self, spec):
+        """تنفيذ أيقونة اختصار (من الشاشة أو من اختصار الكيبورد) — مع فحص الصلاحية."""
+        a = str((spec or {}).get("action") or ""); kind, _, k = a.partition(":")
+        if kind == "page":
+            if k in SECTIONS and self.can_sec(k):
+                return self._home_open(k)
+            return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
+        if kind == "report":
+            if k == "daily":
+                return self._daily_pdf()
+            if not self.can("reports"):
+                return pages.say(self, "ليس لديك صلاحية التقارير.", True, "صلاحيات")
+            if k == "committed":
+                return more.committed_dialog(self, self.repo).exec()
+            if k.startswith("status_"):
+                return self._status_dialog(k[7:])
+        if kind == "act":
+            if k == "pull":
+                return self._pull_now()
+            if k == "new_emp":
+                return self._quick_action("new_emp")
+            if k == "loan_req":
+                return self._home_open("loans")
+            if k == "search" and getattr(self, "gsearch", None) is not None:
+                return self.gsearch.setFocus()
+            if k == "lock":
+                return self.lock_now()
+            if k == "customize":
+                return self.open_home_editor()
+
+    def _bind_shortcut_keys(self):
+        """اختصارات الكيبورد لأيقونات كل اللوحات (Ctrl+رقم / Ctrl+Shift+رقم)."""
+        from PySide6.QtGui import QKeySequence, QShortcut
+        for sc in getattr(self, "_sc_keys", []):
+            sc.setEnabled(False); sc.setParent(None); sc.deleteLater()
+        self._sc_keys = []; seen = set()
+        for b in self.boards.get("boards", []):
+            for c in b.get("shortcuts", []):
+                if c.get("key") and c["key"] not in seen:
+                    seen.add(c["key"]); q = QShortcut(QKeySequence(c["key"]), self); q.activated.connect(lambda s=dict(c): self.run_shortcut(s)); self._sc_keys.append(q)
+
+    def can_approve(self, section):
+        return self.can_sec(section) and perms.act_ok(self.granted, section, "approve")
+
+    def approve_ot(self, rid):
+        """زر «اعتماد» السريع على أداة الإضافي."""
+        from .. import homewidgets
+        if not self.can_approve("overtime"):
+            return pages.say(self, "ليس لديك صلاحية اعتماد الإضافي.", True, "صلاحيات")
+
+        def done(res, err):
+            if err:
+                return pages.say(self, "❌ %s" % err, True, "اعتماد الإضافي")
+            for c in list(self.homebody.custom.values()) + [c for v in self._board_views.values() for c in v.cards.values()]:
+                if getattr(c, "spec", {}).get("wkey") == "ot_pending":
+                    c.refresh(True)
+        pages.run_bg(self, lambda: homewidgets.approve_ot(self.repo, rid, self.user.get("username", "")), done)
+
     def _loan_requests(self):
         def changed():
             self._refresh_alerts(); self.pages["loans"].refresh()
@@ -2022,6 +2230,10 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         prev = getattr(self, "cur", "home")
+        if key != "home" and getattr(self, "_home_editor", None) is not None:       # 100.41.0: الخروج من الرئيسية يلغي التعديل غير المحفوظ
+            self._home_editor.cancel()
+        if getattr(self, "board_tabs", None) is not None:
+            self.board_tabs.setVisible(key == "home")
         if prev != key and not getattr(self, "_going_back", False):      # 100.39.0: سجل التنقّل لزر «رجوع»
             self._hist.append(prev); del self._hist[:-12]; self._fwd = []
         self.cur = key; self.bg.set_theme(key)
