@@ -183,7 +183,8 @@ def test_recent_changes_respects_department_scope():
     e1 = r.add_employee(code="1", name_ar="س", dept_id=a); e2 = r.add_employee(code="2", name_ar="ص", dept_id=b)
     r.log_change("u", "employee", e1, e1, "f1", "", ""); r.log_change("u", "employee", e2, e2, "f2", "", "")
     r.scope = {a}
-    assert [c["field"] for c in r.recent_changes(10)] == ["f1"]
+    mine = lambda n: [c["field"] for c in r.recent_changes(n) if c["field"] in ("f1", "f2")]   # إضافة الموظف نفسها بتنسجّل كمان (سجل التعديلات)
+    assert mine(10) == ["f1"]
     r.scope = None
     assert [c["field"] for c in r.recent_changes(1)] == ["f2"]
 
