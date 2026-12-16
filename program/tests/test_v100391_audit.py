@@ -233,6 +233,15 @@ def test_bulk_overtime_approval_one_batch():
     assert n == 0 and errs
 
 
+def _app_font():
+    """نفس خط البرنامج الحقيقي (Cairo المضمّن). بدونه، جهاز ويندوز بلا شاشة بيقيس بخط بديل عرضه الضعف."""
+    from PySide6.QtWidgets import QApplication
+    from zkdesk.gui import fonts
+    qa = QApplication.instance() or QApplication([])
+    old = qa.font(); fonts.apply(qa)
+    return lambda: qa.setFont(old)
+
+
 def _with_lang(lang, fn):
     from zkdesk import i18n
     old = list(i18n._LANG)
@@ -300,7 +309,7 @@ def test_settings_nav_titles_fit_in_english():
     from zkdesk.gui import setcenter
 
     def run():
-        qa, r, w = _win()
+        undo = _app_font(); qa, r, w = _win()
         try:
             b = setcenter.SettingsBody(w, r); b.resize(1300, 700); b.show(); qa.processEvents(); qa.processEvents()
             bad = []
@@ -313,7 +322,7 @@ def test_settings_nav_titles_fit_in_english():
             b.hide()
             return bad
         finally:
-            _close(w)
+            _close(w); undo()
     assert not _with_lang("en", run)
 
 
@@ -332,7 +341,7 @@ def test_employees_header_fits_1366():
     from test_v100350 import _win, _close
 
     def run():
-        qa, r, w = _win()
+        undo = _app_font(); qa, r, w = _win()
         try:
             w.resize(1366, 768); w.show(); w.open("employees")
             for _ in range(6):
@@ -344,7 +353,7 @@ def test_employees_header_fits_1366():
             assert hb and all(b.width() + 2 >= b.sizeHint().width() for b in hb), [(b.text(), b.width(), b.sizeHint().width()) for b in hb]
             assert pg.minimumSizeHint().width() <= 1366 - 80, (pg.minimumSizeHint().width(), _widest(pg))   # بيساع شاشة 1366 بلا مسطرة أفقية
         finally:
-            _close(w)
+            _close(w); undo()
     _with_lang("ar", run); _with_lang("en", run)
 
 
