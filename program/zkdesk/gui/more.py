@@ -40,7 +40,10 @@ def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_appr
 
     def load():
         d.reqs = hrx.loan_requests(repo)
-        fill(d.table, [(names.get(r["emp_id"], "؟"), "%.2f" % r["amount"], r["months"], r["note"], r["created"]) for r in d.reqs])
+        from .. import fieldperms as FP
+        lv = FP.of(repo)                                     # 100.41.0: مبلغ الطلب = حقل «السلف»
+        fill(d.table, [(names.get(r["emp_id"], "؟"), FP.agg(lv, "loans", "%.2f" % r["amount"], ""), r["months"], r["note"], r["created"]) for r in d.reqs])
+        d.table.setColumnHidden(1, FP.level(lv, "loans") == FP.HIDDEN)
 
     def decide(ok):
         i = d.table.currentRow()
@@ -49,7 +52,8 @@ def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_appr
         r = d.reqs[i]
         if not can_approve():                       # 100.32.1: منع «اعتماد» السلف من نافذة المستخدم يسري هون كمان
             return say(d, "ما عندك صلاحية اعتماد السلف — اطلبها من المدير.", True)
-        if not ask(d, "%s سلفة %.2f للموظف %s؟" % ("الموافقة على" if ok else "رفض", r["amount"], names.get(r["emp_id"], "؟"))):
+        from .. import fieldperms as FP
+        if not ask(d, "%s سلفة %s للموظف %s؟" % ("الموافقة على" if ok else "رفض", FP.agg(FP.of(repo), "loans", "%.2f" % r["amount"], FP.MASKED), names.get(r["emp_id"], "؟"))):
             return
         try:
             hrx.decide_loan_request(repo, r["id"], ok, user)

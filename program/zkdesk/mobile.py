@@ -2441,7 +2441,8 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
     if method == "POST" and path == API + "/ask":                           # 100.22.0: اسأل AUREX
         dev_need(dev, "reports")
         from . import assistant
-        return J(assistant.ask(repo, str(data.get("q", ""))[:500], money, repo.secret("ai_key") or None))
+        # 100.41.0: درجات حقول حساب هالجوال (النص ما بيمرّ من scrub) — {} = بلا قيد (مش درجات جلسة سطح المكتب)
+        return J(assistant.ask(repo, str(data.get("q", ""))[:500], money, repo.secret("ai_key") or None, lv=flv if flv is not None else {}))
     if method == "GET" and path == API + "/system":
         dev_need(dev, "server"); return J(system_data(repo))
     if method == "GET" and path == API + "/devices":

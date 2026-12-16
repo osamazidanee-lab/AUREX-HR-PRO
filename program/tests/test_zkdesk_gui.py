@@ -172,6 +172,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     dp.cards[0].setChecked(True); assert dp.cur() is not None
     w.open("eos"); w.open("charts"); assert w.page("charts").daily.data
     hrx.add_file(repo, eid, "a.txt", b"abc"); w.open("files"); assert w.page("files").t.rowCount() == 1
+    repo.fields = None             # 100.41.0: نفس المستودع رجع لجلسة المدير (w2 ضبط درجات حقول مستخدم الموارد البشرية عليه)
     w.open("letters"); assert w.page("letters").html
     w.open("schedule"); assert w.page("schedule").t.rowCount() == len(repo.employees())
     # 100.11.1: صف الأيقونات القديم مخفي دائماً؛ تبويب مجموعة القسم المفتوح هو المضاء، والأقسام تنزل بقائمة منسدلة.

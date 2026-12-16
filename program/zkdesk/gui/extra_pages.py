@@ -5,7 +5,7 @@ from PySide6.QtCore import QDate, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QPainter, QPen, QTextDocument
 from PySide6.QtWidgets import (QStyledItemDelegate, QAbstractItemView, QHeaderView, QCheckBox, QComboBox, QDateEdit, QDialog, QDialogButtonBox, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QScrollArea, QSpinBox, QTextBrowser, QVBoxLayout, QWidget)
-from .. import attendance as A, hrx
+from .. import attendance as A, fieldperms as FP, hrx
 from . import pages
 from .pages import Page, action_tile, ar, ask, card, dialog_header, fill, make_table, month_choices, rtl_form, say
 from . import pdf, theme
@@ -96,8 +96,35 @@ class EndOfServicePage(Page):
         for sig in (self.hire.dateChanged, self.reason.currentIndexChanged):
             sig.connect(self.calc)
         self.end.dateChanged.connect(self._end_changed)          # 100.39.1: باقي السلفة بيتبع شهر آخر يوم عمل
-        self.res = {}
+        self.res = {}; self._real = {}
+        # 100.41.0: آخر أجر = «الراتب الأساسي»، والسلف المتبقية = «السلف»: مش «عرض» ← القيمة بتنحسب بس ما بتنعرض
+        self._fw = {self.wage: ("base_salary", f1), self.loans: ("loans", f3)}
+        self._apply_fields()
         self.load_emp()
+
+    def _apply_fields(self):
+        lv = pages.page_levels(self)
+        for w, (fld, form) in self._fw.items():
+            lvl = FP.level(lv, fld); locked = lvl < FP.VIEW
+            w.setReadOnly(locked); w.setButtonSymbols(QDoubleSpinBox.NoButtons if locked else QDoubleSpinBox.UpDownArrows)
+            w.setSpecialValueText(FP.MASKED if lvl == FP.MASK else (" " if locked else ""))
+            try:
+                form.setRowVisible(w, lvl != FP.HIDDEN)
+            except AttributeError:                                # PySide6 قديم
+                w.setVisible(lvl != FP.HIDDEN)
+                lb = form.labelForField(w)
+                if lb is not None:
+                    lb.setVisible(lvl != FP.HIDDEN)
+
+    def _put(self, w, value):
+        """قيمة محسوبة من ملف الموظف: لو حقلها مش «عرض» بتنحفظ داخلياً والخانة بتضل •••• (أو مخفية)."""
+        if w.isReadOnly():
+            self._real[w] = float(value or 0); w.setValue(0)
+        else:
+            self._real.pop(w, None); w.setValue(float(value or 0))
+
+    def _v(self, w):
+        return self._real.get(w, w.value()) if w.isReadOnly() else w.value()
 
     def refresh(self):
         """الصفحة تُبنى مرة واحدة، فنعيد قراءة الموظفين عند كل فتح (قد يكونوا أُضيفوا بعدها)."""
@@ -115,25 +142,25 @@ class EndOfServicePage(Page):
         if e:
             d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
             self.hire.setDate(d if d.isValid() else QDate.currentDate())
-            self.wage.setValue(float(e.get("base_salary") or 0) if e.get("salary_type") != "hourly" else 0)
+            self._put(self.wage, float(e.get("base_salary") or 0) if e.get("salary_type") != "hourly" else 0)
             try:
-                self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
+                self._put(self.loans, self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
             except Exception:
-                self.loans.setValue(0)
+                self._put(self.loans, 0)
         self.calc()
 
     def _end_changed(self, *_):
         e = self._cur_emp()
         if e:
             try:
-                self.loans.setValue(self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
+                self._put(self.loans, self.repo.loan_remaining(e["id"], self.end.date().toString("yyyy-MM")))
             except Exception:
-                self.loans.setValue(0)
+                self._put(self.loans, 0)
         self.calc()
 
     def calc(self, *_):
         try:
-            y, ratio, total = hrx.end_of_service(self.hire.date().toPython(), self.end.date().toPython(), self.wage.value(), self.reason.currentData())
+            y, ratio, total = hrx.end_of_service(self.hire.date().toPython(), self.end.date().toPython(), self._v(self.wage), self.reason.currentData())
         except ValueError as ex:
             self.note.setText("⚠️ %s" % ex); self.res = {}
             for c in self.c:
@@ -142,24 +169,28 @@ class EndOfServicePage(Page):
                 h.big.setText("—")
             self.summary.setText("")
             return
-        daily = self.wage.value() / 30.0
+        wage = self._v(self.wage); daily = wage / 30.0
         sal = round(daily * self.salary_days.value(), 2); leave = round(daily * self.leave_days.value(), 2)
         due = round(total + sal + leave + self.other_due.value(), 2)
-        ded = round(self.loans.value() + self.custody.value() + self.other_ded.value(), 2)
+        ded = round(self._v(self.loans) + self.custody.value() + self.other_ded.value(), 2)
         net = round(due - ded, 2)
         self.res = {"years": y, "ratio": ratio, "eos": total, "salary": sal, "leave": leave, "other_due": self.other_due.value(), "due": due,
-                    "loans": self.loans.value(), "custody": self.custody.value(), "other_ded": self.other_ded.value(), "ded": ded, "net": net}
-        for c, t in zip(self.c, ("%.2f" % y, "%d%%" % round(ratio * 100), "%.2f" % total)):
+                    "loans": self._v(self.loans), "custody": self.custody.value(), "other_ded": self.other_ded.value(), "ded": ded, "net": net}
+        # 100.41.0: كل مبلغ محسوب من الأجر بيتبع حقل «الراتب الأساسي»، والاستقطاعات «السلف»، والصافي الثلاثة مع «الصافي»
+        lv = pages.page_levels(self); W, L, N = ("base_salary",), ("loans",), ("base_salary", "loans", "net_pay")
+        sh = lambda f, txt, hid="—": FP.agg(lv, f, txt, hid)
+        for c, t in zip(self.c, ("%.2f" % y, "%d%%" % round(ratio * 100), sh(W, "%.2f" % total))):
             c.big.setText(t)
-        self.h_years.big.setText("%.2f" % y); self.h_eos.big.setText("%.2f" % total); self.h_net.big.setText("%.2f" % net)
-        rows = "".join("<tr><td style='padding:3px 8px'>%s</td><td style='padding:3px 8px;color:%s;font-weight:800' align='left'>%s</td></tr>" % (k, c, v)
-                       for k, v, c in ((T("مكافأة نهاية الخدمة (%d%%)") % round(ratio * 100), "%.2f" % total, "#166534"), (T("راتب الأيام غير المدفوعة"), "%.2f" % sal, "#166534"),
-                                       (T("بدل رصيد الإجازات"), "%.2f" % leave, "#166534"), (T("مستحقات أخرى"), "%.2f" % self.other_due.value(), "#166534"),
-                                       (T("إجمالي الاستقطاعات"), "− %.2f" % ded, "#B91C1C")))
+        self.h_years.big.setText("%.2f" % y); self.h_eos.big.setText(sh(W, "%.2f" % total)); self.h_net.big.setText(sh(N, "%.2f" % net))
+        items = ((T("مكافأة نهاية الخدمة (%d%%)") % round(ratio * 100), "%.2f" % total, "#166534", W), (T("راتب الأيام غير المدفوعة"), "%.2f" % sal, "#166534", W),
+                 (T("بدل رصيد الإجازات"), "%.2f" % leave, "#166534", W), (T("مستحقات أخرى"), "%.2f" % self.other_due.value(), "#166534", ()),
+                 (T("إجمالي الاستقطاعات"), "− %.2f" % ded, "#B91C1C", L))
+        rows = "".join("<tr><td style='padding:3px 8px'>%s</td><td style='padding:3px 8px;color:%s;font-weight:800' align='left'>%s</td></tr>" % (k, c, sh(f, v))
+                       for k, v, c, f in items if FP.worst(lv, f) > FP.HIDDEN)
         self.summary.setText("<table width='100%%'>%s<tr><td style='padding:6px 8px;font-size:15px;font-weight:900'>%s</td>"
-                             "<td align='left' style='padding:6px 8px;font-size:17px;font-weight:900;color:#1E3A8A'>%.2f</td></tr></table>" % (rows, T("الصافي المستحق"), net))
+                             "<td align='left' style='padding:6px 8px;font-size:17px;font-weight:900;color:#1E3A8A'>%s</td></tr></table>" % (rows, T("الصافي المستحق"), sh(N, "%.2f" % net)))
         left = [c.text() for c in self.checks if not c.isChecked()]
-        msg = T("لا تُستحق المكافأة قبل إتمام سنة. ") if y < 1 else (T("أدخل آخر أجر شهري. ") if not self.wage.value() else "")
+        msg = T("لا تُستحق المكافأة قبل إتمام سنة. ") if y < 1 else (T("أدخل آخر أجر شهري. ") if not wage else "")
         if left:
             msg += T("بنود إخلاء طرف لم تُستكمل: %s") % (", " if get_lang() == "en" else "، ").join(left)
         self.note.setText(msg)
@@ -184,6 +215,8 @@ class EndOfServicePage(Page):
     def on_print(self):
         if not self.res:
             return say(self, "تأكد من التواريخ أولاً", True)
+        if not pages.doc_ok(self, ("base_salary", "loans", "net_pay")):     # 100.41.0: نموذج المخالصة مستند كامل
+            return
         e = self._cur_emp() or {"code": "x"}
         path, _ = QFileDialog.getSaveFileName(self, "نموذج المخالصة", "settlement_%s.pdf" % e["code"], "PDF (*.pdf)")
         if path:
@@ -198,7 +231,8 @@ class EndOfServicePage(Page):
             return
         left = [c.text() for c in self.checks if not c.isChecked()]
         warn = ("\n⚠️ بنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)) if left else ""
-        if not ask(self, "اعتماد مخالصة «%s» بصافي %.2f؟\nسيتم: إيقاف الموظف، حذفه من أجهزة البصمة، وفكّ ربط هاتفه بتطبيق الموظفين.%s" % (e["name"], self.res["net"], warn)):
+        net_t = FP.agg(pages.page_levels(self), ("base_salary", "loans", "net_pay"), "%.2f" % self.res["net"], FP.MASKED)
+        if not ask(self, "اعتماد مخالصة «%s» بصافي %s؟\nسيتم: إيقاف الموظف، حذفه من أجهزة البصمة، وفكّ ربط هاتفه بتطبيق الموظفين.%s" % (e["name"], net_t, warn)):
             return
         self.repo.add_settlement({"emp_id": e["id"], "code": e["code"], "name": e["name"], "date": self.end.date().toString("yyyy-MM-dd"),
                                   "reason": self.reason.currentData(), **{k: round(float(v), 2) for k, v in self.res.items()}})
@@ -528,6 +562,8 @@ class FilesPage(Page):
 
 # ------------------------------------------------------------------ الخطابات
 class LettersPage(Page):
+    NEEDS = {"salary": ("base_salary",)}                          # 100.41.0: الحقول اللي الخطاب ما بيطلع بلاها
+
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الخطابات", "تعريف راتب، شهادة خبرة، إفادة عمل — معاينة ثم PDF أو طباعة")
         row = QHBoxLayout()
@@ -557,6 +593,13 @@ class LettersPage(Page):
                 e = None                                         # مثل القديم: الموظفون النشطون فقط
         if not e:
             return self.view.setPlainText("اختر موظفاً")
+        # 100.41.0: تعريف الراتب بيحتاج «الراتب الأساسي» ظاهر (وإلا ما بيطلع — نفس رسالة كشف الرواتب)، والهوية بتنشال لو مش «عرض»
+        need = self.NEEDS.get(self.kind.currentData(), ())
+        if not pages.doc_ok(self, need, quiet=True):
+            return self.view.setPlainText(T(pages.DOC_BLOCKED) % T("، ").join(FP.missing(pages.page_levels(self), need)))
+        e = dict(e)
+        if not FP.can_view(pages.page_levels(self), "national_id"):
+            e["national_id"] = ""
         try:
             self.html = hrx.letter_html(self.kind.currentData(), e, self.repo.setting("company_name", ""), self.to.text().strip())
         except ValueError as ex:
@@ -575,6 +618,8 @@ class LettersPage(Page):
 
     def pdf(self):
         self._flush()
+        if not pages.doc_ok(self, self.NEEDS.get(self.kind.currentData(), ())):
+            return
         if not self.html or not self.need("export"):
             return
         path, _ = QFileDialog.getSaveFileName(self, "حفظ الخطاب", "letter.pdf", "PDF (*.pdf)")
@@ -585,6 +630,8 @@ class LettersPage(Page):
 
     def print_(self):
         self._flush()
+        if not pages.doc_ok(self, self.NEEDS.get(self.kind.currentData(), ())):
+            return
         if not self.html or not self.need("export"):
             return
         from PySide6.QtPrintSupport import QPrintDialog, QPrinter

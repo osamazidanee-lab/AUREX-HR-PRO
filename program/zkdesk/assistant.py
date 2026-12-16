@@ -12,7 +12,7 @@ import re
 import urllib.request
 from datetime import date
 
-from . import analytics
+from . import analytics, fieldperms as FP
 
 MODEL = "claude-sonnet-5-5"
 API = "https://api.anthropic.com/v1/messages"
@@ -40,10 +40,19 @@ def _money(v, cur):
     return "%s %s" % ("{:,.0f}".format(v), cur)
 
 
-def local_answer(repo, q, can_money=True, today=None):
-    """← {"text", "kind", "rows"?} أو None لو السؤال غير مفهوم محلياً."""
+def _levels(repo, lv):
+    """درجات الحقول: المُمرّرة، أو درجات جلسة المستودع (repo.fields)."""
+    return lv if lv is not None else FP.of(repo)
+
+
+def local_answer(repo, q, can_money=True, today=None, lv=None):
+    """← {"text", "kind", "rows"?} أو None لو السؤال غير مفهوم محلياً.
+    100.41.0: lv = درجات حقول المستخدم — تكلفة الإضافي/التأخير بتتبع «أجر الإضافي»، والرواتب «صافي الراتب» (مخفي ما بينذكر، مقنّع ••••)."""
     from . import mobile
     t = _norm(q); today = today or date.today(); cur = repo.setting("currency_symbol", "") or "₪"
+    lv = _levels(repo, lv)
+    ot_l = FP.level(lv, "ot_pay") if can_money else FP.HIDDEN
+    om = lambda v: _money(v, cur) if ot_l >= FP.VIEW else FP.MASKED          # مبلغ إضافي/تأخير (للمقنّع ••••)
     has = lambda *ws: any(_norm(w) in t for w in ws)
     if has("تاخر", "تأخير", "متاخر", "متأخر"):
         if has("اليوم") and not has("شهر"):
@@ -56,7 +65,7 @@ def local_answer(repo, q, can_money=True, today=None):
         rows = a["top_late"][:n]
         if not rows:
             return {"kind": "top_late", "text": "ما في تأخير مسجّل هالشهر ✔"}
-        lines = ["%d. %s — %d مرة (%.1f س)%s" % (i + 1, r["name"], r["late_n"], r["late_min"] / 60.0, (" · ≈ %s" % _money(r["late_cost"], cur)) if can_money and r.get("late_cost") else "")
+        lines = ["%d. %s — %d مرة (%.1f س)%s" % (i + 1, r["name"], r["late_n"], r["late_min"] / 60.0, (" · ≈ %s" % om(r["late_cost"])) if ot_l >= FP.MASK and r.get("late_cost") else "")
                  for i, r in enumerate(rows)]
         return {"kind": "top_late", "text": "الأكثر تأخيراً — %s:\n" % a["month"] + "\n".join(lines), "rows": rows}
     if has("غايب", "غائب", "غياب"):
@@ -75,9 +84,9 @@ def local_answer(repo, q, can_money=True, today=None):
     if has("اضافي", "إضافي", "اوفر", "overtime"):
         a = analytics.build(repo, today=today); f = a["forecast"]
         txt = "الإضافي حتى الآن: %.1f س" % a["ot_hours"]
-        if can_money:
-            txt += " (%s)\nالتوقّع لآخر الشهر: %.1f س ≈ %s" % (_money(a["ot_cost"], cur), f["end_hours"], _money(f["end_cost"], cur))
-            txt += "\nالأشهر الثلاثة القادمة: " + " · ".join(_money(x, cur) for x in f["next"])
+        if ot_l >= FP.MASK:
+            txt += " (%s)\nالتوقّع لآخر الشهر: %.1f س ≈ %s" % (om(a["ot_cost"]), f["end_hours"], om(f["end_cost"]))
+            txt += "\nالأشهر الثلاثة القادمة: " + " · ".join(om(x) for x in f["next"])
         else:
             txt += "\nالتوقّع لآخر الشهر: %.1f س" % f["end_hours"]
         top = a["top_ot"][:3]
@@ -100,14 +109,18 @@ def local_answer(repo, q, can_money=True, today=None):
     if has("راتب", "رواتب", "صافي", "كشف"):
         if not can_money:
             return {"kind": "denied", "text": "حسابك لا يملك صلاحية الرواتب."}
+        if FP.level(lv, "net_pay") == FP.HIDDEN:
+            return {"kind": "denied", "text": "حقل «صافي الراتب» مش ظاهر لحسابك."}
         r = mobile.report_data(repo, today.strftime("%Y-%m"))
-        return {"kind": "payroll", "text": "صافي رواتب %s حتى الآن: %s لـ %d موظف" % (r["month"], _money(r["total_net"], cur), len(r["payroll"]))}
+        net = _money(r["total_net"], cur) if FP.can_view(lv, "net_pay") else FP.MASKED
+        return {"kind": "payroll", "text": "صافي رواتب %s حتى الآن: %s لـ %d موظف" % (r["month"], net, len(r["payroll"]))}
     return None
 
 
-def context(repo, can_money=True, today=None):
-    """ملخص أرقام للمساعد الذكي (بلا بيانات شخصية حساسة)."""
+def context(repo, can_money=True, today=None, lv=None):
+    """ملخص أرقام للمساعد الذكي (بلا بيانات شخصية حساسة). 100.41.0: مبالغ الإضافي بس لو حقلها «عرض»."""
     from . import mobile
+    lv = _levels(repo, lv)
     a = analytics.build(repo, today=today)
     nd = mobile.now_data(repo)
     strip = lambda rows, keys: [{k: r.get(k) for k in keys} for r in rows]
@@ -118,7 +131,7 @@ def context(repo, can_money=True, today=None):
            "top_overtime": strip(a["top_ot"], ("name", "ot")), "attrition_risk": strip(a["risk"], ("name", "score", "why")),
            "pending_requests": mobile.inbox_data(repo, can_money)["count"],
            "departments": [d["name_ar"] for d in repo.departments()], "employees": len(repo.employees())}
-    if can_money:
+    if can_money and FP.can_view(lv, "ot_pay"):
         ctx.update(ot_cost=a["ot_cost"], forecast=a["forecast"], currency=repo.setting("currency_symbol", "") or "₪")
     return ctx
 
@@ -134,18 +147,18 @@ def ai_answer(key, question, ctx, opener=None, model=None):
     return "".join(b.get("text", "") for b in d.get("content", []) if b.get("type") == "text").strip()
 
 
-def ask(repo, question, can_money=True, key=None, opener=None, today=None):
+def ask(repo, question, can_money=True, key=None, opener=None, today=None, lv=None):
     """الواجهة الموحّدة للبرنامج والجوال ← {"text", "source": local|ai|help}"""
     q = str(question or "").strip()[:500]
     if not q:
         return {"text": "اكتب سؤالك.", "source": "help"}
     open_q = any(w in _norm(q) for w in ("ليش", "ليه", "لماذا", "لمادا", "كيف", "اقترح", "نصيحه", "انصح", "حلل", "قارن", "خطه"))
-    loc = None if (key and open_q) else local_answer(repo, q, can_money, today)     # أسئلة «ليش/كيف/اقترح» للذكاء الاصطناعي إن وُجد
+    loc = None if (key and open_q) else local_answer(repo, q, can_money, today, lv)     # أسئلة «ليش/كيف/اقترح» للذكاء الاصطناعي إن وُجد
     if loc:
         return dict(loc, source="local")
     if key:
         try:
-            return {"text": ai_answer(key, q, context(repo, can_money, today), opener) or "لم أجد جواباً.", "source": "ai"}
+            return {"text": ai_answer(key, q, context(repo, can_money, today, lv), opener) or "لم أجد جواباً.", "source": "ai"}
         except Exception as e:
             return {"text": "تعذّر الوصول لخدمة الذكاء الاصطناعي (%s). جرّب أحد الأسئلة الجاهزة." % str(e)[:80], "source": "help"}
     return {"text": "ما فهمت السؤال بعد 🙂 جرّب مثلاً:\n" + "\n".join("• " + x for x in EXAMPLES) +

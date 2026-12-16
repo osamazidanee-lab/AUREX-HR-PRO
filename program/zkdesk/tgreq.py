@@ -381,15 +381,18 @@ def status_text(repo, e):
     return "📋 <b>طلباتي</b>\n" + ("\n".join(_esc(x) for x in lines) if lines else "لا توجد طلبات.")
 
 
-def pending_text(repo):
-    """للمدير: الطلبات المعلقة كلها."""
+def pending_text(repo, lv=None):
+    """للمدير: الطلبات المعلقة كلها. 100.41.0: مبلغ السلفة حسب «صلاحيات الحقول لتقارير تيليجرام» (مخفي ما بينذكر، مقنّع ••••)."""
+    from . import fieldperms
+    lv = fieldperms.channel(repo) if lv is None else lv
     names = {e["id"]: e["name"] for e in repo.employees_unscoped(False)}
     out = []
     for r in repo.leaves():
         if r["status"] == "pending":
             out.append("📝 %s — إجازة %s %s→%s" % (names.get(r["emp_id"], "؟"), LEAVE_AR.get(r["kind"], ""), r["start_d"], r["end_d"]))
     for r in hrx.loan_requests(repo):
-        out.append("💰 %s — سلفة %.2f على %d شهر" % (names.get(r["emp_id"], "؟"), r["amount"], r["months"]))
+        amt = fieldperms.agg(lv, "loans", "%.2f " % r["amount"], "")
+        out.append("💰 %s — سلفة %sعلى %d شهر" % (names.get(r["emp_id"], "؟"), amt, r["months"]))
     for r in repo.db.q("SELECT * FROM errands WHERE status='pending' AND day=?", (date.today().isoformat(),)):
         out.append("🚶 %s — %s إلى %s" % (names.get(r["emp_id"], "؟"), ERR_AR.get(r["kind"], "مشوار"), r["place"]))
     from . import otreq

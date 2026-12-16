@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, S
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from .. import fieldperms as FP
 from ..i18n import T
 from . import design2, fonts, theme
 
@@ -1542,7 +1543,7 @@ class OvertimeCard(Card):
     def fill(self, items):
         over = [i for i in items if i.get("month_over")]
         cost = sum(float(i.get("over_cost") or 0) for i in over); hrs = sum(float(i.get("over_hours") or 0) for i in over)
-        self.big.setText("{:,.0f}".format(cost)); self.big.setStyleSheet("font-size:30px;color:%s" % ("#D92C40" if over else _ink()))
+        self.big.setText(FP.agg(getattr(self, "lv", None), "ot_pay", "{:,.0f}".format(cost), "—"));   # 100.41.0: = «أجر الإضافي» self.big.setStyleSheet("font-size:30px;color:%s" % ("#D92C40" if over else _ink()))
         self.sub2.setText(T("%s ساعة · %d موظف تجاوز الشهر") % (fmt_hm(hrs), len(over)))
 
 
@@ -1939,7 +1940,7 @@ class HomeBody2(QWidget):
         self.duty.fill(items); self.ratio.fill(items); self.week.fill(feed.get("week")); self.pending.fill(pending, can)
         self.security.fill(feed.get("security")); self.security.set_health(list(health or []))
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
-        self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.fill(items); self.coverage.fill(items)
+        self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.lv = FP.of(getattr(self.win, "repo", None)); self.overtime.fill(items); self.coverage.fill(items)
         ok = not health
         self.secline.setText(("🛡 " + T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else ("⚠ " + T(list(health)[0])[:70]))
         self.secline.setStyleSheet("color:%s;font-size:11px;font-weight:800" % ("#16A34A" if ok else "#D97706"))

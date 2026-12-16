@@ -5021,3 +5021,19 @@ for _l in _P10041_HOME.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — صلاحيات الحقول بباقي الصفحات (الزيادات، المخالصة، الخطابات، السلف، المكافآت، التحليلات، الرئيسية)
+_P10041_FP2 = """
+ما بتقدر تعدّل حقل «%s» — اطلب من مدير النظام «تعديل» لهالحقل.|You can't edit the field "%s" — ask the system admin for "Edit" on it.
+هالأرقام مش ظاهرة إلك حسب صلاحيات الحقول (%s).|These figures are hidden from you by field permissions (%s).
+القسط الشهري أكبر من الحد المسموح من راتب الموظف.|The monthly installment is above the allowed share of the employee's salary.
+حقل «%s» مش ظاهر إلك — ما بتقدر تسجّل مبالغه. اطلب من مدير النظام «عرض» لهالحقل.|The field "%s" is hidden from you — you can't record its amounts. Ask the system admin for "View" on it.
+مخفي حسب صلاحيات الحقول|Hidden by field permissions
+مقنّع حسب صلاحيات الحقول|Masked by field permissions
+هالمستند فيه حقول مش ظاهرة إلك (%s) — ما بيطلع. اطلب من مدير النظام «عرض» لهالحقول.|This document contains fields hidden from you (%s) — it can't be issued. Ask the system admin for "View" on these fields.
+قسيمة الراتب الشهرية|Monthly payslip
+"""
+for _l in _P10041_FP2.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

@@ -254,9 +254,26 @@ def editable(lv, data):
     return {k: v for k, v in data.items() if k not in EDIT_COLS or can_edit(lv, EDIT_COLS[k])}
 
 
-def header_field(h):
+def worst(lv, fields):
+    """أقل درجة بين عدة حقول (رقم مجمّع أو محسوب من أكثر من حقل بيتبع أضعفها)."""
+    if isinstance(fields, str):
+        fields = (fields,)
+    return min((level(lv, f) for f in fields), default=EDIT)
+
+
+def agg(lv, fields, value, hidden=None):
+    """قيمة مجمّعة/محسوبة بتكشف حقول: كلها «عرض» = القيمة، أي واحد مقنّع = ••••، أي واحد مخفي = hidden
+    (نفس قاعدة بطاقات كشف الرواتب PDF)."""
+    w = worst(lv, fields)
+    return value if w >= VIEW else (MASKED if w == MASK else hidden)
+
+
+def header_field(h, extra=None):
     from .i18n import T
     h = str(h or "").strip()
+    for ar, k in (extra or {}).items():               # عناوين خاصة بصفحة (مثل «من/إلى» بسجل الزيادات)
+        if h == ar or h == T(ar, "en"):
+            return k
     f = HEADER.get(h)
     if f:
         return f
@@ -266,11 +283,12 @@ def header_field(h):
     return None
 
 
-def table(lv, headers, rows):
-    """حارس كل التصديرات والطباعة (Excel/PDF/CSV): الأعمدة المخفية بتنشال، والمقنّعة بتصير ••••."""
+def table(lv, headers, rows, extra=None):
+    """حارس كل التصديرات والطباعة (Excel/PDF/CSV): الأعمدة المخفية بتنشال، والمقنّعة بتصير ••••.
+    extra = {عنوان: حقل} لعناوين عامة معناها حسّاس بصفحة معيّنة («المبلغ» بالسلف...)."""
     if lv is None or not headers:
         return list(headers), [list(r) for r in rows]
-    fl = [header_field(h) for h in headers]
+    fl = [header_field(h, extra) for h in headers]
     keep = [i for i, f in enumerate(fl) if not f or level(lv, f) >= MASK]
     mask = {i for i, f in enumerate(fl) if f and level(lv, f) == MASK}
     hs = [headers[i] for i in keep]
