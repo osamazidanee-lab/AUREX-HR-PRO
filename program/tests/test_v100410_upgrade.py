@@ -339,7 +339,7 @@ def test_restore_real_100400_backup_into_100410(kind):
     assert all(u["field_perms"] == "" for u in r.users())
     assert [{k: x.get(k) for k in EXP["changes"][0]} for x in r.change_log(None, 1000)] == EXP["changes"]
     v = r.change_verify()
-    assert v["ok"] and v["legacy"] == len(EXP["changes"])
+    assert v["ok"] and v["legacy"] == 0        # الاسترجاع بيختم الأسطر بمفتاح هالقاعدة (التراجع والفحص بيشتغلوا عليها)
     for m in ("2026-09", "2026-11"):
         exp = [x["pay"]["net"] for x in EXP["pay"][m]]
         assert [x["pay"]["net"] for x in A.month_all(r, m, today=TODAY)] == exp
@@ -488,5 +488,5 @@ def test_change_log_sql_in_server_dialect():
     v = r.change_verify(5)                                         # نافذة صغيرة: السابق برّا النافذة بيندوّر عليه بالقاعدة
     assert v["ok"] and v["checked"] == 5
     v = r.change_verify(None)
-    assert v["ok"] and v["legacy"] == len(EXP["changes"]) and v["checked"] == 7
+    assert v["ok"] and v["legacy"] == 0        # الاسترجاع بيختم الأسطر بمفتاح هالقاعدة (التراجع والفحص بيشتغلوا عليها) and v["checked"] == 7
     assert any(s.lstrip().upper().startswith("SELECT TOP") for s in db.seen)

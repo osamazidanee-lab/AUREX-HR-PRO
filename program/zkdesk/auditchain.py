@@ -307,6 +307,26 @@ def write_chg_many(db, rows):
         return n
 
 
+def resign_chg(db):
+    """100.41.0: بعد استرجاع نسخة احتياطية (مشفّرة بكلمة سر، ومن مدير النظام بس) الأسطر جاية بلا توقيع لأن التوقيع
+    مربوط بمفتاح القاعدة اللي انعملت منها النسخة — بنختمها من جديد بمفتاح هالقاعدة حتى الفحص والتراجع يشتغلوا."""
+    key = key_of(db)
+    if not key or not _chg_has_cols(db):
+        return 0
+    rows = db.q("SELECT * FROM change_log ORDER BY id")
+    prev, n, last = GENESIS, 0, 0
+    with _lock:
+        for r in rows:
+            r = dict(r); m = chg_mac(key, prev, r)
+            if r.get("prev") != prev or r.get("mac") != m:
+                db.x("UPDATE change_log SET prev=?, mac=? WHERE id=?", (prev, m, r["id"])); n += 1
+            prev, last = m, r["id"]
+        db.x("DELETE FROM meta WHERE k=?", (CHG_ANCHOR,))
+        if last:
+            _anchor_set(db, key, last, prev)
+    return n
+
+
 def verify_chg(db, key=None, limit=20000):
     """يفحص آخر `limit` سطراً من سجل التعديلات: ok، checked، legacy (قبل التوقيع)، unsigned، broken [(id، السبب)]."""
     key = key or key_of(db)

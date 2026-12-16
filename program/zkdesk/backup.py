@@ -268,6 +268,12 @@ def restore(repo, blob, pw, tables=None, admin=True):
         finally:
             if db.kind == "sqlite":
                 cur.execute("PRAGMA foreign_keys=ON")
+    if "change_log" in tables:                               # 100.41.0: نختم أسطر السجل المسترجعة بمفتاح هالقاعدة
+        try:
+            from . import auditchain
+            auditchain.resign_chg(db)
+        except Exception:
+            pass
     return n
 
 
