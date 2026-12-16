@@ -1,11 +1,26 @@
 """التعامل مع أجهزة البصمة: ZKTeco (افتراضياً، عبر pyzk) أو Hikvision (عبر ISAPI، انظر hikdevice.py).
 كل دالة عامة هنا تفحص brand الجهاز وتُحوِّل العملية لسائق Hikvision عند الحاجة، فتبقى شاشة الأجهزة
 وبقية البرنامج تنادي zkdevice.test/collect/... بلا أي تغيير بغض النظر عن ماركة الجهاز. factory للاختبار."""
-import re, socket, time
+import re, socket, threading, time
 from datetime import datetime
 
 _AR = re.compile("[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]")
 _JUNK = re.compile(r"[\x00-\x1f\ufffd]")
+
+
+# 100.39.1: السحب التلقائي صار يسحب عدة أجهزة بنفس الوقت (automation.sync_all). الاتصال بالجهاز وجلب السجلات بيصير
+# بالتوازي، أما حفظ النتائج بالقاعدة (بصمات/موظفين جدد من الجهاز) فواحد ورا التاني حتى ما ينضاف نفس الموظف مرتين.
+STORE_LOCK = threading.RLock()
+PRECHECK_SEC = 3                     # فحص منفذ سريع قبل الاتصال الكامل (مهلة الجهاز 30 ثانية)
+
+
+def reachable(dev, timeout=PRECHECK_SEC):
+    """هل الجهاز بيرد على منفذه خلال ثواني؟ (بلا تسجيل دخول) — جهاز طافي/مقطوع بينكشف خلال 3 ثواني بدل 30."""
+    try:
+        socket.create_connection((str(dev["ip"]).strip(), int(dev.get("port") or 4370)), timeout=timeout).close()
+        return True
+    except (OSError, ValueError, KeyError):
+        return False
 
 
 def _is_hikvision(dev):
@@ -222,6 +237,10 @@ def store_punches(repo, dev, rows):
 
 def collect(repo, dev, max_emp=0, factory=None):
     """سحب سجلات الحضور والمستخدمين وحفظها."""
+    if factory is None and not reachable(dev):
+        from .i18n import T
+        raise ConnectionError(T("الجهاز ما بيرد على %s:%s (فحص سريع %d ثواني) — تأكد إنه شغّال وموصول بالشبكة")
+                              % (dev.get("ip"), dev.get("port") or 4370, PRECHECK_SEC))
     if _is_hikvision(dev):
         from . import hikdevice
         return hikdevice.collect(repo, dev, max_emp, factory)
@@ -238,12 +257,13 @@ def collect(repo, dev, max_emp=0, factory=None):
         if c:
             _bye(c)
     rows = [(str(a.user_id), a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch) for a in atts if getattr(a, "timestamp", None)]
-    pr = store_punches(repo, dev, rows)
-    rep = {}
-    nu, uu, sk = upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto", rep)
-    made, sk2 = ensure_from_punches(repo, rows, max_emp)
-    nu += made; sk += sk2
-    repo.mark_synced(dev["id"], serial)
+    with STORE_LOCK:
+        pr = store_punches(repo, dev, rows)
+        rep = {}
+        nu, uu, sk = upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto", rep)
+        made, sk2 = ensure_from_punches(repo, rows, max_emp)
+        nu += made; sk += sk2
+        repo.mark_synced(dev["id"], serial)
     secs = round(time.time() - t0, 1)
     if pr["door"]:
         return {"door": True, "count": pr["count"], "users": len(users), "new_users": nu, "skipped": sk, "seconds": secs}

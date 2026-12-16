@@ -252,9 +252,11 @@ def collect(repo, dev, max_emp=0, factory=None):
     atts = [_HikPunch(e) for e in _search_events(c, fmt(start), fmt(end))]
     rows = [(a.user_id, a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch)
             for a in atts if a.user_id and a.timestamp]
-    pr = zkdevice.store_punches(repo, dev, rows)
+    with zkdevice.STORE_LOCK:                                # 100.39.1: الحفظ واحد ورا التاني لما تنسحب عدة أجهزة بالتوازي
+        pr = zkdevice.store_punches(repo, dev, rows)
     users = [_HikUser(u) for u in _search_users(c)]
-    nu, uu, sk = zkdevice.upsert_users(repo, users, False, max_emp)
+    with zkdevice.STORE_LOCK:
+        nu, uu, sk = zkdevice.upsert_users(repo, users, False, max_emp)
     try:
         info = _json(c.get("/ISAPI/System/deviceInfo?format=json")).get("DeviceInfo", {})
         serial = info.get("serialNumber", "")

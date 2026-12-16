@@ -1628,6 +1628,12 @@ class MainWindow(QMainWindow):
         prev = _sys.excepthook
 
         def hook(t, v, tb):
+            if isinstance(v, sqlsrv.PoolBusy):                          # 100.39.1: كل الاتصالات مشغولة — رسالة واضحة بلا تجمّد
+                try:
+                    self.foot_msg.setText("⏳ " + T(sqlsrv.BUSY_MSG))
+                except Exception:
+                    pass
+                return
             if isinstance(v, ConnectionError) or (v and sqlsrv.link_error(v)):
                 try:
                     self._link_lost()

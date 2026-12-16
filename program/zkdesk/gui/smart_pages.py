@@ -213,18 +213,31 @@ class RosterPage(Page):
         self.foot.setText(T("هذا اقتراح — راجعه ثم اضغط «اعتماد الجدول». الحضور والتأخير والرواتب ستُحسب حسبه."))
 
     def apply(self):
-        if not self.plan:
+        """100.39.1: الاعتماد بخيط خلفي (الزر معطّل ورسالة «جاري الاعتماد») — كان يجمّد الشاشة دقائق على سيرفر بعيد."""
+        if not self.plan or getattr(self, "_applying", False):
             return
-        try:
-            n = roster.apply(self.repo, self.plan)
-        except ValueError as ex:
-            return say(self, str(ex), True, "الجدول الذكي")
-        try:
-            self.repo.audit(getattr(self.repo, "user", "") or "", "اعتماد جدول أسبوع %s (%d خانة)" % (self.plan["days"][0], n))
-        except Exception:
-            pass
-        self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
-        say(self, T("تم اعتماد الجدول ✔"), False, "الجدول الذكي"); self.show_saved()
+        plan = self.plan
+        self._applying = True; self.apply_b.setEnabled(False)
+        self.foot.setText("⏳ " + T("جاري اعتماد الجدول وحفظه… لحظات"))
+
+        def work():
+            return roster.apply(self.repo, plan)
+
+        def done(n, err):
+            self._applying = False
+            if err is not None:
+                self.apply_b.setEnabled(self.plan is not None)
+                self.foot.setText("")
+                if isinstance(err, ValueError):
+                    return say(self, str(err), True, "الجدول الذكي")
+                return say(self, T("ما زبط حفظ الجدول: %s") % str(err)[:200], True, "الجدول الذكي")
+            try:
+                self.repo.audit(getattr(self.repo, "user", "") or "", "اعتماد جدول أسبوع %s (%d خانة)" % (plan["days"][0], n))
+            except Exception:
+                pass
+            self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
+            say(self, T("تم اعتماد الجدول ✔"), False, "الجدول الذكي"); self.show_saved()
+        run_bg(self, work, done)
 
     def clear(self):
         days = [d.isoformat() for d in self._week()]

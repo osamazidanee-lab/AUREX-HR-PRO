@@ -4353,3 +4353,16 @@ for _l in _P391_USERS.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.39.1: الشبكة والأداء (انقطاع SQL Server، الجدول الذكي، سحب الأجهزة بالتوازي)
+_P391_NET = """
+السيرفر مشغول هلّق بعمليات تانية (كل اتصالات قاعدة البيانات مستعملة) — استنى شوي وجرّب كمان مرة. البيانات سليمة.|The server is busy with other work right now (all database connections are in use) — wait a moment and try again. Your data is safe.
+جاري اعتماد الجدول وحفظه… لحظات|Approving and saving the roster… one moment
+ما زبط حفظ الجدول: %s|Couldn't save the roster: %s
+الجهاز ما بيرد على %s:%s (فحص سريع %d ثواني) — تأكد إنه شغّال وموصول بالشبكة|The device isn't answering at %s:%s (quick %d-second check) — make sure it's on and connected to the network
+متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s|Paused after %d failed attempts in a row — next try at %s
+"""
+for _l in _P391_NET.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA[_a] = _b

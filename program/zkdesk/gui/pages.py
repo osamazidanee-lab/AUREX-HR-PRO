@@ -1911,14 +1911,19 @@ class DevicesPage(Page):
         devs = list(self.rows)
         timeout = 0.05 if SYNC else 1.2  # الاختبارات (SYNC=True) تشغّل هذا بلا خيط فتبقى سريعة بمهلة قصيرة جداً
 
+        def one(d):
+            try:
+                socket.create_connection((d["ip"], int(d["port"])), timeout=timeout).close(); return True
+            except Exception:
+                return False
+
         def probe():
-            out = {}
-            for d in devs:
-                try:
-                    socket.create_connection((d["ip"], int(d["port"])), timeout=timeout).close(); out[d["id"]] = True
-                except Exception:
-                    out[d["id"]] = False
-            return out
+            # 100.39.1: كل الأجهزة بنفس الوقت — 20 جهاز طافي كانوا ياخدوا 24 ثانية واحد ورا التاني، هلق ~1.2 ثانية
+            if len(devs) <= 1:
+                return {d["id"]: one(d) for d in devs}
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=min(24, len(devs)), thread_name_prefix="devprobe") as ex:
+                return dict(zip([d["id"] for d in devs], ex.map(one, devs)))
 
         def done(res, err):
             if err or not res:
