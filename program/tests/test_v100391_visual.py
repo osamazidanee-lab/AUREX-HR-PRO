@@ -19,6 +19,17 @@ WORD = re.compile(r"[A-Za-z؀-ۿ]{3}")
 
 
 # ------------------------------------------------------------------ دوال الألوان
+@pytest.fixture(autouse=True)
+def _app_font():
+    """نقيس بخط البرنامج الحقيقي (Cairo). على ويندوز بلا شاشة الخط البديل رفيع، فبيطلع التباين أقل من الحقيقي."""
+    from PySide6.QtWidgets import QApplication
+    from zkdesk.gui import fonts
+    qa = QApplication.instance() or QApplication([])
+    old = qa.font(); fonts.apply(qa)
+    yield
+    qa.setFont(old)
+
+
 def test_fit_and_solid_reach_wcag():
     for c in ("#F59E0B", "#10B981", "#E5484D", "#C99A2E", "#19C6B7", "#94A3B8"):
         assert darkmap.ratio(theme.fit(c), "#FFFFFF") >= 4.5, c
@@ -81,6 +92,9 @@ def _contrast(img, box):
 
 
 def _low_contrast(top):
+    # علامة «في المزيد تحت» بتختفي لحالها بعد 4 ثواني، فما نقيس النص اللي تحتها وهي ظاهرة.
+    for m in top.findChildren(QLabel, "morehint"):
+        m.hide()
     img = top.grab().toImage().convertToFormat(QImage.Format_RGB32); dpr = img.devicePixelRatio() or 1.0
     bad = []
     for x in top.findChildren(QWidget):

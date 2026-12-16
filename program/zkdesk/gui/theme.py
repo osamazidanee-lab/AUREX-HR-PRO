@@ -606,7 +606,7 @@ QFrame#navheader { background: transparent; border: none; border-radius: 0; }
 QFrame#navheader QLabel#title { color: #0B1430; font-weight: 900; }
 QFrame#navheader QLabel#hint { color: #8A6D1F; font-weight: 700; }
 QFrame#navheader QLabel#greet { color: #0B1430; font-size: 19px; font-weight: 900; }
-QFrame#navheader QLabel#greetsub { color: #444D68; font-size: 11px; }
+QFrame#navheader QLabel#greetsub { color: #343C55; font-size: 11px; }
 QFrame#navheader QLabel#clock { color: #0B1430; }
 QFrame#navheader QLabel#date { color: #8A6D1F; }
 QFrame#navheader QPushButton#netbtn, QFrame#navheader QPushButton#iconbtn, QFrame#navheader QToolButton, QFrame#navheader QPushButton#menubtn {
@@ -643,14 +643,14 @@ QFrame#homecard QLabel#cardtitle { color: #0B1430; font-size: 15px; font-weight:
 QFrame#homecard QLabel#cardtag { color: #0B1430; font-size: 10px; font-weight: 900; border-radius: 9px; padding: 1px 8px;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F3D98B, stop:1 #D4AF37); }
 QFrame#homecard QLabel#cardbig { color: #0B1430; font-size: 38px; font-weight: 900; }
-QFrame#homecard QLabel#cardmuted { color: #5B6585; font-size: 11px; }
+QFrame#homecard QLabel#cardmuted { color: #414A66; font-size: 11px; }
 QFrame#homecard QLabel#cardrow { color: #26314F; font-size: 12px; }
-QFrame#homecard QLabel#cardempty { color: #646E8C; font-size: 12px; }
+QFrame#homecard QLabel#cardempty { color: #464F6C; font-size: 12px; }
 QFrame#homecard QPushButton#cardbtn { background: #0B1430; color: #F3D98B; border: none; border-radius: 11px; padding: 6px 12px; font-size: 12px; font-weight: 800; }
 QFrame#homecard QPushButton#cardbtn:hover { background: #1B2A5E; }
 QFrame#homecard QPushButton#cardlink { background: #FFFFFF; color: #8A6D1F; border: 1px solid #ECD9A2; border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 800; }
 QFrame#footbar2 { background: transparent; border: none; }
-QFrame#footbar2 QLabel { color: #5D6683; font-size: 11px; background: transparent; }
+QFrame#footbar2 QLabel { color: #3E4762; font-size: 11px; background: transparent; }
 /* ===== 100.29.0 — التصميم المعتمد الثاني: مجموعة أزرار الرأس، تبويبات بأيقونات ذهبية، قوائم منسدلة أكبر ===== */
 QFrame#navheader QFrame#hdrgroup { background: #FFFFFF; border: 1px solid #E6E9F2; border-radius: 18px; }
 QFrame#navrow QToolButton#navtab { padding: 5px 14px 5px 8px; font-size: 14px; }

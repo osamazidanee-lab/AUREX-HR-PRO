@@ -414,7 +414,7 @@ class KpiTile(QFrame):
 
 def _muted():
     """100.39.1: رمادي النص الثانوي — #8A8FA3 كان 3.2:1 فوق الأبيض؛ هاد ≥ 5:1 بالوضعين."""
-    return "#94A3B8" if _dark() else "#5F6479"
+    return "#94A3B8" if _dark() else "#474C62"
 
 
 def _tint(hex_color, alpha):
