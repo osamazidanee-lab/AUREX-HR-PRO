@@ -4449,3 +4449,110 @@ for _l in _P391_EMPEXP.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — «المداومون الآن»: طرق العرض، بطاقة الموظف، وإعداداتها
+_P10041_DUTY = """
+لا أحد الآن|Nobody now
+نقص|Short
+%d مداوم الآن من %d|%d on duty now of %d
+جارِ تحميل البيانات…|Loading data…
+تعذّر تحميل بيانات الموظف|Could not load the employee data
+ما بصم اليوم|No punch today
+لا تملك صلاحية رؤية البيانات الشخصية|You don't have permission to see personal data
+لا تملك صلاحية التقارير|You don't have permission for reports
+لا تملك صلاحية الإجازات والسلف|You don't have permission for leaves and loans
+لا تملك صلاحية لهذا|You don't have permission for this
+اختار الشكل اللي بيناسبك. بتقدر ترجع للشكل الحالي بأي وقت. التغيير بيتطبّق فوراً على الشاشة الرئيسية وبيتحفظ لحاله.|Pick the look that suits you. You can go back to the current look any time. Changes apply to the home screen at once and are saved automatically.
+معاينة على الرئيسية|Preview on home
+رجوع للإعدادات الأصلية|Back to original settings
+انحفظ لكل المستخدمين|Saved for all users
+انحفظ إلك|Saved for you
+%d من %d أقسام|%d of %d departments
+الشكل الحالي 100.40.0|Current look 100.40.0
+صفحة وحدة بتتمرّر|One scrolling page
+مربعات الأقسام|Department tiles
+قائمة مختصرة|Compact list
+صور ودوائر|Faces and circles
+صفحات بتتقلّب لحالها وأعمدة الأقسام ببطاقات الدائرة العدّادة|Auto-flipping pages and department columns with ring-timer cards
+نفس البطاقات، كل الأقسام تحت بعض، بتطلع وبتنزل بالماوس|Same cards, all departments stacked, scroll with the mouse
+كل قسم مربع: متصل أو لا وكم مداوم، كبسة بتفتح أسماءه|A tile per department: staffed or not and how many, click to see names
+جدول: الاسم، القسم، دخل، خرج، الساعات، الحالة|Table: name, department, in, out, hours, status
+دائرة صغيرة لكل موظف: المداوم مضيء والغايب باهت|A small circle per employee: on duty bright, absent dim
+تظهر رمادية|Show greyed
+تختفي|Hide
+الأكثر موظفين أول|Most employees first
+الأكثر مداومين أول|Most on duty first
+حسب الاسم|By name
+الأقل تغطية أول|Lowest coverage first
+الاسم + العائلة|First + family
+الاسم الأول|First name
+وقت الدخول|Check-in time
+ولا شي|Nothing
+الحرفين|Initials
+صورة الموظف|Employee photo
+الأطول دواماً أول|Longest on duty first
+حسب وقت الدخول|By check-in time
+حسب الحالة|By status
+الأكثر تأخيراً أول|Most late first
+يظهروا باهتين|Shown dimmed
+عادي|Normal
+ما يظهروا|Hidden
+بيانات الموظف كاملة|Full employee details
+ملف الموظف|Employee file
+4 ثواني|4 seconds
+6 ثواني|6 seconds
+10 ثواني|10 seconds
+الشاشة الرئيسية|Home screen
+المداومون الآن وطريقة عرضهم|On duty now and how it looks
+راحة اليوم|Day off today
+جوال|Mobile
+إضافي %s س (%s)|Overtime %s h (%s)
+بلا راتب|Unpaid
+مهمة|Errand
+مرّر بالماوس لفوق ولتحت · كبسة على اسم القسم بتطويه|Scroll with the mouse · click a department name to fold it
+كبسة على مربع القسم بتفتح أسماءه|Click a department tile to see its names
+مرّر بالماوس · كبسة على الاسم بتفتح بياناته|Scroll with the mouse · click a name to see details
+المضيء مداوم هلق والباهت مش موجود · مرّر الماوس على أي دائرة|Bright = on duty now, dim = not here · hover any circle
+خرج|Out
+الساعات لحد هلق|Hours so far
+الأسماء والبطاقات|Names and cards
+الحركة والتحديث|Motion and refresh
+شو يطلع|What shows
+شريط الأقسام فوق الأسماء (مين متصل الآن)|Department strip above names (who is on now)
+الأقسام اللي ما فيها حدا هلق|Departments with nobody now
+ترتيب الأقسام|Department order
+الأقسام المعروضة|Departments shown
+طي القسم بكبسة على اسمه|Fold a department by clicking its name
+شكل الاسم|Name format
+تحت الاسم|Under the name
+صورة الموظف أو الحرفين|Photo or initials
+حجم البطاقة|Card size
+ترتيب الموظفين|Employee order
+مدة التقليب (طريقة التقليب)|Flip interval (flipping look)
+توقف التقليب لما يكون الماوس فوقها|Pause flipping while the mouse is over it
+وميض لما حدا يبصم هلق|Blink when someone punches now
+المتأخرين بلون مختلف|Late employees in a different colour
+اللي غادروا|Those who left
+اللي بإجازة أو مهمة|On leave or errand
+كبسة على الاسم بتفتح|Clicking a name opens
+الإعداد لـ|Setting for
+كل المستخدمين|All users
+أنا بس|Just me
+هالشهر|This month
+أول بصمة|First punch
+ساعات لحد هلق|Hours so far
+المدير المباشر|Direct manager
+طريقة البصمة|Enrolled methods
+مرات التأخير|Late count
+إضافي معتمد|Approved overtime
+رصيد الإجازة السنوية|Annual leave balance
+طلبات معلّقة|Pending requests
+سلفة مفتوحة|Open loan
+فتح ملف الموظف|Open employee file
+بصماته اليوم|Today's punches
+تقرير الشهر|Month report
+"""
+for _l in _P10041_DUTY.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
