@@ -183,7 +183,9 @@ def test_recent_changes_respects_department_scope():
     e1 = r.add_employee(code="1", name_ar="س", dept_id=a); e2 = r.add_employee(code="2", name_ar="ص", dept_id=b)
     r.log_change("u", "employee", e1, e1, "f1", "", ""); r.log_change("u", "employee", e2, e2, "f2", "", "")
     r.scope = {a}
-    assert [c["field"] for c in r.recent_changes(10)] == ["f1"]
+    # 100.41.0 (سجل التعديلات): إضافة الموظف نفسها صارت سطر بالسجل — المهم إنه ما بيطلع شي من قسم ب
+    assert [c["field"] for c in r.recent_changes(10) if c["field"] != "إضافة موظف"] == ["f1"]
+    assert {c["emp_id"] for c in r.recent_changes(10)} == {e1}
     r.scope = None
     assert [c["field"] for c in r.recent_changes(1)] == ["f2"]
 

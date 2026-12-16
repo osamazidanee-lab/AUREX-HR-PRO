@@ -4718,7 +4718,6 @@ _P41_COLPERMS = """
 أجر الإضافي|Overtime pay
 المكافآت والعمولات|Bonuses & commissions
 الحساب البنكي و IBAN|Bank account & IBAN
-السلف والأقساط|Loans & instalments
 صافي الراتب|Net pay
 رقم الهوية والجواز|National ID & passport
 رقم الهاتف|Phone number
@@ -5018,6 +5017,22 @@ _P10041_HOME = """
 صفحة: %s|Page: %s
 """
 for _l in _P10041_HOME.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.41.0 — مراجعة تداخل الميزات (صلاحيات الحقول بالمعرض وبطاقة الموظف والتراجع، وبحث مركز الإعدادات)
+_P10041_XREV = """
+لا تملك صلاحية رؤية هذه الأرقام|You don't have permission to see these figures
+ما عندك صلاحية تعديل هالحقل — التراجع عنه للي بيقدر يعدّله|You can't edit this field — undoing it is for someone who can
+المداومون الآن، طريقة العرض، التقليب، بطاقة الموظف|On duty now, display mode, rotation, employee card
+صلاحيات الحقول، الحقول الحسّاسة، مخفي، مقنّع|Field permissions, sensitive fields, hidden, masked
+صلاحيات الحقول الحسّاسة: مخفي، مقنّع، عرض، تعديل — وحقول تقارير تيليجرام|Sensitive field permissions: hidden, masked, view, edit — and Telegram report fields
+التراجع عن تعديل، قبل وبعد، سبب التعديل|Undo a change, before and after, reason for the change
+حالة رواتب|Payroll status
+كشف حساب|Account statement
+"""
+for _l in _P10041_XREV.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)

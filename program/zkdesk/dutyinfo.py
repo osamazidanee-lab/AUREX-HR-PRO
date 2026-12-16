@@ -95,9 +95,22 @@ def employee_info(repo, emp_id, item=None, can=lambda k: True, now=None):
     # كل طلب (النص، القيم) حتى تترجمه الواجهة
     out["pending"] = _safe(pending, []) if (can("leaves") or can("adjust")) else None
     out["loan_left"] = _safe(lambda: repo.loan_remaining(e["id"], month)) if can("loans") else None
+    # 100.41.0: درجات الحقول (fieldperms) فوق صلاحيات الأقسام — المخفي ما بيطلع أبداً، والمقنّع بيطلع ••••
+    from . import fieldperms as FP
+    lv = FP.of(repo)
+    if out["loan_left"] is not None and lv is not None:
+        out["loan_left"] = None if not FP.visible(lv, "loans") else (out["loan_left"] if FP.can_view(lv, "loans") or not out["loan_left"] else FP.MASKED)
+    if out["pending"] and lv is not None and not FP.visible(lv, "loans"):
+        out["pending"] = [p for p in out["pending"] if p[0] != "طلب سلفة"]
     # ---- شخصي
     sens = can("employees.sensitive")
     out["phone"] = (mask_phone(e.get("phone")) if e.get("phone") else "") if sens else None
+    if lv is not None:
+        lvl = FP.level(lv, "phone")
+        if lvl == FP.HIDDEN:
+            out["phone"] = None
+        elif lvl == FP.MASK:
+            out["phone"] = FP.MASKED if e.get("phone") else ""
     out["hire"] = str(e.get("hire_date") or "")[:10] if can("employees") else None
     out["manager"] = (e.get("manager_name") or dep.get("manager") or "") if can("employees") else None
     have = [m for m in str(e.get("auth_methods") or "").split(",") if m]

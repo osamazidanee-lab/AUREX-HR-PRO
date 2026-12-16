@@ -319,7 +319,8 @@ class HomeEditor(QObject):
         self.selected = ""; self._rz = None
         self.allow = {k: uiprefs.can(self.repo, self.user, k) for k, _t in uiprefs.ALLOW}
         self.bar = EditBar(win, self); self.bar.title.setText(T(homeboards.active(self.d)["name"]) + "  —")
-        items = homewidgets.available(lambda s: win.can_sec(s) if s else True)
+        from .. import fieldperms
+        items = homewidgets.available(lambda s: win.can_sec(s) if s else True, fieldperms.of(self.repo))
         self.gallery = GalleryPanel(items if self.allow["library"] else []); self.gallery.setParent(win); self.gallery.add.connect(lambda k: self.add_widget(k, None))
         self.gallery.setVisible(self.allow["library"]); self.bar.tools.setVisible(self.allow["library"])
         self._set_editing(True)

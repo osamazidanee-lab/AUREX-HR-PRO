@@ -58,10 +58,43 @@ def _labels(repo, keys):
     return {repo.CHG_LABELS.get(k, k) for k in keys}
 
 
-def masker(repo, can_salary=True, can_sens=True):
-    """دالة (سطر، قيمة) ← القيمة أو «••••» لو المستخدم ما عنده صلاحية الرواتب/البيانات الحساسة."""
+def field_of(repo, r):
+    """100.41.0: أي حقل حسّاس (fieldperms) بيخص هالسطر من السجل — أو None. القيم القبلية/الجديدة بتنخفى حسب درجته."""
+    from . import fieldperms as FP
+    f = str(r.get("field") or "")
+    if f.startswith("تراجع: "):
+        f = f[len("تراجع: "):]
+    ent = r.get("entity")
+    rev = getattr(repo, "_chg_rev", None)
+    if rev is None:
+        rev = {v: k for k, v in repo.CHG_LABELS.items()}
+        try:
+            repo._chg_rev = rev
+        except Exception:
+            pass
+    for cand in (f, f.split(" (")[0]):
+        col = rev.get(cand, cand)
+        k = FP.COL.get(col) or FP.EDIT_COLS.get(col)
+        if k:
+            return k
+    if ent == "loan":
+        return "loans"
+    if ent in ("adjust", "ot"):
+        return "ot_pay" if ent == "ot" else ("deductions" if "خصم" in f else "bonuses")
+    if ent == "salary":
+        if f.startswith("حالة رواتب") or f.startswith("النظام المالي"):     # حالة إقفال الشهر وقواعد النظام: مش راتب موظف
+            return None
+        return "net_pay" if "كشف حساب" in f else "base_salary"
+    return None
+
+
+def masker(repo, can_salary=True, can_sens=True, lv=None):
+    """دالة (سطر، قيمة) ← القيمة أو «••••» لو المستخدم ما عنده صلاحية الرواتب/البيانات الحساسة.
+    100.41.0: ودرجات الحقول (fieldperms، من الجلسة repo.fields إن ما انبعتت): الحقل المخفي أو المقنّع قيمته ••••."""
+    from . import fieldperms as FP
     money = _labels(repo, repo.CHG_MONEY) | {"حركة كشف حساب", "حذف حركة كشف حساب"}
     sens = _labels(repo, repo.CHG_SENS)
+    lv = lv if lv is not None else FP.of(repo)
 
     def mask(r, val):
         if not val:
@@ -72,6 +105,10 @@ def masker(repo, can_salary=True, can_sens=True):
             return "••••"
         if not can_sens and f in sens:
             return "••••"
+        if lv is not None:
+            k = field_of(repo, r)
+            if k and FP.level(lv, k) < FP.VIEW:
+                return "••••"
         return val
     return mask
 
@@ -221,6 +258,9 @@ def undo(repo, cid, by=""):
         if not e:
             raise ValueError("الموظف غير موجود")
         k, v = m.get("k"), m.get("v")
+        # 100.41.0: التراجع تعديل زي أي تعديل — الحقل اللي درجته أقل من «تعديل» (fieldperms) ما بيرجع من هون كمان
+        if getattr(repo, "fields", None) is not None and k not in repo.editable({k: v}):
+            raise ValueError("ما عندك صلاحية تعديل هالحقل — التراجع عنه للي بيقدر يعدّله")
         if k == "code":
             repo.update_employee_code(emp_id, v)
         else:
