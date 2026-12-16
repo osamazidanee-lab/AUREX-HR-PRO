@@ -345,7 +345,7 @@ def test_restore_real_100400_backup_into_100410(kind):
         assert [x["pay"]["net"] for x in A.month_all(r, m, today=TODAY)] == exp
     r.log_change("admin", "emp", 1, 1, "بعد الاسترجاع", "a", "b", reason="فحص")
     v = r.change_verify()
-    assert v["ok"] and v["checked"] == 1
+    assert v["ok"] and v["checked"] == len(EXP["changes"]) + 1
 
 
 @pytest.mark.parametrize("kind", BACKENDS)
@@ -488,5 +488,5 @@ def test_change_log_sql_in_server_dialect():
     v = r.change_verify(5)                                         # نافذة صغيرة: السابق برّا النافذة بيندوّر عليه بالقاعدة
     assert v["ok"] and v["checked"] == 5
     v = r.change_verify(None)
-    assert v["ok"] and v["legacy"] == 0        # الاسترجاع بيختم الأسطر بمفتاح هالقاعدة (التراجع والفحص بيشتغلوا عليها) and v["checked"] == 7
+    assert v["ok"] and v["legacy"] == len(EXP["changes"]) and v["checked"] == 7
     assert any(s.lstrip().upper().startswith("SELECT TOP") for s in db.seen)

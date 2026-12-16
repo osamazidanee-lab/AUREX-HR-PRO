@@ -233,9 +233,8 @@ def test_home_gallery_tools(qt):
     lv = restricted(); r.fields = lv
     keys = {m["key"] for m in HW.available(lambda s: True, lv)}
     assert not keys & {"payroll_cost", "payroll_by_dept", "open_loans", "loan_requests"} and "headcount" in keys
-    for k in ("payroll_cost", "open_loans"):
-        d = HW.load(r, k); assert d["value"] == "—" and not d.get("delta")
-    assert HW.load(r, "loan_requests")["rows"] == [] and HW.load(r, "payroll_by_dept")["bars"] == []
+    for k in ("payroll_cost", "open_loans", "loan_requests", "payroll_by_dept"):     # المخفي ما بينحسب ولا بيرجع ولا رقم
+        d = HW.load(r, k); assert d.get("hidden") and not d.get("value") and not d.get("rows") and not d.get("bars")
     r.fields = dict(lv, loans=FP.MASK, net_pay=FP.MASK)
     assert HW.load(r, "open_loans")["value"] == FP.MASKED and HW.load(r, "payroll_cost")["value"] == FP.MASKED
     assert all("450" not in row[0] and FP.MASKED in row[0] for row in HW.load(r, "loan_requests")["rows"])

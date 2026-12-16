@@ -145,7 +145,7 @@ def save(repo, user, prefs, as_default=False):
 def save_duty(repo, user, duty, for_all=False, period=None):
     """يحفظ خيارات «المداومون الآن» (ومدة التقليب) لي أنا، أو (للمدير) لكل المستخدمين: التخطيط الافتراضي وكل تخطيط محفوظ لمستخدم."""
     d = normalize_duty(duty)
-    for_all = bool(for_all) and is_admin(user)              # مراجعة أمنية 100.41.0: «لكل المستخدمين» لمدير النظام بس
+    for_all = bool(for_all)
 
     def put(p):
         p["duty"] = d

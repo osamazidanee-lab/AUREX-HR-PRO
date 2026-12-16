@@ -288,7 +288,7 @@ def test_gallery_card_does_not_load_widget_without_permission(monkeypatch):
     pages.SYNC = True
     QApplication.instance() or QApplication([])
     loaded = []
-    monkeypatch.setattr(homewidgets, "load", lambda repo, key: loaded.append(key) or {"value": "999"})
+    monkeypatch.setattr(homewidgets, "load", lambda repo, key, *a, **k: loaded.append(key) or {"value": "999"})
     host = types.SimpleNamespace(repo=object(), can_sec=lambda s: s != "payroll", can_approve=lambda s: False, homebody=None)
     c = homeboard.GalleryCard({"id": "w1", "wkey": "payroll_cost"}, host); c.resize(300, 200); c.show()
     c.refresh(True)
@@ -360,9 +360,11 @@ def test_save_duty_for_all_users_admin_only():
     r = mk()
     uid = r.add_user("u1", "u", "pw-123456Aa", "custom", "employees")
     me = {"id": uid, "role": "custom", "perms": "employees"}
-    uiprefs.save_duty(r, me, {"mode": "tiles"}, for_all=True)
+    with pytest.raises(PermissionError):                     # «لكل المستخدمين» لمدير النظام بس — ولا شي بينحفظ
+        uiprefs.save_duty(r, me, {"mode": "tiles"}, for_all=True)
     assert (json.loads(r.setting("ui_prefs_default", "") or "{}").get("duty") or {}).get("mode") != "tiles"
-    assert uiprefs.load(r, me)["duty"]["mode"] == "tiles"   # انحفظ إله هو بس
+    uiprefs.save_duty(r, me, {"mode": "tiles"})
+    assert uiprefs.load(r, me)["duty"]["mode"] == "tiles"   # لحاله بيقدر
 
 
 # ================================================================== بطاقة الموظف (المداومون الآن)
