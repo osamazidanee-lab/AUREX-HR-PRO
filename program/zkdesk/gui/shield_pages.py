@@ -938,7 +938,7 @@ class EmpLinkPage(_Base):
         cur = netlink.gps_exempt(self.repo)
         d = QDialog(self); d.setWindowTitle(T("موظفون مستثنون من الـ GPS")); d.setLayoutDirection(Qt.RightToLeft); d.resize(420, 520); vv = QVBoxLayout(d)
         lst = QListWidget()
-        for e in self.repo.employees():
+        for e in self.repo.emp_brief():          # 100.39.1
             it = QListWidgetItem("%s — %s" % (e["name_ar"], e["code"])); it.setData(Qt.UserRole, e["id"]); it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
             it.setCheckState(Qt.Checked if e["id"] in cur else Qt.Unchecked); lst.addItem(it)
         vv.addWidget(lst); bb = QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel); bb.accepted.connect(d.accept); bb.rejected.connect(d.reject); vv.addWidget(bb)

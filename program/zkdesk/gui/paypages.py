@@ -464,6 +464,7 @@ class CloseSteps(QWidget):
 
 
 class CloseMonthPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     NEXT = {"open": ("reviewed", "✓ خلّصت المراجعة"), "reviewed": ("approved", "✍️ اعتماد الكشف"), "approved": ("paid", "💳 تم الدفع"), "paid": ("closed", "🔒 إقفال الشهر")}
 
     def __init__(self, repo, lc):
@@ -632,6 +633,7 @@ class Bars(QWidget):
 
 
 class PayCostPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "تكلفة الرواتب", "وين بتروح المصاري: كل شهر، كل قسم، والإضافي")
         self.k_year = hero_stat(self, "إجمالي 12 شهر"); self.k_last = hero_stat(self, "آخر شهر مكتمل"); self.k_ch = hero_stat(self, "عن الشهر اللي قبله"); self.k_ot = hero_stat(self, "نسبة الإضافي")

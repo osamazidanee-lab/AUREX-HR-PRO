@@ -527,7 +527,7 @@ class EmployeePickerDialog(QDialog):
             b = QPushButton(T(text)); b.clicked.connect(fn); row.addWidget(b)
         v.addLayout(row)
         self.lst = QListWidget(); v.addWidget(self.lst, 1)
-        for e in repo.employees():
+        for e in repo.emp_brief():               # 100.39.1
             it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name", ""))); it.setData(Qt.UserRole, e["id"])
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if e["id"] in set(chosen) else Qt.Unchecked); self.lst.addItem(it)
         self.cnt = QLabel(""); v.addWidget(self.cnt)

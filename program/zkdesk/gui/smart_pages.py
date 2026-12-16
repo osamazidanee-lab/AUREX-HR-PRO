@@ -47,14 +47,27 @@ class HeatMap(QWidget):
 
 
 def _fill(t, rows):
-    t.setRowCount(len(rows))
-    for i, row in enumerate(rows):
-        for j, v in enumerate(row):
-            it = QTableWidgetItem(str(v)); it.setTextAlignment(Qt.AlignCenter); t.setItem(i, j, it)
+    # 100.39.1: أعمدة «على قد المحتوى» كانت تنحسب من جديد مع كل خلية (1100 خلية = ~0.7 ثانية تعليق) — منوقفها لحد ما نخلص
+    from PySide6.QtWidgets import QHeaderView
+    h = t.horizontalHeader()
+    auto = [j for j in range(t.columnCount()) if h.sectionResizeMode(j) == QHeaderView.ResizeToContents]
+    for j in auto:
+        h.setSectionResizeMode(j, QHeaderView.Interactive)
+    t.setUpdatesEnabled(False)
+    try:
+        t.setRowCount(len(rows))
+        for i, row in enumerate(rows):
+            for j, v in enumerate(row):
+                it = QTableWidgetItem(str(v)); it.setTextAlignment(Qt.AlignCenter); t.setItem(i, j, it)
+    finally:
+        for j in auto:
+            h.setSectionResizeMode(j, QHeaderView.ResizeToContents)
+        t.setUpdatesEnabled(True)
 
 
 # ============================================================ التحليلات التنبؤية
 class PredictPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "التحليلات التنبؤية", "توقّع الإضافي وتكلفته، أوقات التأخير، والموظفين بخطر الاستقالة — من بيانات البصمة نفسها")
         h = QHBoxLayout()
@@ -179,7 +192,7 @@ class RosterPage(Page):
     def show_saved(self):
         days = [d.isoformat() for d in self._week()]
         rm = self.repo.roster_map(days[0], days[-1])
-        names = {e["id"]: e.get("name_ar") or e.get("name", "") for e in self.repo.employees()}
+        names = {e["id"]: e.get("name_ar") or e.get("name", "") for e in self.repo.emp_brief()}     # 100.39.1
         sh = {s["id"]: s["name"] for s in self.repo.shifts()}
         self._render(names, {eid: rm.get(eid, {}) for eid in names}, days, sh)
         self.foot.setText(T("الجدول المعتمد لهذا الأسبوع: %d خانة. اضغط «توزيع تلقائي» لاقتراح جدول جديد.") % sum(len(v) for v in rm.values()))
@@ -318,7 +331,7 @@ class ESignPage(Page):
         ec, ecv = _card("الموظفون", "اختر واحداً أو أكثر")
         self.emps = QListWidget(); self.emps.setSelectionMode(QAbstractItemView.MultiSelection)
         from PySide6.QtWidgets import QListWidgetItem
-        for e in repo.employees():
+        for e in repo.emp_brief():               # 100.39.1
             it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name_ar") or e.get("name", ""))); it.setData(Qt.UserRole, e["id"]); self.emps.addItem(it)
         ecv.addWidget(self.emps); ecv.addWidget(icon_btn("إرسال للتوقيع ✍", self.send, "upload", "", ""))
         g.addWidget(ec, 2); self.v.addLayout(g)

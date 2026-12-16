@@ -1,5 +1,6 @@
 """نوافذ PySide6: تشغيل ← كود قاعدة البيانات ← SQL Server ← تفعيل ← دخول ← النافذة الرئيسية."""
 import os, sys
+import time as _time
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPen, QPixmap, QColor
 from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
@@ -871,7 +872,7 @@ class MainWindow(QMainWindow):
         self._auto_busy = False
         self._auto_timer = QTimer(self); self._auto_timer.timeout.connect(self._auto_tick); self._auto_timer.start(60000)
         self._locked, self._closing_restore = False, False
-        self.reset_idle(); QApplication.instance().installEventFilter(self)
+        self.reset_idle(); theme.on_activity(self._touch)      # 100.39.1: عبر مُرشّح الألوان الوحيد (مش مُرشّح ثالث على البرنامج كله)
         self._idle_timer = QTimer(self); self._idle_timer.timeout.connect(self._idle_check); self._idle_timer.start(15000)
         self._bk_timer = QTimer(self); self._bk_timer.timeout.connect(self._sched_backup); self._bk_timer.start(600000)   # فحص كل 10 دقائق للنسخ المجدول
         self._pwr_seen = set()
@@ -919,7 +920,30 @@ class MainWindow(QMainWindow):
     def _build_page(self, key, make):
         """يبني صفحة عند أول طلب لها ويضعها مكان العنصر المحجوز بنفس الترتيب."""
         title, ic, c1, c2, perm, sub = SECTIONS[key]
-        w = make()
+        # 100.39.1: منطقة التمرير بتنحط بمكانها بالنافذة أولاً، والصفحة بتدخلها وهي لسا فاضية (pages.Page بتاخدها من
+        # _HOST أول ما تنخلق) — قبل كانت الصفحة تنبني لحالها وبعدين تنقل مرتين (للتمرير ثم للمكدّس) وQt يعيد حساب
+        # الستايل لكل عنصر فيها مع كل نقلة (~30ms لكل صفحة فوق وقت بنائها، وأكثر للصفحات الكبيرة).
+        i = self.index[key]; ph = self.stack.widget(i)
+        sc = self._shell(); self.stack.insertWidget(i, sc)
+        if ph is not None:
+            self.stack.removeWidget(ph); ph.deleteLater()
+        pages._HOST[0] = sc
+        try:
+            with theme.bulk():                              # 100.39.1: بناء الصفحة بلا عبور كل حدث داخلي لبايثون
+                w = make()
+        except Exception:
+            self.stack.removeWidget(sc); sc.deleteLater(); self.stack.insertWidget(i, QWidget())
+            raise
+        finally:
+            pages._HOST[0] = None
+        if sc.widget() is not w:                            # مش pages.Page (أو صفحة داخلية أخذت المكان): الطريقة القديمة
+            if sc.widget() is None:
+                sc.setWidget(w)
+            else:
+                old, sc = sc, self._scrollable(w)
+                self.stack.insertWidget(i, sc); self.stack.removeWidget(old); old.deleteLater()
+        w.setAutoFillBackground(False)
+        theme.restyle_tree(w)
         # 100.32.0: فوق صلاحية القسم، المدير يقدر يمنع عملية بعينها داخله (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)
         w.can = (lambda k, _s=key: k == "guide" or (perms.page_can(self.granted, _s, k) and perms.act_ok(self.granted, _s, perms.action_of(k))))
         # 100.35.3: منع «اعتماد» على القسم الأب (مثلاً الرواتب) بيسري كمان على صفحاته الفرعية (إقفال الشهر، كشف الحساب)
@@ -930,11 +954,14 @@ class MainWindow(QMainWindow):
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):
             w.set_icon(ic, c1, c2)
-        i = self.index[key]; ph = self.stack.widget(i)
-        self.stack.insertWidget(i, self._scrollable(w))
-        if ph is not None:
-            self.stack.removeWidget(ph); ph.deleteLater()
         return w
+
+    @staticmethod
+    def _shell():
+        """100.39.1: منطقة تمرير فاضية بنفس إعدادات _scrollable (الصفحة بتنحط فيها أول ما تنخلق)."""
+        sc = QScrollArea(); sc.setObjectName("pagescroll"); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame)
+        sc.viewport().setAutoFillBackground(False)
+        return sc
 
     @staticmethod
     def _scrollable(page):
@@ -1263,9 +1290,12 @@ class MainWindow(QMainWindow):
         self._idle_at = __import__("time").time()
         self.idle_min = int(self.repo.num_setting("idle_min", 15))
 
+    def _touch(self):
+        self._idle_at = _time.time()
+
     def eventFilter(self, o, e):
         if e.type() in (QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.MouseMove):
-            self._idle_at = __import__("time").time()
+            self._idle_at = _time.time()
         return False
 
     def _auto_tick(self):
@@ -1838,6 +1868,7 @@ class MainWindow(QMainWindow):
                 pass
         if hasattr(self, "nav_group_of"):
             self._show_group(self.nav_group_of.get(key, -1))
+        fresh = key != "home" and not self.pages.built(key)
         if key != "home":
             self.pages[key]                                 # يبنيها إن لم تُبنَ بعد
         self.stack.setCurrentIndex(self.index[key])
@@ -1856,6 +1887,10 @@ class MainWindow(QMainWindow):
         else:
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
+            # 100.39.1: صفحة انبنت هلق وبنّاؤها أصلاً بلّش التحميل الكامل بالخلفية (INIT_LOADS) — ما نعيده مرة ثانية
+            # (تكلفة الرواتب كانت تحسب 12 شهر × كل الموظفين مرتين بأول فتح). النتيجة بتنعرض بعد ما الصلاحيات انضبطت.
+            if fresh and getattr(w, "INIT_LOADS", False) and not pages.SYNC and getattr(w, "_ws", None):
+                return
             w.refresh()
 
     def go_back(self):

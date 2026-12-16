@@ -836,14 +836,99 @@ def _restyle(w):
             _BUSY[0] = False
 
 
+# 100.39.1: كان في 3 مُرشّحات أحداث بايثون على مستوى البرنامج (الألوان، شريط التمرير، خمول المستخدم) — كل حدث بكل
+# عنصر كان يعبر لبايثون 3 مرات (نافذة «تعديل موظف» لحالها ~80 ألف حدث ≈ ثانية تعليق). هلق مُرشّح واحد بيوزّع.
+_STYLE_EV = frozenset((QEvent.Polish, QEvent.StyleChange, QEvent.Show))
+_ACT_EV = frozenset((QEvent.MouseButtonPress, QEvent.KeyPress, QEvent.MouseMove))
+_SHOW = QEvent.Show
+_ON_SHOW = []            # scrollfx: يركّب زر «للأعلى» على QScrollArea أول ما تظهر
+_ACTIVITY = []           # نوافذ رئيسية بدها تعرف إن المستخدم نشط (قفل الخمول) — مراجع ضعيفة
+
+
+def on_activity(fn):
+    """يسجّل دالة تنادى مع كل ضغطة/حركة (بدل ما كل نافذة تركّب مُرشّحها على البرنامج كله)."""
+    import weakref
+    try:
+        ref = weakref.WeakMethod(fn)
+    except TypeError:
+        ref = (lambda f=fn: f)
+    _ACTIVITY.append(ref)
+
+
 class _Restyler(QObject):
     def eventFilter(self, obj, e):
-        if e.type() in (QEvent.Polish, QEvent.StyleChange, QEvent.Show) and isinstance(obj, QWidget):
-            _restyle(obj)
+        t = e.type()
+        if t in _STYLE_EV:
+            if isinstance(obj, QWidget):
+                _restyle(obj)
+                if t is _SHOW and _ON_SHOW:
+                    for f in _ON_SHOW:
+                        f(obj)
+        elif t in _ACT_EV and _ACTIVITY:
+            dead = False
+            for ref in _ACTIVITY:
+                f = ref()
+                if f is None:
+                    dead = True
+                    continue
+                try:
+                    f()
+                except RuntimeError:              # نافذة انحذفت من Qt
+                    dead = True
+            if dead:
+                _ACTIVITY[:] = [r for r in _ACTIVITY if r() is not None]
         return False
 
 
 _FILTER = []
+_BULK = [0]
+
+
+class bulk:
+    """100.39.1: بناء شاشة كبيرة (صفحة، نافذة تعديل موظف) بيولّد عشرات آلاف الأحداث الداخلية (إضافة عنصر، تغيير أب...)
+    وكل حدث كان يعبر لبايثون عبر المُرشّح. خلال البناء بنشيل المُرشّح، وبعده بنلوّن الشجرة كلها مرة وحدة (restyle_tree).
+    العناصر لسا مش ظاهرة وقت البناء، فحدث Show (زر «للأعلى»، الألوان) بيوصل عادي بعد ما يرجع المُرشّح."""
+    def __enter__(self):
+        if _BULK[0] == 0 and _FILTER:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                app.removeEventFilter(_FILTER[0])
+        _BULK[0] += 1
+        return self
+
+    def __exit__(self, *exc):
+        _BULK[0] -= 1
+        if _BULK[0] == 0 and _FILTER:
+            from PySide6.QtWidgets import QApplication
+            app = QApplication.instance()
+            if app is not None:
+                app.installEventFilter(_FILTER[0])
+        return False
+
+
+def restyle_tree(root):
+    """يطبّق تحويل الأنماط المضمّنة على عنصر وكل أولاده (بعد بناء تحت bulk)."""
+    if root is None or not _FILTER or _BULK[0]:
+        return
+    try:
+        for w in [root] + root.findChildren(QWidget):
+            if w.styleSheet():
+                _restyle(w)
+    except RuntimeError:
+        pass
+
+
+def bulk_init(f):
+    """مزخرف لـ __init__ نوافذ كبيرة: البناء تحت bulk ثم تلوين الشجرة مرة وحدة."""
+    import functools
+
+    @functools.wraps(f)
+    def g(self, *a, **k):
+        with bulk():
+            f(self, *a, **k)
+        restyle_tree(self)
+    return g
 
 
 def _palette(app, dark):

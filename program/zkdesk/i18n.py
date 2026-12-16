@@ -5,6 +5,7 @@
 الاستعمال: من zkdesk import i18n ثم i18n.T("النص العربي الأصلي") في أي مكان بدل كتابة النص مباشرة.
 """
 import os
+import time as _time
 
 _PATH = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "lang.txt")
 
@@ -15,8 +16,7 @@ _LANG = [None, None, 0.0]          # (المسار، اللغة، وقت الق�
 def get_lang():
     """100.30.1: T() تستدعيها لكل خلية جدول (35 ألف مرة لجدول 5000 صف) وكانت تفتح ملف اللغة كل مرة —
     تُحفظ ثانيتين (وتُحدَّث فوراً مع set_lang)."""
-    import time as _t
-    now = _t.monotonic()
+    now = _time.monotonic()                  # 100.39.1: بلا import داخل الدالة (تنادى لكل خلية جدول)
     if _LANG[0] == _PATH and now - _LANG[2] < 2.0:
         return _LANG[1]
     try:

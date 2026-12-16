@@ -79,7 +79,7 @@ class BroadcastPage(Page):
             for d in self.repo.departments():
                 self.target.addItem(d.get("name_ar") or d.get("name") or str(d["id"]), str(d["id"]))
         elif i == 2:
-            for e in self.repo.employees():
+            for e in self.repo.emp_brief():      # 100.39.1: قائمة خفيفة
                 self.target.addItem("%s — %s" % (e["code"], e["name"]), str(e["id"]))
 
     def send(self, via):

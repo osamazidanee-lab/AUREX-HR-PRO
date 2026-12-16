@@ -380,6 +380,7 @@ class RowActions(QFrame):
 
 
 class EmployeesPage(Page):
+    INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     # رقم البصمة ظاهر دائماً (طلب سابق: "رقم الموظف واسمه ورقم البصمة يكون موجود بأي مكان").
     # الاسم الإنجليزي انتقل للوحة التفاصيل لتخفيف الجدول.
     HEAD = ["الرقم", "الاسم", "رقم البصمة", "التحقق", "القسم", "المسمى", "الوردية", "الهاتف", "الراتب", "الحالة"]
@@ -519,6 +520,7 @@ class EmployeesPage(Page):
             if err:
                 self.count.setText(T("تعذّر تحميل الموظفين: %s") % err); return
             self._all, depts, shifts, self._pal, self._pdev, self._pmeth, self._devs, today_codes, self._fpd = res
+            self._hays = {}
             self._dn = {d["id"]: d["name_ar"] for d in depts}; self._dc = {d["id"]: d["color"] for d in depts}; self._sn = {s["id"]: s["name"] for s in shifts}
             self._today = sum(1 for e in self._all if e["code"] in today_codes)
             self._fill_depts(); self._build_legend(); self._apply_filter()
@@ -547,11 +549,21 @@ class EmployeesPage(Page):
     def _dev_of(self, e):
         d = self._pdev.get(e["code"]); return -1 if d is None else d
 
+    def _hay(self, e):
+        """100.39.1: نص البحث لكل موظف بينحسب مرة وحدة (كان ينبني من جديد مع كل حرف). المفتاح هو السطر نفسه —
+        أي تحميل أو تعديل بيجيب سطر جديد فبينحسب من جديد تلقائياً."""
+        c = self.__dict__.setdefault("_hays", {})
+        k = id(e); h = c.get(k)
+        if h is None or h[0] is not e:
+            h = c[k] = (e, " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], e["phone"], e["job_title"], e.get("device_uid"))).lower())
+        return h[1]
+
     def _apply_filter(self):
         q = self.q.text().strip().lower(); did = self.dept.currentData(); st = self._status
+        hay = self._hay
         self.rows = [e for e in self._all
                      if (st == "all" or (st == "active") == bool(e["active"])) and (not did or e["dept_id"] == did)
-                     and (not q or q in " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], e["phone"], e["job_title"], e.get("device_uid"))).lower())
+                     and (not q or q in hay(e))
                      and (self._devf is None or self._dev_of(e) == self._devf)]
         can_sal, can_sens = self.can("employees.salary"), self.can("employees.sensitive")
         data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._verify_text(e), self._dn.get(e["dept_id"], ""), e["job_title"],
@@ -560,19 +572,33 @@ class EmployeesPage(Page):
                  "● نشط" if e["active"] else "● معطّل", "") for e in self.rows]
         self.t.blockSignals(True)
         fill(self.t, data, [None] * len(self.rows))
+        # 100.39.1: الألوان والخط العريض بينحسبوا مرة لكل لون (مش لكل خلية) — نفس الشكل بالضبط بنص الوقت
+        t = self.t; bold = QFont(); bold.setBold(True)          # نفس item.font() القديمة (خط البرنامج الافتراضي)
+        _ink, _bg = {}, {}
+
+        def ink(c):
+            b = _ink.get(c)
+            if b is None:
+                b = _ink[c] = QColor(theme.ink(c))
+            return b
+
+        def tint(c):
+            b = _bg.get(c)
+            if b is None:
+                b = QColor(c); b.setAlpha(20); _bg[c] = b
+            return b
         for i, e in enumerate(self.rows):
             fc = self._color_of(e)
-            name = self.t.item(i, 1); name.setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
+            name = t.item(i, 1); name.setIcon(avatar_icon(e["name"], fc if e["active"] else "#9AA7B4"))
             name.setData(NameCell.SUB, " · ".join(x for x in (self._dn.get(e["dept_id"], ""), e["job_title"] or "") if x))
             if not e["active"]:
-                name.setForeground(QColor(theme.ink("#94A3B8")))
-            code = self.t.item(i, 0); code.setForeground(QColor(theme.ink(BLUE))); f = code.font(); f.setBold(True); code.setFont(f)
+                name.setForeground(ink("#94A3B8"))
+            code = t.item(i, 0); code.setForeground(ink(BLUE)); code.setFont(bold)
             for j in (2, 3):                                   # خليتا البصمة والتحقق بلون جهاز البصمة
-                it = self.t.item(i, j); col = QColor(fc); it.setForeground(QColor(theme.ink(fc))); f = it.font(); f.setBold(True); it.setFont(f)
-                col.setAlpha(20); it.setBackground(col)
+                it = t.item(i, j); it.setForeground(ink(fc)); it.setFont(bold); it.setBackground(tint(fc))
             if e["dept_id"] in self._dc:
-                self.t.item(i, 4).setForeground(QColor(theme.ink(self._dc[e["dept_id"]])))
-            stc = self.t.item(i, 9); c = GREEN if e["active"] else RED; stc.setForeground(QColor(theme.ink(c))); f = stc.font(); f.setBold(True); stc.setFont(f)
+                t.item(i, 4).setForeground(ink(self._dc[e["dept_id"]]))
+            stc = t.item(i, 9); stc.setForeground(ink(GREEN if e["active"] else RED)); stc.setFont(bold)
         self.t.blockSignals(False); self._fit_name(True)
         on = sum(1 for e in self._all if e["active"])
         for c, n in zip(self.stat, (len(self._all), on, len(self._all) - on, len(self._dn), self._today)):
