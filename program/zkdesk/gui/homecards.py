@@ -807,20 +807,7 @@ class DutyTip(QWidget):
             p.setPen(QColor("#FFD27A")); p.setFont(_f(12.5)); p.drawText(QRectF(c.x() - 80, c.y() + 42, 160, 20), Qt.AlignCenter, T("غادر"))
 
 
-_PRE = ("عبد", "أبو", "ابو", "أم", "ام", "بن", "ابن", "آل")
-_TAIL = ("الدين", "الله", "الرحمن", "الرحيم", "الهدى", "الزهراء")
-
-
-def short_name(n):
-    """100.37.0: الاسم الأول + اسم العائلة فقط لبطاقات «المداومون الآن» (عبد الله، أبو سنينة، عماد الدين تضل مع بعض)."""
-    w = str(n or "").split()
-    if len(w) <= 2:
-        return " ".join(w)
-    first = w[:2] if (w[0] in _PRE or w[1] in _TAIL) else w[:1]
-    last = w[-2:] if w[-2] in _PRE else w[-1:]
-    if len(w) - len(first) <= len(last):
-        return " ".join(w)
-    return " ".join(first + last)
+from .deptduty import DeptBoard, short_name  # noqa: E402  (100.39.0: مصدر واحد لاختصار الاسم)
 
 
 class DutyShowGrid(DutyGrid):
@@ -1109,6 +1096,9 @@ QFrame#dutyshow QPushButton#dutytab { background: rgba(255,255,255,0.06); color:
 QFrame#dutyshow QPushButton#dutytab:checked { color: #1B1404; border: none; background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #FFE08A, stop:1 #E2A93B); }
 QFrame#dutyshow QPushButton#showctl { background: rgba(255,255,255,0.07); color: #FFD36B; border: 1px solid rgba(233,196,106,0.3); border-radius: 10px; min-width: 30px; max-width: 30px; min-height: 28px; max-height: 28px; padding: 0; font-weight: 900; }
 QFrame#dutyshow QPushButton#showctl:hover { border-color: #FFE08A; }
+QFrame#dutyshow QFrame#viewsw { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.18); border-radius: 14px; }
+QFrame#dutyshow QPushButton#viewtab { background: transparent; color: #C9D0EA; border: none; border-radius: 12px; padding: 4px 14px; font-size: 12px; font-weight: 800; }
+QFrame#dutyshow QPushButton#viewtab:checked { color: #16224D; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F1D48A, stop:1 #CF9F3F); }
 QFrame#dutyshow QLabel#showpage { color: #C7D2EA; font-size: 12px; font-weight: 800; }
 """
 
@@ -1138,10 +1128,11 @@ class _ShowFoot(QWidget):
 class DutyShow(QFrame):
     """«المداومون الآن» — اللوحة الكحلية بإطار ذهبي (نفس واجهة DutyCard: fill، set_mode، grid، open_board)."""
     open_board = Signal()
+    view_changed = Signal(str)
 
     def __init__(self):
         super().__init__(); self.setObjectName("dutyshow"); self.setProperty("royal_fixed", True); self.setStyleSheet(SHOW_QSS)
-        self.mode = "in"; self.all = []
+        self.mode = "in"; self.all = []; self.view = "dept"
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
         h = QHBoxLayout(); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
@@ -1154,8 +1145,16 @@ class DutyShow(QFrame):
                           ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
             b = QPushButton(T(text)); b.setObjectName("dutytab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
-        self.tabs["in"][0].setChecked(True); h.addStretch(); v.addLayout(h)
+        self.tabs["in"][0].setChecked(True); h.addStretch()
+        # 100.39.0: «كل الموظفين | حسب الأقسام» — الأقسام هي العرض الافتراضي
+        self.views = {}
+        sw = QFrame(); sw.setObjectName("viewsw"); sl = QHBoxLayout(sw); sl.setContentsMargins(2, 2, 2, 2); sl.setSpacing(0)
+        for key, text in (("all", "كل الموظفين"), ("dept", "حسب الأقسام")):
+            b = QPushButton(T(text)); b.setObjectName("viewtab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
+            b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
+        h.addWidget(sw); v.addLayout(h)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.grid, 1)
+        self.board = DeptBoard(); self.board.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.board, 1)
         f = QHBoxLayout(); f.setSpacing(10)
         self.pg = QLabel(""); self.pg.setObjectName("showpage"); f.addWidget(self.pg)
         self.foot = _ShowFoot(self.grid); f.addWidget(self.foot, 1)
@@ -1167,6 +1166,20 @@ class DutyShow(QFrame):
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addLayout(f)
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
+        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل قسم يتقلّب لحاله إذا زاد عن خاناته")) if self.view == "dept" else None)
+        self.set_view("dept")
+
+    def set_view(self, view, user=False):
+        """all = الشبكة المتقلّبة القديمة، dept = أعمدة الأقسام."""
+        self.view = view if view in ("all", "dept") else "dept"; dept = self.view == "dept"
+        for k, b in self.views.items():
+            b.setChecked(k == self.view)
+        self.grid.setVisible(not dept); self.board.setVisible(dept)
+        for w in (self.foot, self.b_size, self.b_next, self.b_pause, self.b_prev):
+            w.setVisible(not dept)
+        self._apply()
+        if user:
+            self.view_changed.emit(self.view)
 
     def _toggle_size(self):
         g = self.grid; g.compact = not g.compact; g.page = 0; g.resizeEvent(None) if False else g.resize(g.size() + __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.resize(g.size() - __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.update()
@@ -1177,6 +1190,8 @@ class DutyShow(QFrame):
             self.grid.go(0)
 
     def _pg(self, page, pages):
+        if self.view == "dept":
+            return
         n = len(self.grid.items); per = self.grid.per()
         self.pg.setText(T("صفحة %d من %d · %d–%d من %d") % (page + 1, pages, page * per + 1 if n else 0, min(n, (page + 1) * per), n))
 
@@ -1202,7 +1217,11 @@ class DutyShow(QFrame):
         cnt = dict((k, len(v)) for k, v in pick.items()); cnt["all"] = len(self.all)
         for kk, (b, t) in self.tabs.items():
             b.setText("%s  %d" % (T(t), cnt[kk]))
-        self.grid.page = 0; self.grid.set_items(shown)
+        if self.view == "dept":
+            # «الموجودون الآن» بعرض الأقسام يُبقي من غادر باهتاً بجانب زملائه (وقت خروجه الفعلي ظاهر)
+            self.board.set_items(self.all, (ins + pick["left"]) if self.mode == "in" else shown)
+        else:
+            self.grid.page = 0; self.grid.set_items(shown)
 
 
 # ---------------------------------------------------------------- الجوالات المتصلة (مكان «حضور الأسبوع»)

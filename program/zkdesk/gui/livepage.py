@@ -12,11 +12,12 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
 from .. import liveboard as L
 from ..i18n import T
 from . import fonts, pages, theme
+from .deptduty import DeptBoard
 from .pages import Page, run_bg
 
 GREEN, GOLD, AMBER, ORANGE, RED, BLUE, GREY, NAVY = "#10B981", "#C9973A", "#F59E0B", "#EA580C", "#E11D48", "#3B82F6", "#94A3B8", "#0B1430"
 AVATARS = ("#2563EB", "#7C3AED", "#0D9488", "#DB2777", "#EA580C", "#0891B2")
-CARD_H, GAP, MIN_W, HEAD_H = 232, 12, 226, 40
+CARD_H, GAP, MIN_W = 232, 12, 226
 SMALL = 0.88          # 100.17.1: بطاقات أصغر — خمس بطاقات بالصف على شاشة لابتوب عادية
 
 
@@ -62,11 +63,11 @@ def badges(i, cur="₪"):
 
 
 class LiveGrid(QWidget):
-    """شبكة البطاقات المرسومة. items: مخرجات liveboard.arrange؛ group=True يضيف رأس لكل قسم."""
+    """شبكة البطاقات المرسومة. items: مخرجات liveboard.arrange (عرض «كل الموظفين»؛ عرض الأقسام في deptduty.DeptBoard)."""
     clicked = Signal(dict)
 
     def __init__(self, big=False):
-        super().__init__(); self.items, self.rects, self.heads, self.group, self.big = [], [], [], False, big
+        super().__init__(); self.items, self.rects, self.big = [], [], big
         self.blink = False; self.cur = "₪"; self.setMouseTracking(True)
         self._t = theme.vis_timer(self, 1000, self._tick)     # 100.20.0: مرة بالثانية · 100.37.1: والشبكة ظاهرة بس
 
@@ -75,8 +76,8 @@ class LiveGrid(QWidget):
         if self.isVisible():
             self.update()
 
-    def set_items(self, items, group=False):
-        self.items, self.group = list(items), group; self.relayout(); self.update()
+    def set_items(self, items):
+        self.items = list(items); self.relayout(); self.update()
 
     def resizeEvent(self, e):
         super().resizeEvent(e); self.relayout()
@@ -85,13 +86,9 @@ class LiveGrid(QWidget):
         W = max(MIN_W + 2 * GAP, self.width()); mw = MIN_W * (1.3 if self.big else 1.0)
         cols = max(1, int((W - GAP) // (mw + GAP))); cw = (W - GAP * (cols + 1)) / cols
         ch = CARD_H * (1.12 if self.big else SMALL)
-        self.rects, self.heads = [], []
-        y = GAP; col = 0; last = object()
+        self.rects = []
+        y = GAP; col = 0
         for it in self.items:
-            if self.group and it["dept"] != last:
-                if col:
-                    y += ch + GAP; col = 0
-                last = it["dept"]; self.heads.append((QRectF(GAP, y, W - 2 * GAP, HEAD_H), last)); y += HEAD_H + 8
             x = W - GAP - cw - col * (cw + GAP)                      # من اليمين لليسار
             self.rects.append(QRectF(x, y, cw, ch)); col += 1
             if col >= cols:
@@ -118,10 +115,6 @@ class LiveGrid(QWidget):
     def paintEvent(self, ev):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
         vis = QRectF(ev.rect()); now = datetime.now(); fam = fonts.family(); dark = _dark()
-        if self.group:
-            for r, name in self.heads:
-                if r.intersects(vis):
-                    self._head(p, r, name, fam, dark)
         for r, it in zip(self.rects, self.items):
             if r.intersects(vis):
                 self._card(p, r, it, now, fam, dark)
@@ -129,15 +122,6 @@ class LiveGrid(QWidget):
 
     def _font(self, p, fam, px, bold=True):
         f = QFont(fam); f.setPixelSize(int(px)); f.setBold(bold); p.setFont(f); return f
-
-    def _head(self, p, r, name, fam, dark):
-        grp = [i for i in self.items if i["dept"] == name]; n_in = sum(1 for i in grp if i["state"] == "in")
-        path = QPainterPath(); path.addRoundedRect(r, 12, 12); p.fillPath(path, QColor("#1E293B" if dark else "#0F172A"))
-        self._font(p, fam, 15); p.setPen(QColor("#F3DFA6")); p.drawText(r.adjusted(16, 0, -16, 0), Qt.AlignVCenter | Qt.AlignRight, name)
-        self._font(p, fam, 12.5, False); p.setPen(QColor("#DBE4F5"))
-        hrs = sum(L.live_seconds(i) for i in grp)
-        p.drawText(r.adjusted(16, 0, -16, 0), Qt.AlignVCenter | Qt.AlignLeft,
-                   "%s %d / %d  ·  %s %s" % (T("مداوم الآن"), n_in, len(grp), T("ساعات اليوم"), L.fmt_hms(hrs, False)))
 
     def _card(self, p, r, i, now, fam, dark):
         k = 1.12 if self.big else SMALL
@@ -313,8 +297,9 @@ class WallWindow(QDialog):
         top = QHBoxLayout(); self.title = QLabel(); self.title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F3DFA6" if _dark() else NAVY)); top.addWidget(self.title)
         top.addStretch(); self.clock = QLabel(); self.clock.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#FFFFFF" if _dark() else "#1E3A8A")); top.addWidget(self.clock)
         x = QPushButton(T("خروج (Esc)")); x.clicked.connect(self.reject); top.addWidget(x); v.addLayout(top)
-        self.grid = LiveGrid(big=True); sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.grid)
+        self.grid = LiveGrid(big=True); sc = self.sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(self.grid)
         sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent"); v.addWidget(sc, 1)
+        self.board = DeptBoard(big=True); v.addWidget(self.board, 1)
         # 100.37.1: الساعة تدق وشاشة العرض مفتوحة بس، والنافذة تنحذف عند إغلاقها (كانت تضل بالذاكرة وعدّادها شغّال)
         self.setAttribute(Qt.WA_DeleteOnClose, True)
         self._t = theme.vis_timer(self, 1000, self.sync); self.sync(True)
@@ -322,7 +307,10 @@ class WallWindow(QDialog):
     def sync(self, force=False):
         self.clock.setText(datetime.now().strftime("%H:%M:%S"))
         if force or self.grid.items is not self.page._shown:
-            self.grid.cur = self.page.grid.cur; self.grid.items = self.page._shown; self.grid.group = self.page.grid.group; self.grid.relayout(); self.grid.update()
+            by = self.page.bydept.isChecked(); self.sc.setVisible(not by); self.board.setVisible(by)
+            self.grid.cur = self.page.grid.cur; self.grid.items = self.page._shown; self.grid.relayout(); self.grid.update()
+            if by:
+                self.board.groups = self.page.board.groups; self.board.update()
             t = L.totals(self.page.items)
             self.title.setText("%s  ·  %s %d  ·  %s %d" % (T("لوحة الدوام المباشرة"), T("داخل الدوام الآن"), t["in"], T("لم يبصموا"), t["none"]))
 
@@ -376,6 +364,9 @@ class LivePage(Page):
         self.sc = QScrollArea(); self.sc.setWidgetResizable(True); self.sc.setFrameShape(QFrame.NoFrame); self.sc.setWidget(self.grid); self.sc.setMinimumHeight(300); self.sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.sc.setStyleSheet("QScrollArea{background:transparent}"); self.grid.setStyleSheet("background:transparent")
         self.v.addWidget(self.sc, 1)
+        # 100.39.0: «حسب القسم» = أعمدة الأقسام بالدائرة العدّادة ووقت الدخول والخروج الفعلي (العرض الافتراضي)
+        self.board = DeptBoard(big=True); self.board.clicked.connect(self.detail); self.v.addWidget(self.board, 1)
+        self.bydept.blockSignals(True); self.bydept.setChecked(True); self.bydept.blockSignals(False); self.sc.hide()
         self.status = QLabel(""); self.status.setObjectName("hint"); self.status.setWordWrap(True); self.status.setMinimumWidth(0); self.v.addWidget(self.status)
         self._sec = theme.vis_timer(self, 1000, self._second)            # 100.37.1: والصفحة ظاهرة بس
         self._min = QTimer(self); self._min.timeout.connect(self._minute); self._min.start(60000)
@@ -433,9 +424,13 @@ class LivePage(Page):
         items = L.arrange(self.items, "all" if show == "all" else ("in" if show == "in" else "x"), self.dept.currentData(), self.q.text(), self.sort.currentData() or "state")
         if show == "out":
             items = [i for i in L.arrange(self.items, "all", self.dept.currentData(), self.q.text(), self.sort.currentData() or "state") if i["state"] != "in"]
-        if self.bydept.isChecked():
-            items.sort(key=lambda i: i["dept"])
-        self._shown = items; self.grid.set_items(items, self.bydept.isChecked())
+        by = self.bydept.isChecked(); self._shown = items
+        self.sc.setVisible(not by); self.board.setVisible(by)
+        if by:
+            base = [i for i in self.items if self.dept.currentData() in (None, "", 0) or i["dept_id"] == self.dept.currentData()]
+            self.board.set_items(base, items)
+        else:
+            self.grid.set_items(items)
         n_in = sum(1 for i in self.items if i["state"] == "in")
         for kk, n in (("all", len(self.items)), ("in", n_in), ("out", len(self.items) - n_in)):
             b, text = self.seg[kk]; b.setText("%s · %d" % (T(text), n))
