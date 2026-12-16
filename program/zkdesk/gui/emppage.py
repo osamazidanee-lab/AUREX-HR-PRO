@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QStyledItemDelegate, QCheckBox, QComboBox, QDialo
                                QHeaderView, QLabel, QLineEdit, QListWidget, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
 from PySide6.QtCore import QTimer
 
-from .. import export, zkdevice
+from .. import export, fieldperms, zkdevice
 from ..i18n import T
 from . import theme
 from . import pages as P
@@ -278,21 +278,23 @@ class EmpDetail(QFrame):
         self.v.addWidget(hero)
         self._btn_row(tool_btn("تعديل", pg.on_edit, "edit", "employees.edit", "primary"), tool_btn("البطاقة", pg.on_card, "print", None, "normal"),
                       tool_btn("حذف", pg.on_del, "trash", "employees.delete", "danger"))
-        can_sens, can_sal = pg.can("employees.sensitive"), pg.can("employees.salary")
-        hide = lambda x: x if can_sens else ("••••••" if x else "")
+        lv = fieldperms.for_page(pg)                       # 100.41.0: كل حقل حسب درجته (مخفي ما بينكتب سطره أصلاً)
+        fv = lambda f, x: fieldperms.show(lv, f, x)
         stype = e.get("salary_type")
         sal = ("%.2f / ساعة" % (e.get("hourly_rate") or 0)) if stype == "hourly" else ("%.2f / شهر" % (e.get("base_salary") or 0))
         self._section("العمل", "dept", [("القسم", pg._dn.get(e.get("dept_id"), "")), ("المسمى الوظيفي", e.get("job_title")), ("الوردية", pg._sn.get(e.get("shift_id"), "")),
                                          ("تاريخ التعيين", e.get("hire_date")), ("مكان العمل", e.get("work_location")), ("المدير المباشر", e.get("manager_name"))])
-        self._section("التواصل والهوية", "phone", [("الاسم بالإنجليزي", e.get("name_en")), ("الهاتف", hide(e.get("phone"))), ("واتساب", hide(e.get("whatsapp"))),
-                                                    ("البريد الإلكتروني", hide(e.get("email"))), ("رقم الهوية", hide(e.get("national_id"))), ("العنوان", e.get("address"))])
+        contact = (("الاسم بالإنجليزي", e.get("name_en"), None), ("الهاتف", e.get("phone"), "phone"), ("واتساب", e.get("whatsapp"), "phone"),
+                   ("البريد الإلكتروني", e.get("email"), "email"), ("رقم الهوية", e.get("national_id"), "national_id"), ("العنوان", e.get("address"), "address"))
+        self._section("التواصل والهوية", "phone", [(k, fv(f, x) if f else x) for k, x, f in contact if not f or fieldperms.visible(lv, f)])
         self._section("البصمة والحضور", "finger", [("رقم البصمة", str(e.get("device_uid") or "") or "—"), ("طريقة التحقق", info.get("method") or "—"),
                                                     ("الجهاز الرئيسي", info.get("device") or "بلا بصمة"), ("رقم البطاقة", e.get("card_no")),
                                                     ("آخر بصمة", info.get("last") or "لا توجد بصمات"), ("على جهاز", info.get("last_dev")),
                                                     ("بصمات آخر 30 يوماً", str(info.get("n30", 0)))])
-        if can_sal:
-            self._section("الراتب", "money", [("نوع الراتب", "بالساعة" if stype == "hourly" else "شهري"), ("الأجر", sal),
-                                              ("البدلات", ("%.2f" % e["allowances"]) if e.get("allowances") else "")])
+        money = [x for x in (("نوع الراتب", "بالساعة" if stype == "hourly" else "شهري", "base_salary"), ("الأجر", fv("base_salary", sal), "base_salary"),
+                             ("البدلات", fv("allowances", ("%.2f" % e["allowances"]) if e.get("allowances") else ""), "allowances")) if fieldperms.visible(lv, x[2])]
+        if money:
+            self._section("الراتب", "money", [x[:2] for x in money])
         if e.get("notes"):
             self._section("ملاحظات", "list", [("", e["notes"])])
         self.v.addStretch(); pg.apply_perms()
@@ -641,7 +643,8 @@ class EmployeesPage(Page):
         c = self.__dict__.setdefault("_hays", {})
         k = id(e); h = c.get(k)
         if h is None or h[0] is not e:
-            h = c[k] = (e, " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], e["phone"], e["job_title"], e.get("device_uid"))).lower())
+            ph = e["phone"] if fieldperms.can_view(fieldperms.for_page(self), "phone") else ""     # 100.41.0: ما بندوّر بحقل مش ظاهر
+            h = c[k] = (e, " ".join(str(x or "") for x in (e["code"], e["name_ar"], e["name_en"], ph, e["job_title"], e.get("device_uid"))).lower())
         return h[1]
 
     def _apply_filter(self):
@@ -651,10 +654,12 @@ class EmployeesPage(Page):
                      if (st == "all" or (st == "active") == bool(e["active"])) and (not did or e["dept_id"] == did)
                      and (not q or q in hay(e))
                      and (self._devf is None or self._dev_of(e) == self._devf)]
-        can_sal, can_sens = self.can("employees.salary"), self.can("employees.sensitive")
+        lv = fieldperms.for_page(self)                     # 100.41.0: عمود الهاتف/الراتب حسب درجة الحقل (المخفي بيختفي العمود كله)
+        show_ph, show_sal = fieldperms.visible(lv, "phone"), fieldperms.visible(lv, "base_salary")
+        self.t.setColumnHidden(7, not show_ph); self.t.setColumnHidden(self.COL_SALARY, not show_sal)
         data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._verify_text(e), self._dn.get(e["dept_id"], ""), e["job_title"],
-                 self._sn.get(e["shift_id"], ""), e["phone"] if can_sens else ("••••••" if e["phone"] else ""),
-                 ("—" if not can_sal else (("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]))),
+                 self._sn.get(e["shift_id"], ""), fieldperms.show(lv, "phone", e["phone"]) if show_ph else "",
+                 ("—" if not show_sal else fieldperms.show(lv, "base_salary", ("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]), "—")),
                  "● نشط" if e["active"] else "● معطّل", "") for e in self.rows]
         self.t.blockSignals(True)
         fill(self.t, data, [None] * len(self.rows))
@@ -874,59 +879,77 @@ class EmployeesPage(Page):
             return
         dn = {d["id"]: d["name_ar"] for d in self.repo.departments()}; sn = {s["id"]: s["name"] for s in self.repo.shifts()}
         rows = []
+        lv = fieldperms.for_page(self)                     # 100.41.0: الحقل المخفي ما بينطلع عموده، والمقنّع ••••
+        cols = [(k, h) for k, h in EMP_XLSX_FIELDS if fieldperms.col_level(lv, k) >= fieldperms.MASK]
         for e in self.repo.employees(active_only=False):
             vals = dict(e, dept=dn.get(e.get("dept_id"), ""), shift=sn.get(e.get("shift_id"), ""), active=1 if e.get("active") else 0)
-            rows.append([vals.get(k, "") for k, _ in EMP_XLSX_FIELDS])
-        export_xlsx(self, "كل الموظفين", [h for _, h in EMP_XLSX_FIELDS], rows, "employees_full")
+            rows.append([fieldperms.show_col(lv, k, vals.get(k, "")) for k, _ in cols])
+        export_xlsx(self, "كل الموظفين", [h for _, h in cols], rows, "employees_full")
 
     def on_import_xlsx(self):
         """استيراد Excel (نفس صيغة التصدير الكامل): يحدّث الموظف إن كان رقمه موجوداً، أو يضيفه جديداً."""
-        if not self.need("employees.edit") or not self.need_act("edit"):
+        if not self.need("employees.edit") or not self.need_act("edit") or getattr(self, "_importing", False):
             return
         path, _ = QFileDialog.getOpenFileName(self, T("استيراد Excel"), "", "Excel (*.xlsx)")
         if not path:
             return
-        try:
-            headers, rows = export.from_xlsx(path)
-        except Exception as e:
-            return say(self, "تعذّر فتح الملف: %s" % e, True)
-        hmap = {h.strip(): k for k, h in EMP_XLSX_FIELDS}
-        cols = [hmap.get(h) for h in headers]
-        if "code" not in cols:
-            return say(self, "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel».", True)
-        dept_ids = {d["name_ar"]: d["id"] for d in self.repo.departments()}
-        shift_ids = {s["name"]: s["id"] for s in self.repo.shifts()}
-        have = {e["code"]: e for e in self.repo.employees(active_only=False)}
-        added, updated, failed = 0, 0, []
-        for r in rows:
-            d = {cols[i]: r[i] for i in range(min(len(cols), len(r))) if cols[i]}
-            code = str(d.pop("code", "")).strip()
-            if not code:
-                continue
-            dept_name = d.pop("dept", ""); shift_name = d.pop("shift", "")
-            if dept_name:
-                d["dept_id"] = dept_ids.get(str(dept_name).strip())
-            if shift_name:
-                d["shift_id"] = shift_ids.get(str(shift_name).strip())
-            for num_k in ("base_salary", "hourly_rate"):
-                if d.get(num_k) not in (None, ""):
-                    try:
-                        d[num_k] = float(d[num_k])
-                    except (TypeError, ValueError):
-                        d.pop(num_k, None)
-            if "active" in d:
-                d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
-            d = {k: v for k, v in d.items() if v is not None}
+        self._importing = True
+        repo, by, lv = self.repo, self.username, fieldperms.for_page(self)
+
+        def work():
+            # 100.41.0 (الأداء): قراءة الملف والحفظ بالخلفية وبالدفعات — كان صف صف على خيط الواجهة: 1000 موظف = آلاف
+            # الرحلات للقاعدة (وسطرين لسجل التعديلات لكل حقل) والشاشة مجمّدة دقائق على سيرفر بعيد.
             try:
-                if code in have:
-                    self.repo.update_employee(have[code]["id"], **d); updated += 1
-                else:
-                    have[code] = {"id": self.repo.add_employee(code=code, **d)}; added += 1
+                headers, rows = export.from_xlsx(path)
             except Exception as e:
-                failed.append("%s: %s" % (code, e))
-        self.log("استيراد Excel للموظفين (إضافة %d، تحديث %d، فشل %d)" % (added, updated, len(failed)))
-        self.refresh()
-        msg = "تم: إضافة %d موظف، تحديث %d موظف." % (added, updated)
-        if failed:
-            msg += "\n\nتعذّر استيراد %d صف:\n%s" % (len(failed), "\n".join(failed[:10]))
-        say(self, msg, bool(failed))
+                return "تعذّر فتح الملف: %s" % e
+            hmap = {h.strip(): k for k, h in EMP_XLSX_FIELDS}
+            cols = [hmap.get(h) for h in headers]
+            if "code" not in cols:
+                return "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel»."
+            dept_ids = {d["name_ar"]: d["id"] for d in repo.departments()}
+            shift_ids = {s["name"]: s["id"] for s in repo.shifts()}
+            parsed = {}                                     # الرقم ← التعديلات (صف مكرر بنفس الرقم: الأحدث فوق الأقدم، متل قبل)
+            for r in rows:
+                d = {cols[i]: r[i] for i in range(min(len(cols), len(r))) if cols[i]}
+                code = str(d.pop("code", "")).strip()
+                if not code:
+                    continue
+                dept_name = d.pop("dept", ""); shift_name = d.pop("shift", "")
+                if dept_name:
+                    d["dept_id"] = dept_ids.get(str(dept_name).strip())
+                if shift_name:
+                    d["shift_id"] = shift_ids.get(str(shift_name).strip())
+                for num_k in ("base_salary", "hourly_rate"):
+                    if d.get(num_k) not in (None, ""):
+                        try:
+                            d[num_k] = float(d[num_k])
+                        except (TypeError, ValueError):
+                            d.pop(num_k, None)
+                if "active" in d:
+                    d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
+                d = {k: v for k, v in d.items() if v is not None and v != fieldperms.MASKED}
+                d = fieldperms.editable(lv, d)              # 100.41.0: الحقل اللي ما بيعدّله ما بينكتب من الملف
+                parsed.setdefault(code, {}).update(d)
+            have = {e["code"]: e for e in repo.employees(active_only=False)}
+            upd = [(have[c], d) for c, d in parsed.items() if c in have]
+            bad = dict(repo.update_employees([(e["id"], d) for e, d in upd]))
+            ok = [(e, d) for e, d in upd if e["id"] not in bad]
+            repo.log_emp_edits(ok, by, "استيراد Excel")
+            added, fails = repo.add_employees([dict(d, code=c) for c, d in parsed.items() if c not in have], by)
+            failed = ["%s: %s" % (e.get("code"), bad[e["id"]]) for e, _d in upd if e["id"] in bad]
+            failed += ["%s: %s" % (c, err) for c, err in fails]
+            return len(added), len(ok), failed
+
+        def done(res, err):
+            self._importing = False
+            if err is not None or isinstance(res, str):
+                return say(self, res if isinstance(res, str) else "تعذّر الاستيراد: %s" % err, True)
+            added, updated, failed = res
+            self.log("استيراد Excel للموظفين (إضافة %d، تحديث %d، فشل %d)" % (added, updated, len(failed)))
+            self.refresh()
+            msg = "تم: إضافة %d موظف، تحديث %d موظف." % (added, updated)
+            if failed:
+                msg += "\n\nتعذّر استيراد %d صف:\n%s" % (len(failed), "\n".join(failed[:10]))
+            say(self, msg, bool(failed))
+        run_bg(self, work, done)

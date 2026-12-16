@@ -83,7 +83,7 @@ def test_section_permissions():
     only = perms.parse({"perms": "", "perms_x": "sec.liveboard"})                                              # قسم واحد فقط بلا الصلاحية الأم
     assert perms.can_section(only, "liveboard") and not perms.can_section(only, "reports") and perms.page_can(only, "liveboard", "reports")
     assert not perms.page_can(only, "reports", "reports") and perms.can_section(set(), "guide")
-    assert set(gui.SECTIONS) - set(perms.FREE_SECTIONS) <= set(perms.SECTION_BASE)
+    assert set(gui.SECTIONS) - set(perms.FREE_SECTIONS) - set(gui.ADMIN_ONLY_SECTIONS) <= set(perms.SECTION_BASE)   # 100.42.0: الكاميرات لمدير النظام بس (ما بتنعطى)
 
 
 def test_live_page_gui(qapp=None):

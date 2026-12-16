@@ -4,12 +4,14 @@
 • صف سفلي: بانتظار قرارك، إجراءات سريعة (أيقونات)، الأمان والشبكة، أجهزة البصمة مع عدّاد «السحب التالي» وزر «سحب الآن».
 البيانات من liveboard.snapshot و homefeed.collect (خيط خلفي)؛ هنا عرض فقط، وكل نص عبر T() للغتين، وألوان الوضع الليلي."""
 
+import time
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
+from .. import fieldperms as FP
 from ..i18n import T
 from . import design2, fonts, theme
 
@@ -560,7 +562,7 @@ class MiniCard(Card):
             if tint:
                 b.setStyleSheet("color:%s;font-weight:800" % tint)
             h.addWidget(a, 1); h.addWidget(b); self.rows.addWidget(f)
-        if not rows:
+        if not rows and getattr(self, "max_rows", 3):
             e = ElideLabel(T(empty)); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.rows.addWidget(e)
 
     def add_btn(self, text, target, solid=True):
@@ -631,7 +633,7 @@ class DutyTip(QWidget):
         super().__init__(parent, Qt.ToolTip | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
         self.setAttribute(Qt.WA_TranslucentBackground); self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_TransparentForMouseEvents); self.setProperty("royal_fixed", True)
-        self.item, self.rtl = None, True; self.setFixedSize(self.W, self.H)
+        self.item, self.rtl = None, True; self.setFixedSize(self.W, self.H); self.name_fmt = "short"
         self.tick = QTimer(self); self.tick.setInterval(1000); self.tick.timeout.connect(self.update)
 
     def show_for(self, item, card_global, rtl, now=None):
@@ -696,13 +698,15 @@ class DutyTip(QWidget):
         av = QRectF(X(pad, 50), 16, 50, 50)
         ag = QLinearGradient(av.topLeft(), av.bottomRight()); ag.setColorAt(0, QColor("#FFF4D6")); ag.setColorAt(1, QColor("#F3D38B"))
         p.setPen(QPen(QColor("#E9C46A"), 2)); p.setBrush(ag); p.drawEllipse(av)
-        p.setPen(QColor(NAVY)); p.setFont(_f(16)); p.drawText(av, Qt.AlignCenter, " ".join(w[:1] for w in str(i.get("name") or "").split()[:2]) or "؟")
+        p.setPen(QColor(NAVY)); p.setFont(_f(16)); p.drawText(av, Qt.AlignCenter, initials(i.get("name")))
         if state == "left":
             st, sc = T("غادر"), "#F5A524"
         elif over:
             st, sc = T("تجاوز الساعات الشهرية"), "#FF4D5E"
         elif done:
             st, sc = T("أكمل يومه"), "#3DDC84"
+        elif state in ("none", "leave", "off"):                             # 100.41.0: الغايب ما يطلع «على رأس العمل»
+            st, sc = {"none": (T("لم يبصم"), "#FF4D5E"), "leave": (T("إجازة"), "#8FB0FF"), "off": (T("عطلة / راحة"), "#9FB0D4")}[state]
         else:
             st, sc = T("على رأس العمل"), "#3DDC84"
         p.setFont(_f(12)); sw = p.fontMetrics().horizontalAdvance(st) + 34; pill = QRectF(X(W - pad - sw, sw), 28, sw, 28)
@@ -711,7 +715,7 @@ class DutyTip(QWidget):
         p.setPen(QColor(sc)); p.drawText(pill.adjusted(8 if rtl else 24, 0, -24 if rtl else -8, 0), Qt.AlignCenter, st)
         nx = pad + 50 + 12; nw = W - nx - pad - sw - 10
         p.setPen(QColor("#FFFFFF")); p.setFont(_f(19)); fm = p.fontMetrics()
-        p.drawText(QRectF(X(nx, nw), 15, nw, 28), a_start, fm.elidedText(str(i.get("name") or ""), Qt.ElideRight, int(nw)))
+        p.drawText(QRectF(X(nx, nw), 15, nw, 28), a_start, fm.elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(nw)))
         p.setPen(QColor("#9FB0D4")); p.setFont(_f(12.5, False))
         p.drawText(QRectF(X(nx, nw), 44, nw, 20), a_start, "%s · %s" % (T(i.get("dept") or ""), i.get("code") or ""))
         # الساعة
@@ -809,7 +813,7 @@ class DutyTip(QWidget):
             p.setPen(QColor("#FFD27A")); p.setFont(_f(12.5)); p.drawText(QRectF(c.x() - 80, c.y() + 42, 160, 20), Qt.AlignCenter, T("غادر"))
 
 
-from .deptduty import DeptBoard, short_name  # noqa: E402  (100.39.0: مصدر واحد لاختصار الاسم)
+from .deptduty import DeptBoard, fmt_name, initials, short_name  # noqa: E402,F401  (100.39.0: مصدر واحد لاختصار الاسم)
 
 
 class DutyShowGrid(DutyGrid):
@@ -820,6 +824,7 @@ class DutyShowGrid(DutyGrid):
 
     def __init__(self):
         super().__init__(); self.page, self.paused = 0, False; self.t0 = None; self.compact = True
+        self.name_fmt, self.hover_pause, self._hpause, self.blink, self.flash = "short", False, False, False, {}   # 100.41.0: من الإعدادات
         self.setMinimumHeight(104)                                   # 100.31.0: يأخذ مقاس الشاشة تلقائياً بلا تمرير
         # 100.37.0: مؤقّت واحد فقط (كان ينعمل مؤقّت جديد مع كل تغيير حجم، وتضل القديمة شغّالة)، والرسم السريع
         # وقت قلب الصفحة بس — باقي الوقت العدّاد بيتحدّث كل ثانية من مؤقّت DutyGrid (كان 25 رسمة بالثانية دايماً).
@@ -926,6 +931,12 @@ class DutyShowGrid(DutyGrid):
                 continue
             try:
                 (self._mini if getattr(self, "compact", False) else self._card)(p, k, r, self.items[idx], f, now, rtl, L)
+                if self.blink and f == 0 and self.flash:
+                    t = self.flash.get(self.items[idx].get("id"))
+                    if t is not None and time.monotonic() - t < 8.0:
+                        import math
+                        pth = QPainterPath(); pth.addRoundedRect(r.adjusted(-1, -1, 1, 1), 13, 13)
+                        p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 224, 138, int(110 + 110 * abs(math.sin(time.monotonic() * 3)))), 2.4)); p.drawPath(pth)
             except Exception:                                            # 100.31.2: بطاقة ببيانات ناقصة لا تُخفي باقي البطاقات
                 p.restore() if p.isActive() else None
         p.end()
@@ -941,6 +952,7 @@ class DutyShowGrid(DutyGrid):
             return
         if tip is None:
             tip = self._tipw = DutyTip(self.window())
+        tip.name_fmt = self.name_fmt
         r = self._rects[self._hover]; tl = self.mapToGlobal(r.topLeft().toPoint())
         key = (id(self.items[j]), tl.x(), tl.y(), rtl)
         if key != getattr(self, "_tipkey", None) or not tip.isVisible():
@@ -948,7 +960,14 @@ class DutyShowGrid(DutyGrid):
         else:
             tip.item = self.items[j]
 
+    def enterEvent(self, e):
+        if self.hover_pause and not self.paused:                         # 100.41.0: «توقف التقليب لما يكون الماوس فوقها»
+            self.paused = self._hpause = True
+        super().enterEvent(e)
+
     def leaveEvent(self, e):
+        if self._hpause:
+            self._hpause = False; self.paused = False; self.go(0)
         super().leaveEvent(e); self._sync_tip(self.layoutDirection() == Qt.RightToLeft)
 
     @staticmethod
@@ -972,11 +991,11 @@ class DutyShowGrid(DutyGrid):
         p.setPen(QPen(k_, 2.6, Qt.SolidLine, Qt.RoundCap)); p.drawArc(ar.adjusted(1.3, 1.3, -1.3, -1.3), 90 * 16, -int(pct * 360 * 16))
         blink = over and int(now.timestamp() * 2.2) % 2 == 0
         p.setPen(Qt.NoPen); p.setBrush(QColor("#FF4D5E") if blink else QColor("#FFE3E6" if over else "#E6FFF0" if done else "#FFF4D6")); p.drawEllipse(ar.adjusted(4.5, 4.5, -4.5, -4.5))
-        p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(9.5)); sn = short_name(i.get("name")).split(); p.drawText(ar, Qt.AlignCenter, " ".join(x[:1] for x in (sn[:1] + sn[-1:] if len(sn) > 1 else sn)) or "؟")
+        p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(9.5)); p.drawText(ar, Qt.AlignCenter, initials(i.get("name")))
         p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 1.6)); p.drawEllipse(QPointF(ar.left() + 4, ar.bottom() - 4), 4, 4)
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         tx = QRectF(r.left() + 8, r.top() + 6, r.width() - av - 22, 18) if rtl else QRectF(ar.right() + 6, r.top() + 6, r.width() - av - 22, 18)
-        p.setPen(QColor("#FFFFFF")); p.setFont(_f(12.5)); p.drawText(tx, al, p.fontMetrics().elidedText(short_name(i.get("name")), Qt.ElideRight, int(tx.width())))
+        p.setPen(QColor("#FFFFFF")); p.setFont(_f(12.5)); p.drawText(tx, al, p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width())))
         first = i.get("first"); line = ""
         if first is not None:
             ar_ = " ← " if rtl else " → "                                  # السهم باتجاه القراءة
@@ -1026,13 +1045,13 @@ class DutyShowGrid(DutyGrid):
             ig.setColorAt(0, QColor("#FF4D5E" if blink else {True: "#FFE3E6"}.get(bool(over), "#E6FFF0" if done else "#FFF4D6")))
             ig.setColorAt(1, QColor("#FF4D5E" if blink else ("#FFB0B8" if over else "#9FF0C2" if done else "#F3D38B")))
             p.setPen(Qt.NoPen); p.setBrush(ig); p.drawEllipse(ar.adjusted(5.5, 5.5, -5.5, -5.5))
-            ini = " ".join(w[:1] for w in str(i.get("name") or "").split()[:2]) or "؟"
+            ini = initials(i.get("name"))
             p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(11)); p.drawText(ar, Qt.AlignCenter, ini)
             p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 2))
             dot = QPointF(ar.left() + 5, ar.bottom() - 5); p.drawEllipse(dot, 5, 5)
             al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
             tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0) if rtl else QRectF(r.left() + pad + av + 8, 0, r.width() - 2 * pad - av - 8, 0)
-            p.setPen(QColor("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(str(i.get("name") or ""), Qt.ElideRight, int(tx.width()))
+            p.setPen(QColor("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width()))
             p.drawText(QRectF(tx.x(), ay + 2, tx.width(), 18), al, nm)
             p.setPen(QColor("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
             tag = T("⚠ إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
@@ -1131,10 +1150,15 @@ class DutyShow(QFrame):
     """«المداومون الآن» — اللوحة الكحلية بإطار ذهبي (نفس واجهة DutyCard: fill، set_mode، grid، open_board)."""
     open_board = Signal()
     view_changed = Signal(str)
+    emp_clicked = Signal(object)                  # 100.41.0: كبسة على موظف (النافذة الرئيسية تفتح بطاقته أو ملفه حسب الإعداد)
+    camera_clicked = Signal(object)               # 100.42.0: زر «مباشر» برأس قسم ← {id, name, now, total}
 
     def __init__(self):
         super().__init__(); self.setObjectName("dutyshow"); self.setProperty("royal_fixed", True); self.setStyleSheet(SHOW_QSS)
         self.mode = "in"; self.all = []; self.view = "dept"
+        from .. import uiprefs
+        self.opts = uiprefs.normalize_duty({}); self.dept_sel = None; self.boards = {}; self.flash = {}; self._seen = {}
+        self.photo_src = None; self.photos = {}; self._photo_at = 0.0
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
         h = QHBoxLayout(); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
@@ -1157,10 +1181,17 @@ class DutyShow(QFrame):
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
         self.tabs["in"][0].setChecked(True); h.addStretch()
         v.addLayout(h)
-        self.grid = DutyShowGrid(); self.grid.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.grid, 1)
-        self.board = DeptBoard(); self.board.clicked.connect(lambda _i: self.open_board.emit()); v.addWidget(self.board, 1)
-        f = QHBoxLayout(); f.setSpacing(10)
-        self.pg = QLabel(""); self.pg.setObjectName("showpage"); f.addWidget(self.pg)
+        from .dutymodes import DeptStrip                                       # 100.41.0: شريط الأقسام (من الإعدادات، مطفي افتراضياً)
+        self.strip = DeptStrip(); self.strip.picked.connect(self._pick_dept); self.strip.hide(); v.addWidget(self.strip)
+        self.grid = DutyShowGrid(); self.grid.clicked.connect(self._click); v.addWidget(self.grid, 1)
+        self.board = DeptBoard(); self.board.clicked.connect(self._click); v.addWidget(self.board, 1)
+        self.cams = {}; self.board.cam_clicked.connect(self.camera_clicked)      # 100.42.0
+        self.grid.flash = self.board.flash = self.flash
+        self._v = v
+        # 100.41.0 فحص الواجهة: سطر الملاحظة تحت اللوحة بحاوية لحاله — بيختفي لما المكان ما بيكفّي (كان ينكتب فوق بطاقات
+        # الموظفين مع شريط الأقسام أو بوضع تعديل الشاشة)، والنص الطويل بيتختصر بـ«…» بدل ما يطلع برّا الحافة.
+        self.footw = QWidget(); self.footw.setObjectName("showfootw"); f = QHBoxLayout(self.footw); f.setContentsMargins(0, 0, 0, 0); f.setSpacing(10)
+        self.pg = ElideLabel(""); self.pg.setObjectName("showpage"); self.pg.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); f.addWidget(self.pg, 1)
         self.foot = _ShowFoot(self.grid); f.addWidget(self.foot, 1)
         self.b_size = QPushButton("▦"); self.b_size.setObjectName("showctl"); self.b_size.setCursor(Qt.PointingHandCursor); self.b_size.setToolTip(T("بطاقات صغيرة / كبيرة"))
         self.b_size.clicked.connect(self._toggle_size); f.addWidget(self.b_size)
@@ -1168,22 +1199,131 @@ class DutyShow(QFrame):
         for b, tip in ((self.b_prev, "السابق"), (self.b_pause, "إيقاف مؤقت"), (self.b_next, "التالي")):   # 100.31.3: «السابق» أولاً فيأتي على اليسار بالإنجليزي وعلى اليمين بالعربي
             b.setObjectName("showctl"); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip)); f.addWidget(b)
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
-        v.addLayout(f)
+        v.addWidget(self.footw); self._tight = None
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
-        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل قسم يتقلّب لحاله إذا زاد عن خاناته")) if self.view == "dept" else None)
+        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل قسم يتقلّب لحاله إذا زاد عن خاناته")) if (self.view == "dept" and self._dmode() == "classic") else None)
         self.set_view("dept")
 
+    # ---------------------------------------------------------- 100.41.0: طرق العرض والخيارات
+    def _dmode(self):
+        return self.opts.get("mode", "classic")
+
+    def mode_board(self, key=None):
+        """لوحة طريقة العرض (تُبنى عند أول استعمال). classic = لوحة الأقسام الأصلية نفسها."""
+        key = key or self._dmode()
+        if key == "classic":
+            return self.board
+        b = self.boards.get(key)
+        if b is None:
+            from . import dutymodes
+            b = self.boards[key] = dutymodes.MODES[key](); b.hide(); b.flash = self.flash; b.photos = self.photos
+            b.clicked.connect(self._click); b.summary.connect(lambda t, k=key: self._summary(k, t))
+            b.cams = self.cams; b.cam_clicked.connect(self.camera_clicked)
+            self._v.insertWidget(self._v.indexOf(self.board) + 1, b, 1); self._opts_to(b)
+        return b
+
+    def _summary(self, key, text):
+        if self.view == "dept" and self._dmode() == key:
+            hint = getattr(self.boards.get(key), "hint", "")
+            self.pg.setText(text + ((" · " + T(hint)) if hint else ""))
+
+    def _opts_to(self, b):
+        from functools import partial
+        from .dutymodes import arrange_groups
+        b.opts = self.opts; new = b is not self.board
+        dflt = all(self.opts.get(k) == v for k, v in (("depts", []), ("left", "dim"), ("sort", "hours"), ("empty", "grey"), ("order", "total")))
+        b.arrange = None if (dflt and not new) else partial(arrange_groups, opts=self.opts, new=new)
+
+    def set_opts(self, opts):
+        """يطبّق خيارات «المداومون الآن» فوراً (من الإعدادات أو من تخطيط المستخدم)."""
+        from .. import uiprefs
+        self.opts = uiprefs.normalize_duty(opts)
+        for b in [self.board] + list(self.boards.values()):
+            self._opts_to(b)
+        g = self.grid; g.name_fmt = self.opts["name"]; g.hover_pause = self.opts["hover_pause"]; g.blink = self.opts["blink"]
+        if not self.opts["strip"] and self.dept_sel is not None:
+            self.dept_sel = None
+        self.strip.setVisible(bool(self.opts["strip"]))
+        from .. import uiprefs as U
+        names = dict((k, t) for k, t, _d in U.DUTY_MODES)
+        if self._dmode() != "classic":
+            self.show_sub.setText(T("العاملون الآن") + " · " + T("طريقة العرض: %s") % T(names[self._dmode()]))
+        self._want_photos()
+        self.set_view(self.view)
+
+    def set_photo_source(self, fn):
+        """fn() ← {id: صورة Base64}، تُقرأ بخيط خلفي لما يختار المستخدم «صورة الموظف»."""
+        self.photo_src = fn; self._want_photos()
+
+    def _want_photos(self):
+        if self.opts.get("avatar") != "photo" or self.photo_src is None or time.monotonic() - self._photo_at < 600:
+            return
+        self._photo_at = time.monotonic(); src = self.photo_src
+
+        def work():
+            import base64
+            from PySide6.QtGui import QImage
+            out = {}
+            for k, b64 in (src() or {}).items():
+                if not b64:
+                    continue
+                img = QImage()
+                if img.loadFromData(base64.b64decode(b64)):
+                    out[k] = img.scaled(72, 72, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            return out
+
+        def done(res, err):
+            if err or not res:
+                return
+            from PySide6.QtGui import QPixmap
+            self.photos.clear(); self.photos.update({k: QPixmap.fromImage(v) for k, v in res.items()})
+            for b in self.boards.values():
+                b.update()
+        from .pages import run_bg
+        run_bg(self, work, done)
+
+    def set_cameras(self, info):
+        """100.42.0: {رقم القسم: {"n", "on"}} — فاضي = ما في أزرار كاميرا (المستخدم مش مسموح له أو ما في كاميرات)."""
+        self.cams = dict(info or {})
+        for b in [self.board] + list(self.boards.values()):
+            b.cams = self.cams; b.update()
+
+    def _click(self, item):
+        if self.opts.get("click") == "board":
+            self.open_board.emit()
+        else:
+            self.emp_clicked.emit(item)
+
+    def _pick_dept(self, name):
+        self.dept_sel = name; self._apply()
+
     def set_view(self, view, user=False):
-        """all = الشبكة المتقلّبة القديمة، dept = أعمدة الأقسام."""
+        """all = الشبكة المتقلّبة القديمة، dept = أعمدة الأقسام (أو طريقة العرض المختارة من الإعدادات)."""
         self.view = view if view in ("all", "dept") else "dept"; dept = self.view == "dept"
         for k, b in self.views.items():
             b.setChecked(k == self.view)
-        self.grid.setVisible(not dept); self.board.setVisible(dept)
+        cur = self.mode_board() if dept else None
+        self.grid.setVisible(not dept)
+        for b in [self.board] + list(self.boards.values()):
+            b.setVisible(b is cur)
         for w in (self.foot, self.b_size, self.b_next, self.b_pause, self.b_prev):
             w.setVisible(not dept)
+        self._fit_foot()
         self._apply()
         if user:
             self.view_changed.emit(self.view)
+
+    def resizeEvent(self, e):
+        super().resizeEvent(e); self._fit_foot()
+
+    def _fit_foot(self):
+        """بعرض الأقسام: لو مجموع الأجزاء (مع سطر الملاحظة) أطول من اللوحة، الملاحظة بتختفي والمسافات بتصغر شوي."""
+        v = self._v; dept = self.view == "dept"
+        v.setSpacing(10); v.setContentsMargins(18, 14, 18, 12); self.footw.setVisible(True); v.invalidate()
+        tight = dept and v.minimumSize().height() > self.height()
+        if tight:
+            v.setSpacing(6); v.setContentsMargins(18, 10, 18, 8); self.footw.setVisible(False)
+        self._tight = tight
 
     def _toggle_size(self):
         g = self.grid; g.compact = not g.compact; g.page = 0; g.resizeEvent(None) if False else g.resize(g.size() + __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.resize(g.size() - __import__("PySide6.QtCore", fromlist=["QSize"]).QSize(0, 1)); g.update()
@@ -1206,25 +1346,39 @@ class DutyShow(QFrame):
         self._apply()
 
     def fill(self, items):
-        self.all = list(items or []); self._apply()
+        self.all = list(items or [])
+        from .dutymodes import new_flashes
+        self._seen, fresh = new_flashes(self._seen, self.all)
+        t = time.monotonic()
+        for k in fresh:
+            self.flash[k] = t
+        for k in [k for k, v in self.flash.items() if t - v > 30]:
+            self.flash.pop(k, None)
+        self._apply()
 
     def _apply(self):
         from .. import liveboard as L
-        ins = [i for i in self.all if i.get("state") == "in"]
-        pick = {"in": ins, "done": [i for i in self.all if i.get("day_done")], "over": [i for i in self.all if i.get("month_over")],
-                "left": [i for i in self.all if i.get("state") == "left"], "late": [i for i in self.all if i.get("late")],
-                "none": [i for i in self.all if i.get("state") == "none"], "leave": [i for i in self.all if i.get("state") == "leave"]}
+        if self.opts.get("strip"):
+            from .dutymodes import strip_counts
+            self.strip.set_rows(strip_counts(self.all, self.opts), self.dept_sel)
+        base = self.all if self.dept_sel is None else [i for i in self.all if (i.get("dept") or T("بلا قسم")) == self.dept_sel]
+        ins = [i for i in base if i.get("state") == "in"]
+        pick = {"in": ins, "done": [i for i in base if i.get("day_done")], "over": [i for i in base if i.get("month_over")],
+                "left": [i for i in base if i.get("state") == "left"], "late": [i for i in base if i.get("late")],
+                "none": [i for i in base if i.get("state") == "none"], "leave": [i for i in base if i.get("state") == "leave"]}
         if self.mode == "all":
-            shown = L.arrange(self.all, "all", sort="state")
+            shown = L.arrange(base, "all", sort="state")
         else:
             shown = sorted(pick[self.mode], key=lambda i: -L.live_seconds(i))
-        cnt = dict((k, len(v)) for k, v in pick.items()); cnt["all"] = len(self.all)
+        cnt = dict((k, len(v)) for k, v in pick.items()); cnt["all"] = len(base)
         for kk, (b, t) in self.tabs.items():
             b.setText("%s  %d" % (T(t), cnt[kk]))
         if self.view == "dept":
             # «الموجودون الآن» بعرض الأقسام يُبقي من غادر باهتاً بجانب زملائه (وقت خروجه الفعلي ظاهر)
-            self.board.set_items(self.all, (ins + pick["left"]) if self.mode == "in" else shown)
+            self.mode_board().set_items(base, (ins + pick["left"]) if self.mode == "in" else shown)
         else:
+            if self.opts.get("left") == "hide":
+                shown = [i for i in shown if i.get("state") != "left"]
             self.grid.page = 0; self.grid.set_items(shown)
 
 
@@ -1413,7 +1567,7 @@ class OvertimeCard(Card):
     def fill(self, items):
         over = [i for i in items if i.get("month_over")]
         cost = sum(float(i.get("over_cost") or 0) for i in over); hrs = sum(float(i.get("over_hours") or 0) for i in over)
-        self.big.setText("{:,.0f}".format(cost)); self.big.setStyleSheet("font-size:30px;color:%s" % ("#D92C40" if over else _ink()))
+        self.big.setText(FP.agg(getattr(self, "lv", None), "ot_pay", "{:,.0f}".format(cost), "—"));   # 100.41.0: = «أجر الإضافي» self.big.setStyleSheet("font-size:30px;color:%s" % ("#D92C40" if over else _ink()))
         self.sub2.setText(T("%s ساعة · %d موظف تجاوز الشهر") % (fmt_hm(hrs), len(over)))
 
 
@@ -1587,6 +1741,8 @@ class HomeBody2(QWidget):
 
     def __init__(self, logo=None):
         super().__init__(); v = self.v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14)
+        from .homeboard import ShortcutBar                     # 100.41.0: أيقونات الاختصار (مخفية حتى يضيف المستخدم أيقونة)
+        self.shortcuts = ShortcutBar(); v.addWidget(self.shortcuts); self.win = None
         self.devices = DevicesCard(); self.strip = AlertStrip(self.devices); v.addWidget(self.strip)
         mid = self.mid = QHBoxLayout(); mid.setSpacing(14)
         self.duty = DutyShow(); mid.addWidget(self.duty, 1)
@@ -1628,16 +1784,33 @@ class HomeBody2(QWidget):
         from .. import uiprefs
         self._prefs = p; specs = {c["id"]: c for c in p.get("custom", [])}
         from .. import homecustom
-        for cid in [k for k in self.custom if k not in specs or self.custom[k].spec != homecustom.clean(specs[k])]:
+        def same(w, spec):
+            if spec.get("wkey"):                                # 100.41.0: أداة من «معرض الأدوات»
+                return getattr(w, "spec", {}).get("wkey") == spec["wkey"] and w.spec.get("title") == spec.get("title") and w.spec.get("color") == spec.get("color")
+            return isinstance(w, CustomCard) and w.spec == homecustom.clean(spec)
+        for cid in [k for k in self.custom if k not in specs or not same(self.custom[k], specs[k])]:
             w = self.custom.pop(cid); self.cards.pop(cid, None); w.setParent(None); w.deleteLater()
         for cid, spec in specs.items():
             if cid not in self.custom:
-                w = CustomCard(spec); self.custom[cid] = self.cards[cid] = w
+                if spec.get("wkey"):
+                    from .homeboard import GalleryCard
+                    w = GalleryCard(spec, self.win); w.approve.connect(lambda rid: getattr(self.win, "approve_ot", lambda r: None)(rid))
+                else:
+                    w = CustomCard(spec)
+                self.custom[cid] = self.cards[cid] = w
                 if self._edit_cb:
                     self._watch(w)
                 if self._data:
                     w.feed(self._data[1], self._data[0], True)
         vis = {k: bool(c.get("vis", True)) for k, c in p["cards"].items()}; vis.update({cid: bool(c.get("vis", True)) for cid, c in specs.items()}); vis["duty"] = True
+        # 100.41.0: «المداومون الآن» يتكبّر/يتصغّر (عرض العمود الجانبي) وينتقل للطرف الآخر — بلا لمس داخله
+        side_w = {"XL": (320, 400), "L": (400, 470), "M": (470, 560), "S": (560, 660)}.get(p["cards"].get("duty", {}).get("size", "XL"), (320, 400))
+        self.side.setMinimumWidth(side_w[0]); self.side.setMaximumWidth(side_w[1])
+        first = self.duty if p.get("duty_side", "end") == "end" else self.side
+        if self.mid.itemAt(0) is not None and self.mid.itemAt(0).widget() is not first:
+            self.mid.removeWidget(self.duty); self.mid.removeWidget(self.side)
+            self.mid.addWidget(first, 1 if first is self.duty else 0); other = self.side if first is self.duty else self.duty
+            self.mid.addWidget(other, 1 if other is self.duty else 0)
         size = {k: c.get("size", "M") for k, c in p["cards"].items()}; size.update({cid: c.get("size", "M") for cid, c in specs.items()})
         self.hidden = {k for k, on in vis.items() if not on}
         for row, lay in (("strip", self.strip.layout()), ("side", self.col), ("bottom", self.bot)):
@@ -1647,7 +1820,7 @@ class HomeBody2(QWidget):
                 if w is None:
                     continue
                 lay.removeWidget(w); lay.addWidget(w, uiprefs.STRETCH.get(size.get(k, "M"), 3))
-                if k not in self.hidden:
+                if k not in self.hidden and not (k == "backup" and (self.width() or self.window().width()) < 1480):   # النسخ الاحتياطي يختفي بالشاشات الأضيق
                     shown += 1
                     if shown > self.row_max(row):
                         self.hidden.add(k)
@@ -1667,8 +1840,13 @@ class HomeBody2(QWidget):
         if sb is not None:
             sb.setText(T("العاملون الآن") + (" · " + T("بدون تقليب") if per <= 0 else ""))
         if self.duty.view != p.get("duty_view", "dept"):
-            self.duty.set_view(p.get("duty_view", "dept"))
+            self.duty.view = p.get("duty_view", "dept")
+        self.duty.set_opts(p.get("duty"))                                  # 100.41.0: طريقة العرض وخياراتها (ويطبّق العرض)
         self.fit(self._avail or self.height()); QTimer.singleShot(0, self._place_sel)
+
+    def side_order(self):
+        from .. import uiprefs
+        return uiprefs.row_order(self._prefs, "side") if self._prefs is not None else ["ratio", "week"]
 
     def _enforce(self):
         for k in ("missing", "requests", "absent", "devices"):
@@ -1678,10 +1856,17 @@ class HomeBody2(QWidget):
             if w is not None:
                 w.setVisible(False)
         for k, w in self.custom.items():
-            on = k not in self.hidden and (self._avail >= 730 if self.row_of(k) == "bottom" else self._avail >= 620)
+            row = self.row_of(k)
+            on = k not in self.hidden and (self._avail >= 730 if row == "bottom" else (self._avail >= 430 if row == "strip" else self._avail >= 420))
             w.setVisible(on)
             if on and not w._at and self._data:               # ظهرت لأول مرة (كانت مخفية): تُحسب الآن من آخر تغذية
                 w.feed(self._data[1], self._data[0], True)
+        # 100.41.0: العمود الجانبي يعرض أول بطاقة/بطاقتين ظاهرتين بترتيب المستخدم (بطاقة واحدة على الشاشات القصيرة)
+        side_order = [k for k in self.side_order() if k not in self.hidden and k in self.cards]
+        room = 0 if self._avail < 420 else (1 if self._avail < 620 else self.row_max("side"))
+        if any(self.row_of(k) == "side" for k in self.custom) or bool(self._prefs and self._prefs.get("order", {}).get("side")):
+            for n, k in enumerate(side_order):
+                self.cards[k].setVisible(n < room)
         side_keys = [k for k in self.cards if self.row_of(k) == "side"]
         if all(k in self.hidden for k in side_keys):
             self.side.setVisible(False)
@@ -1744,10 +1929,14 @@ class HomeBody2(QWidget):
     def fit(self, avail):
         """100.31.0 — الرئيسية على مقاس الشاشة دائماً بلا تمرير: الشاشات القصيرة تُخفي ما يمكن الوصول له من مكان آخر
         (الصف السفلي ثم نسبة الحضور) وتصغّر أسطر بطاقات التنبيه، والمداومون الآن يأخذون الباقي بعدد صفوف مناسب."""
-        avail = self._avail = int(avail)
-        rows = 3 if avail >= 900 else (2 if avail >= 760 else 1)
+        sc = self.shortcuts                                    # 100.41.0: صف الأيقونات (إن وُجد) ياخذ من مساحة «المداومون الآن» فقط
+        bar = (sc.height() + self.v.spacing()) if sc.isVisibleTo(self) else 0
+        squeeze = bool(bar) and 430 <= int(avail) and int(avail) - bar < 430   # شاشة قصيرة: بطاقات التنبيه بلا أسطر (يبقى الرقم والأزرار)
+        avail = int(avail) - bar if not squeeze else 430
+        self._avail = avail
+        rows = 0 if squeeze else (3 if avail >= 900 else (2 if avail >= 760 else 1))
         for c in (self.strip.missing, self.strip.requests, self.strip.absent, self.strip.backup):
-            c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else 96)
+            c.max_rows = rows; c.subline.setVisible(avail >= 760); c.setMinimumHeight(120 if avail >= 760 else (96 if rows else 80))
         self.devices.max_rows = rows; self.devices.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.devices.setMinimumWidth(150)
         if getattr(self, "_last_fit", None) != rows:
             self._last_fit = rows; self.strip.refill()
@@ -1770,10 +1959,12 @@ class HomeBody2(QWidget):
         for w in self.custom.values():
             if w.isVisible():                                # البطاقة المخفية لا تُحسب أبداً
                 w.feed(items, feed)
+        from .. import homeboards
+        self.shortcuts.set_counts(homeboards.badge_counts(feed, items))
         self.duty.fill(items); self.ratio.fill(items); self.week.fill(feed.get("week")); self.pending.fill(pending, can)
         self.security.fill(feed.get("security")); self.security.set_health(list(health or []))
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
-        self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.fill(items); self.coverage.fill(items)
+        self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.lv = FP.of(getattr(self.win, "repo", None)); self.overtime.fill(items); self.coverage.fill(items)
         ok = not health
         self.secline.setText(("🛡 " + T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else ("⚠ " + T(list(health)[0])[:70]))
         self.secline.setStyleSheet("color:%s;font-size:11px;font-weight:800" % ("#16A34A" if ok else "#D97706"))

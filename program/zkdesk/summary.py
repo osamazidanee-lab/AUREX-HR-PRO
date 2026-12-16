@@ -149,28 +149,46 @@ def monthly_employees_report(repo, month=None, company=""):
     return head + "<pre>" + _esc(body) + "</pre>\n📌 الإجمالي: أيام %d — غياب %d — تأخير %d د — إضافي %.2f س" % (tot[0], tot[1], tot[2], tot[3])
 
 
-def monthly_payroll_report(repo, month=None, company=""):
-    """تقرير الرواتب الشهري: الموظف | إجمالي | خصم | سلفة | صافي."""
+def monthly_payroll_report(repo, month=None, company="", lv=None):
+    """تقرير الرواتب الشهري: الموظف | إجمالي | خصم | سلفة | صافي.
+    100.41.0: lv = درجات الحقول (fieldperms) — العمود المخفي بينشال كله، والمقنّع بيطلع ••••."""
+    from . import fieldperms as FP
     month = month or date.today().strftime("%Y-%m")
-    rows, net, gross = [], 0.0, 0.0
+    cols = [("الموظف", None, 14), ("أساسي", "base_salary", 8), ("خصم", "deductions", 7), ("قسط", "loans", 7), ("الصافي", "net_pay", 9)]
+    keep = [c for c in cols if not c[1] or FP.visible(lv, c[1])]
+    rows, net = [], 0.0
     for r in sorted(A.month_all(repo, month), key=lambda x: x["emp"]["code"]):
         p = r["pay"]; ded = round(p["deduct"] + p["other_deduct"] + p["ins"] + p["tax"], 2)
-        rows.append((r["emp"]["name"], p["gross"], ded, p["loan"] or "-", p["net"]))
-        net += p["net"]; gross += p["gross"]
+        vals = {None: r["emp"]["name"], "base_salary": p["gross"], "deductions": ded, "loans": p["loan"] or "-", "net_pay": p["net"]}
+        rows.append(tuple(FP.show(lv, c[1], vals[c[1]], "-") if c[1] else vals[None] for c in keep))
+        net += p["net"]
     head = "💰 <b>كشف الرواتب الشهري</b>%s\n📅 %s\n" % (" — " + _esc(company) if company else "", month)
-    body = _table(["الموظف", "أساسي", "خصم", "قسط", "الصافي"], rows, [14, 8, 7, 7, 9]) if rows else "لا توجد بيانات"
-    return head + "<pre>" + _esc(body) + "</pre>\n📌 إجمالي الصافي: <b>%.2f</b>" % net
+    body = _table([c[0] for c in keep], rows, [c[2] for c in keep]) if rows else "لا توجد بيانات"
+    tail = ("\n📌 إجمالي الصافي: <b>%s</b>" % (("%.2f" % net) if FP.can_view(lv, "net_pay") else FP.MASKED)) if FP.visible(lv, "net_pay") else ""
+    return head + "<pre>" + _esc(body) + "</pre>" + tail
 
 
-def employee_card_text(repo, code, month=None, company=""):
-    """بطاقة موظف واحد لتيليجرام (حضور، إضافي، سلف، صافي). code = رقم الموظف."""
+def employee_card_text(repo, code, month=None, company="", lv=None):
+    """بطاقة موظف واحد لتيليجرام (حضور، إضافي، سلف، صافي). code = رقم الموظف.
+    100.41.0: lv = درجات الحقول — السطر المخفي ما بينكتب، والمقنّع بيطلع ••••."""
+    from . import fieldperms as FP
     month = month or date.today().strftime("%Y-%m")
     emp = next((e for e in repo.employees() if str(e["code"]).strip() == str(code).strip()), None)
     if not emp:
         return "❓ لا يوجد موظف بالرقم %s" % _esc(str(code)[:20])
     c = employee_card(repo, emp["id"], month)
-    return ("👤 <b>%s</b> (رقم %s)%s\n📅 %s\n\n"
-            "✅ أيام الدوام: %s من %s\n❌ غياب: %s   ⏰ أيام تأخر: %s   🏖 إجازة: %s\n⏱ ساعات: %s   ➕ إضافي: %s س (%s)\n"
-            "\n💳 سلف جديدة: %s (بقيمة %s)\n📉 قسط الشهر: %s   المتبقي: %s\n🎁 مكافآت: %s   ➖ خصومات: %s\n\n💰 <b>الصافي: %s</b>") % (
+    sh = lambda f, v: FP.show(lv, f, v, "-")
+    out = ("👤 <b>%s</b> (رقم %s)%s\n📅 %s\n\n"
+           "✅ أيام الدوام: %s من %s\n❌ غياب: %s   ⏰ أيام تأخر: %s   🏖 إجازة: %s\n⏱ ساعات: %s   ➕ إضافي: %s س%s\n") % (
         _esc(c["name"]), _esc(str(c["code"])), " — " + _esc(company) if company else "", month, c["days_worked"], c["work_days"], c["absent"], c["late_days"], c["leave_days"],
-        c["hours"], c["ot_hours"], c["ot_pay"], c["loans_new_count"], c["loans_new_amount"], c["loan_installment"], c["loan_remaining"], c["bonus"], c["deduct_other"], c["net"])
+        c["hours"], c["ot_hours"], (" (%s)" % sh("ot_pay", c["ot_pay"])) if FP.visible(lv, "ot_pay") else "")
+    if FP.visible(lv, "loans"):
+        out += "\n💳 سلف جديدة: %s (بقيمة %s)\n📉 قسط الشهر: %s   المتبقي: %s\n" % (
+            c["loans_new_count"], sh("loans", c["loans_new_amount"]), sh("loans", c["loan_installment"]), sh("loans", c["loan_remaining"]))
+    extra = [x for x in (("🎁 مكافآت: %s" % sh("bonuses", c["bonus"])) if FP.visible(lv, "bonuses") else "",
+                         ("➖ خصومات: %s" % sh("deductions", c["deduct_other"])) if FP.visible(lv, "deductions") else "") if x]
+    if extra:
+        out += "   ".join(extra) + "\n"
+    if FP.visible(lv, "net_pay"):
+        out += "\n💰 <b>الصافي: %s</b>" % sh("net_pay", c["net"])
+    return out

@@ -3,9 +3,11 @@ GROUPS = [
     ("الموظفون", [("employees", "عرض الموظفين"), ("employees.edit", "تعديل بيانات الموظفين"), ("employees.add", "إضافة موظف جديد"), ("employees.delete", "حذف موظف"), ("employees.sensitive", "رؤية الهوية والهاتف والبريد والعنوان"), ("employees.hours", "تعديل وقت دوام موظف محدد"), ("employees.salary", "رؤية وتعديل الأجور والرواتب الأساسية")]),
     ("الهيكل والدوام", [("departments", "الأقسام"), ("shifts", "الورديات ونظام التناوب والعطل (عرض وتعديل)")]),
     ("الإجازات والسلف", [("leaves", "عرض الإجازات وتسجيلها"), ("leaves.approve", "اعتماد/رفض الإجازات"), ("loans", "السلف والقروض"), ("adjust", "المكافآت والخصومات والساعات الإضافية")]),
-    ("الحضور والأجهزة", [("devices", "عرض أجهزة البصمة"), ("devices.ops", "عمليات الجهاز (سحب/إرسال/ضبط الوقت)"), ("reports", "تقارير الحضور"), ("punch.manual", "إضافة بصمة يدوية")]),
+    ("الحضور والأجهزة", [("devices", "عرض أجهزة البصمة"), ("devices.ops", "عمليات الجهاز (سحب/إرسال/ضبط الوقت)"), ("reports", "تقارير الحضور"), ("punch.manual", "إضافة بصمة يدوية"), ("punch.edit", "تعديل وحذف البصمات (بسبب إجباري)")]),
     ("الرواتب", [("payroll", "كشف الرواتب"), ("payroll.rules", "قواعد الرواتب (تأمين/ضريبة/رصيد الإجازة)")]),
-    ("الإدارة", [("export", "التصدير (Excel/PDF/CSV)"), ("users", "المستخدمون والصلاحيات"), ("audit", "سجل التدقيق"), ("license", "صفحة الترخيص"), ("backup", "النسخ الاحتياطي والاسترجاع"), ("dbsettings", "إعدادات قاعدة البيانات (كلمة السر والنسخ والاسترجاع)"), ("automation", "التقارير الآلية (تيليجرام) والسحب التلقائي")]),
+    ("الإدارة", [("export", "التصدير (Excel/PDF/CSV)"), ("users", "المستخدمون والصلاحيات"), ("audit", "سجل التدقيق"), ("audit.undo", "التراجع عن تعديل من سجل التعديلات"), ("license", "صفحة الترخيص"), ("backup", "النسخ الاحتياطي والاسترجاع"), ("dbsettings", "إعدادات قاعدة البيانات (كلمة السر والنسخ والاسترجاع)"), ("automation", "التقارير الآلية (تيليجرام) والسحب التلقائي")]),
+    # 100.42.0: مشاهدة كاميرات الأقسام — مطفية للكل افتراضياً (ولا دور جاهز فيه)، وبحدود أقسام المستخدم
+    ("الكاميرات", [("cameras.view", "مشاهدة كاميرات الأقسام المباشرة (أقسامه بس، بلا تسجيل)")]),
 ]
 ALL = [k for _, items in GROUPS for k, _ in items]
 LABEL = {k: t for _, items in GROUPS for k, t in items}
@@ -23,7 +25,8 @@ ROLES = {
 
 # مفاتيح مضافة بالإصدار 10.4 تُخزَّن بعمود perms_x. كلٌّ منها «مشتق» من مفتاح قديم فيبقى سلوك المستخدمين الحاليين كما هو،
 # ويُسحب بتخزين «-المفتاح». مثال: مستخدم عنده employees.edit يملك الإضافة والحذف تلقائياً حتى تُسحبا منه صراحةً.
-IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edit", "employees.sensitive": "employees", "employees.hours": "employees.edit"}
+IMPLIED = {"employees.add": "employees.edit", "employees.delete": "employees.edit", "employees.sensitive": "employees", "employees.hours": "employees.edit",
+           "punch.edit": "punch.manual"}                  # 100.41.0: تعديل/حذف البصمة لمن عنده إضافة بصمة يدوية (بيتسحب لحاله)
 EXT = tuple(IMPLIED)
 
 
@@ -122,9 +125,13 @@ def lock_minutes(locked_until, now=None):
     return int(d // 60) + 1 if d > 0 else 0
 
 
-def over_limit(user, amount):
-    """True إن تجاوز المبلغ حد المستخدم (0 = بلا حد)."""
-    lim = float((user or {}).get("max_amount") or 0)
+def over_limit(user, amount, repo=None):
+    """True إن تجاوز المبلغ حد المستخدم (0 = بلا حد). 100.41.0: مع repo = الحد الفعلي (الشخصي، وإلا «حد الاعتماد» العام)."""
+    if repo is not None:
+        from . import finrules
+        lim = finrules.user_limit(repo, user)
+    else:
+        lim = float((user or {}).get("max_amount") or 0)
     return lim > 0 and abs(float(amount or 0)) > lim
 
 
@@ -318,6 +325,13 @@ def limits_error(actor, new_granted, extra=None):
         hn = _hours_set(ex.get("login_hours"))
         if hn is None or not hn <= ha:
             return _T("ساعات الدخول لازم تكون ضمن ساعاتك أنت (%s)") % str(actor.get("login_hours"))
+    # 100.41.0: ولا حقول أوضح من حقوله (اللي مخفي عنه ما بيعطيه «عرض» لغيره، واللي «عرض» عنده ما بيعطيه «تعديل»)
+    from . import fieldperms
+    new_lv = fieldperms.levels({"role": "custom", "perms": ",".join(sorted(x for x in g if not str(x).startswith("-"))),
+                                "perms_x": ",".join(sorted(x for x in g if str(x).startswith("-"))), "field_perms": ex.get("field_perms", "")})
+    wide = fieldperms.wider(actor, new_lv)
+    if wide:
+        return _T("ما بتقدر تعطي حقول أوضح من حقولك أنت: %s") % _T("، ").join(_T(fieldperms.LABEL[k]) for k in wide[:5])
     return ""
 
 
@@ -337,6 +351,8 @@ def change_summary(before, after):
             out.append("الصلاحيات" + (" +%s" % ",".join(add[:6]) if add else "") + (" -%s" % ",".join(rem[:6]) if rem else ""))
     if bool(int(b.get("active") or 0)) != bool(int(a.get("active") or 0)):
         out.append("الحالة %s→%s" % ("نشط" if int(b.get("active") or 0) else "موقوف", "نشط" if int(a.get("active") or 0) else "موقوف"))
+    if str(b.get("field_perms") or "") != str(a.get("field_perms") or ""):          # 100.41.0
+        out.append("صلاحيات الحقول")
     for k, t in (("dept_scope", "الأقسام"), ("max_amount", "حد المبالغ"), ("login_hours", "ساعات الدخول")):
         x, y = b.get(k), a.get(k)
         if k == "max_amount":

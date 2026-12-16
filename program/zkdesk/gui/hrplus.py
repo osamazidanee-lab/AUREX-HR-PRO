@@ -195,8 +195,14 @@ class EmployeeReportDialog(QDialog):
         if a.year == b.year and a.month == b.month and self.can("payroll"):
             try:
                 x = A.month_all(self.repo, "%04d-%02d" % (a.year, a.month), emp_id=self.emp["id"])[0]; p = x["pay"]
-                self.pay.setText("<b>%s %04d-%02d:</b> %s %.2f — %s %.2f — %s %.2f — %s %.2f — <b>%s %.2f</b>" % (T("راتب"), a.year, a.month, T("الأساسي"), p["gross"], T("خصم الغياب"), p["deduct"],
-                                 T("إضافي"), p["ot_pay"] + p["ot_manual"], T("خصومات أخرى"), p["other_deduct"] + p["loan"] + p["ins"] + p["tax"], T("الصافي"), p["net"]))
+                from .. import fieldperms as FP                   # 100.41.0: كل بند حسب درجة حقله (المخفي ما بينكتب)
+                lv = FP.for_page(self) if hasattr(self, "repo") else None
+                parts = [(T("الأساسي"), p["gross"], ("base_salary",)), (T("خصم الغياب"), p["deduct"], ("deductions",)),
+                         (T("إضافي"), p["ot_pay"] + p["ot_manual"], ("ot_pay",)), (T("خصومات أخرى"), p["other_deduct"] + p["loan"] + p["ins"] + p["tax"], ("deductions", "loans"))]
+                txt = [("%s %s" % (t, ("%.2f" % v) if all(FP.can_view(lv, f) for f in fs) else FP.MASKED)) for t, v, fs in parts if all(FP.visible(lv, f) for f in fs)]
+                if FP.visible(lv, "net_pay"):
+                    txt.append("<b>%s %s</b>" % (T("الصافي"), FP.show(lv, "net_pay", "%.2f" % p["net"])))
+                self.pay.setText("<b>%s %04d-%02d:</b> %s" % (T("راتب"), a.year, a.month, " — ".join(txt)))
             except Exception:
                 self.pay.setText("")
         else:

@@ -1,7 +1,7 @@
 """تقارير تيليجرام الآلية (يومي/أسبوعي) + إرسال + جدولة. البوت بوت العميل نفسه (توكن يضعه في البرنامج)."""
 import json, urllib.request
 from datetime import date, datetime
-from . import summary
+from . import fieldperms, summary
 
 DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"]
 
@@ -22,6 +22,29 @@ def send(token, chat_id, text, opener=None):
     if not r.get("ok"):
         d = r.get("description", "خطأ")
         raise SendError("تيليجرام: %s%s" % (d, " — تأكد من التوكن" if "nauthorized" in d else " — تأكد من رقم المحادثة وأنك أرسلت /start للبوت" if "chat not found" in d else ""))
+    return True
+
+
+def send_doc(token, chat_id, path, caption="", opener=None, filename=None):
+    """100.41.0: يرسل ملف (PDF) بـ sendDocument — multipart بدون مكتبات إضافية."""
+    import os
+    import uuid
+    with open(path, "rb") as f:
+        blob = f.read()
+    b = "----aurex%s" % uuid.uuid4().hex
+    name = (filename or os.path.basename(path)).replace('"', "")
+    parts = []
+    for k, v in (("chat_id", str(chat_id)), ("caption", caption[:1000]), ("parse_mode", "HTML")):
+        parts.append(("--%s\r\nContent-Disposition: form-data; name=\"%s\"\r\n\r\n%s\r\n" % (b, k, v)).encode("utf-8"))
+    parts.append(("--%s\r\nContent-Disposition: form-data; name=\"document\"; filename=\"%s\"\r\nContent-Type: application/pdf\r\n\r\n" % (b, name)).encode("utf-8"))
+    body = b"".join(parts) + blob + ("\r\n--%s--\r\n" % b).encode("utf-8")
+    req = urllib.request.Request("https://api.telegram.org/bot%s/sendDocument" % token, body, {"Content-Type": "multipart/form-data; boundary=%s" % b})
+    try:
+        r = json.loads((opener or (lambda q: urllib.request.urlopen(q, timeout=60).read()))(req).decode("utf-8"))
+    except Exception as e:
+        raise SendError("تعذّر الاتصال بتيليجرام (تحقق من الإنترنت): %s" % str(e)[:80])
+    if not r.get("ok"):
+        raise SendError("تيليجرام: %s" % r.get("description", "خطأ"))
     return True
 
 
@@ -49,7 +72,8 @@ def due(repo, now=None):
 
 
 def build(repo, kind, day=None):
-    """نص التقرير. monthly يرجع قائمة رسالتين (موظفين + رواتب)، والباقي نصاً واحداً."""
+    """نص التقرير. monthly يرجع قائمة رسالتين (موظفين + رواتب)، والباقي نصاً واحداً.
+    100.41.0: حقول الرواتب بتتصفّى حسب «صلاحيات الحقول لتقارير تيليجرام» (fieldperms.channel)."""
     c = conf(repo); co = c["company"]
     if kind == "now":
         return summary.now_report(repo, day, co)
@@ -58,10 +82,10 @@ def build(repo, kind, day=None):
     if kind in ("monthly", "month", "payroll"):
         m = summary._prev_month(day or date.today()) if kind == "monthly" else (day or date.today()).strftime("%Y-%m")
         if kind == "payroll":
-            return summary.monthly_payroll_report(repo, m, co)
+            return summary.monthly_payroll_report(repo, m, co, fieldperms.channel(repo))
         if kind == "month":
             return summary.monthly_employees_report(repo, m, co)
-        return [summary.monthly_employees_report(repo, m, co), summary.monthly_payroll_report(repo, m, co)]
+        return [summary.monthly_employees_report(repo, m, co), summary.monthly_payroll_report(repo, m, co, fieldperms.channel(repo))]
     return (daily if kind == "daily" else weekly)(repo, day, co)
 
 
@@ -135,7 +159,7 @@ def poll_commands(repo, opener=None):
         cmd = parts[0].split("@")[0].lower() if parts else ""
         try:
             if cmd == "/emp":
-                txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"]) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"
+                txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"], fieldperms.channel(repo)) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"
                 send(c["token"], c["chat"], txt, opener); n += 1
             elif cmd in COMMANDS:
                 txt = build(repo, COMMANDS[cmd]); send(c["token"], c["chat"], txt, opener); n += 1

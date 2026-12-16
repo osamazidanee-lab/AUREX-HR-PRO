@@ -72,7 +72,8 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
     else:
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=min(PULL_WORKERS, len(todo)), thread_name_prefix="devpull") as ex:
-            futs = {i: ex.submit(_pull_one, repo, devs[i], limit, factory) for i in todo}
+            pull = repo.carry(_pull_one) if hasattr(repo, "carry") else _pull_one       # 100.41.0: نفس الفاعل بخيوط السحب
+            futs = {i: ex.submit(pull, repo, devs[i], limit, factory) for i in todo}
             for i, f in futs.items():
                 slot[i] = f.result()
     for i in todo:
@@ -198,10 +199,28 @@ def _unscoped(repo):
     return unscoped(repo)
 
 
+JOBS = {"pull": "السحب التلقائي من الأجهزة", "clocks": "ضبط ساعات الأجهزة", "tg_reports": "تقارير تيليجرام المجدولة",
+        "pdf_reports": "تقارير PDF المجدولة", "alerts": "تنبيهات الحضور", "docs": "تنبيهات الوثائق", "tg_poll": "بوت تيليجرام",
+        "backup": "النسخ الاحتياطي المجدول", "maint": "الصيانة الليلية", "heal": "الصيانة التلقائية", "netlink": "متابعة العنوان الخارجي",
+        "ports": "فحص البورتات"}
+
+
+def job(repo, key):
+    """100.41.0: كل تعديل من مهمة آلية بينكتب باسم «النظام» وخانة الجهاز «النظام · اسم المهمة» — مش باسم مستخدم سطح المكتب
+    اللي فاتح البرنامج. الطلبات اللي بتوصل من تيليجرام جوّا المهمة بتاخد اسم اللي بعتها (tgreq)."""
+    from .repo import SYSTEM_ACTOR
+    return repo.acting(SYSTEM_ACTOR, "%s · %s" % (SYSTEM_ACTOR, JOBS.get(key, key)))
+
+
 def tick(repo, limit=0, factory=None, opener=None, now=None):
     """يُستدعى كل دقيقة من النافذة الرئيسية (في خيط): يسحب ما حان من الأجهزة (كل جهاز بفترته)، يضبط الساعات يومياً،
     يكشف التلاعب، ويرسل التقارير المستحقة."""
     repo = _unscoped(repo)          # التقارير والتنبيهات وطلبات تيليجرام لكل الموظفين، لا لأقسام مستخدم سطح المكتب
+    with job(repo, "pull"):
+        return _tick(repo, limit, factory, opener, now)
+
+
+def _tick(repo, limit, factory, opener, now):
     out = {"sync": None, "reports": []}
     now = now or datetime.now()
     due = due_devices(repo, now)
@@ -217,18 +236,29 @@ def tick(repo, limit=0, factory=None, opener=None, now=None):
         except Exception:
             pass
     if time_sync_due(repo, now):
-        out["clocks"] = sync_clocks(repo, factory, opener, now)
-    out["reports"] = tgreport.run_due(repo, now, opener)
-    try:
-        out["alerts"] = attendance_alerts(repo, now, opener)
+        with job(repo, "clocks"):
+            out["clocks"] = sync_clocks(repo, factory, opener, now)
+    with job(repo, "tg_reports"):
+        out["reports"] = tgreport.run_due(repo, now, opener)
+    try:                                               # 100.41.0: تقارير PDF مجدولة من إعدادات «التقارير»
+        from . import replayout
+        with job(repo, "pdf_reports"):
+            out["pdf_reports"] = replayout.run_due(repo, now, opener)
     except Exception:
         pass
     try:
-        out["docs"] = doc_alerts(repo, now, opener)
+        with job(repo, "alerts"):
+            out["alerts"] = attendance_alerts(repo, now, opener)
     except Exception:
         pass
     try:
-        tgreport.poll_commands(repo, opener)
+        with job(repo, "docs"):
+            out["docs"] = doc_alerts(repo, now, opener)
+    except Exception:
+        pass
+    try:
+        with job(repo, "tg_poll"):
+            tgreport.poll_commands(repo, opener)
     except Exception:
         pass
     return out

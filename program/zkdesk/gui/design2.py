@@ -59,10 +59,30 @@ ICONS = {
  'useradd': '<circle cx="9" cy="8" r="4"/><path d="M2 21c0-4 3-6 7-6s7 2 7 6"/><path d="M19 8v6M16 11h6"/>',
  'sun': '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
  'x': '<path d="M6 6l12 12M18 6L6 18"/>',
+ 'minus': '<path d="M6 12h12"/>',
  'check': '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
  'alert': '<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>',
+ 'eye': '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
  'enter': '<path d="M15 3h4v18h-4"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/>',
  'flag': '<path d="M5 21V4h12l-2.5 4L17 12H5"/>',
+ # 100.41.0: أيقونات أيقونات الاختصار ومعرض الأدوات (نفس الأسلوب الخطي)
+ 'plus': '<path d="M12 5v14M5 12h14"/>',
+ 'star': '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+ 'folder': '<path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/>',
+ 'edit': '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
+ 'note': '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+ 'cake': '<path d="M4 21h16v-8a2 2 0 00-2-2H6a2 2 0 00-2 2z"/><path d="M4 16c2 1.5 4 1.5 5.3 0 1.4 1.5 4 1.5 5.4 0 1.3 1.5 3.3 1.5 5.3 0"/><path d="M12 11V7"/><path d="M12 3.5c.9.9.9 2 0 2.5-.9-.5-.9-1.6 0-2.5z"/>',
+ 'door': '<path d="M5 21V4a1 1 0 011-1h12a1 1 0 011 1v17"/><path d="M3 21h18"/><path d="M15 12h.01"/>',
+ 'gift': '<rect x="3" y="8" width="18" height="5" rx="1"/><path d="M5 13v8h14v-8M12 8v13"/><path d="M12 8c-1.5-3-5-3.5-5-1.5S9.5 8 12 8c2.5 0 5-.5 5-1.5S13.5 5 12 8z"/>',
+ 'card': '<rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M2 10h20M6 15h4"/>',
+ 'receipt': '<path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/>',
+ 'scroll': '<path d="M7 3h11a2 2 0 012 2v2h-4"/><path d="M16 7v12a2 2 0 01-2 2H6a2 2 0 01-2-2v-2h10"/><path d="M7 3a2 2 0 00-2 2v12"/><path d="M9 8h4M9 12h4"/>',
+ 'bank': '<path d="M3 10l9-6 9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18"/>',
+ 'grip': '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
+ # 100.42.0: كاميرات الأقسام
+ 'camera': '<path d="M16 10l5-3v10l-5-3z"/><rect x="2.5" y="6" width="13.5" height="12" rx="2.5"/>',
+ 'expand': '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+ 'shot': '<circle cx="12" cy="13" r="3.5"/><path d="M4 8h3l2-3h6l2 3h3v11H4z"/>',
 }
 
 _PIX = {}
@@ -205,9 +225,11 @@ class LogoSpinner(QWidget):
 
 
 class CloseDot(QPushButton):
-    """زر ✕ صغير دائري بأعلى الدائرة."""
-    def __init__(self, parent=None):
-        super().__init__(parent); self.setFixedSize(34, 34); self.setCursor(Qt.PointingHandCursor); self.setToolTip("إغلاق")
+    """زر ✕ صغير دائري بأعلى الدائرة. 100.41.0: kind="minus" = زر تصغير (—) بنفس الشكل."""
+    def __init__(self, parent=None, kind="x"):
+        super().__init__(parent); self.kind = kind; self.setFixedSize(34, 34); self.setCursor(Qt.PointingHandCursor)
+        from ..i18n import T
+        self.setToolTip(T("تصغير") if kind == "minus" else T("إغلاق"))
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen)
@@ -215,7 +237,7 @@ class CloseDot(QPushButton):
         dk = royal.is_dark()
         p.setBrush(QColor(255, 255, 255, 50 if self.underMouse() else 22) if dk else QColor("#FFFFFF")); p.setPen(QPen(QColor(233, 196, 106, 110) if dk else QColor("#E6D9B8"), 1))
         p.drawEllipse(QRectF(self.rect()).adjusted(1, 1, -1, -1))
-        ic = pix("x", 15, "#E9C46A" if dk else "#A8781F", 2.2); p.drawPixmap(QRectF(9.5, 9.5, 15, 15), ic, QRectF(ic.rect())); p.end()
+        ic = pix(self.kind, 15, "#E9C46A" if dk else "#A8781F", 2.4); p.drawPixmap(QRectF(9.5, 9.5, 15, 15), ic, QRectF(ic.rect())); p.end()
 
 
 def circle_size(pref=700, margin=30):
@@ -231,9 +253,17 @@ def center_on_screen(w):
         g = scr.availableGeometry(); w.move(g.center() - QPoint(w.width() // 2, w.height() // 2))
 
 
+def round_controls(dlg, close_slot):
+    """100.41.0: زرّين بأعلى الدائرة — تصغير (—) وإغلاق (✕) — بدل ✕ لحاله. يرجع (الصف، زر الإغلاق)."""
+    row = QWidget(); row.setAttribute(Qt.WA_TranslucentBackground, True); h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(10)
+    mn = CloseDot(kind="minus"); mn.clicked.connect(dlg.showMinimized); cl = CloseDot(); cl.clicked.connect(close_slot)
+    h.addStretch(); h.addWidget(mn); h.addWidget(cl); h.addStretch(); dlg.min_dot = mn
+    return row, cl
+
+
 def make_round(dlg, size):
     """نافذة دائرية فقط: بلا إطار ولا مربع حولها."""
-    dlg.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog)
+    dlg.setWindowFlags(Qt.FramelessWindowHint | Qt.Dialog | Qt.WindowMinimizeButtonHint)
     dlg.setAttribute(Qt.WA_TranslucentBackground, True); dlg.setFixedSize(size, size)
 
 

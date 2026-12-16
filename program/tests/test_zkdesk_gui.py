@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 62 and w.can("payroll")  # − ربط الجوال القديم والجوال من خارج الشركة (100.25.0)  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
+    assert len(w.pages) == 64 and w.can("payroll")  # + الكاميرات (100.42.0)  # + سجل التعديلات (100.41.0)  # − ربط الجوال القديم والجوال من خارج الشركة (100.25.0)  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
     assert not w.can_sec("netdiag") and not w.can_sec("secsrv") and w.can_sec("units")       # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
@@ -172,6 +172,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     dp.cards[0].setChecked(True); assert dp.cur() is not None
     w.open("eos"); w.open("charts"); assert w.page("charts").daily.data
     hrx.add_file(repo, eid, "a.txt", b"abc"); w.open("files"); assert w.page("files").t.rowCount() == 1
+    repo.fields = None             # 100.41.0: نفس المستودع رجع لجلسة المدير (w2 ضبط درجات حقول مستخدم الموارد البشرية عليه)
     w.open("letters"); assert w.page("letters").html
     w.open("schedule"); assert w.page("schedule").t.rowCount() == len(repo.employees())
     # 100.11.1: صف الأيقونات القديم مخفي دائماً؛ تبويب مجموعة القسم المفتوح هو المضاء، والأقسام تنزل بقائمة منسدلة.

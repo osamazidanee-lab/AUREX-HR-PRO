@@ -38,6 +38,23 @@ def short_name(n):
     return " ".join(first + last)
 
 
+def first_name(n):
+    """الاسم الأول وحده (المركّب مع بعضه: «عبد الرحمن»)."""
+    w = str(n or "").split()
+    if len(w) >= 2 and (w[0] in _PRE or w[1] in _TAIL):
+        return " ".join(w[:2])
+    return w[0] if w else ""
+
+
+def fmt_name(n, how="short"):
+    """100.41.0: شكل الاسم بلوحة المداومين — short = الأول + العائلة (الافتراضي)، full = الكامل، first = الأول."""
+    if how == "full":
+        return " ".join(str(n or "").split())
+    if how == "first":
+        return first_name(n)
+    return short_name(n)
+
+
 def _io(ar):
     """تسمية شارة الدخول/الخروج — بالإنجليزي قصيرة (In/Out) حتى تتّسع بجانب الوقت."""
     from .. import i18n
@@ -102,23 +119,107 @@ class DeptBoard(QWidget):
     """big=False: نسخة الرئيسية (دائماً على الكحلي). big=True: لوحة الدوام المباشرة (تتبع النهاري/الليلي)."""
     clicked = Signal(object)
     summary = Signal(str)
+    cam_clicked = Signal(object)          # 100.42.0: زر «مباشر» برأس القسم ← {id, name, now, total}
 
     def __init__(self, big=False):
         super().__init__(); self.big = big; self.groups = []; self.per_page = 15; self.period = PERIOD
         self.setMouseTracking(True); self._hits = []; self._hover = None; self._t0 = time.monotonic(); self.paused = False
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding); self.setMinimumHeight(300 if big else 120)
         self._tick = theme.vis_timer(self, 1000, self.update, on_show=self._shown)
+        # 100.41.0: خيارات من الإعدادات — الافتراضي لا يغيّر شيئاً بشكل 100.40.0
+        self.opts = {}; self.arrange = None; self.flash = {}; self._freeze = None
+        self.cams = {}; self._camhits = []; self._camhover = None        # 100.42.0: {رقم القسم: {"n": عدد، "on": متصلة؟}}
+
+    # ------------------------------------------------------------ 100.42.0: زر الكاميرا برأس القسم
+    def cam_of(self, g):
+        """معلومات كاميرات القسم (لو المستخدم مسموح له وفي كاميرات مفعّلة)، وإلا None."""
+        if not self.cams or not g:
+            return None
+        try:
+            return self.cams.get(int(g.get("id") or 0))
+        except (TypeError, ValueError):
+            return None
+
+    def cam_width(self, info, small=False):
+        if small:
+            return 30.0 + (17 if info.get("n", 0) > 1 else 0)
+        f = QFont(fonts.family()); f.setPixelSize(12); f.setBold(True)
+        return 46.0 + QFontMetricsF(f).horizontalAdvance(T("مباشر")) + (22 if info.get("n", 0) > 1 else 0)
+
+    def cam_pill(self, p, r, g, info, rtl, small=False):
+        """كبسولة ذهبية «▶ مباشر ●» (أخضر = متصلة، رمادي = مقطوعة) والعدد لو أكثر من كاميرا. تُسجَّل للكبس."""
+        from . import design2
+        hov = self._camhover is not None and self._camhover.get("id") == g.get("id")
+        p.save(); p.setOpacity(1.0)
+        pth = QPainterPath(); pth.addRoundedRect(r, r.height() / 2, r.height() / 2)
+        p.fillPath(pth, QColor(30, 41, 80, 245) if hov else QColor(11, 23, 54, 235))
+        p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor("#FFE08A" if hov else "#E9C46A"), 1.3)); p.drawPath(pth)
+        h = r.height(); ic = min(15.0, h - 6); x = 9.0
+        pm = design2.pix("camera", ic, "#E9C46A")
+        p.drawPixmap(QRectF(self._sx(r, x, ic, rtl), r.y() + (h - ic) / 2, ic, ic), pm, QRectF(0, 0, pm.width(), pm.height())); x += ic + 5
+        if not small:
+            f = self._font(p, 12); tw = QFontMetricsF(f).horizontalAdvance(T("مباشر")) + 2
+            p.setPen(QColor("#FFE8A3")); p.drawText(QRectF(self._sx(r, x, tw, rtl), r.y(), tw, h), Qt.AlignCenter, T("مباشر")); x += tw + 5
+        dot = 7.0; p.setPen(Qt.NoPen); p.setBrush(QColor("#22C55E" if info.get("on") else "#94A3B8"))
+        p.drawEllipse(QRectF(self._sx(r, x, dot, rtl), r.y() + (h - dot) / 2, dot, dot)); x += dot + 5
+        if info.get("n", 0) > 1:
+            d = min(16.0, h - 4); cr = QRectF(self._sx(r, x, d, rtl), r.y() + (h - d) / 2, d, d)
+            p.setBrush(QColor(233, 196, 106, 60)); p.setPen(QPen(QColor("#E9C46A"), 1)); p.drawEllipse(cr)
+            p.setPen(QColor("#FFE8A3")); self._font(p, 10); p.drawText(cr, Qt.AlignCenter, str(info["n"]))
+        p.restore()
+        self._camhits.append((QRectF(r), g))
+
+    def _cam_at(self, pos):
+        for r, g in self._camhits:
+            if r.contains(pos):
+                return g
+        return None
+
+    def cam_tip(self, g):
+        info = self.cam_of(g) or {}
+        return (T("بث مباشر من كاميرات القسم — %d كاميرا") % info.get("n", 0)) + " · " + (T("متصلة") if info.get("on") else T("غير متصلة")) + " · " + T("بلا تسجيل ولا حفظ")
+
+    def _name(self, n):
+        return fmt_name(n, self.opts.get("name", "short"))
+
+    def _status(self, i):
+        txt, c = status(i)
+        if c == AMBER and i.get("state") == "in" and not self.opts.get("late_color", True):
+            c = GREEN
+        return txt, c
+
+    def _flashing(self, i):
+        """وميض لما حدا يبصم هلق (إذا الخيار مفعّل): 8 ثواني بعد البصمة."""
+        if not self.opts.get("blink") or not self.flash:
+            return False
+        t = self.flash.get(i.get("id"))
+        return t is not None and time.monotonic() - t < 8.0
+
+    def _flash_ring(self, p, r, rad=10):
+        a = int(110 + 110 * abs(math.sin(time.monotonic() * 3.0)))
+        pth = QPainterPath(); pth.addRoundedRect(r.adjusted(-1, -1, 1, 1), rad + 1, rad + 1)
+        p.save(); p.setOpacity(1); p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 224, 138, a), 2.4)); p.drawPath(pth); p.restore()
+
+    def enterEvent(self, e):
+        if self.opts.get("hover_pause") and self.period > 0 and not self.paused:
+            self._freeze = self._step()
+        super().enterEvent(e)
 
     # ------------------------------------------------------------ بيانات
     def _shown(self):
         self._t0 = time.monotonic()
 
     def set_items(self, items, shown=None):
-        self.groups = group(list(items or []), shown); self.update()
+        self.groups = group(list(items or []), shown)
+        if self.arrange is not None:
+            self.groups = self.arrange(self.groups)
+        self.update()
         n = sum(g["now"] for g in self.groups)
         self.summary.emit(T("%d أقسام · %d مداومين الآن") % (len(self.groups), n))
 
     def _step(self):
+        if self._freeze is not None:
+            return self._freeze
         return 0 if (self.paused or self.period <= 0) else int((time.monotonic() - self._t0) // self.period)
 
     # ------------------------------------------------------------ قياسات
@@ -143,14 +244,36 @@ class DeptBoard(QWidget):
         return None
 
     def mouseMoveEvent(self, e):
+        if self._cam_hover(e.position()):
+            return
         it = self._at(e.position())
         if it is not self._hover:
             self._hover = it; self.setCursor(Qt.PointingHandCursor if it is not None else Qt.ArrowCursor); self.update()
 
+    def _cam_hover(self, pos):
+        """True لو الماوس فوق زر كاميرا (بيظهر شرح صغير)."""
+        g = self._cam_at(pos) if self._camhits else None
+        if g is not self._camhover:
+            self._camhover = g; self.update()
+            from PySide6.QtWidgets import QToolTip
+            if g is not None:
+                QToolTip.showText(self.mapToGlobal(pos.toPoint()), self.cam_tip(g), self)
+            else:
+                QToolTip.hideText()
+        if g is not None:
+            self.setCursor(Qt.PointingHandCursor)
+            return True
+        return False
+
     def leaveEvent(self, e):
+        if self._freeze is not None:                                    # يكمل التقليب من نفس الصفحة
+            self._t0 = time.monotonic() - self._freeze * self.period; self._freeze = None
         self._hover = None; self.update(); super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
+        g = self._cam_at(e.position()) if e.button() == Qt.LeftButton else None
+        if g is not None:
+            self.cam_clicked.emit({"id": g.get("id"), "name": g.get("name"), "now": g.get("now", 0), "total": g.get("total", 0)}); return
         it = self._at(e.position())
         if it is not None and e.button() == Qt.LeftButton:
             self.clicked.emit(it)
@@ -162,7 +285,7 @@ class DeptBoard(QWidget):
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.TextAntialiasing)
         p.setLayoutDirection(Qt.LayoutDirectionAuto)          # المحاذاة هنا مطلقة (يمين/يسار محسوبان يدوياً) والنص يأخذ اتجاهه من محتواه
-        rtl = self.layoutDirection() == Qt.RightToLeft; now = datetime.now(); self._hits = []
+        rtl = self.layoutDirection() == Qt.RightToLeft; now = datetime.now(); self._hits = []; self._camhits = []
         dark = True if not self.big else bool(getattr(theme, "DARK", False))
         if not self.groups:
             p.setPen(QColor("#9FB0D4" if dark else "#64748B")); self._font(p, 14, False)
@@ -189,6 +312,9 @@ class DeptBoard(QWidget):
             self._font(p, 12); p.setPen(QColor(255, 255, 255, 235))
             p.drawText(tr.translated(0, 24), al, T("%d مداومين الآن من %d") % (g["now"], g["total"]))
             bw = 46; bx = self._sx(hr, hr.width() - bw - 12, bw, rtl); br = QRectF(bx, hr.y() + 6, bw, hr.height() - 12)
+            ci = self.cam_of(g)
+            if ci:                                                      # 100.42.0: زر الكاميرا جنب عدد «الآن»
+                cw_ = self.cam_width(ci); self.cam_pill(p, QRectF(self._sx(hr, hr.width() - bw - 20 - cw_, cw_, rtl), hr.y() + (hr.height() - 24) / 2, cw_, 24), g, ci, rtl)
             bp = QPainterPath(); bp.addRoundedRect(br, 11, 11); p.fillPath(bp, QColor(255, 255, 255, 56))
             p.setPen(QColor("#FFFFFF")); self._font(p, 20); p.drawText(QRectF(br.x(), br.y() - 2, bw, 26), Qt.AlignCenter, str(g["now"]))
             self._font(p, 10); p.drawText(QRectF(br.x(), br.bottom() - 16, bw, 14), Qt.AlignCenter, T("الآن"))
@@ -202,13 +328,16 @@ class DeptBoard(QWidget):
             p.setPen(Qt.NoPen); p.setBrush(col); dx = self._sx(r, x0, 9, rtl); p.drawEllipse(QRectF(dx, y + 5, 9, 9)); x0 += 16
             f = self._font(p, 15); fm = QFontMetricsF(f); chip = T("%d مداومين") % g["now"]; of = T("من %d") % g["total"]; pc = "%d%%" % round(pct * 100)
             f2 = QFont(f); f2.setPixelSize(12); fm2 = QFontMetricsF(f2); cwid = fm2.horizontalAdvance(chip) + 16; ow = fm2.horizontalAdvance(of) + 4; pw = fm2.horizontalAdvance(pc) + 6
-            room = r.width() - x0 - cwid - ow - pw - 70
+            ci = self.cam_of(g); camw = self.cam_width(ci) + 8 if ci else 0     # 100.42.0
+            room = r.width() - x0 - cwid - ow - pw - 70 - camw
             name = fm.elidedText(str(g["name"]), Qt.ElideRight, max(40, room)); nw = fm.horizontalAdvance(name) + 2
             p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(self._sx(r, x0, nw, rtl), y, nw, 20), Qt.AlignCenter, name); x0 += nw + 8
             cr = QRectF(self._sx(r, x0, cwid, rtl), y + 1, cwid, 18); cp = QPainterPath(); cp.addRoundedRect(cr, 6, 6); p.fillPath(cp, col)
             p.setFont(f2); p.setPen(QColor("#0B1736")); p.drawText(cr, Qt.AlignCenter, chip); x0 += cwid + 6
             p.setPen(QColor("#AEB6D3")); p.drawText(QRectF(self._sx(r, x0, ow, rtl), y, ow, 20), Qt.AlignCenter, of); x0 += ow + 8
             p.setPen(QColor("#C9D0EA")); p.drawText(QRectF(self._sx(r, r.width() - pw - 8, pw, rtl), y, pw, 20), Qt.AlignCenter, pc)
+            if ci:
+                cw_ = camw - 8; self.cam_pill(p, QRectF(self._sx(r, x0, cw_, rtl), y - 1, cw_, 22), g, ci, rtl); x0 += camw
             bwid = max(0.0, r.width() - x0 - pw - 16); bar = QRectF(self._sx(r, x0, bwid, rtl), y + 8, bwid, 5)
             top = r.y() + m["head"] + 4
         if bar.width() > 12:
@@ -228,6 +357,8 @@ class DeptBoard(QWidget):
             cr = QRectF(x, area.y() + rr * (ch + gap), cwd, ch)
             if k < len(vis):
                 self._card(p, cr, vis[k], now, col, rtl, dark); self._hits.append((cr, vis[k]))
+                if self._flashing(vis[k]):
+                    self._flash_ring(p, cr, 14 if self.big else 10)
             elif k == len(vis) and not self.big and g["total"] - g["now"] > 0 and pages == 1:
                 pth = QPainterPath(); pth.addRoundedRect(cr.adjusted(.5, .5, -.5, -.5), 10, 10); pen = QPen(QColor(255, 255, 255, 34), 1, Qt.DashLine); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(pth)
                 p.setPen(QColor(255, 255, 255, 120)); self._font(p, 12.5); p.drawText(cr, Qt.AlignCenter, T("غير موجودين الآن: %d") % (g["total"] - g["now"]))
@@ -246,8 +377,8 @@ class DeptBoard(QWidget):
         p.drawText(QRectF(r.x() + 12, r.y() + 3, r.width() - 24, 18), al, T("لم يحضروا (%d)") % len(ab))
         y = r.y() + 22; show = ab[:1] if len(ab) > 1 else ab[:1]
         for i in show:
-            txt, c = status(i)
-            self._font(p, 13); p.setPen(QColor("#E2E8F0" if dark else "#141B3A")); nm = short_name(i.get("name")) + (" +%d" % (len(ab) - 1) if len(ab) > 1 else "")
+            txt, c = self._status(i)
+            self._font(p, 13); p.setPen(QColor("#E2E8F0" if dark else "#141B3A")); nm = self._name(i.get("name")) + (" +%d" % (len(ab) - 1) if len(ab) > 1 else "")
             p.drawText(QRectF(r.x() + 12, y, r.width() - 24, 20), al, nm)
             self._font(p, 11.5); p.setPen(QColor(c)); p.drawText(QRectF(r.x() + 12, y, r.width() - 24, 20), ar, txt)
 
@@ -320,7 +451,7 @@ class DeptBoard(QWidget):
         return tin, (T("لم يخرج") if self.big else "—"), "wait"
 
     def _card(self, p, r, i, now, col, rtl, dark):
-        txt, sc = status(i); left = i.get("state") != "in"; hov = i is self._hover
+        txt, sc = self._status(i); left = i.get("state") != "in"; hov = i is self._hover
         tin, tout, okind = self._times(i); al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 14 if self.big else 10, 14 if self.big else 10)
         p.save()
@@ -334,7 +465,7 @@ class DeptBoard(QWidget):
             p.setBrush(QColor(sc)); p.setPen(QPen(bg, 2)); p.drawEllipse(QPointF(ar.left() + 4 if rtl else ar.right() - 4, ar.bottom() - 4), 5, 5)
             tw = r.width() - 2 * pad - av - 8; tx = r.x() + pad if rtl else ar.right() + 8
             f = self._font(p, 14.5); p.setPen(QColor(("#94A3B8" if left else "#F1F5F9") if dark else ("#64748B" if left else "#141B3A")))
-            p.drawText(QRectF(tx, r.y() + 9, tw, 22), al, QFontMetricsF(f).elidedText(short_name(i.get("name")), Qt.ElideRight, tw))
+            p.drawText(QRectF(tx, r.y() + 9, tw, 22), al, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, tw))
             self._font(p, 11.5); p.setPen(QColor(sc)); p.drawText(QRectF(tx, r.y() + 29, tw, 17), al, "● " + txt)
             bh = 36; by = r.bottom() - bh - 8
             R = max(26.0, min((by - (r.y() + 50)) / 2 - 9, r.width() * .30)); c = QPointF(r.center().x(), r.y() + 50 + (by - r.y() - 50) / 2)
@@ -344,11 +475,11 @@ class DeptBoard(QWidget):
             self._badge(p, b1, T("الدخول"), tin, "in" if i.get("first") is not None else "wait", rtl, dark, True)
             self._badge(p, b2, T("الخروج"), tout, okind, rtl, dark, True)
         else:
-            if left:
+            if left and self.opts.get("left", "dim") == "dim":
                 p.setOpacity(.74)
             p.fillPath(path, QColor(255, 255, 255, 14)); p.setPen(QPen(QColor("#FFE08A") if hov else QColor(255, 255, 255, 46), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
             f = self._font(p, 13.5); p.setPen(QColor("#FFFFFF")); nr = QRectF(r.x() + 8, r.y() + 4, r.width() - 16, 20)
-            p.drawText(nr, Qt.AlignCenter, QFontMetricsF(f).elidedText(short_name(i.get("name")), Qt.ElideRight, nr.width()))
+            p.drawText(nr, Qt.AlignCenter, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, nr.width()))
             body = QRectF(r.x() + 6, r.y() + 25, r.width() - 12, r.height() - 30)
             R = max(20.0, min(body.height() / 2 - 5, 30.0)); c = QPointF(self._sx(body, 4, 2 * R + 8, rtl) + R + 4, body.center().y())
             self._ring(p, c, R, max(4.0, R * .2), i, now, col, True, max(8, R * .27), max(9.5, R * .36), False)

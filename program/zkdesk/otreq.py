@@ -170,9 +170,19 @@ def decide(repo, rid, approve, by="", hours=None):
                   ("approved" if approve else "rejected", h, str(by or "")[:60], datetime.now().strftime("%Y-%m-%d %H:%M"), r["id"]))
     if n == 0:                                     # 100.39.1: مدير تاني سبقه (جوال/تيليجرام/الكمبيوتر بنفس اللحظة)
         return None
+    old_h = r["hours"]
     r.update(status="approved" if approve else "rejected", hours=h)
     repo.audit(by or "system", "%s طلب إضافي #%d (%s ساعة ليوم %s)" % ("اعتماد" if approve else "رفض", r["id"], h, r["day"]))
+    _log(repo, by, r["id"], r["emp_id"], "طلب إضافي ليوم %s" % r["day"], "معلّق · %g ساعة" % old_h, "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", h))
     return r
+
+
+def _log(repo, by, rid, emp_id, field, old, new):
+    """100.41.0: كل قرار إضافي بسجل التعديلات (قبل/بعد)."""
+    try:
+        repo.log_change(by, "ot", rid, emp_id, field, old, new)
+    except Exception:
+        pass
 
 
 def approve_worked(repo, emp_id, day, hours, by="", approve=True):
@@ -184,6 +194,7 @@ def approve_worked(repo, emp_id, day, hours, by="", approve=True):
                                          "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": str(by or "")[:60],
                                          "decided": datetime.now().strftime("%Y-%m-%d %H:%M")})
     repo.audit(by or "system", "%s إضافي %s ساعة للموظف #%d ليوم %s" % ("اعتماد" if approve else "رفض", h, int(emp_id), d.isoformat()))
+    _log(repo, by, rid, emp_id, "إضافي ليوم %s" % d.isoformat(), "", "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", h))
     return rid
 
 
@@ -202,6 +213,7 @@ def set_day_hours(repo, emp_id, day, hours, by=""):
         repo.raw_x("UPDATE ot_requests SET hours=?, decided_by=?, decided=? WHERE id=?", (h, str(by or "")[:60], now, rows[-1]["id"]))
     old = round(sum(float(r.get("hours") or 0) for r in rows), 2)
     repo.audit(by or "system", "تعديل الإضافي المعتمد للموظف #%d ليوم %s من %s إلى %s ساعة" % (int(emp_id), d.isoformat(), old, h))
+    _log(repo, by, rows[-1]["id"], emp_id, "الإضافي المعتمد ليوم %s" % d.isoformat(), "%g ساعة" % old, "%g ساعة" % h)
     return rows[-1]["id"]
 
 
@@ -212,22 +224,48 @@ def bulk(repo, items, approve, by=""):
     closed = set(repo.closed_months())
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
     st, who = ("approved" if approve else "rejected"), str(by or "")[:60]
-    done, errs, log = 0, [], []
+    done, errs, log, chg = 0, [], [], []
+    upd, ins = [], []
+    for r in items:
+        if r["day"][:7] in closed:
+            errs.append("%s %s: %s" % (r["name"], r["day"], "الشهر مقفل")); continue
+        if r["status"] == "pending" and r.get("rid"):
+            upd.append(r)
+        elif r["status"] == "none":
+            try:
+                h = _hours(r["worked"])
+            except ValueError as ex:
+                errs.append("%s %s: %s" % (r["name"], r["day"], ex)); continue
+            ins.append((r, h))
+    # 100.41.0 (الأداء): دفعة وحدة بدل رحلة للقاعدة لكل يوم (300 يوم = 300 رحلة): قراءة واحدة للطلبات اللي لسا معلّقة
+    # (لكل 500)، ثم تحديث وإدخال بـ executemany داخل نفس المعاملة — نفس النتيجة: اللي انحسم من جهاز تاني ما بيتغيّر.
     with repo.db.tx():
-        for r in items:
-            if r["day"][:7] in closed:
-                errs.append("%s %s: %s" % (r["name"], r["day"], "الشهر مقفل")); continue
-            if r["status"] == "pending" and r.get("rid"):
-                if repo.raw_x("UPDATE ot_requests SET status=?, decided_by=?, decided=? WHERE id=? AND status='pending'", (st, who, now, r["rid"])):
-                    done += 1; log.append("#%d" % r["rid"])
-            elif r["status"] == "none":
-                try:
-                    h = _hours(r["worked"])
-                except ValueError as ex:
-                    errs.append("%s %s: %s" % (r["name"], r["day"], ex)); continue
-                repo.raw_x("INSERT INTO ot_requests(emp_id, day, hours, note, status, src, created, decided_by, decided) VALUES(?,?,?,?,?,?,?,?,?)",
-                           (int(r["emp_id"]), r["day"], h, "اعتماد من المدير", st, "manager", now, who, now))
-                done += 1; log.append("%s %s %s" % (r.get("code") or r["emp_id"], r["day"], h))
+        from .repo import _chunks, _sig_tables
+        still = set()
+        for part in _chunks(sorted({int(r["rid"]) for r in upd})):
+            cur = repo.db.raw.cursor()
+            cur.execute("SELECT id FROM ot_requests WHERE status='pending' AND id IN (%s)" % ",".join("?" * len(part)), tuple(part))
+            still |= {int(x[0]) for x in cur.fetchall()}
+        seen = set()                              # نفس الطلب مرتين بالقائمة = مرة وحدة (متل قبل)
+        upd = [r for r in upd if int(r["rid"]) in still and not (int(r["rid"]) in seen or seen.add(int(r["rid"])))]
+        if upd:
+            repo.raw_many("UPDATE ot_requests SET status=?, decided_by=?, decided=? WHERE id=? AND status='pending'", [(st, who, now, int(r["rid"])) for r in upd])
+        if ins:
+            repo.raw_many("INSERT INTO ot_requests(emp_id, day, hours, note, status, src, created, decided_by, decided) VALUES(?,?,?,?,?,?,?,?,?)",
+                          [(int(r["emp_id"]), r["day"], h, "اعتماد من المدير", st, "manager", now, who, now) for r, h in ins])
+    _sig_tables("ot_requests")
+    for r in upd:
+        done += 1; log.append("#%d" % r["rid"])
+        chg.append(("ot", r["rid"], r["emp_id"], "طلب إضافي ليوم %s" % r["day"], "معلّق · %g ساعة" % float(r.get("asked") or r.get("worked") or 0),
+                    "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", float(r.get("asked") or r.get("worked") or 0))))
+    for r, h in ins:
+        done += 1; log.append("%s %s %s" % (r.get("code") or r["emp_id"], r["day"], h))
+        chg.append(("ot", 0, r["emp_id"], "إضافي ليوم %s" % r["day"], "", "%s · %g ساعة" % ("معتمد" if approve else "مرفوض", h)))
+    if chg:
+        try:
+            repo.log_changes(chg, by)
+        except Exception:
+            pass
     if done:
         repo.audit(by or "system", "%s إضافي لـ %d يوم: %s%s" % ("اعتماد" if approve else "رفض", done, "، ".join(log[:25]), "…" if len(log) > 25 else ""))
     return done, errs

@@ -82,6 +82,12 @@ MSSQL = [
         created NVARCHAR(20) NOT NULL DEFAULT '', decided_by NVARCHAR(60) NOT NULL DEFAULT '', decided NVARCHAR(20) NOT NULL DEFAULT '')""",
     """IF OBJECT_ID('payroll_close') IS NULL CREATE TABLE payroll_close(month NVARCHAR(7) NOT NULL PRIMARY KEY, status NVARCHAR(12) NOT NULL DEFAULT 'open',
         log NVARCHAR(MAX) NOT NULL DEFAULT '', snap NVARCHAR(MAX) NOT NULL DEFAULT '')""",
+    # 100.42.0: كاميرات الأقسام (IP) — كلمة السر مشفّرة بمفتاح القاعدة (pass_enc)، بلا أي تسجيل
+    """IF OBJECT_ID('cameras') IS NULL CREATE TABLE cameras(id INT IDENTITY PRIMARY KEY, name NVARCHAR(120) NOT NULL, dept_id INT NULL,
+        brand NVARCHAR(20) NOT NULL DEFAULT 'hikvision', path NVARCHAR(20) NOT NULL DEFAULT '', ip NVARCHAR(60) NOT NULL, rtsp_port INT NOT NULL DEFAULT 554,
+        http_port INT NOT NULL DEFAULT 80, username NVARCHAR(120) NOT NULL DEFAULT '', pass_enc NVARCHAR(600) NOT NULL DEFAULT '', channel INT NOT NULL DEFAULT 1,
+        quality NVARCHAR(8) NOT NULL DEFAULT 'sub', enabled INT NOT NULL DEFAULT 1, rtsp_tpl NVARCHAR(500) NOT NULL DEFAULT '', snap_path NVARCHAR(300) NOT NULL DEFAULT '',
+        model NVARCHAR(120) NOT NULL DEFAULT '', created NVARCHAR(20) NOT NULL DEFAULT '')""",
 ]
 
 SQLITE = [
@@ -142,6 +148,10 @@ SQLITE = [
         note TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', src TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '',
         decided_by TEXT NOT NULL DEFAULT '', decided TEXT NOT NULL DEFAULT '')""",
     """CREATE TABLE IF NOT EXISTS payroll_close(month TEXT NOT NULL PRIMARY KEY, status TEXT NOT NULL DEFAULT 'open', log TEXT NOT NULL DEFAULT '', snap TEXT NOT NULL DEFAULT '')""",
+    """CREATE TABLE IF NOT EXISTS cameras(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, dept_id INTEGER NULL, brand TEXT NOT NULL DEFAULT 'hikvision',
+        path TEXT NOT NULL DEFAULT '', ip TEXT NOT NULL, rtsp_port INTEGER NOT NULL DEFAULT 554, http_port INTEGER NOT NULL DEFAULT 80, username TEXT NOT NULL DEFAULT '',
+        pass_enc TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL DEFAULT 1, quality TEXT NOT NULL DEFAULT 'sub', enabled INTEGER NOT NULL DEFAULT 1,
+        rtsp_tpl TEXT NOT NULL DEFAULT '', snap_path TEXT NOT NULL DEFAULT '', model TEXT NOT NULL DEFAULT '', created TEXT NOT NULL DEFAULT '')""",
 ]
 
 VERSION = 5
@@ -295,12 +305,25 @@ USER_NEW = [
     ('login_hours', "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),        # ساعات الدخول «08:00-18:00» (فارغ = دائماً)
     ('fail_count', "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
     ('locked_until', "NVARCHAR(20) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    # 100.41.0: درجة كل حقل حسّاس (مخفي/مقنّع/عرض/تعديل) — JSON بالفروقات عن الافتراضي (فارغ = نفس السلوك القديم)
+    ('field_perms', "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 
 # 100.35.3: شهر إيقاف السلفة — الأقساط المخصومة قبل الإيقاف بتضل بالرواتب وكشف الحساب
 LOAN_NEW = [
     ('stopped_month', "NVARCHAR(7) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+]
+
+
+# 100.41.0: سجل التعديلات الكامل — من أي جهاز، السبب، التراجع (undo_of)، بيانات التراجع (meta مشفّرة)، وسلسلة توقيع
+CHG_NEW = [
+    ('pc', "NVARCHAR(80) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('reason', "NVARCHAR(300) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('undo_of', "INT NOT NULL DEFAULT 0", "INTEGER NOT NULL DEFAULT 0"),
+    ('meta', "NVARCHAR(MAX) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('prev', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
+    ('mac', "NVARCHAR(64) NOT NULL DEFAULT ''", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 
@@ -327,7 +350,7 @@ def stamp():
     import hashlib
     from . import netsys, health
     parts = (VERSION, MSSQL, SQLITE, EMP_NEW, EMP_NEW2, EMP_NEW3, EMP_NEW4, EMP_NEW5, EMP_NEW6, EMP_NEW7, EMP_NEW8, EMP_NEW9, EMP_NEW10,
-             USER_NEW, DEPT_NEW, DEV_NEW, AUDIT_NEW, LOAN_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
+             USER_NEW, DEPT_NEW, DEV_NEW, AUDIT_NEW, LOAN_NEW, CHG_NEW, netsys.NET_MSSQL, netsys.UPD_MSSQL, health.INDEXES)
     return hashlib.sha1(repr(parts).encode("utf-8"), usedforsecurity=False).hexdigest()[:16]
 
 
@@ -381,6 +404,7 @@ def _create(db):
     _upgrade(db, "devices", DEV_NEW)
     _upgrade(db, "audit", AUDIT_NEW)
     _upgrade(db, "loans", LOAN_NEW)
+    _upgrade(db, "change_log", CHG_NEW)
     from .netsys import ensure_table                        # أجهزة الشبكة المتصلة (10.12.0)
     ensure_table(db)
     try:                                                    # 100.12.0: فهارس السرعة للبيانات الضخمة (تُنشأ مرة واحدة)

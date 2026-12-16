@@ -169,3 +169,222 @@ def verify(db, key=None, limit=5000):
         seen.add(m)
     out["ok"] = not out["broken"]
     return out
+
+
+# ---------------------------------------------------------------- 100.41.0: سلسلة «سجل التعديلات» (change_log)
+# نفس فكرة سجل التدقيق: كل سطر بيحمل بصمة السطر الموقّع قبله + HMAC على كل أعمدته (القيم المشفّرة نفسها)،
+# فتعديل سطر أو حذفه من النص أو إضافة سطر من برّا البرنامج بيبيّن بالفحص. السجل إضافة فقط: البرنامج ما فيه أي حذف أو تعديل له.
+CHG_FIELDS = ("ts", "usr", "pc", "entity", "ref_id", "emp_id", "field", "old_val", "new_val", "reason", "undo_of", "meta")
+
+
+def chg_mac(key, prev, row):
+    msg = "CHG1|%s|" % prev + "|".join(str(row.get(k, "") if row.get(k) is not None else "") for k in CHG_FIELDS)
+    return hmac.new(key, msg.encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _chg_has_cols(db):
+    # على الكائن نفسه (مش id(db)): رقم كائن قاعدة مسكّرة ممكن ينعاد لقاعدة تانية لسا ما ترقّت
+    c = db.__dict__.get("_chg_cols")
+    if c is None:
+        try:
+            if db.kind == "mssql":
+                c = bool((db.one("SELECT COL_LENGTH('change_log','mac') AS n") or {}).get("n"))
+            else:
+                c = "mac" in {r["name"] for r in db.q("PRAGMA table_info(change_log)")}
+        except Exception:
+            c = False
+        if c:
+            db.__dict__["_chg_cols"] = True
+    return bool(c)
+
+
+def _chg_last(db):
+    sql = "SELECT TOP 1 mac FROM change_log WHERE mac<>'' ORDER BY id DESC" if db.kind == "mssql" else \
+          "SELECT mac FROM change_log WHERE mac<>'' ORDER BY id DESC LIMIT 1"
+    r = db.one(sql)
+    return r["mac"] if r else GENESIS
+
+
+def _chg_row(db, row):
+    """يحذف الأعمدة الجديدة لو القاعدة لسا ما ترقّت (جهاز فرعي أقدم فتح القاعدة)."""
+    if _chg_has_cols(db):
+        return row
+    return {k: v for k, v in row.items() if k not in ("pc", "reason", "undo_of", "meta", "prev", "mac")}
+
+
+# مراجعة أمنية 100.41.0: «مرساة» موقّعة لآخر سطر بالسلسلة (رقمه وبصمته) بجدول meta — حذف آخر الأسطر (الذيل) أو
+# نزع توقيع آخر سطر كان ما بيبيّن بالفحص لأنه ما في سطر بعده يشير له. الآن الفحص بيتأكد إن سطر المرساة لسا موجود
+# وبنفس البصمة، وإن المرساة نفسها موجودة طالما في أسطر موقّعة. (حدّ باقٍ: من يملك القاعدة ويرجّع نسخة قديمة من
+# المرساة مع حذف الذيل معها ما بينكشف بلا مرساة خارج القاعدة.)
+CHG_ANCHOR = "chg_anchor"
+
+
+def _anchor_sig(key, rid, m):
+    return hmac.new(key, ("ANCHOR1|%d|%s" % (int(rid), m)).encode("utf-8"), hashlib.sha256).hexdigest()
+
+
+def _anchor_get(db, key):
+    """(رقم، بصمة) من المرساة لو توقيعها سليم؛ None لو مش موجودة؛ False لو متلاعب فيها."""
+    r = db.one("SELECT v FROM meta WHERE k=?", (CHG_ANCHOR,))
+    if not r or not r["v"]:
+        return None
+    try:
+        d = json.loads(r["v"])
+        rid, m = int(d["id"]), str(d["mac"])
+        return (rid, m) if hmac.compare_digest(str(d.get("sig", "")), _anchor_sig(key, rid, m)) else False
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
+def _anchor_set(db, key, rid, m):
+    """تتقدّم للأمام بس (جهازين بيكتبوا بنفس اللحظة ما بيرجّعوها لسطر أقدم)."""
+    if not rid:
+        return
+    cur = _anchor_get(db, key)
+    if cur and cur[0] >= int(rid):
+        return
+    v = json.dumps({"id": int(rid), "mac": m, "sig": _anchor_sig(key, rid, m)})
+    if cur is None and not db.one("SELECT k FROM meta WHERE k=?", (CHG_ANCHOR,)):
+        db.insert("meta", {"k": CHG_ANCHOR, "v": v})
+    else:
+        db.x("UPDATE meta SET v=? WHERE k=?", (v, CHG_ANCHOR))
+
+
+def chg_row_ok(db, row):
+    """سطر واحد سليم؟ (للتراجع: ما منرجّع شي من سطر متلاعب فيه أو مكتوب من برّا البرنامج.) بلا مفتاح = ما في فحص."""
+    key = key_of(db)
+    if not key or not _chg_has_cols(db):
+        return True
+    m = str(row.get("mac") or "")
+    return bool(m) and hmac.compare_digest(m, chg_mac(key, str(row.get("prev") or ""), row))
+
+
+def write_chg(db, row):
+    """يكتب سطر تعديل (موقّعاً إن وُجد المفتاح). يرجع رقم السطر."""
+    key = key_of(db)
+    if key and _chg_has_cols(db):
+        try:
+            with _lock:
+                prev = _chg_last(db)
+                m = chg_mac(key, prev, row)
+                rid = db.insert("change_log", dict(row, prev=prev, mac=m))
+                try:
+                    _anchor_set(db, key, rid, m)
+                except Exception:
+                    pass
+                return rid
+        except Exception:
+            pass
+    return db.insert("change_log", _chg_row(db, row))
+
+
+def write_chg_many(db, rows):
+    """دفعة أسطر (اعتماد جماعي/مكافأة لعدة موظفين) بإدخال واحد — السلسلة بتنحسب بالذاكرة."""
+    rows = [dict(r) for r in rows]
+    if not rows:
+        return 0
+    key = key_of(db)
+    signed = bool(key) and _chg_has_cols(db)
+    if not signed:
+        rows = [_chg_row(db, r) for r in rows]
+    cols = list(CHG_FIELDS) + (["prev", "mac"] if signed else [])
+    cols = [c for c in cols if c in rows[0] or c in ("prev", "mac")]
+    sql = "INSERT INTO change_log(%s) VALUES(%s)" % (",".join(cols), ",".join("?" * len(cols)))
+    with _lock:
+        prev = _chg_last(db) if signed else ""
+        out = []
+        for r in rows:
+            if signed:
+                r["prev"] = prev; r["mac"] = prev = chg_mac(key, prev, r)
+            out.append(tuple(r.get(c, "") for c in cols))
+        n = db.many(sql, out)
+        if signed:
+            try:
+                # 100.41.0 (الأداء): آخر سطر بالترتيب (مفتاح أساسي) بدل بحث بعمود mac بلا فهرس — السجل بيكبر للأبد
+                # (100 ألف سطر = مسح كامل للجدول مع كل دفعة). لو جهاز تاني كتب بعدنا بنفس اللحظة: البحث القديم.
+                x = db.one("SELECT TOP 1 id, mac FROM change_log ORDER BY id DESC" if db.kind == "mssql" else
+                           "SELECT id, mac FROM change_log ORDER BY id DESC LIMIT 1")
+                if not x or x["mac"] != prev:
+                    x = db.one("SELECT id FROM change_log WHERE mac=?", (prev,))
+                _anchor_set(db, key, x["id"] if x else 0, prev)
+            except Exception:
+                pass
+        return n
+
+
+def resign_chg(db):
+    """100.41.0: بعد استرجاع نسخة احتياطية (مشفّرة بكلمة سر، ومن مدير النظام بس) الأسطر جاية بلا توقيع لأن التوقيع
+    مربوط بمفتاح القاعدة اللي انعملت منها النسخة — بنختمها من جديد بمفتاح هالقاعدة حتى الفحص والتراجع يشتغلوا."""
+    key = key_of(db)
+    if not key or not _chg_has_cols(db):
+        return 0
+    rows = db.q("SELECT * FROM change_log ORDER BY id")
+    prev, n, last = GENESIS, 0, 0
+    with _lock:
+        for r in rows:
+            r = dict(r); m = chg_mac(key, prev, r)
+            if r.get("prev") != prev or r.get("mac") != m:
+                db.x("UPDATE change_log SET prev=?, mac=? WHERE id=?", (prev, m, r["id"])); n += 1
+            prev, last = m, r["id"]
+        db.x("DELETE FROM meta WHERE k=?", (CHG_ANCHOR,))
+        if last:
+            _anchor_set(db, key, last, prev)
+    return n
+
+
+def verify_chg(db, key=None, limit=20000):
+    """يفحص آخر `limit` سطراً من سجل التعديلات: ok، checked، legacy (قبل التوقيع)، unsigned، broken [(id، السبب)]."""
+    key = key or key_of(db)
+    out = {"ok": True, "checked": 0, "legacy": 0, "unsigned": 0, "broken": [], "keyed": bool(key)}
+    if not key or not _chg_has_cols(db):
+        return out
+    cols = "id, prev, mac, " + ", ".join(CHG_FIELDS)
+    if limit:
+        lim = int(limit)
+        sql = ("SELECT TOP %d %s FROM change_log ORDER BY id DESC" % (lim, cols)) if db.kind == "mssql" else \
+              ("SELECT %s FROM change_log ORDER BY id DESC LIMIT %d" % (cols, lim))
+        rows = list(reversed(db.q(sql)))
+    else:
+        rows = db.q("SELECT %s FROM change_log ORDER BY id" % cols)
+    seen, started = set(), False
+    first_id = rows[0]["id"] if rows else 0
+    for r in rows:
+        m, prev = str(r.get("mac") or ""), str(r.get("prev") or "")
+        if not m:
+            out["unsigned" if (started or prev) else "legacy"] += 1
+            continue
+        started = True; out["checked"] += 1
+        if not hmac.compare_digest(m, chg_mac(key, prev, r)):
+            out["broken"].append((r["id"], "تعديل أو تزوير"))
+        elif prev != GENESIS and prev not in seen:
+            ok_prev = False
+            if limit:
+                try:
+                    x = db.one("SELECT id FROM change_log WHERE mac=?", (prev,))
+                    ok_prev = bool(x) and x["id"] < first_id
+                except Exception:
+                    ok_prev = False
+            if not ok_prev:
+                out["broken"].append((r["id"], "سطر محذوف قبله"))
+        seen.add(m)
+    _check_tail(db, key, out)
+    out["ok"] = not out["broken"]
+    return out
+
+
+def _check_tail(db, key, out):
+    """حذف الذيل: سطر المرساة لازم يكون موجود وبنفس البصمة، والمرساة لازم تكون موجودة طالما في أسطر موقّعة."""
+    try:
+        anc = _anchor_get(db, key)
+        if anc is None:
+            if db.one("SELECT TOP 1 id FROM change_log WHERE mac<>''" if db.kind == "mssql" else "SELECT id FROM change_log WHERE mac<>'' LIMIT 1"):
+                out["broken"].append((0, "مرساة السجل محذوفة — ممكن آخر الأسطر انحذفت"))
+            return
+        if anc is False:
+            out["broken"].append((0, "مرساة السجل متلاعب فيها"))
+            return
+        x = db.one("SELECT mac FROM change_log WHERE id=?", (anc[0],))
+        if not x or not hmac.compare_digest(str(x["mac"] or ""), anc[1]):
+            out["broken"].append((anc[0], "آخر الأسطر انحذفت أو انعدّلت"))
+    except Exception:
+        pass

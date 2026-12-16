@@ -43,17 +43,44 @@ class CircleBackdrop(design2.CirclePanel):
 
 
 def eye_button(edit):
-    """زر 👁 داخل حقل كلمة السر لإظهارها/إخفائها."""
-    b = QToolButton(edit); b.setText("👁"); b.setCursor(Qt.PointingHandCursor); b.setCheckable(True); b.setObjectName("eyebtn")
-    b.setToolTip("إظهار كلمة السر"); b.setFixedSize(30, 26)
-    b.toggled.connect(lambda on: edit.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password))
+    """زر العين داخل حقل كلمة السر لإظهارها/إخفائها — 100.41.0: أيقونة خطية (design2) بدل 👁، وبآخر الحقل حسب اللغة
+    (بالإنجليزي كانت فوق أيقونة القفل ببداية الحقل)."""
+    from PySide6.QtCore import QSize
+    from PySide6.QtGui import QIcon
+    from PySide6.QtWidgets import QApplication
+    from ..i18n import T
+    b = QToolButton(edit); b.setCursor(Qt.PointingHandCursor); b.setCheckable(True); b.setObjectName("eyebtn")
+    b.setToolTip(T("إظهار كلمة السر")); b.setFixedSize(30, 26); b.setIconSize(QSize(18, 18))
+    day = edit.window() is not None and not royal_dark()
+
+    def paint(on):
+        b.setIcon(QIcon(design2.pix("eye", 18, ("#A8781F" if day else "#F3D98B") if on else ("#8A94B0" if day else "#AAB4D4"), 2.0)))
+    b.toggled.connect(lambda on: (edit.setEchoMode(QLineEdit.Normal if on else QLineEdit.Password), paint(on))); paint(False)
+    rtl = QApplication.layoutDirection() == Qt.RightToLeft
+
     def place():
-        b.move(6, (edit.height() - b.height()) // 2)                   # يسار الحقل (الواجهة من اليمين لليسار)
+        x = 6 if rtl else edit.width() - b.width() - 6               # آخر الحقل: يسار بالعربي، يمين بالإنجليزي
+        b.move(x, (edit.height() - b.height()) // 2)
     old = edit.resizeEvent
+
     def rz(e):
         old(e); place()
-    edit.resizeEvent = rz; edit.setTextMargins(36, 0, 0, 0); place()
+    edit.resizeEvent = rz
+    m = edit.textMargins()
+    if rtl:
+        edit.setTextMargins(36, m.top(), m.right(), m.bottom())
+    else:
+        edit.setTextMargins(m.left(), m.top(), 36, m.bottom())
+    place()
     return b
+
+
+def royal_dark():
+    from . import royal
+    try:
+        return bool(royal.is_dark())
+    except Exception:
+        return True
 
 
 def login_shell(dlg, title, sub, logo, company="", version="", lux=False):
@@ -65,7 +92,7 @@ def login_shell(dlg, title, sub, logo, company="", version="", lux=False):
     outer = QVBoxLayout(dlg); outer.setContentsMargins(0, 0, 0, 0)
     dlg.brand = CircleBackdrop(company, version, lux); outer.addWidget(dlg.brand)
     lay = QVBoxLayout(dlg.brand); lay.setContentsMargins(0, int(size * .055), 0, int(size * .12)); lay.setSpacing(0)
-    dlg.close_dot = design2.CloseDot(); dlg.close_dot.clicked.connect(dlg.reject); lay.addWidget(dlg.close_dot, 0, Qt.AlignHCenter)
+    crow, dlg.close_dot = design2.round_controls(dlg, dlg.reject); lay.addWidget(crow, 0, Qt.AlignHCenter)   # 100.41.0: — و✕
     mid = QHBoxLayout(); mid.addStretch()
     form = QWidget(); form.setObjectName("loginform"); form.setFixedWidth(int(min(360, size * .52))); mid.addWidget(form); mid.addStretch()
     lay.addLayout(mid, 1)

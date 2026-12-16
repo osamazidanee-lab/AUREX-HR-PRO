@@ -365,6 +365,16 @@ def _save(p, s):
 ICONS.update({"check": _check, "ban": _ban, "refresh": _refresh, "save": _save})
 
 
+def _camera(p, s):
+    """100.42.0: كاميرا (نفس رسمة design2.ICONS['camera'] بخط theme)."""
+    u = s / 24.0
+    p.drawRoundedRect(QRectF(2.5 * u, 6 * u, 13.5 * u, 12 * u), 2.5 * u, 2.5 * u)
+    path = QPainterPath(); path.moveTo(16 * u, 10 * u); path.lineTo(21 * u, 7 * u); path.lineTo(21 * u, 17 * u); path.lineTo(16 * u, 14 * u); path.closeSubpath(); p.drawPath(path)
+
+
+ICONS.update({"camera": _camera})
+
+
 def icon(name, color="#ffffff"):
     return QIcon(_pix(ICONS[name], 64, color))
 
@@ -380,7 +390,7 @@ BLUE, GREEN, AMBER, VIOLET, ROSE, CYAN, ORANGE = (("#60A5FA", "#2563EB"), ("#34D
 ICON_COLORS = {"emp": BLUE, "dept": VIOLET, "db": CYAN, "print": BLUE, "ban": ROSE, "key": AMBER, "check": GREEN, "shift": ORANGE, "cal": CYAN,
                "leave": GREEN, "chart": VIOLET, "finger": ROSE, "money": GREEN, "settings": VIOLET, "wallet": AMBER, "gift": ROSE,
                "device": CYAN, "lock": ORANGE, "telegram": BLUE, "shield": BLUE, "list": ORANGE, "edit": AMBER, "trash": ROSE,
-               "upload": GREEN, "download": GREEN, "refresh": CYAN, "save": BLUE, "power": ORANGE, "new": GREEN, "customers": BLUE}
+               "upload": GREEN, "download": GREEN, "refresh": CYAN, "save": BLUE, "power": ORANGE, "new": GREEN, "customers": BLUE, "camera": AMBER}
 
 
 def lux(name, size=44, colors=None):
@@ -1000,6 +1010,8 @@ def apply(app, dark=False):
     from . import scrollfx                      # 100.32.0: شريط تمرير ذهبي + «↑ للأعلى» بكل الصفحات الطويلة
     scrollfx.install(app)
     qss = (darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK)
+    from . import titlebar                      # 100.41.0: شريط عنوان ويندوز غامق بالليلي
+    titlebar.follow(app, DARK)
     if qss == app.styleSheet() and app.property("_aurex_dark") == DARK:
         return                                  # 100.35.2: نفس الثيم مطبّق — ما في داعي نعيد تلوين كل الشاشات
     app.setProperty("_aurex_dark", DARK)

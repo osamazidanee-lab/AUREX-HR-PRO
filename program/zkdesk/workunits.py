@@ -133,6 +133,8 @@ def add_unit_user(repo, unit, username, full_name, password, role_key, actor=Non
     checked = base | {k for k in perms.ALL if k.startswith("sec.") and perms.can(base, k)}
     extra = {"dept_scope": ",".join(str(d) for d in unit["depts"])}
     if actor is not None and not perms.is_admin_user(actor):
+        from . import finrules                          # 100.41.0: حدّه الفعلي (الشخصي، وإلا «حد الاعتماد» العام)
+        actor = finrules.effective_actor(repo, actor)
         checked |= perms.denied_acts(perms.parse(actor))
         extra["max_amount"] = float(actor.get("max_amount") or 0)
         extra["login_hours"] = str(actor.get("login_hours") or "")

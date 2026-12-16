@@ -13,7 +13,7 @@ from PySide6.QtWidgets import QApplication, QLabel
 from ..i18n import T
 
 INTERVAL_MS = 5000
-SKIP_PAGES = ("home", "liveboard", "audit")       # صفحات بتتحدث لحالها أو ما بدها إعادة تحميل
+SKIP_PAGES = ("home", "liveboard", "audit", "changes")       # صفحات بتتحدث لحالها أو ما بدها إعادة تحميل
 
 # 100.39.1: الساعة 8 الصبح كل بصمة جوال بتكتب سطر تدقيق باسم «mobile»، وكانت كل الأجهزة التانية تعيد تحميل صفحتها
 # المفتوحة (الرواتب مثلاً) كل 5 ثواني — مئات الطلبات بالدقيقة لكل جهاز. هلق:
@@ -31,7 +31,8 @@ HEAVY_MIN_SEC = 30
 def row_matters(row, page):
     """هل سطر التدقيق هاد ممكن يغيّر اللي معروض بالصفحة page؟"""
     usr, what = str(row.get("usr") or ""), str(row.get("what") or "")
-    if usr != "mobile":
+    # 100.41.0: سطور الجوال صارت باسم فاعلها الحقيقي («موظف: 100»، «جوال · ...») بدل «mobile»
+    if usr != "mobile" and not usr.startswith(("موظف:", "جوال")):
         return True
     if any(m in what for m in NOISE_MARKS):
         return False

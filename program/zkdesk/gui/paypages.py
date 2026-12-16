@@ -11,10 +11,11 @@ from PySide6.QtGui import QColor, QLinearGradient, QPainter
 from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
-from .. import attendance as A, export
+from .. import attendance as A, export, fieldperms as FP
 from ..i18n import T
 from . import theme
-from .pages import Page, emp_names, export_table, fill, hero_stat, make_table, month_choices, run_bg, rtl_form, say
+from .pages import (Page, emp_names, export_table, fill, hero_stat, make_table, month_choices, page_levels, run_bg, rtl_form, say,
+                    table_fields)
 
 
 def _money(v):
@@ -48,6 +49,8 @@ def _card(title=""):
 class LedgerPage(Page):
     HEAD = ["الرقم", "الموظف", "القسم", "إجمالي المدين", "إجمالي الدائن", "الرصيد"]
     SHEAD = ["التاريخ", "البيان", "المرجع", "مدين", "دائن", "الرصيد"]
+    # 100.41.0: أرصدة الموظفين (سلف، عُهد، دفعات) بتتبع حقل «السلف والأقساط»
+    FIELD_HEADERS = {h: "loans" for h in ("إجمالي المدين", "إجمالي الدائن", "الرصيد", "مدين", "دائن")}
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "كشف حساب الموظفين", "المدين = سلف، عُهد، خصومات · الدائن = أقساط مسدّدة، دفعات، مستحقات · الرصيد: له أو عليه")
@@ -107,8 +110,10 @@ class LedgerPage(Page):
             self.t.setItem(i, 5, _bal_item(round(c - d, 2)))
             for j, col in ((3, "#B91C1C"), (4, "#047857")):
                 self.t.item(i, j).setForeground(QColor(col))
+        table_fields(self, self.t, {3: "loans", 4: "loans", 5: "loans"}); lv = page_levels(self)
         td = sum(d for _, _, (d, c) in self.rows); tc = sum(c for _, _, (d, c) in self.rows)
-        self.c_d.big.setText(_money(td)); self.c_c.big.setText(_money(tc)); self.c_b.big.setText(_bal_text(round(tc - td, 2)))
+        self.c_d.big.setText(FP.agg(lv, "loans", _money(td), "—")); self.c_c.big.setText(FP.agg(lv, "loans", _money(tc), "—"))
+        self.c_b.big.setText(FP.agg(lv, "loans", _bal_text(round(tc - td, 2)), "—"))
         self.c_o.big.setText(str(sum(1 for _, _, (d, c) in self.rows if c - d < -0.004)))
         self._filter()
 
@@ -135,9 +140,10 @@ class LedgerPage(Page):
             self.st.setItem(i, 5, _bal_item(r["bal"]))
             self.st.item(i, 3).setForeground(QColor("#B91C1C")); self.st.item(i, 4).setForeground(QColor("#047857"))
             self.st.item(i, 1).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        table_fields(self, self.st, {3: "loans", 4: "loans", 5: "loans"})
         bal = self._stmt[-1]["bal"] if self._stmt else 0.0
         self.st_title.setText(T("كشف حساب «%s» — رقم %s") % (e["name"], e["code"]))
-        self.st_bal.setText(_bal_text(bal) + " ₪"); self.st_bal.setStyleSheet("font-size:16px;font-weight:900;color:%s" % ("#166534" if bal > 0 else "#B91C1C" if bal < 0 else "#64748B"))
+        self.st_bal.setText(FP.agg(page_levels(self), "loans", _bal_text(bal) + " ₪", "")); self.st_bal.setStyleSheet("font-size:16px;font-weight:900;color:%s" % ("#166534" if bal > 0 else "#B91C1C" if bal < 0 else "#64748B"))
 
     # ---- الحركات
     def on_add(self, emp=None):
@@ -159,7 +165,7 @@ class LedgerPage(Page):
         if not mv.get("id"):
             return say(self, "هاي الحركة من السلف — بتنعدّل من صفحة «السلف والقروض».", True)
         from .pages import ask
-        if ask(self, T("حذف الحركة «%s» بمبلغ %s؟") % (mv["memo"], _money(mv["debit"] or mv["credit"]))):
+        if ask(self, T("حذف الحركة «%s» بمبلغ %s؟") % (mv["memo"], FP.agg(page_levels(self), "loans", _money(mv["debit"] or mv["credit"]), FP.MASKED))):
             self.repo.ledger_delete(mv["id"]); self.log("حذف حركة كشف حساب #%s" % mv["id"]); self.refresh()
 
     # ---- Excel
@@ -281,6 +287,9 @@ class MoveDialog(QDialog):
 
 # ====================================================================== الزيادات والترقيات
 class RaisesPage(Page):
+    # 100.41.0: كل مبالغ الصفحة هي «الراتب الأساسي والأجر» — عناوين سجل الزيادات العامة بتتبعه بالتصدير
+    FIELD_HEADERS = {"من": "base_salary", "إلى": "base_salary", "التغيير": "base_salary", "الزيادة": "base_salary", "آخر زيادة": "base_salary"}
+
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الزيادات والترقيات", "كل زيادة بتنحفظ بسجل الموظف، والكشف بيحسبها تلقائياً من تاريخ سريانها")
         self.c_n = hero_stat(self, "بتشملهم"); self.c_m = hero_stat(self, "زيادة التكلفة بالشهر"); self.c_y = hero_stat(self, "بالسنة")
@@ -380,11 +389,17 @@ class RaisesPage(Page):
         for i in range(self.pt.rowCount()):
             self.pt.item(i, 4).setForeground(QColor("#047857")); f = self.pt.item(i, 5).font(); f.setBold(True); self.pt.item(i, 5).setFont(f)
             self.pt.item(i, 5).setForeground(QColor("#8A6A1E"))
-        self.c_n.big.setText(str(len(rows))); self.c_m.big.setText(("+ " if inc >= 0 else "") + _money(inc)); self.c_y.big.setText(("+ " if inc >= 0 else "") + _money(inc * 12))
+        table_fields(self, self.pt, {3: "base_salary", 4: "base_salary", 5: "base_salary", 6: "base_salary"})     # 100.41.0
+        lv = page_levels(self)
+        self.c_n.big.setText(str(len(rows)))
+        self.c_m.big.setText(FP.agg(lv, "base_salary", ("+ " if inc >= 0 else "") + _money(inc), "—"))
+        self.c_y.big.setText(FP.agg(lv, "base_salary", ("+ " if inc >= 0 else "") + _money(inc * 12), "—"))
 
     def apply(self):
         if not self.need("employees.salary"):
             return
+        if not FP.can_edit(page_levels(self), "base_salary"):          # 100.41.0: الزيادة تعديل على حقل الراتب
+            return say(self, T("ما بتقدر تعدّل حقل «%s» — اطلب من مدير النظام «تعديل» لهالحقل.") % T(FP.LABEL["base_salary"]), True)
         ts = self.targets()
         if not ts:
             return say(self, "ما في موظفين بهالاختيار.", True)
@@ -419,7 +434,7 @@ class RaisesPage(Page):
         self._h = [(c["day"], names.get(c["emp_id"], "#%s" % c["emp_id"]), _money(c["old_val"]), _money(c["new_val"]),
                     ("+ " if c["new_val"] >= c["old_val"] else "− ") + _money(abs(c["new_val"] - c["old_val"])), T(c["reason"]) if c["reason"] else "",
                     T("منطبقة") if c["applied"] else T("بتستنى يومها")) for c in reversed(self._changes())]
-        fill(self.ht, self._h)
+        fill(self.ht, self._h); table_fields(self, self.ht, {2: "base_salary", 3: "base_salary", 4: "base_salary"})     # 100.41.0
 
     def export_hist(self):
         export_table(self, "سجل الزيادات", [T(h) for h in ("التاريخ", "الموظف", "من", "إلى", "التغيير", "السبب", "الحالة")], getattr(self, "_h", []), "raises")
@@ -522,15 +537,19 @@ class CloseMonthPage(Page):
             it = self.cv.takeAt(1)
             if it.widget():
                 it.widget().deleteLater()
+        lv = page_levels(self)
         for ok, text, note in checks:
+            note = _check_note(lv, text, note)                      # 100.41.0: مبالغ الفحص حسب درجة حقلها
             row = QLabel("%s  %s%s" % ("✅" if ok else "⚠️", T(text), ("   ·   " + T(note)) if note else ""))
             row.setWordWrap(True)                         # 100.39.1: بلا royal_fixed — كان سطر أبيض بنص فاتح بالليلي
             row.setStyleSheet("padding:10px 12px;border-radius:12px;font-weight:800;font-size:13.5px;color:#0B1430;border:1px solid %s;background:%s" %
                               (("#EEF1F7", "#FFFFFF") if ok else ("#FDE68A", "#FFFBEB")))
             self.cv.addWidget(row)
         self.cv.addStretch()
-        self.k_earn.setText(T("المستحقات: %s") % _money(tot.get("earn"))); self.k_ded.setText(T("الخصومات: %s") % _money(tot.get("ded")))
-        self.k_net.setText(T("الصافي المطلوب دفعه: %s ₪") % _money(tot.get("net")))
+        # 100.41.0: المجاميع اللي فيها حقل مش ظاهر بتطلع •••• (أو «—» لو مخفي) — نفس بطاقات كشف الرواتب
+        self.k_earn.setText(T("المستحقات: %s") % FP.agg(lv, EARN_FIELDS, _money(tot.get("earn")), "—"))
+        self.k_ded.setText(T("الخصومات: %s") % FP.agg(lv, DED_FIELDS, _money(tot.get("ded")), "—"))
+        self.k_net.setText(T("الصافي المطلوب دفعه: %s ₪") % FP.agg(lv, ("net_pay",), _money(tot.get("net")), "—"))
         self._checks, self._tot = checks, tot
 
     def advance(self):
@@ -607,6 +626,16 @@ def month_checks(repo, month, res):
     return out, {"earn": round(earn, 2), "ded": round(ded, 2), "net": round(sum(float(x["pay"]["net"]) for x in res), 2)}
 
 
+EARN_FIELDS = ("base_salary", "ot_pay", "allowances", "bonuses")
+DED_FIELDS = ("deductions", "loans")
+
+
+def _check_note(lv, text, note):
+    """100.41.0: ملاحظة سطر الفحص: «أقساط السلف» = السلف، «راتب X تغيّر» = الصافي."""
+    f = "loans" if text == "أقساط السلف انخصمت" else ("net_pay" if str(text).startswith(("راتب «", T("راتب «%s» تغيّر %d%% عن الشهر الماضي").split("%s")[0])) else None)
+    return FP.agg(lv, f, note, "") if f and note else note
+
+
 # ====================================================================== تكلفة الرواتب
 class Bars(QWidget):
     """أعمدة بسيطة: [(اسم، قيمة)] — آخر عمود ذهبي."""
@@ -668,14 +697,17 @@ class PayCostPage(Page):
             if err:
                 return say(self, "تعذّر الحساب: %s" % err, True)
             rows, dn = res; self.rows = rows
-            self.bars.set_data([(m[5:], net) for m, net, *_ in rows])
+            lv = page_levels(self); net_l = FP.worst(lv, "net_pay")        # 100.41.0: تكلفة الرواتب = مجاميع الصافي
+            if net_l < FP.VIEW:
+                rows = [(m, 0.0, 0.0, 0.0, {}) for m, *_ in rows]
+            self.bars.set_data([] if net_l < FP.VIEW else [(m[5:], net) for m, net, *_ in rows])
             tot = sum(r[1] for r in rows)
             done_ = rows[:-1] if len(rows) > 1 else rows                 # الشهر الحالي لسا ما خلص — المقارنة على آخر شهر مكتمل
             last = done_[-1] if done_ else ("", 0, 0, 0, {}); prev = done_[-2] if len(done_) > 1 else None
-            self.k_year.big.setText(_money(tot)); self.k_last.big.setText(_money(last[1]))
+            self.k_year.big.setText(FP.agg(lv, "net_pay", _money(tot), "—")); self.k_last.big.setText(FP.agg(lv, "net_pay", _money(last[1]), "—"))
             ch = ((last[1] - prev[1]) * 100 / prev[1]) if prev and prev[1] else 0
-            self.k_ch.big.setText(("▲ " if ch >= 0 else "▼ ") + "%.1f%%" % abs(ch))
-            ot_pct = (last[2] * 100 / last[3]) if last[3] else 0; self.k_ot.big.setText("%.0f%%" % ot_pct)
+            self.k_ch.big.setText(FP.agg(lv, "net_pay", ("▲ " if ch >= 0 else "▼ ") + "%.1f%%" % abs(ch), "—"))
+            ot_pct = (last[2] * 100 / last[3]) if last[3] else 0; self.k_ot.big.setText(FP.agg(lv, ("net_pay", "ot_pay"), "%.0f%%" % ot_pct, "—"))
             while self.v2.count() > 1:
                 it = self.v2.takeAt(1)
                 if it.widget():
@@ -687,7 +719,11 @@ class PayCostPage(Page):
                 bar = QFrame(); bar.setFixedHeight(12); bar.setMaximumWidth(max(8, int(360 * v / mx))); bar.setProperty("royal_fixed", True)
                 bar.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1A2A66,stop:1 #C99A2E);border-radius:6px")
                 h.addWidget(t); h.addWidget(bar, 0, Qt.AlignLeading); self.v2.addWidget(w)
+            if net_l < FP.VIEW:
+                hid = QLabel(T("هالأرقام مش ظاهرة إلك حسب صلاحيات الحقول (%s).") % T(FP.LABEL["net_pay"])); hid.setWordWrap(True); hid.setObjectName("hint")
+                self.v2.addWidget(hid)
             self.v2.addStretch()
+            self.tip.setVisible(FP.worst(lv, ("net_pay", "ot_pay")) >= FP.VIEW)
             self.tip.setText("💡 " + (T("الإضافي هالشهر %.0f%% من الرواتب — إذا بيضل عالي فكّر بموظف إضافي أو توزيع الورديات.") % ot_pct if ot_pct >= 15 else
                                       T("نسبة الإضافي طبيعية هالشهر (%.0f%%).") % ot_pct))
         run_bg(self, work, done)

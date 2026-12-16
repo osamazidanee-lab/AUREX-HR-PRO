@@ -7,6 +7,18 @@ from . import crypto
 # قفل واحد للبرنامج كله حول «قراءة-تعديل-كتابة»، وقراءتها دايماً من القاعدة مباشرة (مش من نسخة الـ 15 ثانية) —
 # قبل كان طلب من الجوال يكتب نسخة قديمة فوق قرار المدير (طلب معتمد يرجع «معلّق»، جوال ملغى ربطه يرجع).
 SHARED_LOCK = threading.RLock()
+_ACT = threading.local()                 # 100.41.0: مستخدم مؤقت لكل خيط (repo.acting) — لسجل التعديلات
+SYSTEM_ACTOR = "النظام"                  # 100.41.0: فاعل المهام الآلية (السحب التلقائي، الجدولة...)
+
+
+def _fit16(v, n):
+    """100.41.0: نص بطول n وحدة UTF-16 بالأكثر (حجم NVARCHAR(n) على SQL Server)، مش n حرف بايثون."""
+    v = str(v if v is not None else "")[:n]
+    while len(v.encode("utf-16-le")) > 2 * n:
+        v = v[:-1]
+    return v
+
+
 FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_list", "bc_reads", "esign_docs", "mobile_devices",
                         "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails",
                         "app_emp_role", "app_emp_over", "archive_cut", "ot_appr_hist"))   # 100.39.1
@@ -183,6 +195,8 @@ class Repo:
         data = {k: kw[k] for k in EMP_COLS if k in kw}
         new_id = self.db.insert("employees", self._enc(data))
         self._undelete_code(code)                   # إضافة يدوية/استيراد بنفس رقم موظف محذوف سابقاً = يرجع يُسحب من الجهاز عادي
+        if not kw.get("_nolog"):
+            self.log_change("", "emp", new_id, new_id, "إضافة موظف", "", "%s (%s)" % (kw.get("name_ar") or kw.get("name_en") or "", code))
         return new_id
 
     def update_employee(self, eid, **kw):
@@ -191,6 +205,97 @@ class Repo:
             return
         sets = ",".join("%s=?" % k for k in data)
         self.db.x("UPDATE employees SET %s WHERE id=?" % sets, tuple(data.values()) + (eid,))
+
+    def update_employees(self, rows):
+        """100.41.0 (الأداء): نفس update_employee لدفعة [(id، {عمود: قيمة})] — أمر واحد (executemany) لكل مجموعة صفوف
+        بنفس الأعمدة بدل رحلة للقاعدة لكل موظف (استيراد Excel، بدل الغلاء لكل الموظفين). يرجع [(id، الخطأ)] للي ما انحفظ:
+        لو فشلت الدفعة كلها (قيمة غلط بصف واحد) بنعيدها صف صف حتى ما يضيع ولا تعديل سليم."""
+        groups = {}
+        for eid, kw in rows:
+            data = self._enc({k: kw[k] for k in EMP_COLS if k in kw and k != "code"})
+            if data:
+                groups.setdefault(tuple(data), []).append((eid, tuple(data.values()) + (eid,)))
+        failed = []
+        for cols, vals in groups.items():
+            sql = "UPDATE employees SET %s WHERE id=?" % ",".join("%s=?" % k for k in cols)
+            for part in _chunks(vals):
+                try:
+                    self.db.many(sql, [v for _e, v in part])
+                except Exception:
+                    for eid, v in part:
+                        try:
+                            self.db.x(sql, v)
+                        except Exception as e:
+                            failed.append((eid, e))
+        return failed
+
+    def add_employees(self, rows, by=""):
+        """100.41.0 (الأداء): إضافة دفعة موظفين [{code، ...}] برحلات قليلة لكل 500 موظف (فحص الأرقام، رقم البصمة،
+        الإدخال، قراءة الأرقام الجديدة، سجل التعديلات) بدل ست رحلات لكل موظف. نفس قواعد add_employee بالضبط.
+        يرجع ({الرقم: id}، [(الرقم، الخطأ)])."""
+        out, failed, todo, seen = {}, [], [], set()
+        for kw in rows:
+            code = str(kw.get("code", "")).strip()
+            if not code:
+                failed.append(("", ValueError("رقم الموظف مطلوب"))); continue
+            if code in seen:
+                failed.append((code, ValueError("رقم الموظف مكرر بالملف"))); continue
+            seen.add(code); todo.append(dict(kw, code=code))
+        taken = set()
+        for part in _chunks([kw["code"] for kw in todo]):
+            taken |= {str(r["code"]) for r in self.db.q("SELECT code FROM employees WHERE code IN (%s)" % ",".join("?" * len(part)), tuple(part))}
+        for kw in [k for k in todo if k["code"] in taken]:
+            failed.append((kw["code"], ValueError("رقم الموظف مستخدم مسبقاً")))
+        todo = [k for k in todo if k["code"] not in taken]
+        if not todo:
+            return out, failed
+        used = set()                                     # نفس حساب next_device_uid بقراءة وحدة للدفعة كلها
+        for r in self.db.q("SELECT code, device_uid FROM employees"):
+            u = int(r["device_uid"] or 0)
+            if u:
+                used.add(u)
+            elif str(r["code"]).isdigit() and 0 < int(r["code"]) <= 65535:
+                used.add(int(r["code"]))
+        used |= {int(k["device_uid"]) for k in todo if int(k.get("device_uid") or 0)}
+        for kw in todo:
+            if not int(kw.get("device_uid") or 0):
+                n = max(used) + 1 if used else 1
+                if n > 65535:
+                    n = next((i for i in range(1, 65536) if i not in used), 0)
+                kw["device_uid"] = n; used.add(n)
+        groups = {}
+        for kw in todo:
+            data = self._enc({k: kw[k] for k in EMP_COLS if k in kw})
+            groups.setdefault(tuple(data), []).append((kw, tuple(data.values())))
+        done = []
+        for cols, vals in groups.items():
+            sql = "INSERT INTO employees(%s) VALUES(%s)" % (",".join(cols), ",".join("?" * len(cols)))
+            for part in _chunks(vals):
+                try:
+                    self.db.many(sql, [v for _k, v in part]); done += [k for k, _v in part]
+                except Exception:
+                    for kw, v in part:                   # صف غلط بالدفعة: الباقي بينضاف عادي
+                        try:
+                            self.db.x(sql, v); done.append(kw)
+                        except Exception as e:
+                            failed.append((kw["code"], e))
+        for part in _chunks([k["code"] for k in done]):
+            for r in self.db.q("SELECT id, code FROM employees WHERE code IN (%s)" % ",".join("?" * len(part)), tuple(part)):
+                out[str(r["code"])] = r["id"]
+        if out:
+            _sig_tables("employees")
+            with SHARED_LOCK:                            # إضافة بنفس رقم موظف محذوف سابقاً = يرجع يُسحب من الجهاز عادي
+                blocked = self.deleted_codes()
+                if blocked & set(out):
+                    self._set_json_setting("deleted_codes", sorted(blocked - set(out)))
+            self.log_changes([("emp", out[k["code"]], out[k["code"]], "إضافة موظف", "", "%s (%s)" % (k.get("name_ar") or k.get("name_en") or "", k["code"]))
+                              for k in done if k["code"] in out], by)
+        return out, failed
+
+    def editable(self, data):
+        """100.41.0: التعديلات اللي مسموح لمستخدم الجلسة يكتبها بس — الحقل المخفي/المقنّع/للعرض ما بينكتب ولا بينمحى."""
+        from . import fieldperms
+        return fieldperms.editable(self.fields, data)
 
     def update_employee_code(self, eid, new_code):
         """تعديل رقم الموظف من داخل البرنامج (طلب المستخدم: "في تقارير الحضور بدي يكون رقم الموظف ...
@@ -226,6 +331,7 @@ class Repo:
             return None
         return r["id"] if security.check_pw(str(pin or ""), r["pin_hash"]) else None
 
+    fields = None       # 100.41.0: درجات حقول المستخدم الحالي {حقل: درجة} (None = بلا قيد) — تُضبط عند الدخول من fieldperms.levels()
     scope = None        # مجموعة أقسام المستخدم الحالي (None = الكل) — تُضبط عند الدخول من perms.scope()
 
     @staticmethod
@@ -513,6 +619,7 @@ class Repo:
             self.raw_x("DELETE FROM roster WHERE emp_id=?", (eid,))
             self.raw_x("DELETE FROM employees WHERE id=?", (eid,))
         _sig_tables("punches", "employees")
+        self.log_change("", "emp", eid, eid, "حذف موظف", "%s (%s)" % (r["name_ar"] or r["name_en"] or "", code), "")
         with SHARED_LOCK:
             return self._forget_employee_settings(eid, code, r)
 
@@ -564,23 +671,39 @@ class Repo:
             raise ValueError("اسم القسم مطلوب")
         self.db.x("UPDATE departments SET name_ar=?,name_en=?,manager=?,color=? WHERE id=?", (name_ar.strip(), name_en.strip(), manager.strip(), color.strip(), did))
 
-    def update_shift(self, sid, **kw):
-        cols = [k for k in ("name", "start_t", "end_t", "grace_min", "break_min", "ot_mult", "weekend", "active") if k in kw]
+    SHIFT_COLS = ("name", "start_t", "end_t", "grace_min", "break_min", "ot_mult", "weekend", "active")
+    SHIFT_LABELS = {"name": "اسم الوردية", "start_t": "بداية الوردية", "end_t": "نهاية الوردية", "grace_min": "سماحية التأخير", "break_min": "الاستراحة",
+                    "ot_mult": "معامل الإضافي", "weekend": "أيام العطلة", "active": "الوردية مفعّلة"}
+
+    def update_shift(self, sid, by="", **kw):
+        cols = [k for k in self.SHIFT_COLS if k in kw]
         if not cols:
             return
+        old = self.db.one("SELECT * FROM shifts WHERE id=?", (sid,)) or {}
         self.db.x("UPDATE shifts SET %s WHERE id=?" % ",".join(c + "=?" for c in cols), tuple(kw[c] for c in cols) + (sid,))
+        nm = old.get("name") or kw.get("name") or ""
+        self.log_changes([("shift", sid, 0, "%s · %s" % (self.SHIFT_LABELS[c], nm), old.get(c), kw[c], {"op": "shift", "id": sid, "k": c, "v": old.get(c)})
+                          for c in cols if old and self._chg_s(old.get(c)) != self._chg_s(kw[c])], by)        # كتابة وحدة لكل الحقول
 
-    def delete_shift(self, sid):
+    def delete_shift(self, sid, by=""):
+        old = self.db.one("SELECT * FROM shifts WHERE id=?", (sid,))
         self.db.x("DELETE FROM shifts WHERE id=?", (sid,))
+        if old:
+            self.log_change(by, "shift", sid, 0, "حذف وردية", "%s (%s — %s)" % (old["name"], old["start_t"], old["end_t"]), "")
 
-    def set_employee_active(self, eid, flag):
-        self.db.x("UPDATE employees SET active=? WHERE id=?", (1 if flag else 0, eid))
+    def set_employee_active(self, eid, flag, by=""):
+        self.set_employees_active([eid], flag, by)
 
-    def set_employees_active(self, ids, flag):
+    def set_employees_active(self, ids, flag, by=""):
         """100.39.1: تفعيل/تعطيل عدة موظفين بطلب واحد لكل 500 (كان طلب لكل موظف على خيط الواجهة)."""
-        n = 0
+        n, flip = 0, []
         for part in _chunks(list(ids)):
+            try:                                         # 100.41.0: مين انتقل فعلاً من حالة لحالة (لسجل التعديلات)
+                flip += [r["id"] for r in self.db.q("SELECT id FROM employees WHERE active<>? AND id IN (%s)" % ",".join("?" * len(part)), (1 if flag else 0, *part))]
+            except Exception:
+                pass
             n += self.db.x("UPDATE employees SET active=? WHERE id IN (%s)" % ",".join("?" * len(part)), (1 if flag else 0, *part)) or 0
+        self.log_changes([("emp", eid, eid, "فعّال", 0 if flag else 1, 1 if flag else 0, {"op": "emp", "k": "active", "v": 0 if flag else 1}) for eid in flip], by)
         return n
 
     # ---------------- أجهزة
@@ -802,6 +925,25 @@ class Repo:
         if c is not None:
             c[1][k] = str(v)
 
+    def set_settings(self, items):
+        """100.41.0 (الأداء): عدة إعدادات بثلاث رحلات للقاعدة (قراءة الموجود + تحديث دفعة + إدخال دفعة) بدل رحلتين لكل إعداد."""
+        items = {str(k): str(v) for k, v in dict(items).items()}
+        if not items:
+            return
+        keys = ["cfg_" + k for k in items]
+        have = set()
+        for part in _chunks(keys):
+            have |= {r["k"] for r in self.db.q("SELECT k FROM meta WHERE k IN (%s)" % ",".join("?" * len(part)), tuple(part))}
+        upd = [(v, "cfg_" + k) for k, v in items.items() if "cfg_" + k in have]
+        new = [("cfg_" + k, v) for k, v in items.items() if "cfg_" + k not in have]
+        if upd:
+            self.db.many("UPDATE meta SET v=? WHERE k=?", upd)
+        if new:
+            self.db.many("INSERT INTO meta(k, v) VALUES(?,?)", new)
+        c = self.__dict__.get("_cfg")
+        if c is not None:
+            c[1].update(items)
+
     def backup_pw(self):
         """كلمة سر النسخ الاحتياطي (تُحفظ مشفّرة بمفتاح القاعدة ولا تدخل داخل النسخ نفسها)."""
         r = self.db.one("SELECT v FROM meta WHERE k=?", ("bkpw",))
@@ -902,6 +1044,16 @@ class Repo:
             if final:
                 self.raw_many("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", [(e, d, v) for (e, d), v in final.items()])
         _sig_tables("roster")
+        per = {}                                         # 100.41.0: سطر لكل موظف بسجل التعديلات (مش لكل خانة)
+        for (e, d), v in final.items():
+            per.setdefault(e, []).append(d)
+        names = {x["id"]: x["name"] for x in self.shifts()} if per else {}
+        items = []
+        for e, ds in per.items():
+            sids = {final[(e, d)] for d in ds}
+            what = "، ".join(sorted({names.get(x, "راحة" if not x else str(x)) for x in sids}))[:120]
+            items.append(("shift", 0, e, "جدول الدوام %s → %s" % (min(ds), max(ds)), "", "%d يوم: %s" % (len(ds), what)))
+        self.log_changes(items)
 
     def raw_x(self, sql, params=()):
         cur = self.db.raw.cursor(); cur.execute(sql, tuple(params)); return cur.rowcount
@@ -922,6 +1074,7 @@ class Repo:
 
     def clear_roster(self, a, b, emp_ids=None):
         self.guard_open_range(str(a), str(b), "تعديل جدول الدوام")
+        self.log_change("", "shift", 0, 0, "مسح جدول الدوام %s → %s" % (a, b), "", "%s" % (("%d موظف" % len(emp_ids)) if emp_ids else "كل الموظفين"))
         if emp_ids:
             for part in _chunks(list(emp_ids)):          # 100.39.1: طلب واحد لكل 500 موظف بدل طلب لكل موظف
                 self.db.x("DELETE FROM roster WHERE day>=? AND day<=? AND emp_id IN (%s)" % ",".join("?" * len(part)), (str(a), str(b), *part))
@@ -963,7 +1116,8 @@ class Repo:
             days = self.leave_work_days(emp_id, a, b, days)
         lid = self.db.insert("leaves", {"emp_id": emp_id, "kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status,
                                         "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "decided_by": by if status != "pending" else ""})
-        self.log_change(by, "leave", lid, emp_id, "إضافة إجازة", "", self._leave_text({"kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status}))
+        self.log_change(by, "leave", lid, emp_id, "إضافة إجازة", "", self._leave_text({"kind": kind, "start_d": start_d, "end_d": end_d, "days": days, "status": status}),
+                        meta={"op": "leave_add", "id": lid})
         return lid
 
     def leave_work_days(self, emp_id, a, b, fallback=None):
@@ -1013,15 +1167,17 @@ class Repo:
             self.guard_open_range(l["start_d"], l["end_d"], "اعتماد أو رفض إجازة")
         self.db.x("UPDATE leaves SET status=?, decided_by=? WHERE id=?", (status, by, lid))
         if l and status != l["status"]:
-            self.log_change(by, "leave", lid, l["emp_id"], "حالة الإجازة", self._leave_text(l), self._leave_text({**l, "status": status}))
+            self.log_change(by, "leave", lid, l["emp_id"], "حالة الإجازة", self._leave_text(l), self._leave_text({**l, "status": status}),
+                            meta={"op": "leave_status", "id": lid, "v": l["status"]})
 
     def delete_leave(self, lid, by=""):
-        l = self.db.one("SELECT emp_id,kind,start_d,end_d,days,status FROM leaves WHERE id=?", (lid,))
+        l = self.db.one("SELECT * FROM leaves WHERE id=?", (lid,))
         if l and l["status"] == "approved":
             self.guard_open_range(l["start_d"], l["end_d"], "حذف إجازة معتمدة")
         self.db.x("DELETE FROM leaves WHERE id=?", (lid,))
         if l:
-            self.log_change(by, "leave", lid, l["emp_id"], "حذف إجازة", self._leave_text(l), "")
+            self.log_change(by, "leave", lid, l["emp_id"], "حذف إجازة", self._leave_text(l), "",
+                            meta={"op": "leave_del", "row": {k: l.get(k) for k in ("emp_id", "kind", "start_d", "end_d", "days", "status", "note", "created", "decided_by")}})
 
     def leave_map(self, emp_id=None):
         """{emp_id: {YYYY-MM-DD: (kind, paid)}} للإجازات المعتمدة فقط.
@@ -1077,14 +1233,25 @@ class Repo:
         return ent, used, ent - used
 
     # ---------------- السلف
-    def add_loan(self, emp_id, amount, installment, start_month, note=""):
+    def add_loan(self, emp_id, amount, installment, start_month, note="", by=""):
         amount, installment = float(amount), float(installment)
         if amount <= 0 or installment <= 0:
             raise ValueError("المبلغ والقسط يجب أن يكونا أكبر من صفر")
         # 100.39.1: سلفة بتبدأ قبل شهر مقفل كانت تغيّر قسط ذاك الشهر — كل الأشهر من بدايتها لازم تكون مفتوحة
         self.guard_open_range(start_month, "9999-12", "تسجيل سلفة تبدأ")
-        return self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
-                                        "start_month": start_month, "note": note, "stopped": 0})
+        lid = self.db.insert("loans", {"emp_id": emp_id, "amount": self.f.enc("loan_amount", amount), "installment": self.f.enc("loan_inst", installment),
+                                       "start_month": start_month, "note": note, "stopped": 0})
+        self.log_change(by, "loan", lid, emp_id, "سلفة جديدة", "", self._loan_text({"amount": amount, "installment": installment, "start_month": start_month, "note": note}),
+                        meta={"op": "loan_add", "id": lid})
+        return lid
+
+    @staticmethod
+    def _loan_text(ln):
+        """100.41.0: وصف السلفة بسطر واحد لسجل التعديلات."""
+        amt, inst = float(ln.get("amount") or 0), float(ln.get("installment") or 0)
+        n = int(-(-amt // inst)) if inst > 0 else 0
+        t = "%g على %d أقساط (%g شهرياً) من %s" % (amt, n, inst, str(ln.get("start_month") or "")[:7])
+        return t + (" — " + str(ln["note"])[:60] if ln.get("note") else "")
 
     def unlink_mobile(self, eid):
         """فكّ ربط هواتف موظف بتطبيق الموظفين (يُستعمل عند اعتماد المخالصة). يرجع عدد الأجهزة المفكوكة."""
@@ -1131,7 +1298,7 @@ class Repo:
             r["pauses"] = [list(x) for x in pauses.get(str(r["id"]), []) if isinstance(x, (list, tuple)) and len(x) == 2]
         return out
 
-    def stop_loan(self, lid, flag=True):
+    def stop_loan(self, lid, flag=True, by=""):
         from datetime import date
         self.guard_open_month(date.today().strftime("%Y-%m"), "إيقاف أو استئناف سلفة")
         now = date.today().strftime("%Y-%m")
@@ -1142,15 +1309,22 @@ class Repo:
                     pauses = self._json_setting("loan_pauses", {})
                     pauses.setdefault(str(lid), []).append([ln["stopped_month"], now])
                     self._set_json_setting("loan_pauses", pauses)
+        cur = self.db.one("SELECT emp_id, stopped FROM loans WHERE id=?", (lid,))
         self.db.x("UPDATE loans SET stopped=?, stopped_month=? WHERE id=?", (1 if flag else 0, now if flag else "", lid))
+        if cur and bool(cur["stopped"]) != bool(flag):
+            self.log_change(by, "loan", lid, cur["emp_id"], "إيقاف السلفة" if flag else "استئناف السلفة", "شغّالة" if flag else "موقوفة",
+                            "موقوفة من %s" % now if flag else "شغّالة", meta={"op": "loan_stop", "id": lid, "v": bool(cur["stopped"])})
 
-    def delete_loan(self, lid):
+    def delete_loan(self, lid, by=""):
         ln = next((x for x in self.loans() if x["id"] == lid), None)
         if ln:                                           # 100.35.4: سلفة انخصم منها قسط بشهر مقفل ما بتنحذف
             for m in self.closed_months():
                 if self.loan_due(ln, m) > 0:
                     self.guard_open_month(m, "حذف سلفة انخصم منها")
         self.db.x("DELETE FROM loans WHERE id=?", (lid,))
+        if ln:
+            self.log_change(by, "loan", lid, ln["emp_id"], "حذف سلفة", self._loan_text(ln), "",
+                            meta={"op": "loan_del", "row": {k: ln.get(k) for k in ("emp_id", "amount", "installment", "start_month", "note")}})
         with SHARED_LOCK:                                # 100.37.1: تنظيف فترات الإيقاف
             pauses = self._json_setting("loan_pauses", {})
             if pauses.pop(str(lid), None) is not None:
@@ -1200,12 +1374,18 @@ class Repo:
         debit, credit = round(float(debit or 0), 2), round(float(credit or 0), 2)
         if debit < 0 or credit < 0 or (not debit and not credit):
             raise ValueError("المبلغ لازم يكون أكبر من صفر (مدين أو دائن)")
-        return self.db.insert("emp_ledger", {"emp_id": emp_id, "day": str(day)[:10], "memo": str(memo)[:200], "ref": str(ref)[:40],
-                                             "debit": self.f.enc("led_debit", debit) if debit else "", "credit": self.f.enc("led_credit", credit) if credit else "",
-                                             "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
+        lid = self.db.insert("emp_ledger", {"emp_id": emp_id, "day": str(day)[:10], "memo": str(memo)[:200], "ref": str(ref)[:40],
+                                            "debit": self.f.enc("led_debit", debit) if debit else "", "credit": self.f.enc("led_credit", credit) if credit else "",
+                                            "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
+        self.log_change(by, "salary", lid, emp_id, "حركة كشف حساب", "", "%s %s %g — %s" % (str(day)[:10], "مدين" if debit else "دائن", debit or credit, str(memo)[:80]))
+        return lid
 
-    def ledger_delete(self, lid):
+    def ledger_delete(self, lid, by=""):
+        r = self.db.one("SELECT * FROM emp_ledger WHERE id=?", (lid,))
         self.db.x("DELETE FROM emp_ledger WHERE id=?", (lid,))
+        if r:
+            dv, cv = self.f.dec_num("led_debit", r["debit"]), self.f.dec_num("led_credit", r["credit"])
+            self.log_change(by, "salary", lid, r["emp_id"], "حذف حركة كشف حساب", "%s %s %g — %s" % (r["day"], "مدين" if dv else "دائن", dv or cv, r["memo"]), "")
 
     def ledger_manual(self, emp_id=None):
         sql = "SELECT * FROM emp_ledger" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY day, id"
@@ -1274,6 +1454,8 @@ class Repo:
                                                 "kind": kind, "reason": str(reason)[:200], "applied": 0, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
         if str(day)[:10] <= date.today().isoformat():
             self.update_employee(emp_id, **{field: new_val}); self.db.x("UPDATE salary_changes SET applied=1 WHERE id=?", (cid,))
+        self.log_change(by, "salary", cid, emp_id, "%s (%s)" % (self.CHG_LABELS.get(field, field), {"raise": "زيادة", "promotion": "ترقية"}.get(kind, kind)),
+                        old, "%g من %s%s" % (new_val, str(day)[:10], (" — " + str(reason)[:60]) if reason else ""), reason=str(reason or "")[:300])
         return cid
 
     def salary_changes(self, emp_id=None):
@@ -1299,6 +1481,7 @@ class Repo:
 
     # ---------------- 100.33.0: إقفال رواتب الشهر
     CLOSE_STEPS = ("open", "reviewed", "approved", "paid", "closed")
+    CLOSE_NAMES = {"open": "مفتوح", "reviewed": "تمت المراجعة", "approved": "معتمد", "paid": "مدفوع", "closed": "مقفل"}
 
     def payroll_state(self, month):
         r = self.db.one("SELECT * FROM payroll_close WHERE month=?", (month,))
@@ -1323,6 +1506,9 @@ class Repo:
         if status not in self.CLOSE_STEPS:
             raise ValueError("حالة غير معروفة")
         cur = self.payroll_state(month)
+        if cur.get("status") != status:
+            self.log_change(by, "salary", 0, 0, "حالة رواتب شهر %s" % month, self.CLOSE_NAMES.get(cur.get("status"), cur.get("status") or ""),
+                            self.CLOSE_NAMES.get(status, status), reason=str(note or "")[:300])
         log = cur["log"] + [{"t": datetime.now().strftime("%Y-%m-%d %H:%M"), "by": by, "status": status, "note": note}]
         if status != "closed":
             snap_txt = ""                                    # رجوع/فتح الشهر: اللقطة القديمة ما بتضل
@@ -1405,17 +1591,28 @@ class Repo:
         return round(tot / n, 4) if n else cur
 
     # ---------------- مكافآت / خصومات / ساعات إضافية يدوية
-    def add_adjustment(self, emp_id, month, kind, amount=0.0, hours=0.0, note=""):
+    def add_adjustment(self, emp_id, month, kind, amount=0.0, hours=0.0, note="", by=""):
         from datetime import datetime
         if kind not in ("bonus", "deduction", "overtime"):
             raise ValueError("نوع غير معروف")
         if float(amount) < 0 or float(hours) < 0:
             raise ValueError("القيم يجب ألا تكون سالبة")
         self.guard_open_month(month, "إضافة مكافأة أو خصم")
-        return self.db.insert("adjustments", {"emp_id": emp_id, "month": month, "kind": kind, "hours": float(hours), "amount": self.f.enc("adj_amount", float(amount)),
-                                              "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        aid = self.db.insert("adjustments", {"emp_id": emp_id, "month": month, "kind": kind, "hours": float(hours), "amount": self.f.enc("adj_amount", float(amount)),
+                                             "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+        self.log_change(by, "ot" if kind == "overtime" else "adjust", aid, emp_id, "إضافة " + self.ADJ_NAMES[kind], "",
+                        self._adj_text({"month": month, "kind": kind, "amount": amount, "hours": hours, "note": note}), meta={"op": "adj_add", "id": aid})
+        return aid
 
-    def add_adjustments(self, emp_ids, month, kind, amount=0.0, hours=0.0, note=""):
+    ADJ_NAMES = {"bonus": "مكافأة", "deduction": "خصم", "overtime": "ساعات إضافية"}
+
+    def _adj_text(self, a):
+        """100.41.0: وصف المكافأة/الخصم/الإضافي اليدوي بسطر واحد."""
+        h, amt = float(a.get("hours") or 0), float(a.get("amount") or 0)
+        t = "%s %s: %s" % (self.ADJ_NAMES.get(a.get("kind"), a.get("kind") or ""), str(a.get("month") or "")[:7], ("%g ساعة" % h) if h else "%g" % amt)
+        return t + (" — " + str(a["note"])[:60] if a.get("note") else "")
+
+    def add_adjustments(self, emp_ids, month, kind, amount=0.0, hours=0.0, note="", by=""):
         """100.39.1: نفس add_adjustment لعدة موظفين — فحص واحد للشهر ودفعة إدخال واحدة (كانت طلبين لكل موظف)."""
         from datetime import datetime
         if kind not in ("bonus", "deduction", "overtime"):
@@ -1425,7 +1622,10 @@ class Repo:
         self.guard_open_month(month, "إضافة مكافأة أو خصم")
         now = datetime.now().strftime("%Y-%m-%d %H:%M")
         rows = [(eid, month, kind, float(hours), self.f.enc("adj_amount", float(amount)), note, now) for eid in emp_ids]
-        return self.db.many("INSERT INTO adjustments(emp_id, month, kind, hours, amount, note, created) VALUES(?,?,?,?,?,?,?)", rows)
+        n = self.db.many("INSERT INTO adjustments(emp_id, month, kind, hours, amount, note, created) VALUES(?,?,?,?,?,?,?)", rows)
+        txt = self._adj_text({"month": month, "kind": kind, "amount": amount, "hours": hours, "note": note})
+        self.log_changes([("ot" if kind == "overtime" else "adjust", 0, eid, "إضافة " + self.ADJ_NAMES[kind], "", txt) for eid in emp_ids], by)
+        return n
 
     def adjustments(self, month=None):
         out = []
@@ -1433,15 +1633,19 @@ class Repo:
             r["amount"] = self.f.dec_num("adj_amount", r["amount"]); out.append(r)
         return out
 
-    def delete_adjustment(self, aid):
-        r = self.db.one("SELECT month FROM adjustments WHERE id=?", (aid,))
+    def delete_adjustment(self, aid, by=""):
+        r = self.db.one("SELECT * FROM adjustments WHERE id=?", (aid,))
         if r:
             self.guard_open_month(r["month"], "حذف مكافأة أو خصم")
         self.db.x("DELETE FROM adjustments WHERE id=?", (aid,))
+        if r:
+            r = dict(r, amount=self.f.dec_num("adj_amount", r["amount"]))
+            self.log_change(by, "ot" if r["kind"] == "overtime" else "adjust", aid, r["emp_id"], "حذف " + self.ADJ_NAMES.get(r["kind"], r["kind"]), self._adj_text(r), "",
+                            meta={"op": "adj_del", "row": {k: r.get(k) for k in ("emp_id", "month", "kind", "amount", "hours", "note")}})
 
     # ---------------- المستخدمون والتدقيق
     def users(self):
-        return self.db.q("SELECT id,username,full_name,role,perms,perms_x,dept_scope,max_amount,login_hours,active,created,last_login FROM users ORDER BY username")
+        return self.db.q("SELECT id,username,full_name,role,perms,perms_x,dept_scope,max_amount,login_hours,field_perms,active,created,last_login FROM users ORDER BY username")
 
     def add_user(self, username, full_name, password, role, perms, extra=None):
         from datetime import datetime
@@ -1511,7 +1715,7 @@ class Repo:
             self._guard_admin(uid)
         new = {"full_name": full_name.strip(), "role": role, "perms": perms, "active": 1 if active else 0}
         ex = extra or {}
-        new.update({k: ex[k] for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex})
+        new.update({k: ex[k] for k in ("perms_x", "dept_scope", "max_amount", "login_hours", "field_perms") if k in ex})
         nz = self._user_norm
 
         def work():
@@ -1532,7 +1736,7 @@ class Repo:
 
     def set_user_extra(self, uid, extra):
         ex = extra or {}
-        keys = [k for k in ("perms_x", "dept_scope", "max_amount", "login_hours") if k in ex]
+        keys = [k for k in ("perms_x", "dept_scope", "max_amount", "login_hours", "field_perms") if k in ex]
         if keys:
             self.db.x("UPDATE users SET " + ",".join("%s=?" % k for k in keys) + " WHERE id=?", tuple(ex[k] for k in keys) + (uid,))
 
@@ -1584,9 +1788,19 @@ class Repo:
         if not self.db.q("SELECT id FROM users WHERE active=1 AND (role='admin' OR perms='*') AND id<>?", (excluding,)):
             raise ValueError("يجب أن يبقى مدير نظام نشط واحد على الأقل")
 
+    # 100.41.0: أسماء عامة كانت تنكتب بسجل التدقيق بدل الفاعل الحقيقي («mobile»، «auto»...). جوّا repo.acting(...)
+    # بتنستبدل باسم الفاعل (حساب جوال المدير، «موظف: 100»، «تيليجرام: @x»، «النظام»).
+    AUDIT_GENERIC = frozenset(("", "mobile", "auto", "system", "النظام", "تيليجرام"))
+
     def audit(self, user, what):
         from . import auditchain
-        auditchain.write(self.db, user or "", what)
+        u = str(user or "")
+        act = getattr(_ACT, "by", "")
+        if act and (u in self.AUDIT_GENERIC or u.startswith("mobile:")):
+            u = act
+        elif not u and getattr(self, "_server_view", False) and threading.current_thread() is not threading.main_thread():
+            u = SYSTEM_ACTOR
+        auditchain.write(self.db, u, what)
 
     # ---------------- 100.37.3: سجل التعديلات بالقيمة القبلية والجديدة
     # القيمتين مشفّرتين بالقاعدة (نفس تشفير الرواتب والحسابات البنكية)، فسجل التدقيق العادي بيضل فيه
@@ -1603,6 +1817,7 @@ class Repo:
                   "leave_sick": "رصيد الإجازة المرضية", "photo_b64": "الصورة الشخصية", "id_photo_b64": "صورة الهوية", "notes": "ملاحظات", "mobile_ok": "البصمة من الجوال",
                   "need_gps": "البصمة بالموقع", "allow_json": "البدلات التفصيلية", "deduct_json": "الاقتطاعات الثابتة"}
     CHG_MONEY = ("base_salary", "hourly_rate", "allowances", "ot_rate", "allow_json", "deduct_json", "commission_pct", "attend_bonus", "annual_bonus")
+    CHG_SHIFT = ("shift_id", "pattern_id", "pattern_start", "rest_days", "work_start", "work_end", "day_hours", "alt_shifts", "daily_hours", "break_min")
     CHG_SENS = ("phone", "national_id", "email", "bank_account", "bank_iban", "bank_accounts", "wallet_no", "passport_no", "insurance_no")
 
     @staticmethod
@@ -1613,46 +1828,159 @@ class Repo:
             v = int(v)
         return str(v)[:1000]
 
-    def log_change(self, by, entity, ref_id, emp_id, field, old, new):
-        """يسجّل تعديل واحد بقيمته القبلية والجديدة. فشل التسجيل ما بيوقف العملية نفسها."""
-        from datetime import datetime
-        try:
-            self.db.insert("change_log", {"ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": str(by or getattr(self, "actor", "") or "")[:60], "entity": entity,
-                                          "ref_id": int(ref_id or 0), "emp_id": int(emp_id or 0), "field": str(field)[:60],
-                                          "old_val": self.f.enc("chg_old", self._chg_s(old)), "new_val": self.f.enc("chg_new", self._chg_s(new))})
-        except Exception:
-            pass
+    def _who(self, by=""):
+        """100.41.0: مين عمل التعديل — المُمرَّر صراحةً، وإلا الفاعل المؤقت لهالخيط (acting)، وإلا مستخدم البرنامج.
+        نسخة الخوادم (mobile.unscoped: الجوال، تيليجرام، المهام الآلية) على خيط غير خيط الواجهة ما بترجع أبداً لمستخدم
+        سطح المكتب — بتكتب «النظام» لو ما حدا سمّى الفاعل."""
+        who = by or getattr(_ACT, "by", "")
+        if not who:
+            if getattr(self, "_server_view", False) and threading.current_thread() is not threading.main_thread():
+                who = SYSTEM_ACTOR
+            else:
+                who = getattr(self, "actor", "") or ""
+        return str(who)[:60]
 
-    def _chg_name(self, k, v):
-        """قيم مقروءة: اسم القسم والوردية بدل الرقم."""
+    @staticmethod
+    def acting_now():
+        """(الفاعل، الجهاز) المضبوطين لهالخيط أو ("", "")."""
+        return getattr(_ACT, "by", "") or "", getattr(_ACT, "pc", "") or ""
+
+    def acting(self, by, pc=None):
+        """with repo.acting("sara", "جوال · Galaxy · 10.0.0.5"): كل تعديل وسطر تدقيق جوّا البلوك بينسب لهالفاعل وهالجهاز
+        (خادم الجوال، تيليجرام، المهام الآلية). لكل خيط لحاله (threading.local) — خيوط الخادم ما بتلمس مستخدم سطح المكتب
+        ولا بعض. بيتداخل: البلوك الداخلي بيغلب، وبيرجع القديم بالخروج. by فاضي = «النظام» (ما في رجوع صامت لمستخدم البرنامج)."""
+        import contextlib
+
+        @contextlib.contextmanager
+        def ctx():
+            old = (getattr(_ACT, "by", ""), getattr(_ACT, "pc", ""), getattr(_ACT, "depth", 0))
+            _ACT.by = str(by or SYSTEM_ACTOR)[:60]
+            _ACT.pc = str(pc or "")[:80] if pc is not None else old[1]
+            _ACT.depth = old[2] + 1
+            try:
+                yield self
+            finally:
+                _ACT.by, _ACT.pc, _ACT.depth = old
+        return ctx()
+
+    @staticmethod
+    def set_acting(by, pc=None):
+        """تحديد الفاعل لباقي الطلب الحالي من جوّا بلوك acting (بعد التحقق من التوقيع مثلاً). البلوك الخارجي بيرجّع القديم.
+        برّا أي بلوك ما بتعمل شي (ما بتعلق على الخيط للأبد)."""
+        if not getattr(_ACT, "depth", 0):
+            return
+        _ACT.by = str(by or SYSTEM_ACTOR)[:60]
+        if pc is not None:
+            _ACT.pc = str(pc)[:80]
+
+    def carry(self, fn):
+        """دالة بتشتغل على خيط تاني (Thread/ThreadPoolExecutor) بنفس فاعل وجهاز هالخيط (threading.local ما بينتقل لحاله)."""
+        by, pc = self.acting_now()
+        if not by:
+            return fn
+
+        def run(*a, **kw):
+            with self.acting(by, pc or None):
+                return fn(*a, **kw)
+        return run
+
+    def _chg_row(self, by, entity, ref_id, emp_id, field, old, new, reason="", meta=None, undo_of=0, ts=None):
+        import json
+        from datetime import datetime
+        from . import changelog
+        ctx = changelog.undo_context()
+        if ctx and not undo_of:                          # سطر مكتوب أثناء «تراجع» بياخد سببه ورقم السطر الأصلي
+            reason, undo_of = reason or ctx[0], ctx[1]
+            if not str(field).startswith("تراجع"):
+                field = "تراجع: " + str(field)
+        n16 = _fit16                                     # NVARCHAR(n) على SQL Server بيعدّ وحدات UTF-16 (الإيموجي = 2) — ما بنخلّي السطر يفشل
+        return {"ts": ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": n16(self._who(by), 60), "pc": n16(getattr(_ACT, "pc", "") or changelog.pc_name(), 80), "entity": n16(entity, 20),
+                "ref_id": int(ref_id or 0), "emp_id": int(emp_id or 0), "field": n16(field, 60),
+                "old_val": self.f.enc("chg_old", self._chg_s(old)), "new_val": self.f.enc("chg_new", self._chg_s(new)),
+                "reason": n16(str(reason or "").strip(), 300), "undo_of": int(undo_of or 0),
+                "meta": self.f.enc("chg_meta", json.dumps(meta, ensure_ascii=False, default=str)) if meta else ""}
+
+    def log_change(self, by, entity, ref_id, emp_id, field, old, new, reason="", meta=None, undo_of=0):
+        """يسجّل تعديل واحد بقيمته القبلية والجديدة (+ الجهاز والسبب وبيانات التراجع، موقّع بسلسلة). فشل التسجيل ما بيوقف العملية.
+        يرجع رقم السطر (0 لو فشل)."""
+        from . import auditchain
         try:
-            if k == "dept_id" and v:
-                return next((d["name_ar"] for d in self.departments() if d["id"] == int(v)), v)
-            if k == "shift_id" and v:
-                return next((x["name"] for x in self.shifts() if x["id"] == int(v)), v)
+            return auditchain.write_chg(self.db, self._chg_row(by, entity, ref_id, emp_id, field, old, new, reason, meta, undo_of)) or 0
+        except Exception:
+            return 0
+
+    def log_changes(self, items, by=""):
+        """100.41.0: دفعة تعديلات بطلب واحد. items: (entity, ref_id, emp_id, field, old, new[, meta[, reason]])."""
+        from . import auditchain
+        rows = []
+        for it in items:
+            it = tuple(it) + (None, "")[len(it) - 6:]           # meta وreason اختياريين
+            rows.append(self._chg_row(by, it[0], it[1], it[2], it[3], it[4], it[5], it[7] or "", it[6]))
+        if not rows:
+            return 0
+        try:
+            return auditchain.write_chg_many(self.db, rows)
+        except Exception:
+            return 0
+
+    def _chg_name(self, k, v, memo=None):
+        """قيم مقروءة: اسم القسم والوردية بدل الرقم. memo (قاموس فارغ) = قراءة الأقسام والورديات مرة وحدة لدفعة كاملة."""
+        try:
+            if k in ("dept_id", "shift_id") and v:
+                memo = {} if memo is None else memo
+                if k not in memo:
+                    memo[k] = {d["id"]: d["name_ar"] for d in self.departments()} if k == "dept_id" else {x["id"]: x["name"] for x in self.shifts()}
+                return memo[k].get(int(v), v)
         except (TypeError, ValueError, KeyError):
             pass
         return v
 
-    def log_emp_edit(self, old, changes, by=""):
-        """يسجّل كل حقل تغيّر بملف الموظف (القيمة القبلية والجديدة) + سطر واحد بسجل التدقيق بأسماء الحقول."""
-        if not old or not changes:
-            return 0
-        names = []
+    def _emp_edit_items(self, old, changes, memo=None):
+        """سطور سجل التعديلات لتعديل ملف موظف واحد: ([سطر لـ log_changes]، [أسماء الحقول اللي تغيّرت فعلاً])."""
+        items, names = [], []
         for k, v in changes.items():
             if k in self.CHG_SKIP:
                 continue
             lbl = self.CHG_LABELS.get(k, k)
+            meta = None
             if k in self.CHG_PHOTO:
                 a, b = ("(صورة)" if old.get(k) else ""), ("(صورة)" if v else "")
             else:
-                a, b = self._chg_name(k, old.get(k)), self._chg_name(k, v)
+                a, b = self._chg_name(k, old.get(k), memo), self._chg_name(k, v, memo)
+                meta = {"op": "emp", "k": k, "v": old.get(k)}
             if self._chg_s(a) == self._chg_s(b):
                 continue
-            self.log_change(by, "emp", old.get("id"), old.get("id"), lbl, a, b); names.append(lbl)
+            ent = "salary" if k in self.CHG_MONEY or k == "salary_type" else "shift" if k in self.CHG_SHIFT else "emp"
+            items.append((ent, old.get("id"), old.get("id"), lbl, a, b, meta)); names.append(lbl)
+        return items, names
+
+    def log_emp_edit(self, old, changes, by=""):
+        """يسجّل كل حقل تغيّر بملف الموظف (القيمة القبلية والجديدة) + سطر واحد بسجل التدقيق بأسماء الحقول.
+        100.41.0 (الأداء): كل الحقول بكتابة وحدة (log_changes) — كانت رحلتين للقاعدة لكل حقل على خيط الواجهة."""
+        if not old or not changes:
+            return 0
+        items, names = self._emp_edit_items(old, changes, {})
+        if items:
+            self.log_changes(items, by)
         if names:
-            self.audit(by or getattr(self, "actor", ""), "تعديل بيانات الموظف %s: %s" % (old.get("name_ar") or old.get("code") or "", "، ".join(names[:12]) + ("…" if len(names) > 12 else "")))
+            self.audit(self._who(by), "تعديل بيانات الموظف %s: %s" % (old.get("name_ar") or old.get("code") or "", "، ".join(names[:12]) + ("…" if len(names) > 12 else "")))
         return len(names)
+
+    def log_emp_edits(self, pairs, by="", what=""):
+        """100.41.0 (الأداء): نفس log_emp_edit لدفعة موظفين [(القديم، التعديلات)] — كتابة وحدة لسجل التعديلات لكل الدفعة
+        وسطر واحد بسجل التدقيق (what) بدل سطرين للقاعدة لكل حقل وسطر تدقيق لكل موظف. يرجع عدد الحقول المسجّلة."""
+        items, n_emp, memo = [], 0, {}
+        for old, changes in pairs:
+            if not old or not changes:
+                continue
+            it, _names = self._emp_edit_items(old, changes, memo)
+            if it:
+                items += it; n_emp += 1
+        if items:
+            self.log_changes(items, by)
+        if n_emp and what:
+            self.audit(self._who(by), "%s: %d موظف، %d حقل" % (what, n_emp, len(items)))
+        return len(items)
 
     def log_manual_punch(self, code, ts, kind="", what="بصمة يدوية", by=""):
         """بصمة انضافت باليد (من البرنامج أو جوال المدير أو تصحيح معتمد): قبل = ما في، بعد = وقتها ونوعها."""
@@ -1660,7 +1988,8 @@ class Repo:
             r = self.db.one("SELECT id FROM employees WHERE code=?", (str(code),))
         except Exception:
             r = None
-        self.log_change(by, "punch", 0, r["id"] if r else 0, what, "", ("%s %s" % (str(ts)[:16], kind or "")).strip())
+        self.log_change(by, "punch", 0, r["id"] if r else 0, what, "", ("%s %s" % (str(ts)[:16], kind or "")).strip(),
+                        meta={"op": "punch_add", "code": str(code), "ts": str(ts)[:19]})
 
     def change_log(self, emp_id=None, n=1000, entity=None):
         """أحدث التعديلات أولاً، بالقيم مفكوكة واسم الموظف."""
@@ -1681,6 +2010,102 @@ class Repo:
                 r["old_val"] = r["new_val"] = "؟"
             out.append(r)
         return out
+
+    # ---------------- 100.41.0: صفحة «سجل التعديلات» + تعديل/حذف البصمات بسبب إجباري
+    def change_page(self, flt=None, before_id=0, n=200):
+        from . import changelog
+        return changelog.page(self, flt, before_id, n)
+
+    def change_count(self, flt=None):
+        from . import changelog
+        return changelog.count(self, flt)
+
+    def change_users(self):
+        from . import changelog
+        return changelog.users(self)
+
+    def recent_changes(self, limit=8):
+        """لودجت «آخر التعديلات» بالرئيسية: [{id, ts, usr, pc, entity, type, emp_id, emp_name, emp_code, field, old, new, reason, undo_of}]
+        الأحدث أولاً. القيم مفكوكة: اخفِ الرواتب/الحساسة حسب صلاحية المستخدم بـ changelog.masker."""
+        from . import changelog
+        return changelog.recent(self, limit)
+
+    def undo_change(self, cid, by="", can=None):
+        from . import changelog
+        return changelog.undo(self, cid, by, can)
+
+    def change_verify(self, limit=20000):
+        from . import changelog
+        return changelog.verify(self, limit)
+
+    @staticmethod
+    def _punch_text(ts, punch):
+        from . import punchkinds as PK
+        nm = next((n for v, n, _ in PK.STATES if v == int(punch or 0)), "")
+        return ("%s · %s" % (str(ts)[:16], nm)).strip(" ·")
+
+    def _punch_scope(self, code):
+        """مراجعة أمنية 100.41.0: مستخدم مقيّد بأقسام ما بيعدّل/بيحذف بصمة موظف من قسم تاني (ولا بصمة بلا موظف)."""
+        if not self.scope:
+            return
+        e = self.db.one("SELECT dept_id FROM employees WHERE code=?", (str(code),))
+        if not e or e["dept_id"] not in self.scope:
+            raise ValueError("البصمة لموظف خارج أقسامك")
+
+    def _punch_emp(self, code):
+        r = self.db.one("SELECT id FROM employees WHERE code=?", (str(code),))
+        return r["id"] if r else 0
+
+    def edit_punch(self, pid, new_ts, new_punch=None, reason="", by="", undo_of=0):
+        """تعديل وقت/نوع بصمة — السبب إجباري، والشهر لازم يكون مفتوح (القديم والجديد)."""
+        from datetime import datetime
+        reason = str(reason or "").strip()
+        if not reason:
+            raise ValueError("اكتب سبب التعديل — إجباري")
+        p = self.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
+        if not p:
+            raise ValueError("البصمة غير موجودة")
+        self._punch_scope(p["code"])
+        try:
+            new_ts = datetime.strptime(str(new_ts).strip()[:19], "%Y-%m-%d %H:%M:%S" if len(str(new_ts).strip()) > 16 else "%Y-%m-%d %H:%M").strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            raise ValueError("وقت البصمة غير صالح")
+        new_punch = int(p["punch"] or 0) if new_punch is None else int(new_punch)
+        if new_ts == str(p["ts"])[:19] and new_punch == int(p["punch"] or 0):
+            raise ValueError("ما في تغيير")
+        for m in sorted({str(p["ts"])[:7], new_ts[:7]}):
+            self.guard_open_month(m, "تعديل بصمة")
+        if self.db.one("SELECT id FROM punches WHERE device_id=? AND code=? AND ts=? AND id<>?", (p["device_id"], p["code"], new_ts, p["id"])):
+            raise ValueError("في بصمة لنفس الموظف بنفس الوقت")
+        self.db.x("UPDATE punches SET ts=?, punch=? WHERE id=?", (new_ts, new_punch, p["id"]))
+        what = "تعديل بصمة" if not undo_of else "تراجع: تعديل بصمة"
+        return self.log_change(by, "punch", p["id"], self._punch_emp(p["code"]), what, self._punch_text(p["ts"], p["punch"]), self._punch_text(new_ts, new_punch),
+                               reason, None if undo_of else {"op": "punch_edit", "id": p["id"], "ts": str(p["ts"])[:19], "punch": int(p["punch"] or 0)}, undo_of)
+
+    def delete_punch(self, pid, reason="", by="", undo_of=0):
+        """حذف بصمة — السبب إجباري. البصمة كاملة بتنحفظ (مشفّرة) بالسجل حتى «تراجع» يرجّعها."""
+        reason = str(reason or "").strip()
+        if not reason:
+            raise ValueError("اكتب سبب الحذف — إجباري")
+        p = self.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
+        if not p:
+            raise ValueError("البصمة غير موجودة")
+        self._punch_scope(p["code"])
+        self.guard_open_month(str(p["ts"])[:7], "حذف بصمة")
+        self.db.x("DELETE FROM punches WHERE id=?", (p["id"],))
+        row = {k: p.get(k) for k in ("device_id", "code", "ts", "status", "punch", "source")}
+        return self.log_change(by, "punch", p["id"], self._punch_emp(p["code"]), "حذف بصمة" if not undo_of else "تراجع: حذف بصمة",
+                               self._punch_text(p["ts"], p["punch"]), "", reason, None if undo_of else {"op": "punch_del", "row": row}, undo_of)
+
+    def restore_punch(self, row, reason="", by="", undo_of=0):
+        """يرجّع بصمة محذوفة (تراجع عن الحذف)."""
+        row = {k: row.get(k) for k in ("device_id", "code", "ts", "status", "punch", "source")}
+        self._punch_scope(row["code"])
+        self.guard_open_month(str(row["ts"])[:7], "استرجاع بصمة")
+        if self.db.one("SELECT id FROM punches WHERE device_id=? AND code=? AND ts=?", (row["device_id"], row["code"], row["ts"])):
+            raise ValueError("البصمة موجودة أصلاً")
+        pid = self.db.insert("punches", {k: (v if v is not None else 0) for k, v in row.items()})
+        return self.log_change(by, "punch", pid, self._punch_emp(row["code"]), "تراجع: حذف بصمة", "", self._punch_text(row["ts"], row["punch"]), reason, None, undo_of)
 
     def audit_verify(self, limit=5000):
         """100.30.1: فحص سلسلة سجل التدقيق المفتاحية (انظر auditchain.verify)."""

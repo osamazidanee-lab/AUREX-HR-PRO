@@ -42,6 +42,11 @@ class AttendanceSearchPage(Page):
         filt.body.addLayout(bar)
         kinds = QHBoxLayout(); kl = QLabel(T("نوع التقرير:")); kl.setStyleSheet("font-weight:800;color:#334155"); kinds.addWidget(kl)
         self.kind_btns = self._segment(kinds, KINDS, self.kind, self.set_kind); kinds.addStretch()
+        # 100.41.0: تعديل/حذف بصمة من «سجل البصمات» — بسبب إجباري، وبينسجّل بسجل التعديلات
+        self.b_pedit = icon_btn("تعديل البصمة", lambda: self._punch("edit"), "edit", "", "", perm="punch.edit")
+        self.b_pdel = icon_btn("حذف البصمة", lambda: self._punch("delete"), "trash", "", "", perm="punch.edit")
+        for b in (self.b_pedit, self.b_pdel):
+            b.hide(); kinds.addWidget(b)
         self.info = QLabel(""); self.info.setObjectName("hint"); kinds.addWidget(self.info); filt.body.addLayout(kinds)
 
         # الأرقام داخل الشريط العلوي (تصميم 10.11.0)
@@ -65,6 +70,7 @@ class AttendanceSearchPage(Page):
         tp = uikit.panel(margins=(8, 8, 8, 8))
         self.t = make_table(attreport.SUMMARY); self.t.setMinimumHeight(180); tp.body.addWidget(self.t, 1); self.t.cellDoubleClicked.connect(self._open_emp)
         self.t.setShowGrid(False); self.t.verticalHeader().setDefaultSectionSize(36)
+        self.t.setContextMenuPolicy(Qt.CustomContextMenu); self.t.customContextMenuRequested.connect(self._menu)
         self.legend = QLabel(""); self.legend.setObjectName("hint"); self.legend.setTextFormat(Qt.RichText); tp.body.addWidget(self.legend)
         body.addWidget(tp, 1); body.setSpacing(12)
         self.v.addLayout(body, 1)
@@ -131,7 +137,43 @@ class AttendanceSearchPage(Page):
         self._fill_list(); self.reload()
 
     def set_kind(self, kind):
-        self.kind = kind; self.kind_btns[kind].setChecked(True); self.reload()
+        self.kind = kind; self.kind_btns[kind].setChecked(True)
+        for b in (self.b_pedit, self.b_pdel):
+            b.setVisible(kind == "log")
+        self.reload()
+
+    # ------------------------------------------------ 100.41.0: تعديل/حذف بصمة (سبب إجباري)
+    def _punch_row(self):
+        if self.kind != "log" or not self.data or not self.data.get("ids"):
+            return None
+        it = self.t.item(self.t.currentRow(), 0) if self.t.currentRow() >= 0 else None
+        return it.data(Qt.UserRole) if it is not None and it.data(Qt.UserRole) else None
+
+    def _punch(self, mode):
+        if not self.need("punch.edit"):
+            return
+        if not self.need_act("delete" if mode == "delete" else "edit"):    # المنع التفصيلي (مثلاً «مدخل بيانات» ممنوع من الحذف)
+            return
+        cur = self._punch_row()
+        if not cur:
+            return say(self, "اختر بصمة من «سجل البصمات» أولاً.", True)
+        from . import changespage
+        if changespage.edit_punch(self, self.repo, cur[0], cur[1], mode, self.username):
+            self.reload()
+
+    def _menu(self, pos):
+        if not self._punch_row():
+            return
+        from PySide6.QtWidgets import QMenu
+        m = QMenu(self)
+        a1 = m.addAction(theme.lux("edit", 18), T("تعديل البصمة")); a2 = m.addAction(theme.lux("trash", 18), T("حذف البصمة"))
+        a1.setEnabled(bool(self.can("punch.edit") and self.can_act("edit")))
+        a2.setEnabled(bool(self.can("punch.edit") and self.can_act("delete")))
+        got = m.exec(self.t.viewport().mapToGlobal(pos))
+        if got is a1:
+            self._punch("edit")
+        elif got is a2:
+            self._punch("delete")
 
     def mark_first_n(self):
         self.checked.clear()
@@ -224,6 +266,11 @@ class AttendanceSearchPage(Page):
             for c in range(self.t.columnCount()):
                 self.t.setItemDelegateForColumn(c, self._plain)
         fill(self.t, rows, cl)
+        if kind == "log" and res.get("ids"):                 # رقم البصمة بالخلية (حتى لو انرتّب الجدول)
+            for i, pid in enumerate(res["ids"][:self.t.rowCount()]):
+                it = self.t.item(i, 0)
+                if it is not None:
+                    it.setData(Qt.UserRole, (pid, str(rows[i][1])))
         if "الموظف" in [self.t.horizontalHeaderItem(c).text() for c in range(self.t.columnCount())]:
             self.t.horizontalHeader().setSectionResizeMode([self.t.horizontalHeaderItem(c).text() for c in range(self.t.columnCount())].index("الموظف"), QHeaderView.ResizeToContents)
         if kind == "log" and res.get("legend"):

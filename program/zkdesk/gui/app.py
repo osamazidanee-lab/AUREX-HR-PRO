@@ -3,7 +3,7 @@ import os, sys
 import time as _time
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, QSize, Qt, QThread, QTimer, QUrl, Signal
 from PySide6.QtGui import QIcon, QDesktopServices, QFont, QPainter, QPen, QPixmap, QColor
-from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSizePolicy, QSplashScreen, QStackedWidget,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLayout, QLineEdit, QMainWindow, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QInputDialog, QSizePolicy, QSplashScreen, QStackedWidget,
                                QToolButton, QVBoxLayout, QWidget)
 from zkapp import license as lic, licformat as lf, security
 from .. import auditchain, backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
@@ -11,15 +11,15 @@ from .. import i18n
 from ..i18n import T
 from ..licensing import Licensing
 from ..repo import Repo
-from .. import perms
+from .. import perms, fieldperms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
-from . import paypages
-from . import appctl_page, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
+from . import paypages, campage
+from . import appctl_page, changespage, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.40.0"
+VERSION = "100.42.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -345,7 +345,7 @@ class LoginDialog(QDialog):
                 if sp and not lock_user:   # شاشة القفل لا تعبّئ كلمة السر أبداً
                     self.p.setText(sp)
         v.addSpacing(8)
-        ok = QPushButton(T("إنشاء الحساب") if first else T("دخول  ←")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True)
+        ok = QPushButton(T("إنشاء الحساب") if first else T("دخول") + ("  ←" if i18n.get_lang() != "en" else "  →")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True)
         ok.clicked.connect(self.go); v.addWidget(ok)
         self.close_dot.setToolTip(T("إغلاق البرنامج"))               # 100.29.0: زر ✕ أعلى الدائرة بدل زر «خروج»
         if not first:                                    # 100.16.2: استرجاع كلمة السر بكود من المدير (أو كود المالك لمدير النظام)
@@ -514,6 +514,12 @@ class ExitDialog(QDialog):
         self.exec(); return self.choice
 
 
+def homeboards_home(boards):
+    """أيقونات «الرئيسية» من لوحات المستخدم."""
+    from .. import homeboards
+    return (homeboards.board(boards, "home") or {}).get("shortcuts", [])
+
+
 def _oz_pixmap(which="LOGO_PNG_B64"):
     import base64
     from PySide6.QtGui import QPixmap
@@ -564,6 +570,7 @@ SECTIONS = {
     "schedule": ("جدول الدوام", "cal", "#2563EB", "#DBEAFE", "shifts", "أسبوع كامل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#2563EB", "devices", "سحب وإرسال"),
     "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
+    "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام — بث مباشر بلا تسجيل (مدير النظام)"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#2563EB", "reports", "تأخير وغياب"),
     "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
@@ -575,6 +582,7 @@ SECTIONS = {
     "paycost": ("تكلفة الرواتب", "chart", "#1D4ED8", "#C9A227", "payroll", "كل شهر وكل قسم ونسبة الإضافي"),
     "users": ("المستخدمون", "shield", "#2563EB", "#2563EB", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
+    "changes": ("سجل التعديلات", "edit", "#B45309", "#0B1F3A", "audit", "مين غيّر إيش، إمتى، ومن أي جهاز — قبل وبعد"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
@@ -609,8 +617,8 @@ SECTIONS = {
 GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
           ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
           ("💰 الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "units", "audit", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
+          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "cameras", "appctl", "bcast", "auto", "status")),
+          ("🛡 الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
           ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
 
 
@@ -623,7 +631,9 @@ def _plain(name):
     return re.sub(r"^[^\w]+\s*", "", name)
 
 
-perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items()})      # 100.16.0: صلاحية ظهور لكل قسم
+# 100.16.0: صلاحية ظهور لكل قسم. 100.42.0: «الكاميرات» لمدير النظام بس — ما إلها مربع ظهور يتعطى لحدا (can_sec بيفحصها)
+ADMIN_ONLY_SECTIONS = ("cameras",)
+perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items() if k not in ADMIN_ONLY_SECTIONS})
 perms.MENU_GROUPS = [(g, tuple(k for k in keys if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
 
 
@@ -716,7 +726,13 @@ class MainWindow(QMainWindow):
         self.repo, self.lc, self.user = repo, lc, user
         self.user_name = (user or {}).get("full_name") or (user or {}).get("username", "")
         pages.set_active_repo(repo)  # يسمح لتصدير PDF (تقارير/قسائم رواتب) بقراءة شعار/اسم الشركة من "بيانات الشركة"
-        self.granted = perms.parse(user); self.max_amount = float(user.get("max_amount") or 0) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
+        self.granted = perms.parse(user); self.max_amount = self._limit(user) if hasattr(user, "get") else 0.0; repo.scope = perms.scope(user)
+        try:
+            from .. import replayout
+            replayout.set_user(user if hasattr(user, "get") else None)      # 100.41.0: مين بيشوف كل تقرير
+        except Exception:
+            pass
+        repo.fields = fieldperms.levels(user) if hasattr(user, "get") else None      # 100.41.0: درجات الحقول الحسّاسة لهالجلسة
         repo.actor = (user or {}).get("username", "") if hasattr(user, "get") else ""   # 100.37.3: لسجل التعديلات
         self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
@@ -794,12 +810,12 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"liveboard": lambda: livepage.LivePage(repo, lc, self), "employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
+                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "cameras": lambda: campage.CamerasPage(repo, lc, self), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
                    "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),
                    "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
-                   "audit": lambda: hr.AuditPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
+                   "audit": lambda: hr.AuditPage(repo, lc), "changes": lambda: changespage.ChangesPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
                    "eos": lambda: xp.EndOfServicePage(repo, lc), "files": lambda: xp.FilesPage(repo, lc), "letters": lambda: xp.LettersPage(repo, lc), "schedule": lambda: xp.SchedulePage(repo, lc), "charts": lambda: xp.ChartsPage(repo, lc),
@@ -1250,8 +1266,8 @@ class MainWindow(QMainWindow):
 
     # ---- 100.39.1: الجلسة المفتوحة بتتابع حسابها. قبل كانت الصلاحيات تنقرأ مرة وحدة وقت الدخول: حساب موقوف أو محذوف
     # أو مسحوبة صلاحياته من جهاز تاني كان يضل شغّال بصلاحياته القديمة لحد ما يسكّر البرنامج.
-    ACCT_COLS = "id,role,perms,perms_x,dept_scope,max_amount,login_hours,active,pass_hash"
-    ACCT_KEYS = ("role", "perms", "perms_x", "dept_scope", "max_amount", "login_hours")
+    ACCT_COLS = "id,role,perms,perms_x,dept_scope,max_amount,login_hours,field_perms,active,pass_hash"
+    ACCT_KEYS = ("role", "perms", "perms_x", "dept_scope", "max_amount", "login_hours", "field_perms")
     ACCT_EVERY_MS = 30000
 
     def _acct_init(self):
@@ -1359,7 +1375,8 @@ class MainWindow(QMainWindow):
                 self.user[k] = row.get(k)
         except Exception:
             pass
-        self.granted = perms.parse(row); self.max_amount = float(row.get("max_amount") or 0); self.repo.scope = perms.scope(row)
+        self.granted = perms.parse(row); self.max_amount = self._limit(row); self.repo.scope = perms.scope(row)
+        self.repo.fields = fieldperms.levels(row)
         for _k, w in list(dict.items(self.pages)):
             try:
                 w.max_amount = self.max_amount
@@ -1389,10 +1406,20 @@ class MainWindow(QMainWindow):
         if getattr(self, "foot_msg", None) is not None:
             self.foot_msg.setText("ℹ " + T("صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)"))
 
+    def _limit(self, user):
+        """100.41.0: حد المبلغ بدون اعتماد — الحد الشخصي للمستخدم، وإلا «حد الاعتماد» العام من النظام المالي."""
+        try:
+            from .. import finrules
+            return finrules.user_limit(self.repo, user)
+        except Exception:
+            return float((user or {}).get("max_amount") or 0)
+
     def can_sec(self, key):
         """100.16.0: هل يظهر هذا القسم للمستخدم (صلاحية تفصيلية لكل قسم)؟"""
         if key == "netdiag" and getattr(self, "net_role", "single") == "single":
             return False
+        if key in ADMIN_ONLY_SECTIONS:                  # 100.42.0: إدارة الكاميرات لمدير النظام بس
+            return "*" in self.granted
         if key in ("secsrv", "ports") and getattr(self, "net_role", "single") != "main":
             return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
         try:                                            # 100.23.0: الميزات الذكية حسب الباقة (من المالك عن بُعد)
@@ -1401,7 +1428,13 @@ class MainWindow(QMainWindow):
                 return False
         except Exception:
             pass
-        return perms.can_section(self.granted, key)
+        if not perms.can_section(self.granted, key):
+            return False
+        try:                                            # 100.41.0: «مين بيشوف هالتقرير» من إعدادات التقارير
+            from .. import replayout
+            return replayout.section_ok(self.repo, key, getattr(self, "user", None))
+        except Exception:
+            return True
 
     def section_title(self, key):
         return T(SECTIONS[key][0]) if key in SECTIONS else key
@@ -1437,8 +1470,9 @@ class MainWindow(QMainWindow):
 
             def run():
                 try:
-                    backup.auto_backup(self.repo, keep=keep)
-                    self.repo.set_setting("last_sched_backup", str(time.time())); self.repo.audit("النظام", "نسخة احتياطية مجدولة")
+                    with automation.job(self.repo, "backup"):        # 100.41.0: باسم «النظام» مش المستخدم الفاتح
+                        backup.auto_backup(self.repo, keep=keep)
+                        self.repo.set_setting("last_sched_backup", str(time.time())); self.repo.audit("النظام", "نسخة احتياطية مجدولة")
                 except Exception:
                     pass
                 finally:
@@ -1550,6 +1584,15 @@ class MainWindow(QMainWindow):
         role = T("مدير النظام") if (self.user.get("role") == "admin" or self.user.get("perms") == "*") else T("مستخدم")
         h.addWidget(QLabel("%s  ·  %s" % (self.user.get("full_name") or self.user.get("username", ""), role)))
         self.foot_msg = QLabel(""); self.foot_msg.setStyleSheet("color:#B91C1C;font-weight:800"); h.addWidget(self.foot_msg); h.addStretch()
+        # 100.41.0: لوحات المستخدم + «لوحة جديدة» + زر «تعديل الشاشة» بمنتصف الشريط السفلي (على الرئيسية فقط)
+        from .. import homeboards
+        try:
+            self.boards = homeboards.load(self.repo, self.user)
+        except Exception:
+            self.boards = homeboards.default()
+        self.boards["active"] = "home"
+        from .homeedit import BoardTabs
+        self.board_tabs = BoardTabs(self); h.addWidget(self.board_tabs); h.addStretch()
         ver = QLabel("AUREX HR PRO %s · %s" % (VERSION, BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
         return f
 
@@ -1719,6 +1762,10 @@ class MainWindow(QMainWindow):
                 e.ignore(); return
             self._exit_ok = True
         try:
+            self.close_cameras()                        # 100.42.0: ولا بث بيضل بعد الإغلاق
+        except Exception:
+            pass
+        try:
             if self.mobile:
                 self.mobile.stop(); self.mobile = None
         except Exception:
@@ -1813,10 +1860,14 @@ class MainWindow(QMainWindow):
         # 100.29.0 — مطابق للتصميم المعتمد (الصورة رقم 1): المناوبون الآن بعدّاد حي، نسبة الحضور، حضور الأسبوع، ثم بانتظار
         # قرارك، إجراءات سريعة، الأمان والشبكة، أجهزة البصمة (عدّاد السحب التالي + سحب الآن).
         # 100.31.0 — التصميم المعتمد الأخير: شريط تنبيهات، «المداومون الآن» لوحة كحلية تتقلّب تلقائياً، الجوالات المتصلة برادار.
-        self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); v.addWidget(hb, 1)
-        QTimer.singleShot(0, self.apply_ui_prefs)
+        self.homebody = hb = homecards.HomeBody2(_oz_pixmap()); hb.win = self; v.addWidget(hb, 1)
+        hb.shortcuts.set_items(homeboards_home(self.boards)); hb.shortcuts.activated.connect(self.run_shortcut)
+        QTimer.singleShot(0, self.apply_ui_prefs); QTimer.singleShot(0, self._bind_shortcut_keys)
         hb.duty.view_changed.connect(self._duty_view_saved)
         hb.duty.open_board.connect(lambda: self._home_open("liveboard"))
+        hb.duty.emp_clicked.connect(self._duty_emp)                          # 100.41.0: كبسة على أي موظف = بطاقته الكاملة
+        hb.duty.camera_clicked.connect(self.open_cameras)                    # 100.42.0: زر «مباشر» برأس القسم
+        hb.duty.set_photo_source(lambda: {e["id"]: e.get("photo_b64") for e in self.repo.employees()} if self.can("employees") else {})
         hb.open_section.connect(self._home_open)
         for c in (hb.pending, hb.security, hb.devices):
             c.open_section.connect(self._home_open)
@@ -1825,8 +1876,12 @@ class MainWindow(QMainWindow):
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(inner); sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)                # 100.31.0: على مقاس الشاشة بلا تمرير
         sc.viewport().setAutoFillBackground(False); inner.setAutoFillBackground(False); inner.setStyleSheet("QWidget#__x{}")
-        self.home_scroll = sc
-        return sc
+        self.home_scroll = sc; self.home_inner = inner
+        # 100.41.0: لوحات أخرى (المالية، الدوام…) بنفس مكان الرئيسية، ومعرض الأدوات يظهر بجانبها أثناء التعديل
+        page = QWidget(); box = self.home_page_box = QHBoxLayout(page); box.setContentsMargins(0, 0, 0, 0); box.setSpacing(12)
+        self.home_stack = QStackedWidget(); self.home_stack.addWidget(sc); box.addWidget(self.home_stack, 1)
+        self._board_views, self._home_editor = {}, None
+        return page
 
     def resizeEvent(self, e):
         super().resizeEvent(e)
@@ -1836,6 +1891,8 @@ class MainWindow(QMainWindow):
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
         self._fit_home()
+        if getattr(self, "_home_editor", None) is not None:
+            self._home_editor.place()
 
     def _fit_home(self):
         """100.31.0: الرئيسية تأخذ مقاس الشاشة تلقائياً — لا تمرير لأعلى أو لأسفل."""
@@ -1956,14 +2013,26 @@ class MainWindow(QMainWindow):
             self._feed_busy = False
             if err or not res:
                 return
-            feed, items = res
+            feed, items, cams = res
             can = lambda k: k in SECTIONS and self.can_sec(k)
             over = sum(1 for i in items if i.get("month_over"))
             pend = list(feed["pending"])
             if over:
                 pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
             hb.fill_all(feed, items, pend, can, getattr(self, "_health_alerts", []))
-        pages.run_bg(self, lambda: (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else []), done)
+            hb.duty.set_cameras(cams)
+            self._feed_boards()
+        user = self.user if hasattr(self.user, "get") else {}
+
+        def work():
+            from .. import cameras
+            out = (homefeed.collect(self.repo), liveboard.snapshot(self.repo, period="month") if self.can("reports") else [])
+            try:                                                # 100.42.0: أزرار الكاميرات — بس لمين مسموح له (فحص منفذ خفيف)
+                cam = cameras.dept_summary(self.repo, user) if cameras.can_view(user) else {}
+            except Exception:
+                cam = {}
+            return out + (cam,)
+        pages.run_bg(self, work, done)
 
     def _pull_now(self):
         """زر «سحب الآن» بالرئيسية: نفس السحب اليدوي من كل الأجهزة (بالخلفية)، ثم تحديث كل البرنامج."""
@@ -1999,6 +2068,251 @@ class MainWindow(QMainWindow):
         if key in SECTIONS and self.can_sec(key):
             self.open(key)
 
+    def open_cameras(self, dept):
+        """100.42.0: نافذة البث المباشر لكاميرات القسم (الصلاحية بتنفحص كمان بطبقة البيانات)."""
+        from .. import cameras
+        from . import camlive
+        if not cameras.can_view(self.user if hasattr(self.user, "get") else None):
+            return
+        return camlive.open_dept(self, self.repo, self.user, dept)
+
+    def close_cameras(self):
+        """يسكّر كل نوافذ البث (قفل الشاشة، تسجيل الخروج، إغلاق البرنامج) — ما بيضل ولا بث."""
+        from . import camlive
+        for w in list(camlive.OPEN):
+            w.close()
+
+    def hideEvent(self, e):
+        if not e.spontaneous():                         # 100.42.0: قفل/إخفاء من البرنامج (مش تصغير) = سكّر الكاميرات
+            self.close_cameras()
+        super().hideEvent(e)
+
+    def _duty_emp(self, item):
+        """100.41.0: كبسة على موظف بلوحة «المداومون الآن»: بطاقته الكاملة (أو ملفه مباشرة حسب الإعداد)."""
+        opts = (getattr(self, "ui_prefs", None) or {}).get("duty") or {}
+        if opts.get("click") == "file":
+            return self.duty_action("file", item)
+        from . import dutydetail
+        d = dutydetail.open_for(self, self.repo, item, self.can)
+        self._duty_dlg = d; d.exec()
+
+    def duty_action(self, key, item):
+        """أزرار بطاقة الموظف: ملفه، بصماته اليوم، تقرير الشهر، تعديل — كل وحدة بصلاحيتها."""
+        code = str(item.get("code") or "")
+        if key == "file" and self.can_sec("employees"):
+            self.open("employees"); ep = self.pages.get("employees")
+            if ep is not None and hasattr(ep, "q"):
+                ep.q.setText(code)
+        elif key in ("punches", "month") and self.can_sec("attsearch"):
+            self.open("attsearch"); pg = self.pages.get("attsearch")
+            if pg is not None and hasattr(pg, "search"):
+                from datetime import date
+                from PySide6.QtCore import QDate
+                t = date.today(); a = t if key == "punches" else t.replace(day=1)
+                pg.d1.setDate(QDate(a.year, a.month, a.day)); pg.d2.setDate(QDate(t.year, t.month, t.day)); pg.search.setText(code)
+        elif key == "edit" and self.can("employees.edit"):
+            e = self.repo.employee(item.get("id"))
+            if e is not None and pages.EmployeeDialog(self.repo, e, self.can("employees.salary"), self.can("employees.sensitive"),
+                                                      self.can("employees.hours"), self.can("devices.ops")).exec() == QDialog.Accepted:
+                self.repo.audit(self.user["username"], "تعديل الموظف %s" % e.get("code"))
+
+    # ---------------------------------------------------------- 100.41.0: لوحات الرئيسية، أيقونات الاختصار، وضع التعديل
+    def board_view(self, bid):
+        """اللوحة الحرّة (تُبنى أول مرة تُفتح)."""
+        from .. import homeboards
+        from .homeboard import BoardView
+        v = self._board_views.get(bid)
+        b = homeboards.board(self.boards, bid)
+        if v is None and b is not None:
+            v = BoardView(self, b); v.shortcut.connect(self.run_shortcut)
+            sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(v); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            sc.setStyleSheet("QScrollArea{background:transparent;border:none}"); sc.viewport().setAutoFillBackground(False); sc.setProperty("no_scrollfx", True)
+            self.home_stack.addWidget(sc); self._board_views[bid] = v; v._scroll = sc
+        return v
+
+    def switch_board(self, bid):
+        from .. import homeboards
+        if getattr(self, "_home_editor", None) is not None:
+            return self.board_tabs.rebuild()
+        if self.cur != "home":
+            self.open("home")
+        if homeboards.board(self.boards, bid) is None:
+            bid = "home"
+        self.boards["active"] = bid
+        if bid == "home":
+            self.home_stack.setCurrentIndex(0); QTimer.singleShot(0, self._fit_home)
+        else:
+            v = self.board_view(bid); self.home_stack.setCurrentWidget(v._scroll); self._feed_boards()
+        self.board_tabs.rebuild()
+
+    def refresh_boards(self, rebuild=False):
+        """بعد حفظ/إلغاء التعديل: أيقونات الرئيسية واللوحات واختصارات الكيبورد من آخر نسخة محفوظة."""
+        from .. import homeboards
+        self.homebody.shortcuts.set_items(homeboards_home(self.boards), False); self._fit_home()
+        for bid in list(self._board_views):
+            v = self._board_views[bid]; b = homeboards.board(self.boards, bid)
+            if b is None or rebuild:
+                self.home_stack.removeWidget(v._scroll); v._scroll.setParent(None); v._scroll.deleteLater(); self._board_views.pop(bid)
+            else:
+                v.rebuild(b); v.set_editing(False)
+        self._bind_shortcut_keys(); self.switch_board(self.boards.get("active", "home"))
+
+    def _feed_boards(self):
+        from .. import homeboards
+        data = getattr(self.homebody, "_data", None)
+        if not data:
+            return
+        bid = self.boards.get("active", "home")
+        if bid != "home" and bid in self._board_views:
+            self._board_views[bid].feed(data[1], data[0], homeboards.badge_counts(data[0], data[1]))
+
+    def open_home_editor(self):
+        from .. import homeboards, uiprefs
+        from . import homeedit
+        if not uiprefs.can_any(self.repo, self.user):
+            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+        b = homeboards.active(self.boards)
+        if b.get("locked") and not uiprefs.is_admin(self.user):
+            return pages.say(self, "هذه اللوحة جهّزها المدير لدورك — للعرض فقط.", True, "تعديل الشاشة")
+        if getattr(self, "_customizer", None) is not None:
+            self._customizer.cancel()
+        if self.cur != "home":
+            self.open("home")
+        if self._home_editor is None:
+            self._home_editor = homeedit.HomeEditor(self)
+        return self._home_editor
+
+    def new_board(self, preset, name):
+        from .. import homeboards
+        nm, ok = QInputDialog.getText(self, T("لوحة جديدة"), T("اسم اللوحة:"), text=name)
+        if not ok or not nm.strip():
+            return
+        b = homeboards.add_board(self.boards, nm.strip(), preset)
+        if b is None:
+            return pages.say(self, T("الحد %d لوحات — احذف لوحة أولاً.") % homeboards.MAX_BOARDS, True, "لوحة جديدة")
+        self.boards["active"] = b["id"]; homeboards.save(self.repo, self.user, self.boards)
+        self.boards = homeboards.load(self.repo, self.user); self.switch_board(b["id"])
+        if preset == "blank":
+            self.open_home_editor()
+
+    def rename_board(self, bid):
+        from .. import homeboards
+        b = homeboards.board(self.boards, bid)
+        nm, ok = QInputDialog.getText(self, T("تغيير الاسم"), T("اسم اللوحة:"), text=T(b["name"]) if b else "")
+        if ok and nm.strip():
+            homeboards.rename_board(self.boards, bid, nm); homeboards.save(self.repo, self.user, self.boards); self.board_tabs.rebuild()
+
+    def delete_board(self, bid):
+        from .. import homeboards
+        if not pages.ask(self, T("حذف هذه اللوحة؟ (الرئيسية ما بتتأثر)")):
+            return
+        homeboards.remove_board(self.boards, bid); homeboards.save(self.repo, self.user, self.boards); self.refresh_boards(rebuild=True)
+
+    def publish_board(self, bid):
+        """المدير: نسخة مقفلة من اللوحة لكل مستخدمي دور معيّن."""
+        from .. import homeboards, uiprefs
+        from .homeedit import role_choices
+        if not uiprefs.is_admin(self.user):
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
+        roles = role_choices(); names = [T(t) for _k, t in roles]
+        nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور اللي بتظهر له اللوحة (للعرض فقط):"), names, 0, False)
+        if ok and nm in names and homeboards.set_role_board(self.repo, roles[names.index(nm)][0], homeboards.board(self.boards, bid)):
+            self.repo.audit(self.user.get("username", ""), "نشر لوحة رئيسية مقفلة للدور %s: %s" % (roles[names.index(nm)][0], (homeboards.board(self.boards, bid) or {}).get("name", "")))
+            pages.say(self, T("تم النشر — بتظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
+
+    def unpublish_board(self, bid):
+        from .. import homeboards, uiprefs
+        if not uiprefs.is_admin(self.user):
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
+        b = homeboards.board(self.boards, bid)
+        if b and b.get("locked"):
+            homeboards.drop_role_board(self.repo, b.get("role"), b["name"])
+            self.repo.audit(self.user.get("username", ""), "إلغاء نشر لوحة رئيسية مقفلة للدور %s: %s" % (b.get("role"), b["name"]))   # 100.41.0: زي النشر
+            self.boards = homeboards.load(self.repo, self.user); self.refresh_boards(rebuild=True)
+
+    SC_ICON = {"emp": "users", "money": "money", "leave": "leave", "wallet": "wallet", "chart": "chart", "shift": "timer", "finger": "finger",
+               "device": "finger", "db": "db", "list": "report", "check": "check", "settings": "settings", "shield": "shield", "phone": "phone",
+               "cal": "cal", "lock": "lock", "dept": "building", "print": "report", "key": "lock", "gift": "gift", "telegram": "bell"}
+    SC_OPS_PERM = {"pull": ("devices", "devices.ops"), "new_emp": ("employees", "employees.add"), "loan_req": ("loans",)}
+    SC_OPS_ICON = {"act:pull": "clockin", "act:new_emp": "useradd", "act:loan_req": "bank", "act:search": "search", "act:lock": "lock", "act:customize": "settings"}
+
+    def shortcut_actions(self):
+        """ما تقدر تفعله أيقونة الاختصار لهذا المستخدم: [(المفتاح، الاسم، الأيقونة)] — صفحات وتقارير وعمليات مسموحة فقط."""
+        from .. import homeboards
+        out = []
+        for k, t, need in homeboards.OPS:
+            ops = self.SC_OPS_PERM.get(k.partition(":")[2], (need,) if need else ())
+            if all(self.can(x) if "." in x else self.can_sec(x) for x in ops):
+                out.append((k, T("عملية: %s") % T(t), self.SC_OPS_ICON.get(k, "star")))
+        if self.can("reports"):
+            out += [(k, T("تقرير: %s") % T(t), "report") for k, t, _ic in homeboards.REPORTS if k != "report:daily" or self.can("export")]
+        for key, sec in SECTIONS.items():
+            if key in self.index and self.can_sec(key):
+                out.append(("page:" + key, T("صفحة: %s") % T(sec[0]), self.SC_ICON.get(sec[1], "star")))
+        return out
+
+    def run_shortcut(self, spec):
+        """تنفيذ أيقونة اختصار (من الشاشة أو من اختصار الكيبورد) — مع فحص الصلاحية."""
+        a = str((spec or {}).get("action") or ""); kind, _, k = a.partition(":")
+        if kind == "page":
+            if k in SECTIONS and self.can_sec(k):
+                return self._home_open(k)
+            return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
+        if kind == "report":
+            if k == "daily":
+                return self._daily_pdf()
+            if not self.can("reports"):
+                return pages.say(self, "ليس لديك صلاحية التقارير.", True, "صلاحيات")
+            if k == "committed":
+                return more.committed_dialog(self, self.repo).exec()
+            if k.startswith("status_"):
+                return self._status_dialog(k[7:])
+        if kind == "act":
+            # مراجعة أمنية 100.41.0: نفس صلاحيات الزر الأصلي — الأيقونة ممكن تيجي من لوحة دور جهّزها المدير أو اختصار كيبورد
+            need = self.SC_OPS_PERM.get(k)
+            if need and not all(self.can(x) if "." in x else self.can_sec(x) for x in need):
+                return pages.say(self, "ليس لديك صلاحية لهذا الإجراء.", True, "صلاحيات")
+            if k == "pull":
+                return self._pull_now()
+            if k == "new_emp":
+                return self._quick_action("new_emp")
+            if k == "loan_req":
+                return self._home_open("loans")
+            if k == "search" and getattr(self, "gsearch", None) is not None:
+                return self.gsearch.setFocus()
+            if k == "lock":
+                return self.lock_now()
+            if k == "customize":
+                return self.open_home_editor()
+
+    def _bind_shortcut_keys(self):
+        """اختصارات الكيبورد لأيقونات كل اللوحات (Ctrl+رقم / Ctrl+Shift+رقم)."""
+        from PySide6.QtGui import QKeySequence, QShortcut
+        for sc in getattr(self, "_sc_keys", []):
+            sc.setEnabled(False); sc.setParent(None); sc.deleteLater()
+        self._sc_keys = []; seen = set()
+        for b in self.boards.get("boards", []):
+            for c in b.get("shortcuts", []):
+                if c.get("key") and c["key"] not in seen:
+                    seen.add(c["key"]); q = QShortcut(QKeySequence(c["key"]), self); q.activated.connect(lambda s=dict(c): self.run_shortcut(s)); self._sc_keys.append(q)
+
+    def can_approve(self, section):
+        return self.can_sec(section) and perms.act_ok(self.granted, section, "approve")
+
+    def approve_ot(self, rid):
+        """زر «اعتماد» السريع على أداة الإضافي."""
+        from .. import homewidgets
+        if not self.can_approve("overtime"):
+            return pages.say(self, "ليس لديك صلاحية اعتماد الإضافي.", True, "صلاحيات")
+
+        def done(res, err):
+            if err:
+                return pages.say(self, "❌ %s" % err, True, "اعتماد الإضافي")
+            for c in list(self.homebody.custom.values()) + [c for v in self._board_views.values() for c in v.cards.values()]:
+                if getattr(c, "spec", {}).get("wkey") == "ot_pending":
+                    c.refresh(True)
+        pages.run_bg(self, lambda: homewidgets.approve_ot(self.repo, rid, self.user.get("username", "")), done)
+
     def _loan_requests(self):
         def changed():
             self._refresh_alerts(); self.pages["loans"].refresh()
@@ -2022,6 +2336,10 @@ class MainWindow(QMainWindow):
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         prev = getattr(self, "cur", "home")
+        if key != "home" and getattr(self, "_home_editor", None) is not None:       # 100.41.0: الخروج من الرئيسية يلغي التعديل غير المحفوظ
+            self._home_editor.cancel()
+        if getattr(self, "board_tabs", None) is not None:
+            self.board_tabs.setVisible(key == "home")
         if prev != key and not getattr(self, "_going_back", False):      # 100.39.0: سجل التنقّل لزر «رجوع»
             self._hist.append(prev); del self._hist[:-12]; self._fwd = []
         self.cur = key; self.bg.set_theme(key)
@@ -2292,7 +2610,11 @@ class MainWindow(QMainWindow):
                 extaccess.renew(self.repo)                  # تجديد UPnP والاسم الثابت — تغيّر الـ IP يتابعه netlink كل 5 دقائق
             except Exception:
                 pass
-        threading.Thread(target=work, daemon=True).start()
+
+        def run():
+            with automation.job(self.repo, "ports"):                # 100.41.0
+                work()
+        threading.Thread(target=run, daemon=True).start()
 
     def _netlink_tick(self):
         """100.25.0: كل 5 دقائق — تحديث العنوان الخارجي إذا تغيّر IP الإنترنت، وإصلاح قواعد المايكروتك المحذوفة."""
@@ -2307,7 +2629,8 @@ class MainWindow(QMainWindow):
                 def note(title, text):
                     if (self.repo.setting("nl_notify", "1") or "1") == "1":
                         events.push(self.repo, "server", title, text)
-                netlink.watch(self.repo, shield=self.mobile.state.shield if self.mobile else None, notify=note)
+                with automation.job(self.repo, "netlink"):            # 100.41.0
+                    netlink.watch(self.repo, shield=self.mobile.state.shield if self.mobile else None, notify=note)
             except Exception:
                 pass
             finally:
@@ -2324,9 +2647,10 @@ class MainWindow(QMainWindow):
         def work():
             try:
                 from .. import netwatch
-                done, alert = netwatch.auto_heal(self.repo)
-                if done:
-                    self.repo.audit("system", "صيانة تلقائية: " + " · ".join("%s (%s)" % (t, r) for t, r in done))
+                with automation.job(self.repo, "heal"):               # 100.41.0
+                    done, alert = netwatch.auto_heal(self.repo)
+                    if done:
+                        self.repo.audit("system", "صيانة تلقائية: " + " · ".join("%s (%s)" % (t, r) for t, r in done))
                 if alert and getattr(self, "_alerts", None):
                     from datetime import datetime as _dt
                     self._alerts._send("heal", alert, _dt.now())
@@ -2345,8 +2669,9 @@ class MainWindow(QMainWindow):
             if not netwatch.maint_due(self.repo.setting):
                 return
             self._maint_busy = True
-            lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
-            self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
+            with automation.job(self.repo, "maint"):                  # 100.41.0
+                lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
+                self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
             from .. import events
             events.push(self.repo, "server", "الصيانة الليلية تمت ✔", " · ".join(lines))
             if (self.repo.setting("maint_tg", "1") or "1") == "1":

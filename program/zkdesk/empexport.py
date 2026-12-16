@@ -10,6 +10,7 @@ import json
 from datetime import date, timedelta
 
 from . import attendance as A
+from . import fieldperms as FP
 
 # ------------------------------------------------------------------ الأقسام والحقول
 # (مفتاح الحقل، العنوان، مفعّل افتراضياً، حساس)
@@ -222,6 +223,52 @@ ERR_ST = {"pending": "بانتظار الموافقة", "approved": "موافق 
 LV_ST = {"approved": "معتمدة", "pending": "معلقة", "rejected": "مرفوضة"}
 
 
+# 100.41.0: مفتاح حقل بالملف ← حقل الصلاحيات (fieldperms). اللي مش هون بيتبع عمود الموظف نفسه (phone، national_id...)
+KV_FIELD = {"base": "base_salary", "salary_type": "base_salary", "allowances": "allowances", "ot_rate": "ot_pay", "m_ot": "ot_pay", "m_bonus": "bonuses",
+            "m_deduct": "deductions", "m_inst": "loans", "m_remaining": "loans", "m_net": "net_pay", "bank_name": "bank", "bank_account": "bank", "bank_iban": "bank",
+            "age": "birth_date"}
+
+
+def levels_for(repo, can):
+    """درجات الحقول لهالتصدير: درجات الجلسة، وإلا الافتراضي من صلاحيات المستدعي (نفس السلوك القديم)."""
+    lv = getattr(repo, "fields", None)
+    if isinstance(lv, dict):
+        return lv
+    try:
+        d = FP.defaults(can)
+    except Exception:
+        return None
+    return None if all(d[k] >= FP.VIEW for k in FP.KEYS) else d
+
+
+def apply_levels(out, lv):
+    """المخفي بينشال من الملف (حتى عنوانه)، والمقنّع بيصير ••••."""
+    if lv is None:
+        return out
+    for sec, d in out.items():
+        kv = d.get("kv") if isinstance(d, dict) else None
+        if not isinstance(kv, dict):
+            continue
+        hidden = set()
+        for k in list(kv):
+            f = KV_FIELD.get(k) or FP.COL.get(k)
+            if not f:
+                continue
+            lvl = FP.level(lv, f)
+            if lvl == FP.HIDDEN:
+                kv.pop(k); hidden.add(k)
+            elif lvl == FP.MASK and kv[k] not in ("", None):
+                kv[k] = FP.MASKED
+        d["_hidden"] = hidden
+        if sec == "salary" and d.get("table"):
+            lvl = FP.level(lv, "loans")
+            if lvl == FP.HIDDEN:
+                d.pop("table")
+            elif lvl == FP.MASK:
+                h, rows = d["table"]; d["table"] = (h, [[r[0], FP.MASKED, FP.MASKED] + list(r[3:]) for r in rows])
+    return out
+
+
 def allowed(can, sec):
     perm = SEC[sec][5]
     return not perm or bool(can(perm))
@@ -355,7 +402,7 @@ def collect(repo, emp, a, b, can, today=None):
     out["sigs"] = {}
     meta = {"code": g("code"), "name": pv["name_ar"], "name_en": g("name_en"), "dept": jv["dept"], "job": g("job_title"), "status": jv["status"],
             "active": bool(e.get("active", 1)), "photo": g("photo_b64"), "branch": g("work_location"), "a": a, "b": b, "cur": cur}
-    return {"emp": meta, "sections": out}
+    return {"emp": meta, "sections": apply_levels(out, levels_for(repo, can))}
 
 
 def visible(cfg, sec, can):

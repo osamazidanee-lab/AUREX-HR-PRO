@@ -16,6 +16,7 @@ from . import attendance as A
 from . import appctl, errands, phonebox, shield as SH, summary
 from . import punchkinds as PK
 from . import perms as _perms
+from . import fieldperms
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
@@ -49,6 +50,8 @@ def unscoped(repo, scope=None):
     r = copy.copy(repo)
     try:
         r.scope = scope; r._mobile_view = scope is None
+        r._server_view = True            # 100.41.0: تعديلات هالنسخة من خيوط الخادم ما بترجع لمستخدم سطح المكتب (Repo._who)
+        r.fields = None                  # 100.41.0: درجات حقول مستخدم سطح المكتب ما بتنطبق على الخادم (كل رد بيتصفّى بحساب جواله)
     except Exception:
         return repo
     return r
@@ -640,6 +643,7 @@ class State:
             self.shield.log("policy", ip, "طلب من جوال %s" % d.get("name", ""), "رُفض", why, by="جدار الجهاز")
             from . import netlink
             raise ApiError(403, why, LAN_ONLY_CODE if why == netlink.LAN_ONLY_MSG else "")
+        self.repo.set_acting(emp_actor(self.repo, d.get("emp_id")), phone_pc(d.get("name"), ip))     # 100.41.0
         return did, d
 
     # ---------- الكود
@@ -893,6 +897,7 @@ class State:
         d = self._touch(self.devices, self._save, did, ip, headers.get("X-Rtt"))
         if d is None:                                                # أُلغي الربط أثناء هذا الطلب
             raise ApiError(410, UNLINKED_MSG)
+        self.repo.set_acting(mgr_actor(d, {"username": d.get("account")} if d.get("account") else None), phone_pc(d.get("name"), ip))   # 100.41.0
         return did, d
 
 
@@ -1061,7 +1066,7 @@ def start_pull(repo, by):
             events.push(repo, "devices", "تعذّر سحب البصمات", str(e)[:200])
         finally:
             _jobs["pull"] = False
-    threading.Thread(target=work, daemon=True).start()
+    threading.Thread(target=repo.carry(work), daemon=True).start()                 # 100.41.0: نفس فاعل الطلب على الخيط الجديد
     return {"ok": True, "started": True}
 
 
@@ -1081,7 +1086,7 @@ def start_backup(repo, by):
             events.push(repo, "backup", "تعذّرت النسخة الاحتياطية", str(e)[:200])
         finally:
             _jobs["backup"] = False
-    threading.Thread(target=work, daemon=True).start()
+    threading.Thread(target=repo.carry(work), daemon=True).start()
     return {"ok": True, "started": True}
 
 
@@ -2241,7 +2246,7 @@ def dash_route(st, method, path, body, headers, ip, J):
             raise ApiError(401, "تغيّرت كلمة السر — ادخل من جديد")
         if not r or not dash_allowed(dict(r)):
             raise ApiError(401, "الحساب لم يعد مسموحاً")
-        return J(dashdata.today_summary(unscoped(st.repo, perms.scope(dict(r)))))   # نطاق أقسام مستخدم اللوحة نفسه، لا مستخدم سطح المكتب
+        return J(fieldperms.scrub(dashdata.today_summary(unscoped(st.repo, perms.scope(dict(r)))), fieldperms.levels(dict(r))))   # نطاق أقسام مستخدم اللوحة نفسه، لا مستخدم سطح المكتب
     if method == "POST" and path == "/dash/logout":                    # 100.37.1: خروج يلغي الرمز من الخادم نفسه (لا من المتصفح فقط)
         tok = headers.get("X-Dash", "")
         with st.lock:
@@ -2255,8 +2260,36 @@ def dash_route(st, method, path, body, headers, ip, J):
     raise ApiError(404, "غير موجود")
 
 
+def mgr_actor(dev, acct=None):
+    """100.41.0: الفاعل بسجل التعديلات لطلب من جوال المدير: اسم مستخدم الحساب المربوط، وإلا اسم الجوال."""
+    if acct and acct.get("username"):
+        return str(acct["username"])
+    return "جوال: %s" % ((dev or {}).get("name") or "؟")
+
+
+def phone_pc(name, ip):
+    """100.41.0: خانة «الجهاز» بسجل التعديلات لطلب جاي من جوال («جوال · Galaxy A54 · 10.0.0.5»)."""
+    return " · ".join(x for x in ("جوال", str(name or "").strip()[:40], str(ip or "").strip()) if x)
+
+
+def emp_actor(repo, eid):
+    """100.41.0: «موظف: <رقمه>» — الفاعل لطلبات الموظف من جواله أو من تيليجرام."""
+    try:
+        e = repo.db.one("SELECT code FROM employees WHERE id=?", (int(eid),))
+    except Exception:
+        e = None
+    return "موظف: %s" % ((e or {}).get("code") or eid)
+
+
 def handle(st, method, raw_path, body, headers, ip):
-    """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError."""
+    """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError.
+    100.41.0: كل الطلب جوّا repo.acting — قبل التحقق «جوال · العنوان»، وبعده الحساب/الموظف الحقيقي (verify/verify_emp)،
+    فما في تعديل من الخادم بينكتب باسم مستخدم سطح المكتب."""
+    with st.repo.acting("جوال", phone_pc("", ip)):
+        return _handle(st, method, raw_path, body, headers, ip)
+
+
+def _handle(st, method, raw_path, body, headers, ip):
     st.firewall(ip, headers)
     u = urlparse(raw_path); path, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
     J = lambda o, s=200: (s, "application/json; charset=utf-8", json.dumps(o, ensure_ascii=False).encode("utf-8"))
@@ -2406,8 +2439,11 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
     """طلبات تطبيق المدير بعد التحقق من التوقيع (فُصلت في 100.36.0 لتُستعمل أيضاً من /batch)."""
     acct = dev_account(st.repo, dev)                                     # 100.39.1: صلاحيات الحساب الحالية مش وقت الربط
     dev = cap_dev(dev, acct)
+    flv = fieldperms.levels(acct) if acct else None                     # 100.41.0: الحقول المخفية/المقنّعة لحساب هالجوال
+    if flv is not None:
+        J = (lambda o, s=200, _J=J: _J(fieldperms.scrub(o, flv), s))   # كل رد JSON بيمرّ من هون — المخفي ما بيطلع أبداً
     repo = unscoped(st.repo, dev_scope(dev))                              # 100.30.1 (F16): جوال مقيّد بأقسام حسابه
-    money = "payroll" in dev_perms(dev); by = "mobile:" + dev["name"]
+    money = "payroll" in dev_perms(dev); by = mgr_actor(dev, acct)              # 100.41.0: اسم الحساب المربوط (كان «mobile:اسم الجوال»)
     if method == "POST" and path == API + "/pin-reset/request":
         st.reset_request(did); return J({"ok": True})
     if method == "POST" and path == API + "/pin-reset/confirm":
@@ -2436,7 +2472,8 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
     if method == "POST" and path == API + "/ask":                           # 100.22.0: اسأل AUREX
         dev_need(dev, "reports")
         from . import assistant
-        return J(assistant.ask(repo, str(data.get("q", ""))[:500], money, repo.secret("ai_key") or None))
+        # 100.41.0: درجات حقول حساب هالجوال (النص ما بيمرّ من scrub) — {} = بلا قيد (مش درجات جلسة سطح المكتب)
+        return J(assistant.ask(repo, str(data.get("q", ""))[:500], money, repo.secret("ai_key") or None, lv=flv if flv is not None else {}))
     if method == "GET" and path == API + "/system":
         dev_need(dev, "server"); return J(system_data(repo))
     if method == "GET" and path == API + "/devices":
@@ -2526,7 +2563,7 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
             raise ApiError(403, "حسابك ما عنده صلاحية اعتماد المشاوير")
         if getattr(repo, "scope", None) and _errand_emp(repo, rid) is not None:
             _scope_need(repo, _errand_emp(repo, rid))
-        if not errands.decide(repo, rid, act == "approve", "mobile:" + dev["name"]):
+        if not errands.decide(repo, rid, act == "approve", by):
             return J({"ok": True, "already": True})
         repo.audit("mobile", "%s مشوار #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", rid, dev["name"]))
         return J({"ok": True})
@@ -2545,7 +2582,7 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
             return J({"ok": True, "already": True})               # idempotent: مُعالج سابقاً
         _scope_need(repo, l["emp_id"])
         try:
-            repo.set_leave_status(lid, "approved" if act == "approve" else "rejected", "mobile:" + dev["name"])
+            repo.set_leave_status(lid, "approved" if act == "approve" else "rejected", by)
         except ValueError as ex:
             raise ApiError(400, str(ex))
         repo.audit("mobile", "%s طلب إجازة #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", lid, dev["name"]))

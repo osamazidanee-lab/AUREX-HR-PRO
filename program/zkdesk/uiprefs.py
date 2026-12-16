@@ -21,12 +21,43 @@ ALLOW = (("cards", "البطاقات: ترتيب وإظهار وإخفاء"), ("
          ("fonts", "الخطوط والأحجام"), ("colors", "الألوان والمظهر"), ("dock", "شريط الحالة"), ("layouts", "حفظ أكثر من تخطيط"))
 MAX_CUSTOM = 8                 # حد البطاقات المضافة على الرئيسية (حتى تبقى الشاشة سريعة وبلا تمرير)
 
-DEFAULTS = {"v": 1, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal",
-            "cards": {}, "order": {}, "dock": {}, "custom": [], "layouts": {}}
+DEFAULTS = {"v": 2, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal", "duty_side": "end",
+            "cards": {}, "order": {}, "dock": {}, "custom": [], "layouts": {}, "duty": {}}
+
+# 100.41.0 — «المداومون الآن»: طريقة العرض وخياراتها. الافتراضي = شكل 100.40.0 نفسه بالضبط (classic) وكل خيار
+# افتراضي هنا لا يغيّر فيه شيئاً؛ الأشكال الجديدة اختيارية من الإعدادات ← الشاشة الرئيسية.
+DUTY_MODES = (("classic", "الشكل الحالي 100.40.0", "صفحات بتتقلّب لحالها وأعمدة الأقسام ببطاقات الدائرة العدّادة"),
+              ("scroll", "صفحة وحدة بتتمرّر", "نفس البطاقات، كل الأقسام تحت بعض، بتطلع وبتنزل بالماوس"),
+              ("tiles", "مربعات الأقسام", "كل قسم مربع: متصل أو لا وكم مداوم، كبسة بتفتح أسماءه"),
+              ("table", "قائمة مختصرة", "جدول: الاسم، القسم، دخل، خرج، الساعات، الحالة"),
+              ("faces", "صور ودوائر", "دائرة صغيرة لكل موظف: المداوم مضيء والغايب باهت"))
+DUTY_CHOICES = {"mode": tuple(k for k, _t, _d in DUTY_MODES), "empty": ("grey", "hide"), "order": ("total", "now", "name", "low"),
+                "name": ("short", "full", "first"), "under": ("status", "in", "dept", "code", "none"), "avatar": ("initials", "photo"),
+                "size": ("M", "S", "L"), "sort": ("hours", "in", "name", "status", "late"), "left": ("dim", "normal", "hide"),
+                "click": ("details", "board", "file")}
+DUTY_BOOLS = {"strip": False, "collapse": True, "hover_pause": False, "blink": False, "late_color": True, "leave": False}
+DUTY_DEFAULTS = dict([(k, v[0]) for k, v in DUTY_CHOICES.items()] + list(DUTY_BOOLS.items()) + [("depts", [])])
+
+
+def normalize_duty(d):
+    """خيارات «المداومون الآن» مكتملة وصحيحة دائماً (قيمة غريبة ترجع للافتراضي)."""
+    out = dict(DUTY_DEFAULTS); out["depts"] = []
+    if not isinstance(d, dict):
+        return out
+    for k, ok in DUTY_CHOICES.items():
+        if d.get(k) in ok:
+            out[k] = d[k]
+    for k in DUTY_BOOLS:
+        if k in d:
+            out[k] = bool(d[k])
+    if isinstance(d.get("depts"), list):
+        out["depts"] = [str(x)[:120] for x in d["depts"] if str(x).strip()][:200]
+    return out
 
 
 def default():
     d = copy.deepcopy(DEFAULTS)
+    d["duty"] = normalize_duty({})
     d["cards"] = {k: {"vis": True, "size": s} for k, _t, _r, s in CARDS}
     return d
 
@@ -65,20 +96,29 @@ def normalize(p):
         out["font_scale"] = min(140, max(90, int(p.get("font_scale", 100))))
     except (TypeError, ValueError):
         pass
+    if p.get("duty_side") in ("start", "end"):             # 100.41.0: «المداومون الآن» بأي طرف من الصف
+        out["duty_side"] = p["duty_side"]
     if p.get("density") in ("comfort", "normal", "compact"):
         out["density"] = p["density"]
+    out["duty"] = normalize_duty(p.get("duty"))
     for k, c in (p.get("cards") or {}).items():
         if k in out["cards"] and isinstance(c, dict):
             out["cards"][k]["vis"] = bool(c.get("vis", True))
             if c.get("size") in SIZES:
                 out["cards"][k]["size"] = c["size"]
+    try:
+        old_v = int(p.get("v") or 1) < 2
+    except (TypeError, ValueError):
+        old_v = True
+    if old_v:                       # 100.41.0: تخطيط محفوظ قبل 100.41.0 — مقاس «المداومون الآن» ما كان إله أثر، فبيضل بعرضه القديم
+        out["cards"]["duty"]["size"] = "XL"
     if isinstance(p.get("order"), dict):
         out["order"] = {r: [str(x) for x in v] for r, v in p["order"].items() if isinstance(v, list)}
     if isinstance(p.get("dock"), dict):
         out["dock"] = {str(k): bool(v) for k, v in p["dock"].items()}
     cs = []
     for c in (p.get("custom") or [])[:MAX_CUSTOM]:
-        if isinstance(c, dict) and c.get("id") and c.get("source"):
+        if isinstance(c, dict) and c.get("id") and (c.get("source") or c.get("wkey")):
             c = dict(c); c["size"] = c.get("size") if c.get("size") in SIZES else "M"; c["vis"] = bool(c.get("vis", True)); cs.append(c)
     out["custom"] = cs
     if isinstance(p.get("layouts"), dict):
@@ -100,6 +140,42 @@ def save(repo, user, prefs, as_default=False):
     p = normalize(prefs)
     repo.set_setting("ui_prefs_default" if as_default else "ui_prefs_%d" % _uid(user), json.dumps(p, ensure_ascii=False, separators=(",", ":")))
     return p
+
+
+def save_duty(repo, user, duty, for_all=False, period=None):
+    """يحفظ خيارات «المداومون الآن» (ومدة التقليب) لي أنا، أو (للمدير) لكل المستخدمين: التخطيط الافتراضي وكل تخطيط محفوظ لمستخدم."""
+    d = normalize_duty(duty)
+    for_all = bool(for_all)
+
+    def put(p):
+        p["duty"] = d
+        if period is not None:
+            p["duty_period"] = period
+        return p
+    if not for_all:
+        save(repo, user, put(load(repo, user)))
+        return d
+    if not is_admin(user):                                  # «لكل المستخدمين» للمدير بس (مش بس بالواجهة)
+        raise PermissionError("للمدير فقط")
+    base = normalize(_json(repo, "ui_prefs_default", {}) or {})
+    was, was_p = base.get("duty"), base.get("duty_period")
+    save(repo, user, put(base), as_default=True)
+    if was != d or (period is not None and was_p != period):  # 100.41.0: تغيير لكل المستخدمين بينكتب بسجل التدقيق
+        ch = sorted(k for k in d if (was or {}).get(k) != d[k]) + (["duty_period"] if period is not None and was_p != period else [])
+        try:
+            repo.audit((user or {}).get("username", "") or "system", "تعديل عرض «المداومون الآن» لكل المستخدمين: %s" % "، ".join(ch[:10]))
+        except Exception:
+            pass
+    try:
+        ids = [int(r["id"]) for r in repo.db.q("SELECT id FROM users")]
+    except Exception:
+        ids = [_uid(user)]
+    for uid in ids:
+        own = _json(repo, "ui_prefs_%d" % uid, {})
+        if own:
+            own = put(normalize(own))
+            repo.set_setting("ui_prefs_%d" % uid, json.dumps(own, ensure_ascii=False, separators=(",", ":")))
+    return d
 
 
 def reset(repo, user):

@@ -28,6 +28,29 @@ def _T(s):
     return P.T(s)
 
 
+def _fin_defaults(repo):
+    """100.41.0: افتراضات الموظف الجديد (دورة ويوم الصرف، معاملات الإضافي، طرق الدفع) من «النظام المالي»."""
+    out = {"otw": 1.5, "oth": 2.0, "cycle": "monthly", "day": 28, "methods": ["bank", "cash", "cheque"]}
+    if repo is None:
+        return out
+    try:
+        from .. import finrules
+        out["otw"] = float(repo.num_setting("ot_weekday_default", 1.5) or 1.5); out["oth"] = float(repo.num_setting("ot_holiday_default", 2.0) or 2.0)
+        out["cycle"] = repo.setting("pay_cycle_default", "monthly") or "monthly"
+        out["day"] = int(repo.num_setting("pay_day_default", 0)) or 28
+        out["methods"] = finrules.pay_methods(repo)
+    except Exception:
+        pass
+    return out
+
+
+def _pay_methods(fd, cur):
+    """طرق الدفع المسموحة فقط (+ طريقة الموظف الحالية لو انشالت، حتى ما تضيع)."""
+    from .. import finrules
+    keep = list(fd["methods"]) + ([cur] if cur and cur not in fd["methods"] else [])
+    return tuple((t, k) for k, t in finrules.PAY_METHODS if k in keep)
+
+
 class Reg:
     """سجل حقول: ينشئ الودجت ويحفظها بمفتاح العمود لتجميعها عند الحفظ."""
     def __init__(self, e):
@@ -397,7 +420,17 @@ def _work_refresh(dlg):
 def tab_job(dlg, e, pg):
     R = dlg.rx
     s1 = section("الوظيفة", "chart")
-    for lbl, w in (("الدرجة / المستوى", R.line("grade")), ("المدير المباشر", R.line("manager_name")), ("مركز التكلفة", R.line("cost_center")), ("التصنيف الوظيفي", dlg.jcat)):
+    cc = R.line("cost_center")
+    try:                                                   # 100.41.0: مراكز التكلفة المعرّفة بـ«النظام المالي» كاقتراحات
+        from PySide6.QtWidgets import QCompleter
+        from .. import finrules
+        lst = finrules.cost_centers(dlg.repo) if getattr(dlg, "repo", None) is not None else []
+        if lst:
+            comp = QCompleter(lst, cc); comp.setCaseSensitivity(Qt.CaseInsensitive); comp.setFilterMode(Qt.MatchContains); cc.setCompleter(comp)
+            cc.setPlaceholderText(" · ".join(lst[:3]))
+    except Exception:
+        pass
+    for lbl, w in (("الدرجة / المستوى", R.line("grade")), ("المدير المباشر", R.line("manager_name")), ("مركز التكلفة", cc), ("التصنيف الوظيفي", dlg.jcat)):
         s1.form.addRow(_T(lbl), w)
     s1.form.addRow(_T("نوع التعيين"), wide(Seg(dlg.apptype, "blue")))
     s2 = section("التواريخ المهمة", "cal")
@@ -491,7 +524,8 @@ def tab_salary(dlg, e, pg):
     for k, label in DEDUCT_ROWS:
         cb, sp = dlg._deduct_rows[k]; s3.form.addRow(cb, sp)
     s4 = section("العمل الإضافي", "shift")
-    for lbl, w in (("معامل أيام العمل العادية ×", R.float("ot_weekday", 1.5, 1, 10)), ("معامل العطل والجمعة ×", R.float("ot_holiday", 2, 1, 10)),
+    fd = _fin_defaults(getattr(dlg, "repo", None))      # 100.41.0: افتراضات الموظف الجديد من «النظام المالي»
+    for lbl, w in (("معامل أيام العمل العادية ×", R.float("ot_weekday", fd["otw"], 1, 10)), ("معامل العطل والجمعة ×", R.float("ot_holiday", fd["oth"], 1, 10)),
                    ("سقف الإضافي بالشهر (ساعة، 0 = بلا سقف)", R.int("ot_cap", 0, 0, 500)), ("حد أدنى للاحتساب (دقيقة)", R.int("ot_min", 0, 0, 240))):
         s4.form.addRow(_T(lbl), w)
     s5 = section("المكافآت والعمولات", "chart")
@@ -499,9 +533,9 @@ def tab_salary(dlg, e, pg):
                    ("مكافأة حضور كامل (شهرياً)", R.float("attend_bonus", 0))):
         s5.form.addRow(_T(lbl), w)
     s1 = section("الدفع", "money")
-    for lbl, w in (("طريقة الدفع", R.combo("pay_method", (("تحويل بنكي", "bank"), ("نقداً", "cash"), ("شيك", "cheque")), "bank")),
-                   ("دورة الدفع", R.combo("pay_cycle", (("شهري", "monthly"), ("نصف شهري", "semi"), ("أسبوعي", "weekly")), "monthly")),
-                   ("يوم الصرف من الشهر", R.int("pay_day", 28, 1, 31)), ("تاريخ سريان الراتب", R.date("salary_from"))):
+    for lbl, w in (("طريقة الدفع", R.combo("pay_method", _pay_methods(fd, R.val("pay_method", "")), fd["methods"][0])),
+                   ("دورة الدفع", R.combo("pay_cycle", (("شهري", "monthly"), ("نصف شهري", "semi"), ("أسبوعي", "weekly")), fd["cycle"])),
+                   ("يوم الصرف من الشهر", R.int("pay_day", fd["day"], 1, 31)), ("تاريخ سريان الراتب", R.date("salary_from"))):
         s1.form.addRow(_T(lbl), w)
     dlg.sum = SumCard()
     for cb, sp in list(dlg._allow_rows.values()) + list(dlg._deduct_rows.values()):
@@ -526,6 +560,7 @@ def _apply_cola(dlg, scope):
         return say(dlg, "لا يوجد موظفون في هذا النطاق.", True)
     if not ask(dlg, "تطبيق بدل غلاء معيشة %.2f على %d موظف؟" % (amt, len(emps))):
         return
+    pairs = []
     for e in emps:
         aj = _json(e.get("allow_json"))
         if amt > 0:
@@ -535,7 +570,10 @@ def _apply_cola(dlg, scope):
         if dlg._cola_abs.isChecked() and amt > 0:
             aj["_cola_abs"] = 1
         total = sum(float(v or 0) for k, v in aj.items() if not str(k).startswith("_"))
-        repo.update_employee(e["id"], allow_json=json.dumps(aj, ensure_ascii=False), allowances=total)
+        pairs.append((e, {"allow_json": json.dumps(aj, ensure_ascii=False), "allowances": total}))
+    # 100.41.0 (الأداء): تحديث وسجل تعديلات بالدفعة — كان 4 رحلات للقاعدة لكل موظف على خيط الواجهة
+    bad = {eid for eid, _err in repo.update_employees([(e["id"], ch) for e, ch in pairs])}
+    repo.log_emp_edits([(e, ch) for e, ch in pairs if e["id"] not in bad], getattr(dlg, "username", "") or "", "بدل غلاء معيشة")
     say(dlg, "تم تطبيق البدل على %d موظف." % len(emps))
 
 

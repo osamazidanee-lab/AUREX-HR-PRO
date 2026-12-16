@@ -18,7 +18,7 @@ QDialog#empdlg QFrame#card { background: #FFFFFF; border: 1px solid #DDE3F7; bor
 QDialog#empdlg QFrame#card QLabel { background: transparent; }
 QDialog#empdlg QLabel#flabel { color: #64748B; font-size: 11px; font-weight: 700; }
 QDialog#empdlg QLabel#ctitle { font-size: 15px; font-weight: 800; color: #1E293B; }
-QDialog#empdlg QLabel#chint { color: #64748B; font-size: 11px; }
+QDialog#empdlg QLabel#chint { color: #475569; font-size: 11px; }
 QDialog#empdlg QLineEdit, QDialog#empdlg QComboBox, QDialog#empdlg QSpinBox, QDialog#empdlg QDoubleSpinBox, QDialog#empdlg QDateEdit {
     background: #FFFFFF; border: 1px solid #C9D5F5; border-radius: 11px; padding: 0 10px; min-height: 34px; font-weight: 700; color: #1E293B; }
 QDialog#empdlg QPlainTextEdit { background: #FFFFFF; border: 1px solid #C9D5F5; border-radius: 11px; padding: 6px 10px; font-weight: 600; }

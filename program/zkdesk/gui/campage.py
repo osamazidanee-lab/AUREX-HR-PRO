@@ -1,0 +1,379 @@
+"""100.42.0 — الأجهزة والربط ← الكاميرات (مدير النظام بس): ربط كاميرات الأقسام وفحصها وتشغيلها/إطفاؤها.
+
+يمين: الكاميرات المربوطة (الحالة، القسم، تشغيل/إيقاف، تعديل/حذف) + «ربط كاميرا جديدة». يسار: نموذج الربط (الماركة بتعبّي
+الرابط والمنفذ ومسار الصورة، وكله بيتعدّل)، و«فحص الاتصال» بيجيب صورة وحدة بالخلفية مع الموديل إذا الماركة بتعطيه.
+كلمة السر بتنحفظ مشفّرة وما بترجع تبيّن. فوق: المفتاح العام «الكاميرات مفعّلة». ما في جداول هون (ولا تصدير)."""
+from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPixmap
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
+                               QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
+
+from .. import cameras as C
+from ..i18n import T
+from . import design2, theme, uikit
+from .pages import Page, run_bg, say
+
+GOLD, NAVY = "#C9973A", "#0B1736"
+
+
+def _thumb(img=None, w=120, h=72):
+    """صورة مصغّرة (من الفحص، بالذاكرة) أو مستطيل كحلي فيه أيقونة كاميرا."""
+    dpr = 2; pm = QPixmap(w * dpr, h * dpr); pm.setDevicePixelRatio(dpr); pm.fill(Qt.transparent)
+    p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+    path = QPainterPath(); path.addRoundedRect(QRectF(0, 0, w, h), 10, 10); p.setClipPath(path)
+    if img is not None and not img.isNull():
+        p.drawImage(QRectF(0, 0, w, h), img.scaled(w * dpr, h * dpr, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation))
+    else:
+        p.fillRect(QRectF(0, 0, w, h), QColor("#1E293B")); p.fillRect(QRectF(0, h * .55, w, h * .45), QColor("#111827"))
+        ic = design2.pix("camera", h * .4, "#64748B"); s = h * .4
+        p.drawPixmap(QRectF((w - s) / 2, (h - s) / 2, s, s), ic, QRectF(0, 0, ic.width(), ic.height()))
+    p.end()
+    return pm
+
+
+def _chip(text, fg, bg):
+    l = QLabel(text); l.setAlignment(Qt.AlignCenter)
+    l.setStyleSheet("color:%s;background:%s;border-radius:10px;padding:3px 10px;font-weight:800;font-size:12px" % (fg, bg))
+    return l
+
+
+class CamCard(QFrame):
+    """بطاقة كاميرا بالقائمة."""
+    def __init__(self, page, cam, dept_name, online):
+        super().__init__(); self.cam = cam; self.setObjectName("camcard")
+        self.setStyleSheet("QFrame#camcard{background:#FFFFFF;border:1px solid #E6ECFA;border-radius:16px}QFrame#camcard QLabel{background:transparent}")
+        h = QHBoxLayout(self); h.setContentsMargins(12, 10, 12, 10); h.setSpacing(10)
+        th = QLabel(); th.setPixmap(_thumb(page.thumbs.get(cam["id"]), 96, 60)); th.setFixedSize(96, 60); h.addWidget(th)
+        tv = QVBoxLayout(); tv.setSpacing(2)
+        n = QLabel(cam["name"]); n.setStyleSheet("font-size:15px;font-weight:900;color:#0B1B3F")
+        sub = QLabel("%s · %s %d · %s" % (cam["ip"], T("قناة"), int(cam.get("channel") or 1), C.BRAND_LABELS.get(cam["brand"], "")))
+        sub.setStyleSheet("font-size:12px;color:#64748B"); sub.setLayoutDirection(Qt.LeftToRight) if False else None
+        tv.addWidget(n); tv.addWidget(sub); h.addLayout(tv, 1)
+        chips = QVBoxLayout(); chips.setSpacing(4)
+        chips.addWidget(_chip(dept_name or T("بلا قسم"), "#3730A3", "#EEF2FF"))
+        if not cam["enabled"]:
+            chips.addWidget(_chip(T("مطفية"), "#475569", "#F1F5F9"))
+        elif online is None:
+            chips.addWidget(_chip(T("قيد الفحص"), "#475569", "#F1F5F9"))
+        else:
+            chips.addWidget(_chip(T("متصلة") if online else T("مقطوعة"), "#166534" if online else "#B91C1C", "#DCFCE7" if online else "#FEE2E2"))
+        h.addLayout(chips)
+        from .empui import Toggle
+        tg = Toggle("", "#16A34A", flat=True); tg.setChecked(bool(cam["enabled"])); tg.setFixedWidth(52); tg.setToolTip(T("فتح/إطفاء الكاميرا داخل البرنامج"))
+        tg.toggled.connect(lambda on, cid=cam["id"]: page.toggle_cam(cid, on)); h.addWidget(tg); self.toggle = tg
+        bv = QVBoxLayout(); bv.setSpacing(4)
+        for ic, tip, fn in (("edit", "تعديل", lambda: page.edit(cam["id"])), ("x", "حذف", lambda: page.remove(cam["id"]))):
+            b = QPushButton(); b.setIcon(theme.soft("edit" if ic == "edit" else "trash", 26)); b.setIconSize(QSize(26, 26)); b.setFixedSize(34, 30)
+            b.setToolTip(T(tip)); b.setCursor(Qt.PointingHandCursor); b.setStyleSheet("QPushButton{border:none;background:transparent}")
+            b.clicked.connect(fn); bv.addWidget(b)
+        h.addLayout(bv)
+
+
+class CamerasPage(Page):
+    def __init__(self, repo, lc, win=None):
+        super().__init__(repo, lc, "كاميرات الأقسام", "بث مباشر داخل البرنامج بلا تسجيل ولا حفظ — مدير النظام بس بيربط الكاميرات")
+        self.win = win; self.user = (getattr(win, "user", None) or {}); self.cams = []; self.depts = []; self.status = {}; self.thumbs = {}
+        self.edit_id = None; self._busy = False; self._grab = None
+        if not C.is_admin(self.user):                                   # الصفحة نفسها بترفض (مش بس القائمة)
+            lb = QLabel(T("إدارة الكاميرات لمدير النظام بس")); lb.setObjectName("hint"); self.v.addWidget(lb); self.v.addStretch(); return
+        from .empui import Toggle
+        top = QHBoxLayout(); top.setSpacing(10)
+        self.on_tg = Toggle(T("الكاميرات مفعّلة"), "#16A34A"); self.on_tg.setMinimumWidth(190); self.on_tg.setChecked(C.enabled(repo))
+        self.on_tg.toggled.connect(self.set_global); top.addWidget(self.on_tg)
+        note = QLabel(T("مطفية = ما حدا بيشوف أي كاميرا، ولا بتظهر أزرار «مباشر» بالمداومين الآن."))
+        note.setObjectName("hint"); note.setWordWrap(True); top.addWidget(note, 1); self.v.addLayout(top)
+        body = QHBoxLayout(); body.setSpacing(14); self.v.addLayout(body, 1)
+        # ---- القائمة
+        self.lp = uikit.panel(T("الكاميرات المربوطة"))
+        self.count = _chip("0", "#3730A3", "#EEF2FF"); self.lp.head.insertWidget(1, self.count)
+        self.listw = QWidget(); self.lv = QVBoxLayout(self.listw); self.lv.setContentsMargins(0, 0, 0, 0); self.lv.setSpacing(8)
+        self.lp.body.addWidget(self.listw)
+        add = QPushButton("+  " + T("ربط كاميرا جديدة")); add.setCursor(Qt.PointingHandCursor); add.setMinimumHeight(48)
+        add.setStyleSheet("QPushButton{color:#8A6A1E;background:#FFFBEB;border:1.5px dashed #D6A93E;border-radius:14px;font-size:15px;font-weight:900}"
+                          "QPushButton:hover{background:#FEF3C7}")
+        add.clicked.connect(self.new); self.lp.body.addWidget(add)
+        who = QLabel(T("مين بيشوف الكاميرا: مدير النظام، ومين انعطى «مشاهدة كاميرات الأقسام» من المستخدمين — وبحدود أقسامه بس."))
+        who.setObjectName("hint"); who.setWordWrap(True); self.lp.body.addWidget(who); self.lp.body.addStretch()
+        body.addWidget(self.lp, 5)
+        # ---- النموذج
+        fp = self.fp = uikit.panel(T("ربط كاميرا")); body.addWidget(fp, 6)
+        g = QGridLayout(); g.setHorizontalSpacing(12); g.setVerticalSpacing(4); fp.body.addLayout(g)
+        lab = lambda t: (lambda l: (l.setStyleSheet("font-weight:800;color:#475569;font-size:12px"), l)[1])(QLabel(T(t)))
+        self.f_name = QLineEdit(); self.f_dept = QComboBox(); self.f_brand = QComboBox()
+        for k, t in C.BRAND_LABELS.items():
+            self.f_brand.addItem(t, k)
+        self.f_path = QComboBox(); self.f_ip = QLineEdit(); self.f_ip.setPlaceholderText("192.168.1.64")
+        self.f_rtsp = QSpinBox(); self.f_http = QSpinBox()
+        for sp in (self.f_rtsp, self.f_http):
+            sp.setRange(1, 65535)
+        self.f_user = QLineEdit(); self.f_pw = QLineEdit(); self.f_pw.setEchoMode(QLineEdit.Password)
+        self.f_ch = QSpinBox(); self.f_ch.setRange(1, 512)
+        for w in (self.f_ip, self.f_user, self.f_pw):
+            w.setLayoutDirection(Qt.LeftToRight)
+        qrow, self.f_q = uikit.seg_row([("sub", T("خفيفة")), ("main", T("عالية"))], "sub", lambda k: None, self)
+        rows = [(("اسم الكاميرا", self.f_name), ("القسم", self.f_dept)),
+                (("الماركة", self.f_brand), ("شكل المسار", self.f_path)),
+                (("عنوان IP", self.f_ip), ("رقم القناة (لو جهاز NVR)", self.f_ch)),
+                (("منفذ البث (RTSP)", self.f_rtsp), ("منفذ HTTP (للصورة)", self.f_http)),
+                (("اسم المستخدم", self.f_user), ("كلمة السر", self.f_pw))]
+        r = 0
+        for (t1, w1), (t2, w2) in rows:
+            g.addWidget(lab(t1), r, 0); g.addWidget(lab(t2), r, 1); g.addWidget(w1, r + 1, 0); g.addWidget(w2, r + 1, 1); r += 2
+        g.addWidget(lab("جودة البث"), r, 0); qw = QWidget(); qw.setLayout(qrow); g.addWidget(qw, r + 1, 0)
+        self.f_en = Toggle(T("مفعّلة داخل البرنامج"), "#16A34A"); g.addWidget(self.f_en, r + 1, 1); r += 2
+        g.setColumnStretch(0, 1); g.setColumnStretch(1, 1)
+        # متقدّم: الرابط ومسار الصورة
+        self.adv_btn = QPushButton(T("متقدّم: رابط البث ومسار الصورة") + "  ▾"); self.adv_btn.setCheckable(True); self.adv_btn.setCursor(Qt.PointingHandCursor)
+        self.adv_btn.setStyleSheet("QPushButton{border:none;background:transparent;color:#8A6A1E;font-weight:800;text-align:right}")
+        fp.body.addWidget(self.adv_btn)
+        self.adv = QWidget(); av = QGridLayout(self.adv); av.setContentsMargins(0, 0, 0, 0); av.setHorizontalSpacing(12); av.setVerticalSpacing(4)
+        self.f_tpl = QLineEdit(); self.f_snap = QLineEdit()
+        for w in (self.f_tpl, self.f_snap):
+            w.setLayoutDirection(Qt.LeftToRight)
+        self.f_tpl.setToolTip(T("بيقبل {ip} {port} {ch} {s} — {s} = رمز الجودة حسب الماركة"))
+        av.addWidget(lab("رابط البث RTSP"), 0, 0); av.addWidget(self.f_tpl, 1, 0); av.addWidget(lab("مسار الصورة (snapshot) عبر HTTP"), 0, 1); av.addWidget(self.f_snap, 1, 1)
+        self.url_hint = QLabel(""); self.url_hint.setObjectName("hint"); self.url_hint.setWordWrap(True); av.addWidget(self.url_hint, 2, 0, 1, 2)
+        av.setColumnStretch(0, 3); av.setColumnStretch(1, 2)
+        fp.body.addWidget(self.adv); self.adv.hide(); self.adv_btn.toggled.connect(self.adv.setVisible)
+        # نتيجة الفحص
+        self.res = QFrame(); self.res.setObjectName("camres"); rh = QHBoxLayout(self.res); rh.setContentsMargins(12, 10, 12, 10); rh.setSpacing(12)
+        rv = QVBoxLayout(); rv.setSpacing(2); self.res_t = QLabel(""); self.res_d = QLabel(""); self.res_d.setWordWrap(True)
+        rv.addWidget(self.res_t); rv.addWidget(self.res_d); rh.addLayout(rv, 1)
+        self.res_img = QLabel(); self.res_img.setFixedSize(176, 99); rh.addWidget(self.res_img)
+        fp.body.addWidget(self.res); self.res.hide()
+        bh = QHBoxLayout(); bh.setSpacing(8)
+        self.b_save = QPushButton(T("حفظ")); self.b_save.setObjectName("savebtn"); self.b_save.clicked.connect(self.save)
+        self.b_test = QPushButton(T("فحص الاتصال")); self.b_test.clicked.connect(self.test)
+        self.b_cancel = QPushButton(T("إلغاء")); self.b_cancel.clicked.connect(self.new)
+        for b in (self.b_save, self.b_test, self.b_cancel):
+            b.setMinimumHeight(40); b.setCursor(Qt.PointingHandCursor); bh.addWidget(b)
+        bh.addStretch(); fp.body.addLayout(bh); fp.body.addStretch()
+        self.f_brand.currentIndexChanged.connect(self._brand_changed); self.f_path.currentIndexChanged.connect(self._path_changed)
+        for w in (self.f_ip, self.f_tpl):
+            w.textChanged.connect(self._preview)
+        for w in (self.f_ch, self.f_rtsp):
+            w.valueChanged.connect(self._preview)
+        self._timer = theme.vis_timer(self, 60000, self.refresh)
+        self.new(); self.refresh()
+
+    # ---------------------------------------------------------- البيانات
+    def _load(self):
+        cams = C.list_all(self.repo, self.user); depts = self.repo.departments()
+        return cams, depts, C.probe([c for c in cams if c["enabled"]])
+
+    def refresh(self):
+        if self._busy or not C.is_admin(self.user):
+            return
+        self._busy = True
+
+        def done(res, err):
+            self._busy = False
+            if err or res is None:
+                return
+            self.cams, self.depts, self.status = res
+            self._fill_depts(); self._paint_list()
+        run_bg(self, self._load, done)
+
+    def _fill_depts(self):
+        cur = self.f_dept.currentData(); self.f_dept.blockSignals(True); self.f_dept.clear(); self.f_dept.addItem(T("— بلا قسم —"), None)
+        for d in self.depts:
+            self.f_dept.addItem(d["name_ar"], d["id"])
+        i = self.f_dept.findData(cur); self.f_dept.setCurrentIndex(max(0, i)); self.f_dept.blockSignals(False)
+
+    def _paint_list(self):
+        while self.lv.count():
+            it = self.lv.takeAt(0)
+            if it.widget():
+                it.widget().deleteLater()
+        names = {d["id"]: d["name_ar"] for d in self.depts}
+        for c in self.cams:
+            self.lv.addWidget(CamCard(self, c, names.get(c["dept_id"], ""), self.status.get(c["id"]) if c["enabled"] else None))
+        if not self.cams:
+            e = QLabel(T("لسا ما في كاميرات — اربط أول كاميرا من الزر تحت.")); e.setObjectName("hint"); self.lv.addWidget(e)
+        self.count.setText(str(len(self.cams)))
+        try:
+            theme.restyle_tree(self.listw)
+        except Exception:
+            pass
+
+    # ---------------------------------------------------------- النموذج
+    def _brand_changed(self, *_):
+        k = self.f_brand.currentData() or "generic"; b = C.BRANDS[k]
+        self.f_path.blockSignals(True); self.f_path.clear()
+        for pk in b["paths"]:
+            self.f_path.addItem(T(C.PATH_LABELS.get(pk, pk)), pk)
+        self.f_path.setCurrentIndex(max(0, self.f_path.findData(b["path"]))); self.f_path.blockSignals(False)
+        self.f_path.setEnabled(len(b["paths"]) > 1)
+        if not getattr(self, "_loading", False):
+            self.f_rtsp.setValue(b["rtsp_port"]); self.f_http.setValue(b["http_port"])
+            self.f_tpl.setText(C.default_tpl(k)); self.f_snap.setText(b["snap"])
+        if k == "generic":
+            self.adv_btn.setChecked(True)
+        self._preview()
+
+    def _path_changed(self, *_):
+        if not getattr(self, "_loading", False):
+            self.f_tpl.setText(C.default_tpl(self.f_brand.currentData(), self.f_path.currentData()))
+        self._preview()
+
+    def _data(self):
+        q = next((k for k, b in self.f_q.items() if b.isChecked()), "sub")
+        return {"id": self.edit_id, "name": self.f_name.text(), "dept_id": self.f_dept.currentData(), "brand": self.f_brand.currentData(),
+                "path": self.f_path.currentData(), "ip": self.f_ip.text(), "rtsp_port": self.f_rtsp.value(), "http_port": self.f_http.value(),
+                "username": self.f_user.text(), "channel": self.f_ch.value(), "quality": q, "enabled": self.f_en.isChecked(),
+                "rtsp_tpl": self.f_tpl.text().strip(), "snap_path": self.f_snap.text().strip()}
+
+    def _preview(self, *_):
+        d = self._data()
+        try:
+            self.url_hint.setText(T("الرابط (خفيفة):") + " " + (C.rtsp_url(d, "sub") or "—") + "   ·   " + T("الصورة:") + " " + (C.snapshot_url(d) or "—")
+                                  + "\n" + T("صيغ Provision-ISR بتختلف حسب الموديل — جرّب شكل المسار التاني أو اكتب الرابط بإيدك."))
+        except Exception:
+            self.url_hint.setText("")
+
+    def new(self):
+        self.edit_id = None; self._loading = False
+        self.fp.title.setText(T("ربط كاميرا جديدة"))
+        for w in (self.f_name, self.f_ip, self.f_user, self.f_pw):
+            w.clear()
+        self.f_pw.setPlaceholderText(""); self.f_ch.setValue(1); self.f_dept.setCurrentIndex(0); self.f_en.setChecked(True)
+        self.f_q["sub"].setChecked(True)
+        self.f_brand.setCurrentIndex(0); self._brand_changed(); self.res.hide()
+
+    def edit(self, cid):
+        c = next((x for x in self.cams if x["id"] == cid), None)
+        if c is None:
+            return
+        self.edit_id = cid; self._loading = True
+        try:
+            self.fp.title.setText(T("تعديل كاميرا") + " — " + c["name"])
+            self.f_name.setText(c["name"]); self.f_ip.setText(c["ip"]); self.f_user.setText(c.get("username") or "")
+            self.f_pw.clear(); self.f_pw.setPlaceholderText(T("محفوظة ومشفّرة — اتركها فاضية لتضل نفسها") if c.get("has_pass") else "")
+            self.f_brand.setCurrentIndex(max(0, self.f_brand.findData(c["brand"]))); self._brand_changed()
+            self.f_path.setCurrentIndex(max(0, self.f_path.findData(c.get("path"))))
+            self.f_rtsp.setValue(int(c["rtsp_port"] or 554)); self.f_http.setValue(int(c["http_port"] or 80)); self.f_ch.setValue(int(c["channel"] or 1))
+            self.f_tpl.setText(c.get("rtsp_tpl") or C.default_tpl(c["brand"], c.get("path"))); self.f_snap.setText(c.get("snap_path") or "")
+            self.f_dept.setCurrentIndex(max(0, self.f_dept.findData(c["dept_id"])))
+            self.f_q.get(c.get("quality") or "sub", self.f_q["sub"]).setChecked(True); self.f_en.setChecked(bool(c["enabled"]))
+        finally:
+            self._loading = False
+        self.res.hide(); self._preview()
+
+    def save(self):
+        d = self._data(); pw = self.f_pw.text()
+        try:
+            cid = C.save(self.repo, self.user, d, pw if (pw or not self.edit_id) else None)
+        except (ValueError, C.CameraDenied) as e:
+            return say(self, T(str(e)), True, T("الكاميرات"))
+        model = getattr(self, "_model", "")
+        if model and getattr(self, "_model_for", None) in (self.edit_id, None):
+            try:
+                C.set_model(self.repo, self.user, cid, model)
+            except Exception:
+                pass
+        if getattr(self, "_test_img", None) is not None:
+            self.thumbs[cid] = self._test_img
+        self.f_pw.clear(); self.edit_id = cid; self.refresh()
+        say(self, T("انحفظت الكاميرا — كلمة السر مشفّرة."), False, T("الكاميرات"))
+
+    def toggle_cam(self, cid, on):
+        try:
+            C.set_cam_enabled(self.repo, self.user, cid, on)
+        except C.CameraDenied as e:
+            return say(self, T(str(e)), True, T("الكاميرات"))
+        QTimer.singleShot(0, self.refresh)
+
+    def remove(self, cid):
+        c = next((x for x in self.cams if x["id"] == cid), None)
+        if c is None:
+            return
+        from .pages import ask
+        if not ask(self, T("حذف الكاميرا «%s»؟") % c["name"]):
+            return
+        C.delete(self.repo, self.user, cid); self.thumbs.pop(cid, None)
+        if self.edit_id == cid:
+            self.new()
+        self.refresh()
+
+    def set_global(self, on):
+        try:
+            C.set_enabled(self.repo, self.user, on)
+        except C.CameraDenied as e:
+            say(self, T(str(e)), True, T("الكاميرات"))
+        w = self.win
+        if w is not None and hasattr(w, "_refresh_alerts"):
+            QTimer.singleShot(0, lambda: w._refresh_alerts(force=True))
+
+    # ---------------------------------------------------------- فحص الاتصال (بالخلفية، صورة وحدة بالذاكرة)
+    def test(self):
+        d = self._data(); pw = self.f_pw.text()
+        try:
+            C._clean(d)
+        except ValueError as e:
+            return say(self, T(str(e)), True, T("الكاميرات"))
+        if not pw and self.edit_id:
+            try:
+                pw = C.secret(self.repo, self.user, self.edit_id)
+            except Exception:
+                pw = ""
+        self._show_res(None, T("جاري الفحص…"), "", None); self.b_test.setEnabled(False)
+
+        def done(res, err):
+            self.b_test.setEnabled(True)
+            if err or not res:
+                return self._show_res(False, T("فشل الفحص"), C.redact(str(err or "")), None)
+            img = QImage.fromData(res["image"]) if res.get("image") else None
+            self._model = res.get("model") or ""; self._model_for = self.edit_id
+            if img is not None and not img.isNull():
+                return self._ok(d, img, res)
+            if res.get("rtsp"):                                       # ما في صورة HTTP: إطار واحد من البث نفسه ثم نسكّر
+                return self._grab_rtsp(d, pw, res)
+            self._show_res(False, T("الاتصال فشل"), T(res.get("error") or "") , None)
+        run_bg(self, lambda: C.test(d, pw), done)
+
+    def _ok(self, d, img, res, via=""):
+        self._test_img = img
+        if self.edit_id:
+            self.thumbs[self.edit_id] = img
+        model = res.get("model") or ""
+        det = " · ".join(x for x in (C.BRAND_LABELS.get(d["brand"], "") + ((" " + model) if model else ""),
+                                     "%s \u2066%d×%d\u2069" % (T("صورة"), img.width(), img.height()), via, "\u2066%d ms\u2069" % res.get("ms", 0)) if x)
+        self._show_res(True, "✓ " + T("الاتصال ناجح"), det + "\n" + T("كلمة السر بتنحفظ مشفّرة · ما في تسجيل"), img)
+
+    def _grab_rtsp(self, d, pw, res):
+        from . import camlive
+        if not camlive.multimedia_ok():
+            return self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("ما في مسار صورة — الصورة بتبيّن بالبث المباشر."), None)
+        self._show_res(None, T("المنفذ مفتوح — عم نجيب إطار من البث…"), "", None)
+        src = self._grab = camlive.RtspSource(C.rtsp_url(d, "sub", pw), self)
+
+        def got(img):
+            if self._grab is src:
+                self._grab = None; src.stop(); self._ok(d, img, res, "RTSP")
+
+        def bad(why):
+            if self._grab is src:
+                self._grab = None; src.stop()
+                self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("بس ما وصلت صورة من البث خلال 6 ثواني — تأكّد من اسم المستخدم وكلمة السر والرابط.") + "\n" + C.redact(why), None)
+        src.frame.connect(got); src.failed.connect(bad)
+        try:
+            src.start()
+        except Exception as e:
+            bad(str(e))
+
+    def _show_res(self, ok, title, detail, img):
+        self.res.show()
+        bg, bd, fg = (("#F0FDF4", "#86EFAC", "#166534") if ok else ("#FEF2F2", "#FCA5A5", "#B91C1C") if ok is False else ("#F8FAFC", "#E2E8F0", "#475569"))
+        self.res.setStyleSheet("QFrame#camres{background:%s;border:1.5px solid %s;border-radius:14px}QFrame#camres QLabel{background:transparent}" % (bg, bd))
+        self.res_t.setText(title); self.res_t.setStyleSheet("font-size:16px;font-weight:900;color:%s" % fg)
+        self.res_d.setText(detail); self.res_d.setStyleSheet("font-size:12px;color:#475569")
+        self.res_img.setPixmap(_thumb(img, 176, 99)); self.res_img.setVisible(img is not None)
+        try:
+            theme.restyle_tree(self.res)
+        except Exception:
+            pass
+
+    def hideEvent(self, e):
+        if self._grab is not None:
+            self._grab.stop(); self._grab = None
+        super().hideEvent(e)

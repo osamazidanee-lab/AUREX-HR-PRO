@@ -27,7 +27,7 @@ CATS = (("الأساسي", ("liveboard", "employees", "departments", "files")),
         ("ربط الجوالات", ("emplink", "mgrlink", "appctl")),
         ("الأجهزة والشبكة", ("devices", "doors", "network", "netdiag", "secsrv", "ports")),
         ("الحماية والمتابعة", ("shield", "status", "bcast", "auto")),
-        ("المستخدمون والفروع", ("users", "units", "audit")),
+        ("المستخدمون والفروع", ("users", "units", "audit", "changes")),
         ("البيانات والترخيص", ("backup", "dbsettings", "license")),
         ("المساعدة والتحديث", ("update", "guide", "help", "support")),
         ("الإعدادات", ("settings", "appearance", "company", "reportdesign")),
@@ -373,7 +373,7 @@ class RoyalNav(QFrame):
         a1.start(); a2.start(); self._anims = (a1, a2)
 
 
-NEW_KEYS = ("ledger", "raises", "payclose", "paycost", "overtime", "discipline")
+NEW_KEYS = ("ledger", "raises", "payclose", "paycost", "overtime", "discipline", "changes")
 _CACHE = {}
 TTL = 60.0
 
