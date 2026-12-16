@@ -888,54 +888,68 @@ class EmployeesPage(Page):
 
     def on_import_xlsx(self):
         """استيراد Excel (نفس صيغة التصدير الكامل): يحدّث الموظف إن كان رقمه موجوداً، أو يضيفه جديداً."""
-        if not self.need("employees.edit") or not self.need_act("edit"):
+        if not self.need("employees.edit") or not self.need_act("edit") or getattr(self, "_importing", False):
             return
         path, _ = QFileDialog.getOpenFileName(self, T("استيراد Excel"), "", "Excel (*.xlsx)")
         if not path:
             return
-        try:
-            headers, rows = export.from_xlsx(path)
-        except Exception as e:
-            return say(self, "تعذّر فتح الملف: %s" % e, True)
-        hmap = {h.strip(): k for k, h in EMP_XLSX_FIELDS}
-        cols = [hmap.get(h) for h in headers]
-        if "code" not in cols:
-            return say(self, "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel».", True)
-        dept_ids = {d["name_ar"]: d["id"] for d in self.repo.departments()}
-        shift_ids = {s["name"]: s["id"] for s in self.repo.shifts()}
-        have = {e["code"]: e for e in self.repo.employees(active_only=False)}
-        added, updated, failed = 0, 0, []
-        for r in rows:
-            d = {cols[i]: r[i] for i in range(min(len(cols), len(r))) if cols[i]}
-            code = str(d.pop("code", "")).strip()
-            if not code:
-                continue
-            dept_name = d.pop("dept", ""); shift_name = d.pop("shift", "")
-            if dept_name:
-                d["dept_id"] = dept_ids.get(str(dept_name).strip())
-            if shift_name:
-                d["shift_id"] = shift_ids.get(str(shift_name).strip())
-            for num_k in ("base_salary", "hourly_rate"):
-                if d.get(num_k) not in (None, ""):
-                    try:
-                        d[num_k] = float(d[num_k])
-                    except (TypeError, ValueError):
-                        d.pop(num_k, None)
-            if "active" in d:
-                d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
-            d = {k: v for k, v in d.items() if v is not None and v != fieldperms.MASKED}
-            d = fieldperms.editable(fieldperms.for_page(self), d)     # 100.41.0: الحقل اللي ما بيعدّله ما بينكتب من الملف
+        self._importing = True
+        repo, by, lv = self.repo, self.username, fieldperms.for_page(self)
+
+        def work():
+            # 100.41.0 (الأداء): قراءة الملف والحفظ بالخلفية وبالدفعات — كان صف صف على خيط الواجهة: 1000 موظف = آلاف
+            # الرحلات للقاعدة (وسطرين لسجل التعديلات لكل حقل) والشاشة مجمّدة دقائق على سيرفر بعيد.
             try:
-                if code in have:
-                    self.repo.update_employee(have[code]["id"], **d); updated += 1
-                    self.repo.log_emp_edit(have[code], d, self.username)          # 100.41.0: الاستيراد بسجل التعديلات
-                else:
-                    have[code] = {"id": self.repo.add_employee(code=code, **d)}; added += 1
+                headers, rows = export.from_xlsx(path)
             except Exception as e:
-                failed.append("%s: %s" % (code, e))
-        self.log("استيراد Excel للموظفين (إضافة %d، تحديث %d، فشل %d)" % (added, updated, len(failed)))
-        self.refresh()
-        msg = "تم: إضافة %d موظف، تحديث %d موظف." % (added, updated)
-        if failed:
-            msg += "\n\nتعذّر استيراد %d صف:\n%s" % (len(failed), "\n".join(failed[:10]))
-        say(self, msg, bool(failed))
+                return "تعذّر فتح الملف: %s" % e
+            hmap = {h.strip(): k for k, h in EMP_XLSX_FIELDS}
+            cols = [hmap.get(h) for h in headers]
+            if "code" not in cols:
+                return "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel»."
+            dept_ids = {d["name_ar"]: d["id"] for d in repo.departments()}
+            shift_ids = {s["name"]: s["id"] for s in repo.shifts()}
+            parsed = {}                                     # الرقم ← التعديلات (صف مكرر بنفس الرقم: الأحدث فوق الأقدم، متل قبل)
+            for r in rows:
+                d = {cols[i]: r[i] for i in range(min(len(cols), len(r))) if cols[i]}
+                code = str(d.pop("code", "")).strip()
+                if not code:
+                    continue
+                dept_name = d.pop("dept", ""); shift_name = d.pop("shift", "")
+                if dept_name:
+                    d["dept_id"] = dept_ids.get(str(dept_name).strip())
+                if shift_name:
+                    d["shift_id"] = shift_ids.get(str(shift_name).strip())
+                for num_k in ("base_salary", "hourly_rate"):
+                    if d.get(num_k) not in (None, ""):
+                        try:
+                            d[num_k] = float(d[num_k])
+                        except (TypeError, ValueError):
+                            d.pop(num_k, None)
+                if "active" in d:
+                    d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
+                d = {k: v for k, v in d.items() if v is not None and v != fieldperms.MASKED}
+                d = fieldperms.editable(lv, d)              # 100.41.0: الحقل اللي ما بيعدّله ما بينكتب من الملف
+                parsed.setdefault(code, {}).update(d)
+            have = {e["code"]: e for e in repo.employees(active_only=False)}
+            upd = [(have[c], d) for c, d in parsed.items() if c in have]
+            bad = dict(repo.update_employees([(e["id"], d) for e, d in upd]))
+            ok = [(e, d) for e, d in upd if e["id"] not in bad]
+            repo.log_emp_edits(ok, by, "استيراد Excel")
+            added, fails = repo.add_employees([dict(d, code=c) for c, d in parsed.items() if c not in have], by)
+            failed = ["%s: %s" % (e.get("code"), bad[e["id"]]) for e, _d in upd if e["id"] in bad]
+            failed += ["%s: %s" % (c, err) for c, err in fails]
+            return len(added), len(ok), failed
+
+        def done(res, err):
+            self._importing = False
+            if err is not None or isinstance(res, str):
+                return say(self, res if isinstance(res, str) else "تعذّر الاستيراد: %s" % err, True)
+            added, updated, failed = res
+            self.log("استيراد Excel للموظفين (إضافة %d، تحديث %d، فشل %d)" % (added, updated, len(failed)))
+            self.refresh()
+            msg = "تم: إضافة %d موظف، تحديث %d موظف." % (added, updated)
+            if failed:
+                msg += "\n\nتعذّر استيراد %d صف:\n%s" % (len(failed), "\n".join(failed[:10]))
+            say(self, msg, bool(failed))
+        run_bg(self, work, done)

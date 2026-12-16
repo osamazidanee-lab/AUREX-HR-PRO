@@ -300,7 +300,12 @@ def write_chg_many(db, rows):
         n = db.many(sql, out)
         if signed:
             try:
-                x = db.one("SELECT id FROM change_log WHERE mac=?", (prev,))
+                # 100.41.0 (الأداء): آخر سطر بالترتيب (مفتاح أساسي) بدل بحث بعمود mac بلا فهرس — السجل بيكبر للأبد
+                # (100 ألف سطر = مسح كامل للجدول مع كل دفعة). لو جهاز تاني كتب بعدنا بنفس اللحظة: البحث القديم.
+                x = db.one("SELECT TOP 1 id, mac FROM change_log ORDER BY id DESC" if db.kind == "mssql" else
+                           "SELECT id, mac FROM change_log ORDER BY id DESC LIMIT 1")
+                if not x or x["mac"] != prev:
+                    x = db.one("SELECT id FROM change_log WHERE mac=?", (prev,))
                 _anchor_set(db, key, x["id"] if x else 0, prev)
             except Exception:
                 pass

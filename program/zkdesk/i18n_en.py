@@ -5082,3 +5082,17 @@ for _l in _P10041_XREV.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0 (الأداء): رسائل الاستيراد والتصدير بالخلفية
+_P10041_PERF = """
+تعذّر الاستيراد: %s|Import failed: %s
+رقم الموظف مطلوب|Employee number is required
+رقم الموظف مكرر بالملف|Employee number is repeated in the file
+رقم الموظف مستخدم مسبقاً|Employee number is already in use
+%s: %d موظف، %d حقل|%s: %d employees, %d fields
+بدل غلاء معيشة|Cost-of-living allowance
+"""
+for _l in _P10041_PERF.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

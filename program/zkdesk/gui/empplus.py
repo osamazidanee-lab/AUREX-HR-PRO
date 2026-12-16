@@ -560,6 +560,7 @@ def _apply_cola(dlg, scope):
         return say(dlg, "لا يوجد موظفون في هذا النطاق.", True)
     if not ask(dlg, "تطبيق بدل غلاء معيشة %.2f على %d موظف؟" % (amt, len(emps))):
         return
+    pairs = []
     for e in emps:
         aj = _json(e.get("allow_json"))
         if amt > 0:
@@ -569,8 +570,10 @@ def _apply_cola(dlg, scope):
         if dlg._cola_abs.isChecked() and amt > 0:
             aj["_cola_abs"] = 1
         total = sum(float(v or 0) for k, v in aj.items() if not str(k).startswith("_"))
-        repo.update_employee(e["id"], allow_json=json.dumps(aj, ensure_ascii=False), allowances=total)
-        repo.log_emp_edit(e, {"allow_json": json.dumps(aj, ensure_ascii=False), "allowances": total})
+        pairs.append((e, {"allow_json": json.dumps(aj, ensure_ascii=False), "allowances": total}))
+    # 100.41.0 (الأداء): تحديث وسجل تعديلات بالدفعة — كان 4 رحلات للقاعدة لكل موظف على خيط الواجهة
+    bad = {eid for eid, _err in repo.update_employees([(e["id"], ch) for e, ch in pairs])}
+    repo.log_emp_edits([(e, ch) for e, ch in pairs if e["id"] not in bad], getattr(dlg, "username", "") or "", "بدل غلاء معيشة")
     say(dlg, "تم تطبيق البدل على %d موظف." % len(emps))
 
 
