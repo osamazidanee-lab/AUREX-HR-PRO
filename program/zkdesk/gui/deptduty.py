@@ -38,6 +38,23 @@ def short_name(n):
     return " ".join(first + last)
 
 
+def first_name(n):
+    """الاسم الأول وحده (المركّب مع بعضه: «عبد الرحمن»)."""
+    w = str(n or "").split()
+    if len(w) >= 2 and (w[0] in _PRE or w[1] in _TAIL):
+        return " ".join(w[:2])
+    return w[0] if w else ""
+
+
+def fmt_name(n, how="short"):
+    """100.41.0: شكل الاسم بلوحة المداومين — short = الأول + العائلة (الافتراضي)، full = الكامل، first = الأول."""
+    if how == "full":
+        return " ".join(str(n or "").split())
+    if how == "first":
+        return first_name(n)
+    return short_name(n)
+
+
 def _io(ar):
     """تسمية شارة الدخول/الخروج — بالإنجليزي قصيرة (In/Out) حتى تتّسع بجانب الوقت."""
     from .. import i18n
@@ -108,17 +125,50 @@ class DeptBoard(QWidget):
         self.setMouseTracking(True); self._hits = []; self._hover = None; self._t0 = time.monotonic(); self.paused = False
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding); self.setMinimumHeight(300 if big else 120)
         self._tick = theme.vis_timer(self, 1000, self.update, on_show=self._shown)
+        # 100.41.0: خيارات من الإعدادات — الافتراضي لا يغيّر شيئاً بشكل 100.40.0
+        self.opts = {}; self.arrange = None; self.flash = {}; self._freeze = None
+
+    def _name(self, n):
+        return fmt_name(n, self.opts.get("name", "short"))
+
+    def _status(self, i):
+        txt, c = status(i)
+        if c == AMBER and i.get("state") == "in" and not self.opts.get("late_color", True):
+            c = GREEN
+        return txt, c
+
+    def _flashing(self, i):
+        """وميض لما حدا يبصم هلق (إذا الخيار مفعّل): 8 ثواني بعد البصمة."""
+        if not self.opts.get("blink") or not self.flash:
+            return False
+        t = self.flash.get(i.get("id"))
+        return t is not None and time.monotonic() - t < 8.0
+
+    def _flash_ring(self, p, r, rad=10):
+        a = int(110 + 110 * abs(math.sin(time.monotonic() * 3.0)))
+        pth = QPainterPath(); pth.addRoundedRect(r.adjusted(-1, -1, 1, 1), rad + 1, rad + 1)
+        p.save(); p.setOpacity(1); p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 224, 138, a), 2.4)); p.drawPath(pth); p.restore()
+
+    def enterEvent(self, e):
+        if self.opts.get("hover_pause") and self.period > 0 and not self.paused:
+            self._freeze = self._step()
+        super().enterEvent(e)
 
     # ------------------------------------------------------------ بيانات
     def _shown(self):
         self._t0 = time.monotonic()
 
     def set_items(self, items, shown=None):
-        self.groups = group(list(items or []), shown); self.update()
+        self.groups = group(list(items or []), shown)
+        if self.arrange is not None:
+            self.groups = self.arrange(self.groups)
+        self.update()
         n = sum(g["now"] for g in self.groups)
         self.summary.emit(T("%d أقسام · %d مداومين الآن") % (len(self.groups), n))
 
     def _step(self):
+        if self._freeze is not None:
+            return self._freeze
         return 0 if (self.paused or self.period <= 0) else int((time.monotonic() - self._t0) // self.period)
 
     # ------------------------------------------------------------ قياسات
@@ -148,6 +198,8 @@ class DeptBoard(QWidget):
             self._hover = it; self.setCursor(Qt.PointingHandCursor if it is not None else Qt.ArrowCursor); self.update()
 
     def leaveEvent(self, e):
+        if self._freeze is not None:                                    # يكمل التقليب من نفس الصفحة
+            self._t0 = time.monotonic() - self._freeze * self.period; self._freeze = None
         self._hover = None; self.update(); super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
@@ -228,6 +280,8 @@ class DeptBoard(QWidget):
             cr = QRectF(x, area.y() + rr * (ch + gap), cwd, ch)
             if k < len(vis):
                 self._card(p, cr, vis[k], now, col, rtl, dark); self._hits.append((cr, vis[k]))
+                if self._flashing(vis[k]):
+                    self._flash_ring(p, cr, 14 if self.big else 10)
             elif k == len(vis) and not self.big and g["total"] - g["now"] > 0 and pages == 1:
                 pth = QPainterPath(); pth.addRoundedRect(cr.adjusted(.5, .5, -.5, -.5), 10, 10); pen = QPen(QColor(255, 255, 255, 34), 1, Qt.DashLine); p.setPen(pen); p.setBrush(Qt.NoBrush); p.drawPath(pth)
                 p.setPen(QColor(255, 255, 255, 120)); self._font(p, 12.5); p.drawText(cr, Qt.AlignCenter, T("غير موجودين الآن: %d") % (g["total"] - g["now"]))
@@ -246,8 +300,8 @@ class DeptBoard(QWidget):
         p.drawText(QRectF(r.x() + 12, r.y() + 3, r.width() - 24, 18), al, T("لم يحضروا (%d)") % len(ab))
         y = r.y() + 22; show = ab[:1] if len(ab) > 1 else ab[:1]
         for i in show:
-            txt, c = status(i)
-            self._font(p, 13); p.setPen(QColor("#E2E8F0" if dark else "#141B3A")); nm = short_name(i.get("name")) + (" +%d" % (len(ab) - 1) if len(ab) > 1 else "")
+            txt, c = self._status(i)
+            self._font(p, 13); p.setPen(QColor("#E2E8F0" if dark else "#141B3A")); nm = self._name(i.get("name")) + (" +%d" % (len(ab) - 1) if len(ab) > 1 else "")
             p.drawText(QRectF(r.x() + 12, y, r.width() - 24, 20), al, nm)
             self._font(p, 11.5); p.setPen(QColor(c)); p.drawText(QRectF(r.x() + 12, y, r.width() - 24, 20), ar, txt)
 
@@ -320,7 +374,7 @@ class DeptBoard(QWidget):
         return tin, (T("لم يخرج") if self.big else "—"), "wait"
 
     def _card(self, p, r, i, now, col, rtl, dark):
-        txt, sc = status(i); left = i.get("state") != "in"; hov = i is self._hover
+        txt, sc = self._status(i); left = i.get("state") != "in"; hov = i is self._hover
         tin, tout, okind = self._times(i); al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 14 if self.big else 10, 14 if self.big else 10)
         p.save()
@@ -334,7 +388,7 @@ class DeptBoard(QWidget):
             p.setBrush(QColor(sc)); p.setPen(QPen(bg, 2)); p.drawEllipse(QPointF(ar.left() + 4 if rtl else ar.right() - 4, ar.bottom() - 4), 5, 5)
             tw = r.width() - 2 * pad - av - 8; tx = r.x() + pad if rtl else ar.right() + 8
             f = self._font(p, 14.5); p.setPen(QColor(("#94A3B8" if left else "#F1F5F9") if dark else ("#64748B" if left else "#141B3A")))
-            p.drawText(QRectF(tx, r.y() + 9, tw, 22), al, QFontMetricsF(f).elidedText(short_name(i.get("name")), Qt.ElideRight, tw))
+            p.drawText(QRectF(tx, r.y() + 9, tw, 22), al, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, tw))
             self._font(p, 11.5); p.setPen(QColor(sc)); p.drawText(QRectF(tx, r.y() + 29, tw, 17), al, "● " + txt)
             bh = 36; by = r.bottom() - bh - 8
             R = max(26.0, min((by - (r.y() + 50)) / 2 - 9, r.width() * .30)); c = QPointF(r.center().x(), r.y() + 50 + (by - r.y() - 50) / 2)
@@ -344,11 +398,11 @@ class DeptBoard(QWidget):
             self._badge(p, b1, T("الدخول"), tin, "in" if i.get("first") is not None else "wait", rtl, dark, True)
             self._badge(p, b2, T("الخروج"), tout, okind, rtl, dark, True)
         else:
-            if left:
+            if left and self.opts.get("left", "dim") == "dim":
                 p.setOpacity(.74)
             p.fillPath(path, QColor(255, 255, 255, 14)); p.setPen(QPen(QColor("#FFE08A") if hov else QColor(255, 255, 255, 46), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
             f = self._font(p, 13.5); p.setPen(QColor("#FFFFFF")); nr = QRectF(r.x() + 8, r.y() + 4, r.width() - 16, 20)
-            p.drawText(nr, Qt.AlignCenter, QFontMetricsF(f).elidedText(short_name(i.get("name")), Qt.ElideRight, nr.width()))
+            p.drawText(nr, Qt.AlignCenter, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, nr.width()))
             body = QRectF(r.x() + 6, r.y() + 25, r.width() - 12, r.height() - 30)
             R = max(20.0, min(body.height() / 2 - 5, 30.0)); c = QPointF(self._sx(body, 4, 2 * R + 8, rtl) + R + 4, body.center().y())
             self._ring(p, c, R, max(4.0, R * .2), i, now, col, True, max(8, R * .27), max(9.5, R * .36), False)

@@ -22,11 +22,42 @@ ALLOW = (("cards", "البطاقات: ترتيب وإظهار وإخفاء"), ("
 MAX_CUSTOM = 8                 # حد البطاقات المضافة على الرئيسية (حتى تبقى الشاشة سريعة وبلا تمرير)
 
 DEFAULTS = {"v": 1, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal",
-            "cards": {}, "order": {}, "dock": {}, "custom": [], "layouts": {}}
+            "cards": {}, "order": {}, "dock": {}, "custom": [], "layouts": {}, "duty": {}}
+
+# 100.41.0 — «المداومون الآن»: طريقة العرض وخياراتها. الافتراضي = شكل 100.40.0 نفسه بالضبط (classic) وكل خيار
+# افتراضي هنا لا يغيّر فيه شيئاً؛ الأشكال الجديدة اختيارية من الإعدادات ← الشاشة الرئيسية.
+DUTY_MODES = (("classic", "الشكل الحالي 100.40.0", "صفحات بتتقلّب لحالها وأعمدة الأقسام ببطاقات الدائرة العدّادة"),
+              ("scroll", "صفحة وحدة بتتمرّر", "نفس البطاقات، كل الأقسام تحت بعض، بتطلع وبتنزل بالماوس"),
+              ("tiles", "مربعات الأقسام", "كل قسم مربع: متصل أو لا وكم مداوم، كبسة بتفتح أسماءه"),
+              ("table", "قائمة مختصرة", "جدول: الاسم، القسم، دخل، خرج، الساعات، الحالة"),
+              ("faces", "صور ودوائر", "دائرة صغيرة لكل موظف: المداوم مضيء والغايب باهت"))
+DUTY_CHOICES = {"mode": tuple(k for k, _t, _d in DUTY_MODES), "empty": ("grey", "hide"), "order": ("total", "now", "name", "low"),
+                "name": ("short", "full", "first"), "under": ("status", "in", "dept", "code", "none"), "avatar": ("initials", "photo"),
+                "size": ("M", "S", "L"), "sort": ("hours", "in", "name", "status", "late"), "left": ("dim", "normal", "hide"),
+                "click": ("details", "board", "file")}
+DUTY_BOOLS = {"strip": False, "collapse": True, "hover_pause": False, "blink": False, "late_color": True, "leave": False}
+DUTY_DEFAULTS = dict([(k, v[0]) for k, v in DUTY_CHOICES.items()] + list(DUTY_BOOLS.items()) + [("depts", [])])
+
+
+def normalize_duty(d):
+    """خيارات «المداومون الآن» مكتملة وصحيحة دائماً (قيمة غريبة ترجع للافتراضي)."""
+    out = dict(DUTY_DEFAULTS); out["depts"] = []
+    if not isinstance(d, dict):
+        return out
+    for k, ok in DUTY_CHOICES.items():
+        if d.get(k) in ok:
+            out[k] = d[k]
+    for k in DUTY_BOOLS:
+        if k in d:
+            out[k] = bool(d[k])
+    if isinstance(d.get("depts"), list):
+        out["depts"] = [str(x)[:120] for x in d["depts"] if str(x).strip()][:200]
+    return out
 
 
 def default():
     d = copy.deepcopy(DEFAULTS)
+    d["duty"] = normalize_duty({})
     d["cards"] = {k: {"vis": True, "size": s} for k, _t, _r, s in CARDS}
     return d
 
@@ -67,6 +98,7 @@ def normalize(p):
         pass
     if p.get("density") in ("comfort", "normal", "compact"):
         out["density"] = p["density"]
+    out["duty"] = normalize_duty(p.get("duty"))
     for k, c in (p.get("cards") or {}).items():
         if k in out["cards"] and isinstance(c, dict):
             out["cards"][k]["vis"] = bool(c.get("vis", True))
@@ -100,6 +132,31 @@ def save(repo, user, prefs, as_default=False):
     p = normalize(prefs)
     repo.set_setting("ui_prefs_default" if as_default else "ui_prefs_%d" % _uid(user), json.dumps(p, ensure_ascii=False, separators=(",", ":")))
     return p
+
+
+def save_duty(repo, user, duty, for_all=False, period=None):
+    """يحفظ خيارات «المداومون الآن» (ومدة التقليب) لي أنا، أو (للمدير) لكل المستخدمين: التخطيط الافتراضي وكل تخطيط محفوظ لمستخدم."""
+    d = normalize_duty(duty)
+
+    def put(p):
+        p["duty"] = d
+        if period is not None:
+            p["duty_period"] = period
+        return p
+    if not for_all:
+        save(repo, user, put(load(repo, user)))
+        return d
+    save(repo, user, put(normalize(_json(repo, "ui_prefs_default", {}) or {})), as_default=True)
+    try:
+        ids = [int(r["id"]) for r in repo.db.q("SELECT id FROM users")]
+    except Exception:
+        ids = [_uid(user)]
+    for uid in ids:
+        own = _json(repo, "ui_prefs_%d" % uid, {})
+        if own:
+            own = put(normalize(own))
+            repo.set_setting("ui_prefs_%d" % uid, json.dumps(own, ensure_ascii=False, separators=(",", ":")))
+    return d
 
 
 def reset(repo, user):
