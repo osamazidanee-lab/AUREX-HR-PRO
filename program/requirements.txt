@@ -8,6 +8,7 @@ cryptography>=51
 qrcode>=8.3
 openpyxl>=3.1.5
 pillow>=13
+pypdf>=6.1              # 100.39.1: قفل PDF ملف الموظف بكلمة مرور
 # مدير التراخيص (zkmanager)
 flask>=3.1.3
 waitress>=3.0.2
