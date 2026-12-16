@@ -154,7 +154,14 @@ class OvertimePage(Page):
             return say(self, T("اختار يوم أو أكثر بيستنى قرار (بانتظار الاعتماد أو بدون طلب)."), True)
         if not otreq.enabled(self.repo) and approve is not None:
             say(self, T("ملاحظة: اعتماد الإضافي مطفّي، فالإضافي بينحسب تلقائياً لحد ما تفعّله. القرار بينحفظ وبيشتغل على الأشهر من تفعيله وطالع."))
-        self._apply(items, approve)
+
+        def done(res, err):                       # 100.39.1: دفعة وحدة بالخلفية بدل يوم يوم على خيط الواجهة
+            if err:
+                say(self, str(err), True)
+            elif res[1]:
+                say(self, "\n".join(res[1][:8]), True)
+            self.refresh()
+        run_bg(self, lambda: otreq.bulk(self.repo, items, approve, self.username), done)
 
     def decide_hours(self):
         if not self.need_act("approve"):

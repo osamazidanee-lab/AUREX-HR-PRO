@@ -5,7 +5,7 @@ import time
 
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-                               QPushButton, QScrollArea, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+                               QPushButton, QScrollArea, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from ..i18n import T
 from . import theme
@@ -370,6 +370,9 @@ class KpiTile(QFrame):
         v = QVBoxLayout(); v.setSpacing(0); dk = _dark()
         c = QLabel(T(cap)); c.setStyleSheet("font-size:12px;font-weight:700;color:%s;background:transparent" % ("#94A3B8" if dk else "#8A8FA3"))
         self.val = QLabel("…"); self.val.setStyleSheet("font-size:14.5px;font-weight:900;background:transparent;color:%s" % ("#F1F5F9" if dk else "#141B3A"))
+        # 100.39.1: النصوص بتنضغط بدل ما تفرض عرض — على شاشة 1366 كانت النظرة العامة تطلع 288px برّا الشاشة
+        for lb in (c, self.val):
+            lb.setMinimumWidth(0); lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         v.addWidget(c); v.addWidget(self.val); h.addLayout(v, 1)
         self.pill = QLabel(""); self.pill.setAlignment(Qt.AlignCenter); h.addWidget(self.pill)
         self.setStyleSheet("QFrame#kpitile{background:%s;border:1px solid %s;border-radius:18px}" % (("#111827", "#334155") if dk else ("#FFFFFF", "#ECE8DE")))
@@ -379,7 +382,7 @@ class KpiTile(QFrame):
         """color: لون الحالة (أخضر افتراضياً). pill: نص الكبسولة (افتراضي حسب اللون)."""
         from . import design2
         col = color or "#10B981"
-        self.val.setText(text)
+        self.val.setText(text); self.val.setToolTip(text)
         self.ic.setPixmap(design2.pix(self.icon, 22, col, 1.9)); self.ic.setStyleSheet("border-radius:13px;background:%s" % _tint(col, 30))
         label = pill or (T("سليم") if col in ("#10B981", "#15803D") else T("تنبيه") if col in ("#DC2626", "#B45309") else "")
         self.pill.setText("● " + label if label else ""); self.pill.setVisible(bool(label))
@@ -539,6 +542,20 @@ class SettingsBody(QWidget):
             self._ensure(self.keys.index(k))
         self.nav.currentRowChanged.connect(self._sel)
         self.nav.setCurrentRow(self.keys.index(start) if start in self.keys else 0)
+        # 100.39.1: أول حرف بالبحث كان يبني كل الأقسام دفعة وحدة (~400ms تعليق). هلق بتنبنى قسم قسم وقت الفراغ بعد الفتح.
+        self._idle = QTimer(self); self._idle.setInterval(60); self._idle.timeout.connect(self._idle_build)
+        QTimer.singleShot(1500, self._idle.start)
+
+    def _idle_build(self):
+        try:
+            if not self.isVisible():
+                return
+            i = next((n for n in range(len(self.keys)) if n not in self._built), None)
+            if i is None:
+                self._idle.stop(); return
+            self._ensure(i)
+        except RuntimeError:                               # الصفحة انسكّرت
+            pass
 
     def _ensure(self, i):
         """يبني قسماً عند أول حاجة له ويرجعه."""
@@ -573,11 +590,13 @@ class SettingsBody(QWidget):
 
     def _overview(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14); dk = _dark()
-        kp = QHBoxLayout(); kp.setSpacing(12)
+        kp = QGridLayout(); kp.setSpacing(12)
         self.k_db, self.k_bk, self.k_dev, self.k_lic, self.k_ver = (KpiTile("db", "قاعدة البيانات"), KpiTile("sync", "آخر نسخة احتياطية"),
                                                                     KpiTile("finger", "أجهزة البصمة"), KpiTile("shield", "الترخيص"), KpiTile("flag", "الإصدار"))
-        for k in (self.k_db, self.k_bk, self.k_dev, self.k_lic, self.k_ver):
-            kp.addWidget(k, 1)
+        for n, k in enumerate((self.k_db, self.k_bk, self.k_dev, self.k_lic, self.k_ver)):   # 100.39.1: صفين (3 + 2) بدل صف واحد
+            kp.addWidget(k, n // 3, n % 3)
+        for c in range(3):
+            kp.setColumnStretch(c, 1)
         v.addLayout(kp)
         two = QHBoxLayout(); two.setSpacing(14); v.addLayout(two, 1)
         # الأكثر استخداماً — أدوات مربوطة بنفس إعدادات «الأمان والقفل» و«الإشعارات»

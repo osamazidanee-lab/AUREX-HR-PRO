@@ -41,6 +41,25 @@ def msg(parent, title, text, error=False):
 
 
 # ------------------------------------------------------------------ شاشة بدء التشغيل
+
+from PySide6.QtCore import QObject as _QObject
+
+
+class _MouseNav(_QObject):
+    """100.39.1: زر رجوع/تقدّم الماوس من أي مكان بالنافذة الرئيسية، حتى فوق الجداول والقوائم."""
+    def __init__(self, win):
+        super().__init__(win); self.win = win
+
+    def eventFilter(self, obj, ev):
+        try:
+            if ev.type() == QEvent.MouseButtonPress and ev.button() in (Qt.BackButton, Qt.ForwardButton) \
+                    and hasattr(obj, "window") and obj.window() is self.win:
+                (self.win.go_back if ev.button() == Qt.BackButton else self.win.go_forward)()
+                return True
+        except RuntimeError:
+            pass
+        return False
+
 class SplashScreen(QSplashScreen):
     """100.29.0 — شاشة البدء بنفس دائرة C (كحلي بخط ذهبي رفيع وشبكة ذهبية)، والشعار والحالة بالوسط والإصدار أسفلها."""
 
@@ -1398,6 +1417,8 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence(back_key), self, activated=self.go_back); QShortcut(QKeySequence(fwd_key), self, activated=self.go_forward)
         QShortcut(QKeySequence(Qt.Key_Back), self, activated=self.go_back); QShortcut(QKeySequence(Qt.Key_Forward), self, activated=self.go_forward)
         QShortcut(QKeySequence(Qt.Key_Backspace), self, activated=self._back_key)
+        # 100.39.1: زر الرجوع بالماوس فوق جدول ما كان يشتغل (الجدول بياكل الضغطة قبل ما توصل للنافذة)
+        self._mouse_nav = _MouseNav(self); QApplication.instance().installEventFilter(self._mouse_nav)
         self.foot_lock, self.foot_exit, self.foot_logout, self.avatar_btn = lk, pw, av, av
         return lk, pw, av
 
@@ -1895,7 +1916,7 @@ class MainWindow(QMainWindow):
         if key in self.index and key != self.cur:
             self.open(key)
 
-    def mousePressEvent(self, e):
+    def mousePressEvent(self, e):                     # احتياط لو فلتر التطبيق مش مركّب (اختبارات)
         if e.button() == Qt.BackButton:
             return self.go_back()
         if e.button() == Qt.ForwardButton:

@@ -1137,7 +1137,8 @@ class DutyShow(QFrame):
         h = QHBoxLayout(); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
-        s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً كل 6 ثوانٍ")); s.setObjectName("showsub"); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
+        s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً")); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
+        self.show_sub = s
         lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
         # 100.39.0: «كل الموظفين | حسب الأقسام» — الأقسام هي العرض الافتراضي (بسطر العنوان حتى لا يزيد عرض اللوحة على الشاشات الصغيرة)
         self.views = {}
@@ -1654,7 +1655,15 @@ class HomeBody2(QWidget):
         for lay in (self.v, self.mid, self.col, self.bot):
             lay.setSpacing(gap)
         self.strip.layout().setSpacing(max(8, gap - 2))
-        self.duty.board.period = float(p.get("duty_period", 6))
+        per = float(p.get("duty_period", 6))
+        self.duty.board.period = per
+        # 100.39.1: الإعداد كان يوصل للوحة الأقسام بس — «كل الموظفين» تضل كل 6 ثواني حتى مع «بدون تقليب»
+        g = getattr(self.duty, "grid", None)
+        if g is not None:
+            g.PERIOD = per if per > 0 else 1e9
+        sb = getattr(self.duty, "show_sub", None)
+        if sb is not None:
+            sb.setText(T("العاملون الآن") + (" · " + T("بدون تقليب") if per <= 0 else ""))
         if self.duty.view != p.get("duty_view", "dept"):
             self.duty.set_view(p.get("duty_view", "dept"))
         self.fit(self._avail or self.height()); QTimer.singleShot(0, self._place_sel)

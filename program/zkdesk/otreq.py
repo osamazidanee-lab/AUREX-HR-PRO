@@ -196,13 +196,41 @@ def set_day_hours(repo, emp_id, day, hours, by=""):
     if not rows:
         return approve_worked(repo, emp_id, d, h, by)
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
-    with repo.db.tx():
+    with repo.db.tx():                            # raw_x: نفس اتصال المعاملة (على SQL Server db.x بياخذ اتصال تاني من المجمع)
         for r in rows[:-1]:                       # قرارات قديمة لنفس اليوم: بتنطوى تحت الرقم الجديد
-            repo.db.x("UPDATE ot_requests SET hours=0, decided_by=?, decided=? WHERE id=?", (str(by or "")[:60], now, r["id"]))
-        repo.db.x("UPDATE ot_requests SET hours=?, decided_by=?, decided=? WHERE id=?", (h, str(by or "")[:60], now, rows[-1]["id"]))
+            repo.raw_x("UPDATE ot_requests SET hours=0, decided_by=?, decided=? WHERE id=?", (str(by or "")[:60], now, r["id"]))
+        repo.raw_x("UPDATE ot_requests SET hours=?, decided_by=?, decided=? WHERE id=?", (h, str(by or "")[:60], now, rows[-1]["id"]))
     old = round(sum(float(r.get("hours") or 0) for r in rows), 2)
     repo.audit(by or "system", "تعديل الإضافي المعتمد للموظف #%d ليوم %s من %s إلى %s ساعة" % (int(emp_id), d.isoformat(), old, h))
     return rows[-1]["id"]
+
+
+def bulk(repo, items, approve, by=""):
+    """100.39.1: اعتماد/رفض مجموعة أيام من صفحة الاعتماد دفعة وحدة (بالخلفية). قبل كان كل يوم 4 رحلات للقاعدة على
+    خيط الواجهة: 800 يوم = ~3300 رحلة (~7 ثواني تعليق على السيرفر). items: صفوف board() بحالة pending أو none.
+    يرجع (عدد المنفّذ، [أخطاء])."""
+    closed = set(repo.closed_months())
+    now = datetime.now().strftime("%Y-%m-%d %H:%M")
+    st, who = ("approved" if approve else "rejected"), str(by or "")[:60]
+    done, errs, log = 0, [], []
+    with repo.db.tx():
+        for r in items:
+            if r["day"][:7] in closed:
+                errs.append("%s %s: %s" % (r["name"], r["day"], "الشهر مقفل")); continue
+            if r["status"] == "pending" and r.get("rid"):
+                if repo.raw_x("UPDATE ot_requests SET status=?, decided_by=?, decided=? WHERE id=? AND status='pending'", (st, who, now, r["rid"])):
+                    done += 1; log.append("#%d" % r["rid"])
+            elif r["status"] == "none":
+                try:
+                    h = _hours(r["worked"])
+                except ValueError as ex:
+                    errs.append("%s %s: %s" % (r["name"], r["day"], ex)); continue
+                repo.raw_x("INSERT INTO ot_requests(emp_id, day, hours, note, status, src, created, decided_by, decided) VALUES(?,?,?,?,?,?,?,?,?)",
+                           (int(r["emp_id"]), r["day"], h, "اعتماد من المدير", st, "manager", now, who, now))
+                done += 1; log.append("%s %s %s" % (r.get("code") or r["emp_id"], r["day"], h))
+    if done:
+        repo.audit(by or "system", "%s إضافي لـ %d يوم: %s%s" % ("اعتماد" if approve else "رفض", done, "، ".join(log[:25]), "…" if len(log) > 25 else ""))
+    return done, errs
 
 
 def approved_map(repo, d_from, d_to, emp_id=None):

@@ -12,12 +12,19 @@ MAX_HIST = 12
 BANNERS = ("pagehead", "emphero")
 
 
+
+def _keys():
+    """100.39.1: (اختصار الرجوع، اختصار التقدّم) حسب اتجاه الواجهة — بالعربي الرجوع Alt+→ (زي ما بيتسجّل بـ app)."""
+    from PySide6.QtWidgets import QApplication
+    rtl = QApplication.instance() is not None and QApplication.instance().layoutDirection() == Qt.RightToLeft
+    return ("Alt+→", "Alt+←") if rtl else ("Alt+←", "Alt+→")
+
 class BackButton(QAbstractButton):
     menu_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent); self.setCursor(Qt.PointingHandCursor); self.setObjectName("backcap"); self.setProperty("royal_fixed", True)
-        self.setToolTip(T("رجوع للصفحة السابقة") + " (Alt+←)"); self._hov = False; self.setFocusPolicy(Qt.NoFocus)
+        self.setToolTip(T("رجوع للصفحة السابقة") + " (%s)" % _keys()[0]); self._hov = False; self.setFocusPolicy(Qt.NoFocus)
 
     def sizeHint(self):
         f = QFont(fonts.family()); f.setPixelSize(15); f.setBold(True)
@@ -119,5 +126,5 @@ def history_menu(win, anchor):
     for key in seen[:6]:
         title = T("الرئيسية") if key == "home" else T(SECTIONS.get(key, (key,))[0])
         m.addAction(title, lambda k=key: win.go_to(k))
-    m.addSeparator(); tip = m.addAction("Alt+← / Alt+→  ·  Backspace  ·  " + T("زر الرجوع بالماوس")); tip.setEnabled(False)
+    m.addSeparator(); tip = m.addAction("%s / %s  ·  Backspace  ·  %s" % (_keys() + (T("زر الرجوع بالماوس"),))); tip.setEnabled(False)
     m.exec(anchor.mapToGlobal(anchor.rect().bottomLeft()))

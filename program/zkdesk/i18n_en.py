@@ -3302,6 +3302,8 @@ _P391 = """
 طلبات الإضافي واعتماده قبل ما ينحسب بالراتب|Overtime requests and approval before it counts in pay
 درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر|A score out of 100 per employee, ranking and employee of the month
 تكرار التحديث|Refresh rate
+العاملون الآن · يتقلّبون تلقائياً|Working now · pages rotate automatically
+العاملون الآن|Working now
 """
 for _l in _P391.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

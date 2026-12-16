@@ -215,3 +215,19 @@ def test_night_shift_starting_before_noon():
     days = {z["date"]: z for z in x["rows"]}
     assert all(days["2026-11-%02d" % d]["kind"] == "present" and days["2026-11-%02d" % d]["hours"] == 16 for d in range(2, 5))
     assert x["s"]["ot"] == 0 and x["s"]["hours"] == 48
+
+
+def test_bulk_overtime_approval_one_batch():
+    r, e = mkr(); otreq.set_enabled(r, True, today=date(2026, 11, 1))
+    for d in (2, 3, 4):
+        r.add_punches(0, [("1", "2026-11-%02d 08:00:00" % d, 0, 0), ("1", "2026-11-%02d 18:00:00" % d, 0, 0)])
+    rid = otreq.add(r, r.employee(e), "2026-11-04", 1, today=date(2026, 11, 20))
+    items = otreq.board(r, "2026-11", A.month_all(r, "2026-11", today=date(2026, 12, 20)))
+    assert {x["status"] for x in items} == {"none", "pending"}
+    n, errs = otreq.bulk(r, items, True, "admin")
+    assert n == 3 and not errs
+    assert A.month_all(r, "2026-11", e, today=date(2026, 12, 20))[0]["s"]["ot"] == 2 + 2 + 1
+    assert otreq.get(r, rid)["status"] == "approved"
+    r.payroll_set_state("2026-11", "closed", "admin")
+    n, errs = otreq.bulk(r, [{"status": "none", "emp_id": e, "day": "2026-11-05", "worked": 1, "name": "a"}], True, "admin")
+    assert n == 0 and errs
