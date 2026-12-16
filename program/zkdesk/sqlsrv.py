@@ -7,7 +7,7 @@
 (_ConnPool) بعدة اتصالات فعلية متوازية مع SQL Server، فالاستعلامات تتوزع وما تنتظر بعضها، مع مهلة زمنية لكل
 استعلام (query timeout) ومحاولة إعادة اتصال تلقائية لو انقطع اتصال معين بدل ما يعلّق البرنامج للأبد. واجهة
 Db (q/one/x/many/insert/tx/raw/lock) ما تغيّرت أبداً — كل الشاشات والاختبارات تشتغل بدون أي تعديل."""
-import json, os, queue, secrets, sqlite3, threading, time
+import json, os, queue, secrets, sqlite3, threading, time, weakref
 from contextlib import contextmanager
 
 DRIVERS = ("ODBC Driver 18 for SQL Server", "ODBC Driver 17 for SQL Server", "SQL Server Native Client 11.0", "SQL Server")
@@ -16,6 +16,21 @@ POOL_SIZE = int(os.environ.get("ZK_DB_POOL_SIZE", "6") or 6)           # عدد 
 QUERY_TIMEOUT = int(os.environ.get("ZK_DB_QUERY_TIMEOUT", "20") or 20)  # ثانية: مهلة أي استعلام مفرد قبل ما يرمي خطأ بدل ما يعلّق للأبد
 ADMIN_TIMEOUT = 600                                                         # 100.37.1: ثانية: مهلة العمليات الإدارية الطويلة (استرجاع/أرشفة)
 POOL_WAIT = int(os.environ.get("ZK_DB_POOL_WAIT", "30") or 30)          # ثانية: أقصى انتظار لدور اتصال لو كل المجمع مشغول فعلياً
+# 100.39.1: خيط الواجهة ما بيستنى السيرفر متل خيوط الخلفية — لو الشبكة «بلعت» الاتصال (VPN/شبكة وقعت بلا رد) كانت
+# الشاشة تتجمّد ~26 ثانية (مهلة 20 + إعادة محاولة + 6 فتح اتصال). هلق: مهلة قصيرة لاستعلامات الواجهة، وانتظار قصير لدور
+# اتصال، والخلفية بتضل على المهلة الطويلة (تقارير كبيرة، سحب الأجهزة...).
+GUI_TIMEOUT = int(os.environ.get("ZK_DB_GUI_TIMEOUT", "4") or 4)          # ثانية: مهلة استعلام/فتح اتصال من خيط الواجهة
+GUI_POOL_WAIT = 3                                                           # ثانية: انتظار الواجهة لدور اتصال قبل رسالة واضحة
+PROBE_WAITS = (1.5, 3, 5, 8, 10)                                            # ثواني بين محاولات فحص رجوع السيرفر بالخلفية (آخرها بيتكرر)
+BUSY_MSG = "السيرفر مشغول هلّق بعمليات تانية (كل اتصالات قاعدة البيانات مستعملة) — استنى شوي وجرّب كمان مرة. البيانات سليمة."
+
+
+class PoolBusy(RuntimeError):
+    """100.39.1: كل اتصالات المجمع مشغولة — رسالة عربية واضحة بدل خطأ خام بعد 30 ثانية تجمّد."""
+
+
+def _gui():
+    return threading.current_thread() is threading.main_thread()
 
 
 def pick_driver():
@@ -50,7 +65,7 @@ class _ConnPool:
 
     def _new_conn(self):
         import pyodbc
-        c = pyodbc.connect(self.connstr, autocommit=False, timeout=CONNECT_TIMEOUT)
+        c = pyodbc.connect(self.connstr, autocommit=False, timeout=min(CONNECT_TIMEOUT, GUI_TIMEOUT) if _gui() else CONNECT_TIMEOUT)
         try:
             c.timeout = self.query_timeout
         except Exception:
@@ -62,17 +77,29 @@ class _ConnPool:
             return self._q.get_nowait()
         except queue.Empty:
             with self._guard:
-                if self._made < self.size:
+                can = self._made < self.size
+                if can:
                     self._made += 1
-                    try:
-                        return self._new_conn()
-                    except Exception:
+            if can:                                     # 100.39.1: فتح الاتصال برّا القفل — اتصال بطيء ما بيوقف باقي الخيوط
+                try:
+                    return self._new_conn()
+                except Exception:
+                    with self._guard:
                         self._made -= 1
-                        raise
+                    raise
         try:
-            return self._q.get(timeout=POOL_WAIT)
+            return self._q.get(timeout=GUI_POOL_WAIT if _gui() else POOL_WAIT)
         except queue.Empty:
-            raise RuntimeError("كل اتصالات قاعدة البيانات مشغولة حالياً — حاول بعد قليل")
+            raise PoolBusy(BUSY_MSG)
+
+    def _timeout_for_thread(self, c):
+        """100.39.1: نفس الاتصال بياخد مهلة قصيرة لو استعمله خيط الواجهة، والمهلة العادية للخلفية."""
+        try:
+            want = min(self.query_timeout, GUI_TIMEOUT) if _gui() else self.query_timeout
+            if getattr(c, "timeout", None) != want:
+                c.timeout = want
+        except Exception:
+            pass
 
     def _release(self, c, broken):
         if broken:
@@ -88,6 +115,7 @@ class _ConnPool:
     @contextmanager
     def borrow(self):
         c, broken = self._get(), False
+        self._timeout_for_thread(c)
         try:
             yield c
         except Exception:
@@ -117,7 +145,8 @@ LINK_ERRORS = ("08S01", "08001", "08003", "08004", "08007", "01000", "HYT00", "C
 
 RETRY_WAITS = (0.3,)
 CONNECT_TIMEOUT = int(os.environ.get("ZK_DB_CONNECT_TIMEOUT", "6") or 6)   # 100.21.1: فتح اتصال جديد (كان 15 ث)
-BREAKER_SEC = 15                                                            # 100.21.1: نافذة «الفشل السريع» للواجهة بعد انقطاع
+BREAKER_SEC = 15                                                            # 100.21.1 (قديم): صار «الفشل السريع» لحد ما ينجح فحص الخلفية — 100.39.1
+FAST_FAIL_SEC = 1.0                                                         # 100.39.1: خطأ أسرع من هيك = اتصال قديم ميت (نعيد المحاولة)؛ أبطأ = الشبكة بالعة الطلب
 LINK_MSG = "انقطع الاتصال بالسيرفر (إطفاء مفاجئ أو انقطاع كهرباء أو شبكة). البيانات المحفوظة سليمة — أعد المحاولة بعد رجوع السيرفر."
 
 
@@ -146,9 +175,11 @@ class Db:
 
     def __init__(self, raw, kind, pool=None):
         self.raw, self.kind = raw, kind
-        self._down_until = 0.0
+        self._down_until = 0.0                      # 100.39.1: وقت الانقطاع (0 = متصل) — صار علامة «منقطع لحد ما يرجع»
         self.lock = threading.RLock()
         self._pool = pool
+        self._probe = None
+        self._closed = False
 
     # -------- إنشاء
     @classmethod
@@ -189,6 +220,7 @@ class Db:
             return self._q(sql, params)
         self._gate()
         for wait in RETRY_WAITS + (None,):
+            t0 = time.monotonic()
             try:
                 r = self._q(sql, params)
                 if self._down_until:
@@ -198,7 +230,9 @@ class Db:
                 if not link_error(e):
                     raise
                 self._pool.closeall()
-                if wait is None:
+                # 100.39.1: إعادة المحاولة بتفيد بس لما الخطأ سريع (اتصال قديم مات وسكّر — السيرفر رجع بعد إعادة تشغيل).
+                # لو الخطأ أخد وقت (الشبكة بالعة الطلب لحد المهلة) فالإعادة على خيط الواجهة = تجمّد تاني بلا فايدة.
+                if wait is None or (_gui() and time.monotonic() - t0 > FAST_FAIL_SEC):
                     self._mark(False)
                     raise ConnectionError(LINK_MSG) from e
                 time.sleep(wait)
@@ -221,9 +255,14 @@ class Db:
         SQL Server يتراجع عن المعاملة كاملة (لا بيانات ناقصة) ويظهر الخطأ للمستخدم ليعيد الحفظ."""
         if self._pool is None:
             return self._x(sql, params)
+        return self._guarded(self._x, sql, params)
+
+    def _guarded(self, fn, *a):
+        """100.39.1: كل كتابة (x/insert/many) بتمرّ على نفس بوابة «الفشل السريع» وبتعلّم الانقطاع — قبل كانت insert/many
+        تتجاوزها فتتجمّد الواجهة 6 ثواني مع كل حفظ والسيرفر منقطع."""
         self._gate()
         try:
-            r = self._x(sql, params)
+            r = fn(*a)
             if self._down_until:
                 self._mark(True)
             return r
@@ -248,6 +287,11 @@ class Db:
         rows = [tuple(r) for r in rows]
         if not rows:
             return 0
+        if self._pool is None:
+            return self._many(sql, rows)
+        return self._guarded(self._many, sql, rows)
+
+    def _many(self, sql, rows):
         with self._conn() as conn:
             cur = conn.cursor()
             try:
@@ -262,6 +306,11 @@ class Db:
             return len(rows)
 
     def insert(self, table, data):
+        if self._pool is None:
+            return self._insert(table, data)
+        return self._guarded(self._insert, table, data)
+
+    def _insert(self, table, data):
         cols = list(data)
         marks = ",".join("?" * len(cols))
         sql = "INSERT INTO %s(%s) VALUES(%s)" % (table, ",".join(cols), marks)
@@ -284,18 +333,27 @@ class Db:
         ولو الاتصال ميت بنفتح واحد جديد (SQLite: ولا إشي)."""
         if self._pool is None:
             return self.raw
+        gui = _gui()
         with self.lock:
             try:
+                if gui:                             # 100.39.1: فحص الاتصال الإداري من الواجهة بمهلة قصيرة
+                    self.raw.timeout = min(QUERY_TIMEOUT, GUI_TIMEOUT)
                 cur = self.raw.cursor(); cur.execute("SELECT 1"); cur.fetchall()
                 return self.raw
             except Exception:
                 pass
+            finally:
+                try:
+                    if gui:
+                        self.raw.timeout = QUERY_TIMEOUT
+                except Exception:
+                    pass
             try:
                 self.raw.close()
             except Exception:
                 pass
             import pyodbc
-            self.raw = pyodbc.connect(self._pool.connstr, autocommit=False, timeout=15)
+            self.raw = pyodbc.connect(self._pool.connstr, autocommit=False, timeout=min(15, GUI_TIMEOUT) if gui else 15)
             try:
                 self.raw.timeout = QUERY_TIMEOUT
             except Exception:
@@ -327,28 +385,83 @@ class Db:
     def tx(self):
         """مجموعة عمليات ذرّية: كلها أو لا شيء. تعمل دائماً على self.raw (مطابقة تماماً للسلوك السابق على
         كِلا المحرّكين) — عملية نادرة وليست على مسار الاستعلامات العادي الذي يستفيد من المجمع."""
+        if self._pool is not None:
+            self._gate()                            # 100.39.1: كانت 35 ثانية تجمّد على الواجهة والسيرفر منقطع
         with self.lock:
-            self.ensure_raw()
+            try:
+                self.ensure_raw()
+            except Exception as e:
+                if self._pool is not None and link_error(e):
+                    self._mark(False)
+                    raise ConnectionError(LINK_MSG) from e
+                raise
+            gui = self._pool is not None and _gui()
+            try:
+                if gui:
+                    self.raw.timeout = min(QUERY_TIMEOUT, GUI_TIMEOUT)
+            except Exception:
+                gui = False
             try:
                 yield self
                 self.raw.commit()
             except Exception:
-                self.raw.rollback()
+                try:
+                    self.raw.rollback()
+                except Exception:
+                    pass
                 raise
+            finally:
+                if gui:
+                    try:
+                        self.raw.timeout = QUERY_TIMEOUT
+                    except Exception:
+                        pass
 
     # -------- 100.21.1: منع تعليق الواجهة عند انقطاع السيرفر
     def _gate(self):
-        """واجهة البرنامج (الخيط الرئيسي) لا تنتظر سيرفراً منقطعاً: بعد أول انقطاع ترفض فوراً لمدة 15 ثانية، بينما
-        نبضة الخلفية (خيط آخر) تستمر بالمحاولة وأول نجاح يرجّع كل شيء — فلا تجمّد للشاشة أبداً."""
-        if self._down_until and time.time() < self._down_until and threading.current_thread() is threading.main_thread():
+        """واجهة البرنامج (الخيط الرئيسي) لا تنتظر سيرفراً منقطعاً: بعد أول انقطاع ترفض فوراً، بينما فحص بالخلفية
+        (وأي استعلام من خيط تاني) يضل يحاول، وأول نجاح يرجّع كل شيء — فلا تجمّد للشاشة أبداً.
+        100.39.1: قبل كانت النافذة 15 ثانية ثابتة — بعدها الواجهة ترجع تدفع 12 ثانية تجمّد والسيرفر لسا منقطع."""
+        if self._down_until and _gui():
+            self._ensure_probe()
             raise ConnectionError(LINK_MSG)
 
     def _mark(self, ok):
-        self._down_until = 0.0 if ok else time.time() + BREAKER_SEC
+        if ok:
+            self._down_until = 0.0
+            return
+        if not self._down_until:
+            self._down_until = time.time()
+        self._ensure_probe()
 
     @property
     def link_down(self):
-        return bool(self._down_until and time.time() < self._down_until)
+        return bool(self._down_until)
+
+    def _ensure_probe(self):
+        """100.39.1: خيط واحد بالخلفية يفحص رجوع السيرفر (SELECT 1 بمهلة الخلفية) بفواصل متزايدة لحد ما ينجح."""
+        if self._pool is None or self._closed:
+            return
+        p = self._probe
+        if p is not None and p.is_alive():
+            return
+        ref = weakref.ref(self)
+        p = threading.Thread(target=_probe_loop, args=(ref,), name="db-link-probe", daemon=True)
+        self._probe = p
+        p.start()
+
+    def probe_once(self):
+        """محاولة واحدة: True لو السيرفر رد (وبترجّع الواجهة للعمل)."""
+        try:
+            self._q("SELECT 1")
+        except Exception:
+            try:
+                self._pool.closeall()
+            except Exception:
+                pass
+            return False
+        self._mark(True)
+        return True
 
     def retarget(self, server):
         """100.19.0: السيرفر تغيّر عنوانه — نحوّل كل الاتصالات للعنوان الجديد بلا إعادة تشغيل البرنامج."""
@@ -371,12 +484,30 @@ class Db:
         return True
 
     def close(self):
+        self._closed = True
         try:
             self.raw.close()
         except Exception:
             pass
         if self._pool is not None:
             self._pool.closeall()
+
+
+def _probe_loop(ref):
+    """خيط فحص رجوع السيرفر (100.39.1): ما بيمسك مرجعاً قوياً لـ Db بين المحاولات، فبيوقف لحاله لو انسكّرت القاعدة."""
+    i = 0
+    while True:
+        time.sleep(PROBE_WAITS[min(i, len(PROBE_WAITS) - 1)])
+        i += 1
+        db = ref()
+        if db is None or db._closed or not db._down_until:
+            return
+        try:
+            if db.probe_once():
+                return
+        except Exception:
+            pass
+        del db
 
 
 # ------------------------------------------------------------------ تجهيز قاعدة جديدة (يعمل بصلاحية مدير مرة واحدة)

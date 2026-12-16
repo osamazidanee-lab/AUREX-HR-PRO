@@ -294,8 +294,11 @@ class AdjustDialog(QDialog):
         if self.limit and amt > self.limit:
             return say(self, "المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام." % self.limit, True)
         try:
-            for eid in (self.multi or [self.emp.currentData()]):
-                self.repo.add_adjustment(eid, self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
+            ids = self.multi or [self.emp.currentData()]
+            if len(ids) == 1:
+                self.repo.add_adjustment(ids[0], self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
+            else:                                           # 100.39.1: دفعة واحدة لعدة موظفين (كانت طلبين لكل موظف)
+                self.repo.add_adjustments(ids, self.m.currentText(), self.kind.currentData(), amt, self.hours.value() if ot else 0, self.note.text().strip())
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()

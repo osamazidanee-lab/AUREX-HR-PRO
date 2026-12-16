@@ -12,6 +12,12 @@ FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_
                         "app_emp_role", "app_emp_over", "archive_cut", "ot_appr_hist"))   # 100.39.1
 
 
+def _chunks(ids, n=500):
+    """100.39.1: تقسيم قائمة معرّفات لدفعات (SQL Server بيقبل لحد 2100 معامل بالطلب الواحد)."""
+    ids = list(ids)
+    return [ids[i:i + n] for i in range(0, len(ids), n)]
+
+
 def _sig_tables(*tables):
     """100.37.1: كتابة داخل db.tx() (raw_x) ما بتمرّ على db.x — نخبّر الجوالات المنتظرة إن البيانات تغيّرت."""
     try:
@@ -570,6 +576,13 @@ class Repo:
     def set_employee_active(self, eid, flag):
         self.db.x("UPDATE employees SET active=? WHERE id=?", (1 if flag else 0, eid))
 
+    def set_employees_active(self, ids, flag):
+        """100.39.1: تفعيل/تعطيل عدة موظفين بطلب واحد لكل 500 (كان طلب لكل موظف على خيط الواجهة)."""
+        n = 0
+        for part in _chunks(list(ids)):
+            n += self.db.x("UPDATE employees SET active=? WHERE id IN (%s)" % ",".join("?" * len(part)), (1 if flag else 0, *part)) or 0
+        return n
+
     # ---------------- أجهزة
     def devices(self):
         rows = self.db.q("SELECT * FROM devices ORDER BY name")
@@ -865,27 +878,53 @@ class Repo:
         return out
 
     def save_roster(self, cells, clear_from=None, clear_to=None, emp_ids=None):
-        """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين."""
+        """cells: [(emp_id, iso, shift_id)] — يستبدل أيام المدى للموظفين المعنيين.
+        100.39.1: كان 3 طلبات للقاعدة لكل خانة (300 موظف × 7 أيام = 4500 طلب على خيط الواجهة — دقيقتين تجمّد على
+        سيرفر بعيد). هلق: حذف واحد للمدى + حذف/إدخال دفعة واحدة، بنفس المعاملة ونفس النتيجة بالضبط."""
         days = [str(c[1]) for c in cells] + ([str(clear_from), str(clear_to)] if clear_from and clear_to else [])
         if days:
             self.guard_open_range(min(days), max(days), "تعديل جدول الدوام")
+        final = {}                                       # آخر قيمة لنفس (الموظف، اليوم) هي اللي بتضل — متل الحذف/الإدخال المتتالي قبل
+        for eid, iso, sid in cells:
+            final[(eid, iso)] = int(sid or 0)
         with self.db.tx():
+            covered = lambda k: False
             if clear_from and clear_to:
+                a, b = str(clear_from), str(clear_to)
                 ids = list(emp_ids or {c[0] for c in cells})
-                for i in ids:
-                    self.raw_x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(clear_from), str(clear_to)))
-            for eid, iso, sid in cells:
-                self.raw_x("DELETE FROM roster WHERE emp_id=? AND day=?", (eid, iso))
-                self.raw_x("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", (eid, iso, int(sid or 0)))
+                for part in _chunks(ids):
+                    self.raw_x("DELETE FROM roster WHERE day>=? AND day<=? AND emp_id IN (%s)" % ",".join("?" * len(part)), (a, b, *part))
+                idset = set(ids)
+                covered = lambda k: k[0] in idset and a <= str(k[1]) <= b
+            rest = [k for k in final if not covered(k)]
+            if rest:
+                self.raw_many("DELETE FROM roster WHERE emp_id=? AND day=?", rest)
+            if final:
+                self.raw_many("INSERT INTO roster(emp_id, day, shift_id) VALUES(?,?,?)", [(e, d, v) for (e, d), v in final.items()])
+        _sig_tables("roster")
 
     def raw_x(self, sql, params=()):
         cur = self.db.raw.cursor(); cur.execute(sql, tuple(params)); return cur.rowcount
 
+    def raw_many(self, sql, rows):
+        """100.39.1: دفعة صفوف على اتصال المعاملة (داخل db.tx()) — طلب واحد للسيرفر بدل طلب لكل صف."""
+        rows = [tuple(r) for r in rows]
+        if not rows:
+            return 0
+        cur = self.db.raw.cursor()
+        if self.db.kind == "mssql":
+            try:
+                cur.fast_executemany = True
+            except Exception:
+                pass
+        cur.executemany(sql, rows)
+        return len(rows)
+
     def clear_roster(self, a, b, emp_ids=None):
         self.guard_open_range(str(a), str(b), "تعديل جدول الدوام")
         if emp_ids:
-            for i in emp_ids:
-                self.db.x("DELETE FROM roster WHERE emp_id=? AND day>=? AND day<=?", (i, str(a), str(b)))
+            for part in _chunks(list(emp_ids)):          # 100.39.1: طلب واحد لكل 500 موظف بدل طلب لكل موظف
+                self.db.x("DELETE FROM roster WHERE day>=? AND day<=? AND emp_id IN (%s)" % ",".join("?" * len(part)), (str(a), str(b), *part))
         else:
             self.db.x("DELETE FROM roster WHERE day>=? AND day<=?", (str(a), str(b)))
 
@@ -1375,6 +1414,18 @@ class Repo:
         self.guard_open_month(month, "إضافة مكافأة أو خصم")
         return self.db.insert("adjustments", {"emp_id": emp_id, "month": month, "kind": kind, "hours": float(hours), "amount": self.f.enc("adj_amount", float(amount)),
                                               "note": note, "created": datetime.now().strftime("%Y-%m-%d %H:%M")})
+
+    def add_adjustments(self, emp_ids, month, kind, amount=0.0, hours=0.0, note=""):
+        """100.39.1: نفس add_adjustment لعدة موظفين — فحص واحد للشهر ودفعة إدخال واحدة (كانت طلبين لكل موظف)."""
+        from datetime import datetime
+        if kind not in ("bonus", "deduction", "overtime"):
+            raise ValueError("نوع غير معروف")
+        if float(amount) < 0 or float(hours) < 0:
+            raise ValueError("القيم يجب ألا تكون سالبة")
+        self.guard_open_month(month, "إضافة مكافأة أو خصم")
+        now = datetime.now().strftime("%Y-%m-%d %H:%M")
+        rows = [(eid, month, kind, float(hours), self.f.enc("adj_amount", float(amount)), note, now) for eid in emp_ids]
+        return self.db.many("INSERT INTO adjustments(emp_id, month, kind, hours, amount, note, created) VALUES(?,?,?,?,?,?,?)", rows)
 
     def adjustments(self, month=None):
         out = []

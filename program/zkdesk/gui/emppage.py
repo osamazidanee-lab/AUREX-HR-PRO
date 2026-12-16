@@ -804,8 +804,7 @@ class EmployeesPage(Page):
         if not sel or not self.need("employees.edit"):
             return
         flag = not all(e["active"] for e in sel)                # لو فيهم معطَّل واحد على الأقل: تفعيل الكل، وإلا تعطيل الكل
-        for e in sel:
-            self.repo.set_employee_active(e["id"], flag)
+        self.repo.set_employees_active([e["id"] for e in sel], flag)     # 100.39.1: طلب واحد بدل طلب لكل موظف
         self.log("%s %d موظف: %s" % ("تفعيل" if flag else "تعطيل", len(sel), "، ".join(e["code"] for e in sel[:20]))); self.refresh()
 
     def on_del(self):

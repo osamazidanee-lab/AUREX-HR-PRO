@@ -22,6 +22,9 @@ CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
 MAX_BODY = 64 * 1024
 PRUNE_EVERY, PRUNE_MAX, PAIR_IPB_MAX = 60, 20000, 4096   # 100.37.1: تنظيف قواميس العناوين بالذاكرة
 GZIP_MIN = 700                       # 100.36.0: ضغط الردود الأكبر من هذا الحجم
+REQ_DEADLINE = 20                    # 100.39.1: ثانية: أقصى مدة لاستلام طلب كامل (أو إرسال الرد) — ضد الاتصالات اللي «بتنقّط» البيانات
+FLOOD_PER_MIN = 120                  # طلبات بالدقيقة لكل عنوان (أو لكل جوال مربوط)
+FLOOD_NAT_PER_MIN = 2400             # 100.39.1: سقف عنوان واحد لكل الجوالات المربوطة وراه (راوتر الشركة/NAT الساعة 8 الصبح)
 CERT_APP_SHA256 = "25c39549d32b78cac18539f24be7e8dd953d27fa145b9afc6a94e4f9032fbbcb"   # بصمة شهادة توقيع تطبيق OZ_HR Mobile الرسمي
 
 
@@ -791,7 +794,28 @@ class State:
             return {"status": "pending"}
 
     # ---------- جدار الحماية
-    def firewall(self, ip):
+    def _known_device(self, headers):
+        """100.39.1: رقم جوال مربوط وفعّال من رأس الطلب (X-EmpDevice أو X-Device) — لعدّ الطلبات لكل جوال بدل كل عنوان.
+        بس للعدّ: التوقيع والتحقق الكامل بيضلوا زي ما هم بـ verify/verify_emp."""
+        if not headers:
+            return ""
+        e, m = str(headers.get("X-EmpDevice") or ""), str(headers.get("X-Device") or "")
+        if not e and not m:
+            return ""
+        try:
+            t = time.monotonic(); kc = getattr(self, "_known", None)
+            if kc is None or t - kc[0] > 10:                            # نسخة 10 ثواني — بلا طلب إضافي للقاعدة مع كل طلب جوال
+                kc = self._known = (t, {k for k, v in self.emp_devices().items() if (v or {}).get("active")},
+                                    {k for k, v in self.devices().items() if (v or {}).get("active")})
+            if e and e in kc[1]:
+                return "e:" + e
+            if m and m in kc[2]:
+                return "m:" + m
+        except Exception:
+            pass
+        return ""
+
+    def firewall(self, ip, headers=None):
         t = self.now()
         if not is_private(ip, self.repo.setting("mobile_public", "0") == "1"):
             raise ApiError(403, "العنوان غير مسموح")
@@ -802,12 +826,18 @@ class State:
         if self.shield.is_banned(ip):                                   # 100.24.0: جدار حماية AUREX
             raise ApiError(403, "هذا الاتصال محظور بسبب محاولات مشبوهة — تواصل مع مدير النظام")
         flood = False
+        dev = self._known_device(headers)
         with self.lock:
             self._prune(t)
             if self.blocked.get(ip, 0) > t:
                 raise ApiError(429, "محظور مؤقتاً")
-            h = [x for x in self.hits.get(ip, []) if x > t - 60] + [t]; self.hits[ip] = h
-            flood = len(h) > 120
+            # 100.39.1: كل الجوالات ورا راوتر الشركة بتطلع بنفس العنوان — جوال مربوط إله عدّاده الخاص (120/دقيقة)، والعنوان
+            # كله سقف أعلى بكتير. الطلبات من غير جوال مربوط (اقتران، صفحات...) بتضل على عدّاد العنوان العادي 120/دقيقة.
+            keys = ((ip + "|" + dev, FLOOD_PER_MIN), (ip + "|*", FLOOD_NAT_PER_MIN)) if dev else ((ip, FLOOD_PER_MIN),)
+            for k, lim in keys:
+                h = [x for x in self.hits.get(k, []) if x > t - 60] + [t]; self.hits[k] = h
+                if len(h) > lim:
+                    flood = True
         if flood:
             self.shield.record(ip, "flood", "%d طلب بالدقيقة" % len(h))
             raise ApiError(429, "طلبات كثيرة")
@@ -2235,7 +2265,7 @@ def dash_route(st, method, path, body, headers, ip, J):
 
 def handle(st, method, raw_path, body, headers, ip):
     """يعالج طلباً ويرجع (status, content_type, bytes). كل الأخطاء ApiError."""
-    st.firewall(ip)
+    st.firewall(ip, headers)
     u = urlparse(raw_path); path, q = u.path, {k: v[0] for k, v in parse_qs(u.query).items()}
     J = lambda o, s=200: (s, "application/json; charset=utf-8", json.dumps(o, ensure_ascii=False).encode("utf-8"))
     if st.repo.setting("mobile_enabled", "0") != "1":
@@ -2553,9 +2583,21 @@ class _H(BaseHTTPRequestHandler):
         # 100.29.2 (أمان): مصافحة TLS هنا داخل خيط الطلب وبمهلة، لا داخل accept() بخيط الاستماع الوحيد. قبل هذا كان
         # اتصال TCP واحد صامت (بلا أي بيانات) يوقف خادم الجوال كله إلى ما لا نهاية — لكل الجوالات، ومن الإنترنت أيضاً.
         self.request.settimeout(self.timeout)
+        try:                                                            # 100.39.1: بلا Nagle — الرد بيطلع فوراً (كان ~44 ms لكل طلب)
+            self.request.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        except (OSError, AttributeError):
+            pass
+        _deadline(self, True)
         if isinstance(self.request, ssl.SSLSocket):
             self.request.do_handshake()
         super().setup()
+
+    def handle_one_request(self):
+        _deadline(self, True)                                           # 100.39.1: مهلة كلية لاستلام الطلب (مش بس لكل قراءة)
+        try:
+            super().handle_one_request()
+        finally:
+            _deadline(self, False)
 
     def _do(self, method):
         st = self.server.state
@@ -2569,6 +2611,7 @@ class _H(BaseHTTPRequestHandler):
             body = self.rfile.read(n) if n else b""
             if len(body) != n:
                 raise ApiError(400, "الطلب ناقص")
+            _deadline(self, False)                                      # المعالجة نفسها (والانتظار الطويل للتحديثات) بلا مهلة استلام
             code, ctype, out = handle(st, method, self.path, body, self.headers, self.client_address[0])
         except ApiError as e:
             err = {"error": e.msg, **({"code": e.code} if getattr(e, "code", "") else {})}      # 100.30.2: رمز ثابت للتطبيق (مثل lan_only)
@@ -2591,7 +2634,11 @@ class _H(BaseHTTPRequestHandler):
         if code >= 400:
             self.close_connection = True                               # بعد خطأ نغلق؛ الطلبات الناجحة تُبقي الاتصال مفتوحاً (أسرع)
             self.send_header("Connection", "close")
-        self.end_headers(); self.wfile.write(out)
+        _deadline(self, True)                                           # إرسال الرد كمان إله مهلة كلية (جوال بيقرأ ببطء متعمّد)
+        if isinstance(getattr(self, "_headers_buffer", None), list) and hasattr(self, "flush_headers"):
+            self._headers_buffer.append(b"\r\n" + out); self.flush_headers()   # 100.39.1: الرؤوس والجسم بكتابة وحدة (سجل TLS واحد)
+        else:
+            self.end_headers(); self.wfile.write(out)
 
     def do_GET(self):
         self._do("GET")
@@ -2600,15 +2647,58 @@ class _H(BaseHTTPRequestHandler):
         self._do("POST")
 
 
+def _deadline(h, on):
+    """100.39.1: تسجيل/إلغاء مهلة الطلب الكلية عند الخادم (إن وُجد — بديل الاختبارات ما عنده)."""
+    srv = getattr(h, "server", None)
+    fn = getattr(srv, "arm" if on else "disarm", None)
+    if callable(fn):
+        try:
+            fn(h.request)
+        except Exception:
+            pass
+
+
 class _Srv(ThreadingHTTPServer):
     """100.29.2 (أمان): حد للاتصالات المتزامنة (للعنوان الواحد وللكل) حتى لا يستهلك اتصال بطيء متعمّد (slowloris)
     خيوط البرنامج وذاكرته بلا حد. 100.36.0: الجوال يُبقي اتصالاً واحداً مفتوحاً (keep-alive) ويغلقه الخادم بعد 10 ثوانٍ خمول."""
     daemon_threads = True
-    max_conns, max_per_ip = 400, 16                                    # 100.36.0: اتصالات دائمة/انتظار لكل جوال
+    max_conns, max_per_ip = 400, 64                                    # 100.36.0: اتصالات دائمة/انتظار لكل جوال
+    # 100.39.1: كان 16 لكل عنوان — مكتب فيه 40 جوال ورا راوتر واحد (NAT) ما كانوا يقدروا يتصلوا كلهم الساعة 8. هلق 64، والاتصال
+    # البطيء المتعمّد صار إله مهلة كلية (REQ_DEADLINE) فما بيقدر يحجز خيط للأبد.
 
     def __init__(self, *a, **kw):
         self._cl = threading.Lock(); self._active = {}; self._total = 0
+        self._dl = {}; self._dl_lock = threading.Lock(); self._reaper = None; self._reaping = True
         super().__init__(*a, **kw)
+
+    def arm(self, sock, secs=None):
+        with self._dl_lock:
+            self._dl[id(sock)] = (time.monotonic() + (secs or REQ_DEADLINE), sock)
+            if self._reaper is None or not self._reaper.is_alive():
+                self._reaper = threading.Thread(target=self._reap, name="mobile-deadline", daemon=True); self._reaper.start()
+
+    def disarm(self, sock):
+        with self._dl_lock:
+            self._dl.pop(id(sock), None)
+
+    def _reap(self):
+        """خيط واحد بيقطع أي اتصال تجاوز مهلته الكلية (shutdown بيفك القراءة/الكتابة العالقة بخيط الطلب)."""
+        while self._reaping:
+            time.sleep(0.5)
+            now = time.monotonic()
+            with self._dl_lock:
+                late = [(k, s) for k, (t, s) in self._dl.items() if t <= now]
+                for k, _ in late:
+                    self._dl.pop(k, None)
+            for _, s in late:
+                try:
+                    s.shutdown(socket.SHUT_RDWR)
+                except Exception:
+                    pass
+
+    def server_close(self):
+        self._reaping = False
+        super().server_close()
 
     def process_request(self, request, client_address):
         ip = client_address[0]
