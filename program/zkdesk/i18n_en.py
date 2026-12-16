@@ -4366,3 +4366,86 @@ for _l in _P391_NET.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA[_a] = _b
+
+# 100.39.1: تصدير ملف الموظف الكامل (gui/empexport.py + زر بطاقة الموظف وقائمة الموظفين)
+_P391_EMPEXP = """
+تصدير الملف|Export file
+ملف الموظف الكامل — PDF · طباعة · صورة، مع التحكم بكل قسم وحقل|Full employee file — PDF · print · image, with control over every section and field
+تصدير ملف الموظف الكامل — PDF · طباعة · صورة|Export the full employee file — PDF · print · image
+تصدير ملفات الموظفين المحددين (PDF / طباعة / صورة)|Export files of the selected employees (PDF / print / image)
+تصدير ملف الموظف الكامل|Export full employee file
+ملف الموظف الكامل|full employee file
+تحكّم بكل قسم وكل حقل — ما تخفيه هنا لا يظهر في PDF ولا الطباعة ولا الصورة|Control every section and field — what you hide here won't appear in the PDF, print or image
+الأقسام والحقول|Sections & fields
+اسحب ⋮⋮ لتغيير الترتيب|Drag ⋮⋮ to reorder
+اسحب لتغيير الترتيب|Drag to reorder
+معاينة حية|Live preview
+تتحدث فوراً|Updates instantly
+الإخراج|Output
+الصيغة|Format
+فترة الدوام والرواتب|Attendance & payroll period
+الخصوصية|Privacy
+الشكل|Appearance
+إخفاء جزئي للهوية والحساب|Partially hide ID and account numbers
+إخفاء كل المبالغ|Hide all amounts
+علامة مائية «سري»|“Confidential” watermark
+قفل PDF بكلمة مرور|Lock PDF with a password
+الصورة الشخصية والشعار|Photo and logo
+رمز QR للتحقق|Verification QR code
+ختم «معتمد»|“Approved” stamp
+ألوان / أبيض وأسود|Color / black & white
+أبيض وأسود|Black & white
+حجم الورق|Paper size
+الاتجاه|Orientation
+عمودي|Portrait
+أفقي|Landscape
+حفظ PDF|Save PDF
+حفظ كصورة|Save as image
+يُحفظ اختيارك تلقائياً لهذا المستخدم|Your choices are saved automatically for this user
+حفظ كقالب|Save as template
+اسم القالب (مثل: للسفارة):|Template name (e.g. For the embassy):
+حذف القالب|Delete template
+زر يمين للحذف|Right-click to delete
+الملف الكامل|Full file
+للبنك|For the bank
+للموظف|For the employee
+دوام فقط|Attendance only
+آخر 30 يوماً|Last 30 days
+الشهر الحالي|This month
+الشهر السابق|Last month
+آخر 3 أشهر|Last 3 months
+هذه السنة|This year
+فترة مخصّصة|Custom period
+تحديد الكل|Select all
+إلغاء الكل|Clear all
+⚙ إخفاء جزئي: %s|⚙ Partial hiding: %s
+%d/%d حقل|%d/%d fields
+%d موظفين|%d employees
+ملء العرض|Fit width
+قفل PDF|Lock PDF
+كلمة مرور الملف (4 أحرف على الأقل):|File password (at least 4 characters):
+أعد كتابة كلمة المرور:|Re-enter the password:
+كلمة المرور قصيرة — 4 أحرف على الأقل|Password too short — at least 4 characters
+كلمتا المرور غير متطابقتين|The passwords don't match
+اختر مجلد حفظ الصور|Choose a folder for the images
+تعذّر حفظ الصورة|Couldn't save the image
+ليس لديك صلاحية التصدير|You don't have export permission
+اختر موظفاً أو أكثر من الجدول أولاً|Select one or more employees in the table first
+ملف موظف — بطاقة شاملة|Employee file — full record
+تابع ملف الموظف|Employee file (continued)
+امسح للتحقق|Scan to verify
+سري — للاستخدام الداخلي|Confidential — internal use
+البيانات الشخصية|Personal details
+البيانات الوظيفية|Job details
+الرواتب والمستحقات|Salary & entitlements
+ملخص الدوام|Attendance summary
+سجل الدوام التفصيلي|Detailed attendance log
+الأذونات والمهام|Permissions & errands
+الإنذارات والمخالفات|Warnings & violations
+المستندات المرفقة|Attached documents
+خانات التوقيع|Signature boxes
+"""
+for _l in _P391_EMPEXP.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
