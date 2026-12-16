@@ -3282,3 +3282,12 @@ for _l in _P390.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.39.1
+_P391 = """
+إزالة الشعار|Remove logo
+"""
+for _l in _P391.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

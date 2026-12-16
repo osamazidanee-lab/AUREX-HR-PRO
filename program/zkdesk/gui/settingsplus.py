@@ -139,7 +139,8 @@ class ReportDesignPage(pages.Page):
     def _custom_ui(self):
         pdf.use_theme(self.repo)
         for b, k in ((self.c1, "ink"), (self.c2, "rule")):
-            c = QColor(pdf.TH[k]); fg = "#FFFFFF" if c.lightness() < 150 else "#0F172A"
+            c = QColor(pdf.TH[k])                          # 100.39.1: لون النص حسب التباين الفعلي (الذهبي كان أبيض فوقه 2.6:1)
+            fg = "#FFFFFF" if theme.darkmap.ratio("#FFFFFF", c.name()) >= theme.darkmap.ratio("#0F172A", c.name()) else "#0F172A"
             b.setStyleSheet("QPushButton#colorbtn{background:%s;color:%s;border:2px solid #E8C77A;border-radius:12px;min-height:38px;font-weight:900}" % (c.name(), fg))
         if self.repo.setting("report_theme", "aurex") == "custom":
             self.tbtns["custom"].setIcon(QIcon(swatch(dict(pdf.TH), 116, 78)))
@@ -224,7 +225,8 @@ class ContactUsPage(pages.Page):
             c = QFrame(); c.setStyleSheet("QFrame{background:#ffffff;border:1px solid #BFDBFE;border-radius:12px} QLabel{border:none;background:transparent}")
             cv = QVBoxLayout(c); cv.setContentsMargins(16, 16, 16, 14); cv.setSpacing(6)
             l = QLabel(); l.setPixmap(theme.lux(ico, 32).pixmap(32, 32)); l.setAlignment(Qt.AlignCenter); cv.addWidget(l)
-            v = QLabel("<span style='font-size:15pt;font-weight:800;color:#1E3A8A'>%s</span>" % val); v.setTextFormat(Qt.RichText); v.setAlignment(Qt.AlignCenter)
+            # 100.39.1: اللون بنمط الودجت مش جوّا النص — هيك بيتحوّل بالليلي (كان كحلي فوق كحلي)
+            v = QLabel("<span style='font-size:15pt;font-weight:800'>%s</span>" % val); v.setTextFormat(Qt.RichText); v.setAlignment(Qt.AlignCenter); v.setStyleSheet("color:#1E3A8A")
             v.setLayoutDirection(Qt.LeftToRight); v.setTextInteractionFlags(Qt.TextSelectableByMouse); cv.addWidget(v)
             cap = QLabel(label); cap.setAlignment(Qt.AlignCenter); cap.setStyleSheet("color:#64748B"); cv.addWidget(cap)
             br = QHBoxLayout()
@@ -240,5 +242,5 @@ class ContactUsPage(pages.Page):
         for t_, fn in (("نسخ", lambda: QApplication.clipboard().setText(CONTACT_MAIL)), ("إرسال", lambda: QDesktopServices.openUrl(QUrl("mailto:" + CONTACT_MAIL)))):
             mh.addWidget(pages.btn(t_, fn))
         w.addWidget(mail)
-        foot = QLabel("Osama Zidan IT &amp; Communication Technology"); foot.setAlignment(Qt.AlignCenter); foot.setStyleSheet("color:#94A3B8;background:transparent"); w.addWidget(foot)
+        foot = QLabel("Osama Zidan IT & Communication Technology")   # 100.39.1: كانت «&amp;» بتطلع حرفياً (النص عادي مش HTML); foot.setAlignment(Qt.AlignCenter); foot.setStyleSheet("color:#94A3B8;background:transparent"); w.addWidget(foot)
         self.v.addWidget(wrap, 0, Qt.AlignHCenter); self.v.addStretch()

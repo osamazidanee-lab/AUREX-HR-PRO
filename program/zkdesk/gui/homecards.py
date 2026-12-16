@@ -540,7 +540,8 @@ class MiniCard(Card):
         self.sub.setText(""); self.title.setStyleSheet("font-size:14px")
         sv = ElideLabel(T(sub)); sv.setObjectName("cardmuted"); self.layout().insertWidget(1, sv); self.subline = sv
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(150)
-        self.num = QLabel("0"); self.num.setStyleSheet("color:%s;font-size:26px;font-weight:900" % color); self.head.addWidget(self.num)
+        # 100.39.1: الرقم الكبير بلون البطاقة بس مقروء (البرتقالي فوق الأبيض كان 2.1:1)
+        self.num = QLabel("0"); self.num.setStyleSheet("color:%s;font-size:26px;font-weight:900" % theme.fit(color, "#16213F" if _dark() else "#FFFFFF", 3.0)); self.head.addWidget(self.num)
         self.rows = QVBoxLayout(); self.rows.setSpacing(5); self.body.addLayout(self.rows); self.body.addStretch()
         self.btns = QHBoxLayout(); self.btns.setSpacing(6); self.body.addLayout(self.btns)
         self.setMinimumHeight(120)
@@ -565,7 +566,8 @@ class MiniCard(Card):
     def add_btn(self, text, target, solid=True):
         b = ElideButton(T(text)); b.setObjectName("cardbtn" if solid else "cardlink"); b.setCursor(Qt.PointingHandCursor)
         if solid:
-            b.setStyleSheet("background:%s;color:#FFFFFF" % self.color)
+            bg, fg = theme.solid(self.color)               # 100.39.1: أبيض فوق برتقالي ما بينقرأ — كحلي أو درجة أغمق
+            b.setStyleSheet("background:%s;color:%s" % (bg, fg))
         b.clicked.connect(lambda _=False, k=target: self.open_section.emit(k)); self.btns.addWidget(b, 1); return b
 
 
