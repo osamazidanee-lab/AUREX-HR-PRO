@@ -1346,6 +1346,11 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+L"), self, activated=self.lock_now)
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.logout)
         QShortcut(QKeySequence("Ctrl+K"), self, activated=self._open_search)
+        # 100.39.0: رجوع/تقدّم — Alt+الأسهم (بالاتجاهين حتى يطابق اتجاه اللغة)، Backspace خارج حقول الكتابة
+        back_key, fwd_key = ("Alt+Right", "Alt+Left") if QApplication.instance().layoutDirection() == Qt.RightToLeft else ("Alt+Left", "Alt+Right")
+        QShortcut(QKeySequence(back_key), self, activated=self.go_back); QShortcut(QKeySequence(fwd_key), self, activated=self.go_forward)
+        QShortcut(QKeySequence(Qt.Key_Back), self, activated=self.go_back); QShortcut(QKeySequence(Qt.Key_Forward), self, activated=self.go_forward)
+        QShortcut(QKeySequence(Qt.Key_Backspace), self, activated=self._back_key)
         self.foot_lock, self.foot_exit, self.foot_logout, self.avatar_btn = lk, pw, av, av
         return lk, pw, av
 
@@ -1768,6 +1773,9 @@ class MainWindow(QMainWindow):
             return self.apply_cloud_state()
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
+        prev = getattr(self, "cur", "home")
+        if prev != key and not getattr(self, "_going_back", False):      # 100.39.0: سجل التنقّل لزر «رجوع»
+            h = self.__dict__.setdefault("_hist", []); h.append(prev); del h[:-12]; self.__dict__["_fwd"] = []
         self.cur = key; self.bg.set_theme(key)
         if key != "home":
             from . import navroyal
@@ -1785,6 +1793,13 @@ class MainWindow(QMainWindow):
             self.pages[key]                                 # يبنيها إن لم تُبنَ بعد
         self.stack.setCurrentIndex(self.index[key])
         w = self.pages.get(key) or self.stack.currentWidget()
+        if key != "home" and isinstance(w, pages.Page):
+            try:
+                from . import backnav
+                backnav.attach(self, w, T(SECTIONS[key][0]))
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("back button attach failed")
         if key == "home":
             # ما عاد تُخفى أبداً: تبقى ظاهرة بزاويتها دايماً، وتُعطَّل فقط لأنه أصلاً عالرئيسية.
             self.back.setEnabled(False); self.crumb.setText("AUREX HR PRO"); self._refresh_alerts()   # 100.28.0: اللوحة المخفية تُحدَّث عند الحاجة فقط (تقرير اليوم PDF)
@@ -1793,6 +1808,50 @@ class MainWindow(QMainWindow):
             self.back.setEnabled(True); self.crumb.setText("  " + T(SECTIONS[key][0]))
         if hasattr(w, "refresh") and key != "home":
             w.refresh()
+
+    def go_back(self):
+        """الصفحة السابقة (أو الرئيسية إن لم يبقَ سجل). صفحة لم تعد متاحة تُتخطّى."""
+        h = self.__dict__.setdefault("_hist", [])
+        while h:
+            key = h.pop()
+            if key == self.cur or key not in self.index or (key != "home" and not self.can_sec(key)):
+                continue
+            self.__dict__.setdefault("_fwd", []).append(self.cur)
+            self._going_back = True
+            try:
+                self.open(key)
+            finally:
+                self._going_back = False
+            return
+        if self.cur != "home":
+            self._going_back = True
+            try:
+                self.open("home")
+            finally:
+                self._going_back = False
+
+    def _back_key(self):
+        from PySide6.QtWidgets import QAbstractSpinBox, QComboBox, QLineEdit, QPlainTextEdit, QTextEdit
+        fw = QApplication.focusWidget()
+        if isinstance(fw, (QLineEdit, QTextEdit, QPlainTextEdit, QAbstractSpinBox)) or (isinstance(fw, QComboBox) and fw.isEditable()):
+            return
+        self.go_back()
+
+    def go_forward(self):
+        f = self.__dict__.setdefault("_fwd", [])
+        if f:
+            key = f.pop(); keep = list(f); self.open(key); self.__dict__["_fwd"] = keep
+
+    def go_to(self, key):
+        if key in self.index and key != self.cur:
+            self.open(key)
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.BackButton:
+            return self.go_back()
+        if e.button() == Qt.ForwardButton:
+            return self.go_forward()
+        super().mousePressEvent(e)
 
     def _paint_net(self, ok, ms=None):
         """زر الشبكة بالشريط العلوي = مؤشر اتصال مباشر (100.19.0): أخضر سريع، أصفر بطيء، أحمر منقطع، رمادي محلي + زمن الرد."""
