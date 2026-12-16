@@ -349,7 +349,8 @@ def install_auto(app):
     if get_lang() != "en":
         return None
     from PySide6.QtCore import QEvent, QObject
-    from PySide6.QtWidgets import (QAbstractButton, QComboBox, QGroupBox, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QTabBar, QTableWidget, QWidget)
+    from PySide6.QtWidgets import (QAbstractButton, QComboBox, QDoubleSpinBox, QGroupBox, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QSpinBox, QTabBar, QTableWidget,
+                                   QWidget)
 
     class _Auto(QObject):
         def eventFilter(self, obj, ev):
@@ -380,6 +381,8 @@ def install_auto(app):
             setif(w.title, w.setTitle)
         elif isinstance(w, (QLineEdit, QPlainTextEdit)):
             setif(w.placeholderText, w.setPlaceholderText)
+        elif isinstance(w, (QSpinBox, QDoubleSpinBox)):          # 100.39.1: لاحقة/بادئة الأرقام («30 دقيقة»، «0 يوم»)
+            setif(w.suffix, w.setSuffix); setif(w.prefix, w.setPrefix); setif(w.specialValueText, w.setSpecialValueText)
         elif isinstance(w, QComboBox):
             for i in range(w.count()):
                 n = tr(w.itemText(i))

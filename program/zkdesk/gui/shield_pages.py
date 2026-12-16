@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QPushButton,
                                QRadioButton, QScrollArea, QSpinBox, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 from .. import appctl, extaccess, netlink, netsys, shield as SH
-from ..i18n import T
+from ..i18n import T, get_lang
 from . import glassui, theme
 from .pages import Page, ask, icon_btn, run_bg, say
 
@@ -71,6 +71,11 @@ class CodeBox(QFrame):
 
     def toggle(self):
         self.hidden = not self.hidden; self.show_code()
+
+
+def arrow():
+    """سهم «الطريق» بين الطبقات: لليسار بالعربي ولليمين بالإنجليزي (الاتجاه ينقلب مع الواجهة)."""
+    return "➡" if get_lang() == "en" else "⬅"
 
 
 def chip(text, fg="#1F7A55", bg="#E3F4EC"):
@@ -245,7 +250,7 @@ class ShieldPage(_Base):
             n.setMinimumWidth(0); from PySide6.QtWidgets import QSizePolicy as _SP; n.setSizePolicy(_SP.Ignored, _SP.Preferred)
             fl.addWidget(n, 1)
             if i < len(nodes) - 1:
-                ar = QLabel("⬅"); ar.setFixedWidth(22); ar.setStyleSheet("color:%s;font-size:18px" % GOLD); fl.addWidget(ar)
+                ar = QLabel(arrow()); ar.setFixedWidth(22); ar.setStyleSheet("color:%s;font-size:18px" % GOLD); fl.addWidget(ar)
         v2.addLayout(fl); bv.addWidget(f2)
 
         bot = QHBoxLayout(); bot.setSpacing(12); bv.addLayout(bot)
@@ -384,7 +389,7 @@ class ShieldPage(_Base):
         set_chip(self.mt_chip, ("📶 " + r.setting("mt_host", "")) if r.setting("mt_host", "") else "غير مربوط", "ok" if r.setting("mt_host", "") else "gray")
         self.win_t.setRowCount(0) if not self.win_t.rowCount() else None
         if not self.win_t.rowCount():
-            put_rows(self.win_t, [("🚪" if a == "allow" else "⛔", ar, port, "—", why) for _, a, port, _, ar, why in SH.win_rules(int(r.num_setting("mobile_port", 8787)))])
+            put_rows(self.win_t, [("🚪" if a == "allow" else "⛔", T(ar), port, "—", T(why)) for _, a, port, _, ar, why in SH.win_rules(int(r.num_setting("mobile_port", 8787)))])
         self.tick(); self.fill_log(); self.fill_devs()
 
     def tick(self):
@@ -395,8 +400,8 @@ class ShieldPage(_Base):
         set_chip(self.ext_chip, "● مفعّل ويعمل من الخارج" if on else "○ داخل الشركة فقط", "ok" if on else "gray")
         lan = "%s:%d" % (__import__("zkdesk.mobile", fromlist=["x"]).lan_ip(), int(r.num_setting("mobile_port", 8787)))
         ext = r.setting("mobile_external", "") or "—"
-        self.addr_l.setText("🌐 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span> &nbsp;<span style='color:%s'>⬅</span>&nbsp; 🖥 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span>"
-                            % (T("عنوان الجوالات"), ext, GOLD, T("السيرفر"), lan))
+        self.addr_l.setText("🌐 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span> &nbsp;<span style='color:%s'>%s</span>&nbsp; 🖥 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span>"
+                            % (T("عنوان الجوالات"), ext, GOLD, arrow(), T("السيرفر"), lan))
         self.k_try.set(stt["attempts"]); self.k_ban.set(stt["banned"])
         self.k_port.set(len(SH.DANGEROUS) if r.setting("shield_win_applied", "") else 0)
         st = self.state(); self.k_dev.set(sum(1 for d in list(st.devices().values()) + list(st.emp_devices().values()) if d.get("active")))
@@ -439,7 +444,7 @@ class ShieldPage(_Base):
     def win_check(self):
         r = self.repo
         run_bg(self, lambda: SH.win_status(int(r.num_setting("mobile_port", 8787))),
-               lambda res, err: put_rows(self.win_t, [("🚪" if "مفتوح" == st else ("⛔" if "مغلق" in st else "⚪"), ar, port, st, why) for ar, port, st, why in (res or [])]) if not err else None)
+               lambda res, err: put_rows(self.win_t, [("🚪" if "مفتوح" == st else ("⛔" if "مغلق" in st else "⚪"), T(ar), port, T(st), T(why)) for ar, port, st, why in (res or [])]) if not err else None)
 
     def win_remove(self):
         if not self.need("automation") or not ask(self, "إزالة كل قواعد AUREX من جدار ويندوز؟"):
@@ -973,7 +978,7 @@ class MgrLinkPage(_Base):
         c.setStyleSheet(c.styleSheet() + "QFrame#gsec{border:2px solid %s}" % NAVY)
         uh = QHBoxLayout(); uh.addWidget(QLabel(T("👤 حساب المستخدم:"))); self.user = QComboBox(); self.user.currentIndexChanged.connect(self._user_info); uh.addWidget(self.user, 1)
         self.role_chip = chip("—", GOLD2, NAVY); uh.addWidget(self.role_chip); self.timer_chip = chip("—", "#9A7212", "#FBF1D6"); uh.addWidget(self.timer_chip); cv.addLayout(uh)
-        self.steps = stepper([("الرمز", "يمسحه بتطبيق المدير"), ("كود 8 أحرف", "صالح 3 دقائق"), ("كلمة سر الحساب", "على الجوال"), ("موافقة المالك", "هنا")]); cv.addWidget(self.steps)
+        self.steps = stepper([("الرمز" if get_lang() != "en" else "QR code", "يمسحه بتطبيق المدير"), ("كود 8 أحرف", "صالح 3 دقائق"), ("كلمة سر الحساب", "على الجوال"), ("موافقة المالك", "هنا")]); cv.addWidget(self.steps)
         mode = QHBoxLayout(); self.modes = {}
         for k, t in (("auto", "🔄 تلقائي"), ("lan", "📶 داخل الشركة"), ("ext", "🌐 من الخارج")):
             rb = QRadioButton(T(t)); mode.addWidget(rb); self.modes[k] = rb

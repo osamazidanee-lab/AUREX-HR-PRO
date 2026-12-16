@@ -75,7 +75,7 @@ class UnitUserDialog(QDialog):
         super().__init__(parent); self.repo, self.unit = repo, unit
         self.setWindowTitle(T("مستخدم للفرع")); self.setMinimumWidth(480)
         v = QVBoxLayout(self)
-        v.addWidget(dialog_header("مستخدم لفرع «%s»" % unit["name"], "key", "#059669", "#0EA5E9", "يدخل باسم مستخدم وكلمة سر ولا يرى إلا موظفي الفرع"))
+        v.addWidget(dialog_header(T("مستخدم لفرع «%s»") % unit["name"], "key", "#059669", "#0EA5E9", "يدخل باسم مستخدم وكلمة سر ولا يرى إلا موظفي الفرع"))
         f = rtl_form(QFormLayout())
         self.u, self.fn, self.p1, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         self.u.setLayoutDirection(Qt.LeftToRight); self.u.setPlaceholderText("branch2.manager")

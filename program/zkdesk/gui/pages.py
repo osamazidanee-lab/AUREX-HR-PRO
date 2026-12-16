@@ -2528,7 +2528,7 @@ class ReportsPage(Page):
         return h, d
 
     def _fill_emps(self):
-        cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem("كل الموظفين (ملخص)", None)
+        cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem(T("كل الموظفين (ملخص)"), None)
         [self.e.addItem("%s — %s" % (x["code"], x["name"]), x["id"]) for x in self.repo.emp_brief()]; self.e.setCurrentIndex(max(self.e.findData(cur), 0)); self.e.blockSignals(False)
 
     def manual(self):
@@ -2564,9 +2564,9 @@ class ReportsPage(Page):
             sched = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "absent", "incomplete"))
             here = sum(1 for x in res for r in x["rows"] if r["kind"] in ("present", "late", "incomplete"))
             pdays = max(1, tot["present"]); n_abs = sum(1 for x in res if x["s"]["absent"])
-            vals = (("%.1f%%" % (100.0 * here / sched if sched else 0), "%d يوم حضور" % tot["present"]), ("%d" % tot["absent"], "موزعة على %d موظفاً" % n_abs),
-                    ("%d مرة" % tot["late_days"], "بمجموع %.1f ساعة" % (tot["late_min"] / 60.0)), ("{:,.0f}".format(tot["hours"]), "متوسط %.1f س يومياً" % (tot["hours"] / pdays)),
-                    ("%g س" % round(tot["ot"]), "%d موظف" % sum(1 for x in res if x["s"]["ot"])))
+            vals = (("%.1f%%" % (100.0 * here / sched if sched else 0), T("%d يوم حضور") % tot["present"]), ("%d" % tot["absent"], T("موزعة على %d موظفاً") % n_abs),
+                    (T("%d مرة") % tot["late_days"], T("بمجموع %.1f ساعة") % (tot["late_min"] / 60.0)), ("{:,.0f}".format(tot["hours"]), T("متوسط %.1f س يومياً") % (tot["hours"] / pdays)),
+                    (T("%g س") % round(tot["ot"]), T("%d موظف") % sum(1 for x in res if x["s"]["ot"])))
             for c, (big, sub) in zip(self.c, vals):
                 c.big.setText(big); c.sub.setText(sub)
             ndays = len(res[0]["rows"]) if res else 0; daily = []
@@ -2592,7 +2592,7 @@ class ReportsPage(Page):
                 self.t.setColumnCount(len(det["headers"])); self.t.setHorizontalHeaderLabels([T(x) for x in det["headers"]])
                 fill(self.t, det["rows"], [STATUS_COL.get(k) for k in det["kinds"]]); self.cur_rows = (det["headers"], det["rows"])
             else:
-                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels(self.SUM_H)
+                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels([T(h) for h in self.SUM_H])
                 data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
                 fill(self.t, data); self.cur_rows = (self.SUM_H, data); self._filter()
                 # عمود «الالتزام» كشريط (للعرض فقط؛ الطباعة والتصدير بنفس الأعمدة السابقة)

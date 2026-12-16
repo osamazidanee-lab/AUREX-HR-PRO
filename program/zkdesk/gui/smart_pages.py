@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QComboBox, QDateEdit, QGridLayout, QHBoxLayout, Q
                                QSpinBox, QTableWidgetItem, QWidget)
 
 from .. import analytics, assistant, roster
-from ..i18n import T
+from ..i18n import T, get_lang
 from .extra_pages import BarChart
 from .netdiag_page import _Kpi, _table
 from .pages import Page, ask, icon_btn, run_bg, say
@@ -36,7 +36,7 @@ class HeatMap(QWidget):
             p.setPen(QColor("#475569")); p.drawText(QRectF(r.x() + 10 + j * cw, r.y() + 6, cw, 18), Qt.AlignCenter, "%02d:00" % h)
         for i, wd in enumerate(order):
             y = r.y() + th + i * ch
-            p.setPen(QColor("#0F172A")); p.drawText(QRectF(r.right() - lw, y, lw - 10, ch), Qt.AlignVCenter | Qt.AlignRight, DAYS7[wd])
+            p.setPen(QColor("#0F172A")); p.drawText(QRectF(r.right() - lw, y, lw - 10, ch), Qt.AlignVCenter | Qt.AlignRight, T(DAYS7[wd]))
             for j, h in enumerate(hours):
                 v = self.data.get("%d:%d" % (wd, h), 0); a = v / top
                 c = QColor(int(254 - 64 * a), int(243 - 200 * a), int(199 - 160 * a)) if v else QColor("#F8FAFC")
@@ -107,20 +107,20 @@ class PredictPage(Page):
             self.gen.setText(T("تعذّر الحساب: %s") % err); return
         cur = self.repo.setting("currency_symbol", "") or "₪"
         prev = a["compliance_prev"]
-        diff = ("%+.1f عن الشهر الماضي" % (a["compliance"] - prev)) if prev is not None else ""
+        diff = (T("%+.1f عن الشهر الماضي") % (a["compliance"] - prev)) if prev is not None else ""
         self.k_comp.put("%.1f%%" % a["compliance"], diff, "ok" if a["compliance"] >= 90 else "warn" if a["compliance"] >= 75 else "bad")
-        self.k_ot.put("%.0f س" % a["ot_hours"], "%s %s" % ("{:,.0f}".format(a["ot_cost"]), cur))
+        self.k_ot.put(T("%.0f س") % a["ot_hours"], "%s %s" % ("{:,.0f}".format(a["ot_cost"]), cur))
         f = a["forecast"]
-        self.k_fc.put("{:,.0f} {}".format(f["end_cost"], cur), "%.0f ساعة · الاتجاه %+.0f%%" % (f["end_hours"], f.get("trend_pct", 0)), "warn" if f.get("trend_pct", 0) > 15 else "info")
+        self.k_fc.put("{:,.0f} {}".format(f["end_cost"], cur), T("%.0f ساعة · الاتجاه %+.0f%%") % (f["end_hours"], f.get("trend_pct", 0)), "warn" if f.get("trend_pct", 0) > 15 else "info")
         hi = [r for r in a["risk"] if r["score"] >= 60]
-        self.k_risk.put(str(len(a["risk"])), "%d بخطر عالٍ" % len(hi), "bad" if hi else "ok")
+        self.k_risk.put(str(len(a["risk"])), T("%d بخطر عالٍ") % len(hi), "bad" if hi else "ok")
         self.heat.set_data(a["heatmap"])
         bars = [(h["month"][2:], round(h["ot_cost"])) for h in sorted(a["history"], key=lambda h: h["month"])]
         bars.append((T("الحالي*"), round(f["end_cost"])))
         bars += [(T("+%d") % (i + 1), round(x)) for i, x in enumerate(f["next"])]
         self.bars.set_data(bars)
         _fill(self.t_late, [(r["name"], r["late_n"], "%.1f" % (r["late_min"] / 60.0), "{:,.0f}".format(r.get("late_cost", 0))) for r in a["top_late"]])
-        _fill(self.t_risk, [(r["name"], "%s %d%%" % (r["level"], r["score"]), "، ".join(r["why"])) for r in a["risk"]])
+        _fill(self.t_risk, [(r["name"], "%s %d%%" % (T("متوسطة" if r["level"] == "متوسط" else r["level"]), r["score"]), (", " if get_lang() == "en" else "، ").join(T(x) for x in r["why"])) for r in a["risk"]])
         self.gen.setText(T("آخر حساب: %s") % a["generated"])
 
 
@@ -173,7 +173,7 @@ class RosterPage(Page):
 
     def _render(self, names, grid, days, shift_names):
         cols = self._colors()
-        self.grid.setHorizontalHeaderLabels([T("الموظف")] + ["%s\n%s" % (DAYS7[date.fromisoformat(d).weekday()], d[5:]) for d in days])
+        self.grid.setHorizontalHeaderLabels([T("الموظف")] + ["%s\n%s" % (T(DAYS7[date.fromisoformat(d).weekday()]), d[5:]) for d in days])
         rows = sorted(grid.items(), key=lambda kv: names.get(kv[0], ""))
         self.grid.setRowCount(len(rows))
         for i, (eid, g) in enumerate(rows):
