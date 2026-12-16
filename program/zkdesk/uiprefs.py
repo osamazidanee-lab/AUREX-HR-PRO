@@ -21,7 +21,7 @@ ALLOW = (("cards", "البطاقات: ترتيب وإظهار وإخفاء"), ("
          ("fonts", "الخطوط والأحجام"), ("colors", "الألوان والمظهر"), ("dock", "شريط الحالة"), ("layouts", "حفظ أكثر من تخطيط"))
 MAX_CUSTOM = 8                 # حد البطاقات المضافة على الرئيسية (حتى تبقى الشاشة سريعة وبلا تمرير)
 
-DEFAULTS = {"v": 1, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal", "duty_side": "end",
+DEFAULTS = {"v": 2, "duty_view": "dept", "duty_period": 6, "font_scale": 100, "density": "normal", "duty_side": "end",
             "cards": {}, "order": {}, "dock": {}, "custom": [], "layouts": {}, "duty": {}}
 
 # 100.41.0 — «المداومون الآن»: طريقة العرض وخياراتها. الافتراضي = شكل 100.40.0 نفسه بالضبط (classic) وكل خيار
@@ -106,6 +106,12 @@ def normalize(p):
             out["cards"][k]["vis"] = bool(c.get("vis", True))
             if c.get("size") in SIZES:
                 out["cards"][k]["size"] = c["size"]
+    try:
+        old_v = int(p.get("v") or 1) < 2
+    except (TypeError, ValueError):
+        old_v = True
+    if old_v:                       # 100.41.0: تخطيط محفوظ قبل 100.41.0 — مقاس «المداومون الآن» ما كان إله أثر، فبيضل بعرضه القديم
+        out["cards"]["duty"]["size"] = "XL"
     if isinstance(p.get("order"), dict):
         out["order"] = {r: [str(x) for x in v] for r, v in p["order"].items() if isinstance(v, list)}
     if isinstance(p.get("dock"), dict):

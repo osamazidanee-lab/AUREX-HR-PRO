@@ -5058,3 +5058,13 @@ for _l in _P10041_SEC.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.41.0: الترقية من 100.40.0 — رسالة «حد الاعتماد» العام
+_P10041_UPG = """
+المبلغ أكبر من «حد الاعتماد» العام (%.2f) من الإعدادات ← النظام المالي. حسابك ما إله حد خاص، فبينطبق عليه الحد العام — يحتاج اعتماد مدير النظام.|The amount is above the general «Approval limit» (%.2f) from Settings → Finance. Your account has no limit of its own, so the general limit applies — it needs the system administrator's approval.
+المبلغ يتجاوز الحد المسموح لحسابك (%.2f). يحتاج اعتماد مدير النظام.|The amount exceeds the limit allowed for your account (%.2f). It needs the system administrator's approval.
+"""
+for _l in _P10041_UPG.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

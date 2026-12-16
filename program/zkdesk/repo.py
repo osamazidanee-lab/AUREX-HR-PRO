@@ -9,6 +9,16 @@ from . import crypto
 SHARED_LOCK = threading.RLock()
 _ACT = threading.local()                 # 100.41.0: مستخدم مؤقت لكل خيط (repo.acting) — لسجل التعديلات
 SYSTEM_ACTOR = "النظام"                  # 100.41.0: فاعل المهام الآلية (السحب التلقائي، الجدولة...)
+
+
+def _fit16(v, n):
+    """100.41.0: نص بطول n وحدة UTF-16 بالأكثر (حجم NVARCHAR(n) على SQL Server)، مش n حرف بايثون."""
+    v = str(v if v is not None else "")[:n]
+    while len(v.encode("utf-16-le")) > 2 * n:
+        v = v[:-1]
+    return v
+
+
 FRESH_KEYS = frozenset(("loan_pauses", "fix_list", "swap_list", "ask_list", "bc_list", "bc_reads", "esign_docs", "mobile_devices",
                         "mobile_emp_devices", "tg_links", "settlements", "deleted_codes", "emp_groups", "emp_pin_fails",
                         "app_emp_role", "app_emp_over", "archive_cut", "ot_appr_hist"))   # 100.39.1
@@ -1779,10 +1789,11 @@ class Repo:
             reason, undo_of = reason or ctx[0], ctx[1]
             if not str(field).startswith("تراجع"):
                 field = "تراجع: " + str(field)
-        return {"ts": ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": self._who(by), "pc": (getattr(_ACT, "pc", "") or changelog.pc_name())[:80], "entity": str(entity)[:20],
-                "ref_id": int(ref_id or 0), "emp_id": int(emp_id or 0), "field": str(field)[:60],
+        n16 = _fit16                                     # NVARCHAR(n) على SQL Server بيعدّ وحدات UTF-16 (الإيموجي = 2) — ما بنخلّي السطر يفشل
+        return {"ts": ts or datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "usr": n16(self._who(by), 60), "pc": n16(getattr(_ACT, "pc", "") or changelog.pc_name(), 80), "entity": n16(entity, 20),
+                "ref_id": int(ref_id or 0), "emp_id": int(emp_id or 0), "field": n16(field, 60),
                 "old_val": self.f.enc("chg_old", self._chg_s(old)), "new_val": self.f.enc("chg_new", self._chg_s(new)),
-                "reason": str(reason or "").strip()[:300], "undo_of": int(undo_of or 0),
+                "reason": n16(str(reason or "").strip(), 300), "undo_of": int(undo_of or 0),
                 "meta": self.f.enc("chg_meta", json.dumps(meta, ensure_ascii=False, default=str)) if meta else ""}
 
     def log_change(self, by, entity, ref_id, emp_id, field, old, new, reason="", meta=None, undo_of=0):

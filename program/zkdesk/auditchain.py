@@ -175,7 +175,6 @@ def verify(db, key=None, limit=5000):
 # نفس فكرة سجل التدقيق: كل سطر بيحمل بصمة السطر الموقّع قبله + HMAC على كل أعمدته (القيم المشفّرة نفسها)،
 # فتعديل سطر أو حذفه من النص أو إضافة سطر من برّا البرنامج بيبيّن بالفحص. السجل إضافة فقط: البرنامج ما فيه أي حذف أو تعديل له.
 CHG_FIELDS = ("ts", "usr", "pc", "entity", "ref_id", "emp_id", "field", "old_val", "new_val", "reason", "undo_of", "meta")
-_chg_cols = {}
 
 
 def chg_mac(key, prev, row):
@@ -184,7 +183,8 @@ def chg_mac(key, prev, row):
 
 
 def _chg_has_cols(db):
-    c = _chg_cols.get(id(db))
+    # على الكائن نفسه (مش id(db)): رقم كائن قاعدة مسكّرة ممكن ينعاد لقاعدة تانية لسا ما ترقّت
+    c = db.__dict__.get("_chg_cols")
     if c is None:
         try:
             if db.kind == "mssql":
@@ -194,7 +194,7 @@ def _chg_has_cols(db):
         except Exception:
             c = False
         if c:
-            _chg_cols[id(db)] = True
+            db.__dict__["_chg_cols"] = True
     return bool(c)
 
 

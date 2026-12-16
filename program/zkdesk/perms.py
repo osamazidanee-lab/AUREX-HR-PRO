@@ -123,9 +123,13 @@ def lock_minutes(locked_until, now=None):
     return int(d // 60) + 1 if d > 0 else 0
 
 
-def over_limit(user, amount):
-    """True إن تجاوز المبلغ حد المستخدم (0 = بلا حد)."""
-    lim = float((user or {}).get("max_amount") or 0)
+def over_limit(user, amount, repo=None):
+    """True إن تجاوز المبلغ حد المستخدم (0 = بلا حد). 100.41.0: مع repo = الحد الفعلي (الشخصي، وإلا «حد الاعتماد» العام)."""
+    if repo is not None:
+        from . import finrules
+        lim = finrules.user_limit(repo, user)
+    else:
+        lim = float((user or {}).get("max_amount") or 0)
     return lim > 0 and abs(float(amount or 0)) > lim
 
 
