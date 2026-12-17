@@ -5292,3 +5292,29 @@ for _l in _P10050_HOME.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+_P10051_PERF = """
+العمليات البطيئة…|Slow operations…
+العمليات البطيئة|Slow operations
+كل عملية أبطأ من الحد بتنسجّل هون (بلا أي بيانات موظفين) — عشان نعرف بالضبط شو نسرّع|Every operation slower than the limit is logged here (no employee data) — so we know exactly what to speed up
+الحد: %d ms على الشاشة، %d ms بالخلفية، %d ms لفتح صفحة. آخر 7 أيام على هذا الجهاز.|Limit: %d ms on screen, %d ms in background, %d ms to open a page. Last 7 days on this PC.
+المرات|Times
+المتوسط ms|Avg ms
+الأقصى ms|Max ms
+آخر مرة|Last time
+ولا عملية بطيئة آخر 7 أيام ✔|No slow operations in the last 7 days ✔
+مسح السجل|Clear log
+مسح سجل العمليات البطيئة على هذا الجهاز؟|Clear the slow-operations log on this PC?
+ شهر| months
+متوقفة|Off
+الأرشفة التلقائية: البصمات الأقدم من|Auto-archive: punches older than
+الأرشفة بتنقل البصمات لجدول الأرشيف ولا تحذفها، والكشوف والتقارير القديمة بتقرأ من الأرشيف تلقائياً. الأرشفة التلقائية بتشتغل مرة بالشهر مع الصيانة الليلية (أقل حد 13 شهر).|Archiving moves punches to the archive table without deleting them, and old sheets and reports read from the archive automatically. Auto-archive runs once a month with the nightly maintenance (minimum 13 months).
+حفظ الإعداد فقط|Save setting only
+أرشفة الآن|Archive now
+تم حفظ إعداد الأرشفة التلقائية.|Auto-archive setting saved.
+استهلاك المعالج|CPU usage
+سرعة فتح البرنامج|Startup speed
+"""
+for _l in _P10051_PERF.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

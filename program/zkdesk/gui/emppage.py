@@ -526,7 +526,7 @@ class EmployeesPage(Page):
         for c in self.stat:
             h.addWidget(c)
         h.addSpacing(8)
-        hero_btns = _HeroBtns(); h.addWidget(hero_btns); outer, h = h, hero_btns.h
+        hero_btns = _HeroBtns(); h.addWidget(hero_btns); h = hero_btns.h
         # 100.32.0: أزرار الصفحة فوق بالشريط (والتعديل/الحذف/البطاقة جنب كل اسم بالجدول)
         hb = lambda text, fn, ic, perm, kind="hero", tip="": tool_btn(text, fn, ic, perm, kind, tip, 40)
         self.add_btn = hb("إضافة موظف", self.on_add, "new", "employees.add", "herogold"); h.addWidget(self.add_btn)

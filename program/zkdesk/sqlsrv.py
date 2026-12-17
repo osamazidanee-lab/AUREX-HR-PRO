@@ -174,6 +174,17 @@ def link_error(e):
     return any(k.lower() in m.lower() for k in LINK_ERRORS)
 
 
+def _perf(kind, sql, t0):
+    """100.51.0: مسجّل العمليات البطيئة — قياس رخيص؛ التسجيل بس لما تتجاوز الحد (perf.record)."""
+    ms = (time.perf_counter() - t0) * 1000.0
+    if ms >= 150.0:
+        try:
+            from . import perf
+            perf.record(kind, sql, ms, gui=_gui())
+        except Exception:
+            pass
+
+
 def _sig(sql=None, table=None):
     """100.36.0: أخبر الجوالات المنتظرة أن البيانات تغيّرت (انظر livesig). لا يؤثر أبداً على الكتابة نفسها."""
     try:
@@ -256,13 +267,17 @@ class Db:
                 time.sleep(wait)
 
     def _q(self, sql, params=()):
+        t0 = time.perf_counter()
         with self._conn() as conn:
             cur = conn.cursor()
             cur.execute(sql, tuple(params))
             if cur.description is None:
+                _perf("q", sql, t0)
                 return []
             cols = [c[0] for c in cur.description]
-            return [dict(zip(cols, r)) for r in cur.fetchall()]
+            out = [dict(zip(cols, r)) for r in cur.fetchall()]
+        _perf("q", sql, t0)
+        return out
 
     def one(self, sql, params=()):
         r = self.q(sql, params)
@@ -292,13 +307,15 @@ class Db:
             raise ConnectionError(LINK_MSG) from e
 
     def _x(self, sql, params=()):
+        t0 = time.perf_counter()
         with self._conn() as conn:
             cur = conn.cursor()
             cur.execute(sql, tuple(params))
             n = cur.rowcount
             conn.commit()
             _sig(sql=sql)
-            return n
+        _perf("x", sql, t0)
+        return n
 
     def many(self, sql, rows):
         """تنفيذ مجموعة صفوف دفعة واحدة (ذرّي)."""
@@ -310,6 +327,7 @@ class Db:
         return self._guarded(self._many, sql, rows)
 
     def _many(self, sql, rows):
+        t0 = time.perf_counter()
         with self._conn() as conn:
             cur = conn.cursor()
             try:
@@ -321,7 +339,8 @@ class Db:
                 conn.rollback()
                 raise
             _sig(sql=sql)
-            return len(rows)
+        _perf("many", sql, t0)
+        return len(rows)
 
     def insert(self, table, data):
         if self._pool is None:
@@ -332,6 +351,7 @@ class Db:
         cols = list(data)
         marks = ",".join("?" * len(cols))
         sql = "INSERT INTO %s(%s) VALUES(%s)" % (table, ",".join(cols), marks)
+        t0 = time.perf_counter()
         with self._conn() as conn:
             cur = conn.cursor()
             if self.kind == "mssql":
@@ -343,7 +363,8 @@ class Db:
                 new_id = cur.lastrowid
             conn.commit()
             _sig(table=table)
-            return new_id
+        _perf("insert", sql, t0)
+        return new_id
 
     def ensure_raw(self):
         """100.37.1: الاتصال الإداري (self.raw) ما كان يتجدّد أبداً بعد انقطاع السيرفر — المجمع بيتعافى لحاله لكن

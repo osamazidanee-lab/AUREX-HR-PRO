@@ -300,7 +300,8 @@ class HealthPage(Page):
         self.b_scan = icon_btn("افحص الآن", self.scan, "refresh", "", "", primary=True)
         self.b_fix = icon_btn("إصلاح كل المشاكل", self.fix_all, "check", "", "", perm="dbsettings")
         self.b_arch = icon_btn("أرشفة البصمات القديمة…", self.archive, "download", "", "", perm="dbsettings")
-        for b in (self.b_scan, self.b_fix, self.b_arch):
+        self.b_slow = icon_btn("العمليات البطيئة…", self.slow_ops, "list", "", "")       # 100.51.0
+        for b in (self.b_scan, self.b_fix, self.b_arch, self.b_slow):
             r.addWidget(b)
         r.addStretch(); acv.addLayout(r)
         self.prog = QProgressBar(); self.prog.setRange(0, 0); self.prog.setFixedHeight(8); self.prog.setTextVisible(False); self.prog.hide(); acv.addWidget(self.prog)
@@ -380,12 +381,26 @@ class HealthPage(Page):
         d = QDialog(self); d.setWindowTitle(T("أرشفة البصمات القديمة")); v = QVBoxLayout(d)
         v.addWidget(dialog_header("أرشفة البصمات القديمة", "download", "", "", "تخفّف القاعدة وتسرّعها — البصمات تُنقل لجدول أرشيف ولا تُحذف"))
         de = QDateEdit(QDate.currentDate().addYears(-2)); de.setCalendarPopup(True); de.setDisplayFormat("yyyy-MM-dd")
-        f = rtl_form(QFormLayout()); f.addRow(T("أرشف البصمات الأقدم من"), de); v.addLayout(f)
-        hint = QLabel(T("ننصح بنسخة احتياطية قبل الأرشفة. كشوف الأشهر المؤرشفة تحتاج إرجاع الأرشيف.")); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
-        r = QHBoxLayout(); ok = QPushButton(T("أرشفة")); ok.setObjectName("primary"); no = QPushButton(T("إلغاء")); r.addStretch(); r.addWidget(no); r.addWidget(ok); v.addLayout(r)
-        no.clicked.connect(d.reject); ok.clicked.connect(d.accept)
-        if d.exec() != QDialog.Accepted:
+        f = rtl_form(QFormLayout()); f.addRow(T("أرشف البصمات الأقدم من"), de)
+        # 100.51.0: الأرشفة التلقائية من الصيانة الليلية (مرة بالشهر)
+        auto = QSpinBox(); auto.setRange(0, 120); auto.setSuffix(T(" شهر")); auto.setSpecialValueText(T("متوقفة"))
+        auto.setValue(health.archive_months(lambda k, dd="": self.repo.setting(k, dd)))
+        f.addRow(T("الأرشفة التلقائية: البصمات الأقدم من"), auto); v.addLayout(f)
+        hint = QLabel(T("الأرشفة بتنقل البصمات لجدول الأرشيف ولا تحذفها، والكشوف والتقارير القديمة بتقرأ من الأرشيف تلقائياً. "
+                        "الأرشفة التلقائية بتشتغل مرة بالشهر مع الصيانة الليلية (أقل حد 13 شهر).")); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
+        r = QHBoxLayout(); sv = QPushButton(T("حفظ الإعداد فقط")); ok = QPushButton(T("أرشفة الآن")); ok.setObjectName("primary"); no = QPushButton(T("إلغاء"))
+        r.addStretch(); r.addWidget(no); r.addWidget(sv); r.addWidget(ok); v.addLayout(r)
+        no.clicked.connect(d.reject); ok.clicked.connect(d.accept); sv.clicked.connect(lambda: d.done(2))
+
+        def save_auto():
+            m = auto.value()
+            self.repo.set_setting("auto_archive_months", 0 if m == 0 else max(health.MIN_ARCHIVE_MONTHS, m))
+        rc = d.exec()
+        if rc == 2:
+            save_auto(); return say(self, "تم حفظ إعداد الأرشفة التلقائية.", False, "الأرشفة")
+        if rc != QDialog.Accepted:
             return
+        save_auto()
         day = de.date().toString("yyyy-MM-dd")
         if not ask(self, "أرشفة كل البصمات قبل %s؟" % day):
             return
@@ -396,6 +411,43 @@ class HealthPage(Page):
             self.repo.__dict__.pop("_cfg", None)          # 100.39.1: حد الأرشفة الجديد يبان فوراً للسحب الجاي
             self.log("أرشفة %d بصمة أقدم من %s" % (n, day)); say(self, "تمت أرشفة %d بصمة." % n, False, "الأرشفة"); self.scan()
         run_bg(self, lambda: health.archive_punches(self.repo.db, day), done)
+
+
+    def slow_ops(self):
+        """100.51.0: مسجّل العمليات البطيئة على هذا الجهاز — أبطأ الأماكن آخر 7 أيام مرتبة حسب الوقت الضايع."""
+        from .. import perf
+        d = QDialog(self); d.setWindowTitle(T("العمليات البطيئة")); v = QVBoxLayout(d)
+        v.addWidget(dialog_header("العمليات البطيئة", "list", "", "",
+                                  "كل عملية أبطأ من الحد بتنسجّل هون (بلا أي بيانات موظفين) — عشان نعرف بالضبط شو نسرّع"))
+        hint = QLabel(T("الحد: %d ms على الشاشة، %d ms بالخلفية، %d ms لفتح صفحة. آخر 7 أيام على هذا الجهاز.")
+                      % (perf.GUI_MS, perf.BG_MS, perf.PAGE_MS)); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
+        t = QTableWidget(0, 6); t.setHorizontalHeaderLabels([T("المكان"), T("العملية"), T("المرات"), T("المتوسط ms"), T("الأقصى ms"), T("آخر مرة")])
+        t.verticalHeader().hide(); t.setEditTriggers(QTableWidget.NoEditTriggers); t.setSelectionBehavior(QTableWidget.SelectRows)
+        hh = t.horizontalHeader(); hh.setSectionResizeMode(1, QHeaderView.Stretch)
+        for c in (0, 2, 3, 4, 5):
+            hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
+        v.addWidget(t, 1)
+
+        def fill(rows):
+            t.setRowCount(0)
+            for a in rows:
+                i = t.rowCount(); t.insertRow(i)
+                vals = (a["where"] or "—", ("🖥 " if a["ui"] else "") + a["what"], str(a["n"]), "%.0f" % a["avg"], "%.0f" % a["max"], a["last"])
+                for c, x in enumerate(vals):
+                    it = QTableWidgetItem(x); it.setToolTip(x); t.setItem(i, c, it)
+            if not rows:
+                t.insertRow(0); it = QTableWidgetItem(T("ولا عملية بطيئة آخر 7 أيام ✔")); t.setItem(0, 0, it); t.setSpan(0, 0, 1, 6)
+        fill(perf.summary(7, 50))
+        r = QHBoxLayout()
+        clr = QPushButton(T("مسح السجل")); cls = QPushButton(T("إغلاق")); cls.setObjectName("primary")
+
+        def do_clear():
+            if ask(d, "مسح سجل العمليات البطيئة على هذا الجهاز؟"):
+                perf.clear(); fill([])
+        clr.clicked.connect(do_clear); cls.clicked.connect(d.accept)
+        r.addWidget(clr); r.addStretch(); r.addWidget(cls); v.addLayout(r)
+        fit_window(d, 980, 560, min_w=0, min_h=0)
+        d.exec()
 
 
 # ============================================================ لوحة SQL Server

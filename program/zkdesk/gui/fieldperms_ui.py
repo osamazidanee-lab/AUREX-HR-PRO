@@ -1,7 +1,7 @@
 """100.41.0: جدول «الأعمدة والحقول» — لكل حقل حسّاس أربع درجات (مخفي / مقنّع •••• / عرض / تعديل)،
 أدوار جاهزة (محاسب، موارد بشرية، مدير قسم، مشرف) و«نسخ من مستخدم». بيُستعمل بنافذة المستخدم وبحقول تقارير تيليجرام."""
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QRadioButton,
+from PySide6.QtWidgets import (QButtonGroup, QComboBox, QDialog, QGridLayout, QHBoxLayout, QLabel, QPushButton, QRadioButton,
                                QScrollArea, QVBoxLayout, QWidget)
 
 from .. import fieldperms as FP

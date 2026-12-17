@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QInputDialog, Q
 from .. import homeboards, homecustom, homewidgets, perms, uiprefs
 from ..i18n import T
 from . import design2, pages, theme
-from .homeboard import NAVY, ShortcutDialog, ShortcutTile, _font
+from .homeboard import NAVY, ShortcutDialog, ShortcutTile
 
 MIME = "application/x-aurex-widget"
 BLUE = "#3B82F6"

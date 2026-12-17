@@ -112,6 +112,14 @@ def _code_ids(repo, emp=None):
         return {e["code"]: e["id"] for e in repo.employees_unscoped(False)}
 
 
+def _src(repo, d_from):
+    """100.51.0: الجدول الأساسي، أو مع الأرشيف لو النافذة بترجع لقبل حد الأرشفة (Repo.punch_src)."""
+    f = getattr(repo, "punch_src", None)
+    if f is None:
+        return "punches"
+    return f("" if d_from is None else d_from.isoformat() + " 00:00:00")
+
+
 def _window(d_from, d_to, emp, col="ts"):
     """(شرط SQL، معاملات) لنافذة الأيام [d_from..d_to] ضمناً ولموظف واحد إن طُلب (100.30.1).
     الإقران في _permit_intervals و_break_intervals لكل (موظف، يوم) على حدة، فبصمات الأيام خارج النافذة لا تغيّر
@@ -161,7 +169,7 @@ def _break_intervals(repo, out, d_from=None, d_to=None, emp=None):
         return
     try:
         w, wp = _window(d_from, d_to, emp)
-        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (2,3)" + w + " AND source IN ('mobile','mobile-offline') ORDER BY ts", tuple(wp))
+        rows = repo.db.q("SELECT code,ts,punch FROM %s WHERE punch IN (2,3)" % _src(repo, d_from) + w + " AND source IN ('mobile','mobile-offline') ORDER BY ts", tuple(wp))
     except Exception:
         return
     if not rows:
@@ -199,7 +207,7 @@ def _permit_intervals(repo, out, d_from=None, d_to=None, emp=None):
     from . import punchkinds as PK
     try:
         w, wp = _window(d_from, d_to, emp)
-        rows = repo.db.q("SELECT code,ts,punch FROM punches WHERE punch IN (4,5)" + w + " ORDER BY ts", tuple(wp))
+        rows = repo.db.q("SELECT code,ts,punch FROM %s WHERE punch IN (4,5)" % _src(repo, d_from) + w + " ORDER BY ts", tuple(wp))
     except Exception:
         return
     if not rows:

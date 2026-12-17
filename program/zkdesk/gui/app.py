@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.50.1"
+VERSION = "100.51.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -2404,6 +2404,19 @@ class MainWindow(QMainWindow):
             self.repo.audit(self.user["username"], "تقرير اليوم PDF"); pages.say(self, "تم الحفظ:\n" + path)
 
     def open(self, key):
+        """100.51.0: كل فتح صفحة بيتقاس — الأبطأ من perf.PAGE_MS بيتسجّل بمسجّل العمليات البطيئة."""
+        import time as _t
+        t0 = _t.perf_counter()
+        try:
+            return self._open(key)
+        finally:
+            try:
+                from .. import perf
+                perf.record("page", str(key), (_t.perf_counter() - t0) * 1000.0, gui=True, where="فتح صفحة: %s" % key)
+            except Exception:
+                pass
+
+    def _open(self, key):
         if key != "home" and getattr(self, "_cloud_locked", False):
             return self.apply_cloud_state()
         if key != "home" and not self.can_sec(key):
@@ -3154,6 +3167,8 @@ def main():
         splash.hide()
         QMessageBox.critical(None, "AUREX HR PRO", "لا يمكن تشغيل البرنامج: %s.\nأعد تثبيت البرنامج من المثبّت الأصلي." % why)
         return 1
+    import time as _time_mod
+    _t0, _asked = _time_mod.perf_counter(), False               # 100.51.0: زمن فتح البرنامج (بلا وقت كتابة المستخدم)
     got = start_db(app)
     if not got:
         return 1
@@ -3169,10 +3184,12 @@ def main():
     ok, m = lc.status()
     splash.hide()
     while not ok:
+        _asked = True
         if ActivateDialog(lc, "" if m == "البرنامج غير مفعّل" else m).exec() != QDialog.Accepted:
             return 1
         ok, m = lc.status()
     first = not db.one("SELECT id FROM users")
+    _pre = _time_mod.perf_counter() - _t0
     # 100.15.0: تشغيل تلقائي مع ويندوز (--background) على السيرفر: يبدأ مخفياً ومقفلاً بلا شاشة دخول
     bg_user = None
     if bgmode.started_in_background() and not first and bgmode.wanted(Repo(db, key), netsys.role(CONN_FILE)):
@@ -3184,6 +3201,7 @@ def main():
         if ld.exec() != QDialog.Accepted:
             return 1
         user = ld.user
+    _t1 = _time_mod.perf_counter()
     if bg_user is None:
         splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
     repo = Repo(db, key); repo.master_key = key
@@ -3194,7 +3212,7 @@ def main():
     except Exception:
         pass
     if not repo.backup_pw() and bg_user is None:     # أول تسجيل دخول: كلمة سر النسخ الاحتياطي
-        splash.hide()
+        splash.hide(); _asked = True
         bd = BackupPwDialog()
         bd.exec()
         repo.set_backup_pw(bd.a.text())
@@ -3218,6 +3236,12 @@ def main():
     # التأكد من توافق البرنامج مع مختلف مقاييس الشاشات/الدقة) — يتوافق تلقائياً مع أي حجم/دقة شاشة.
     splash.finish(win)
     center_main(win); win._shown_once = True
+    if not _asked and not first:
+        try:
+            from .. import perf
+            perf.note_startup(repo, _pre + _time_mod.perf_counter() - _t1)
+        except Exception:
+            pass
     if bgmode.wanted(repo, win.net_role):                          # السيرفر: يبقى شغّالاً بالخلفية دائماً
         if not bgmode.is_set(repo):                                # 100.15.2: الإعداد خاص بهذا الجهاز
             bgmode.set_wanted(repo, True, user["username"])

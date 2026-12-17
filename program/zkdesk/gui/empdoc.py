@@ -287,7 +287,7 @@ def build(data, cfg, can, issued=None, by="", company=None):
     fr.setTopMargin(HEAD2 + 12); fr.setBottomMargin(FOOT + 14); fr.setLeftMargin(SIDE); fr.setRightMargin(SIDE)
     doc.rootFrame().setFrameFormat(fr)
     # الصفحة الأولى ترويستها أطول: مسافة بأول المستند بفرق الارتفاع
-    from PySide6.QtGui import QTextCursor, QTextBlockFormat
+    from PySide6.QtGui import QTextCursor
     cur = QTextCursor(doc); cur.movePosition(QTextCursor.Start)
     bf = cur.blockFormat(); bf.setTopMargin(HEAD1 - HEAD2 + 6); cur.setBlockFormat(bf)
     doc.setPageSize(size)

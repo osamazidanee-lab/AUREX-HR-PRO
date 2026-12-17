@@ -284,6 +284,17 @@ def nightly(repo, now=None, checkdb_fn=None, ex=None, backup_fn=None):
     except Exception:
         lines.append("الإحصائيات: تعذّر")
     lines.append("سجل جودة الشبكة: حُذفت قياسات أقدم من %d يوم (%d)" % (KEEP_DAYS, trim(db, now) or 0))
+    try:                                                     # 100.51.0: أرشفة تلقائية (مرة بالشهر)
+        a = health.auto_archive(repo, now)
+        if a is not None:
+            lines.append("الأرشفة التلقائية: نُقلت %s بصمة أقدم من %s للأرشيف" % ("{:,}".format(a[0]), a[1]))
+    except Exception as e:
+        lines.append("الأرشفة التلقائية: تعذّرت (%s)" % str(e)[:60])
+    try:
+        from . import perf
+        lines.append(perf.report_line(now))
+    except Exception:
+        pass
     weekly = now.weekday() == 4                              # الجمعة: فحص سلامة كامل
     need = (repo.setting("heal_repair", "0") or "0") == "1"
     if weekly or need:
