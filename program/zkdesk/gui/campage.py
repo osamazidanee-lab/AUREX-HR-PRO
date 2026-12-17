@@ -453,7 +453,6 @@ class CamerasPage(Page):
         if self._scanning or not C.is_admin(self.user):
             return
         from .. import camfind
-        global _FOUND
         if not force and _FOUND is not None and time.monotonic() - _FOUND[0] < 300:
             self.found = _FOUND[1]; self._searched = True; return self._paint_found()
         self._scanning = True; self.found_n.setText(T("جاري البحث…")); self.b_scan.setEnabled(False)
