@@ -298,3 +298,14 @@ def test_rtsp_wrong_password_detected_from_qt_log(monkeypatch):
             QCoreApplication.processEvents(); time.sleep(0.02)
         src.stop()
     assert bad and not got and C.auth_failed(bad[0])
+
+
+def test_nightly_maintenance_event_in_english():
+    """تقرير الصيانة الليلية بيظهر بـ«آخر الأحداث» — بالواجهة الإنجليزية ما يطلع ولا حرف عربي (كان يفشل لو الاختبار وقع بعد 02:30)."""
+    import re
+    from zkdesk import i18n
+    for s in ("الصيانة الليلية: الفهارس الناقصة: أُنشئ 0 · الإحصائيات: محدّثة · سجل جودة الشبكة: حُذفت قياسات أقدم من 30 يوم (0) · المدة: 1 ثانية",
+              "الصيانة الليلية: إعدادات الحماية والسرعة: 4 · ترتيب الفهارس: 2 · الإحصائيات: تعذّر · فحص السلامة الكامل: سليم ✔",
+              "الصيانة الليلية تمت ✔"):
+        en = i18n.T(s, "en")
+        assert not re.search(r"[؀-ۿ]", en), en
