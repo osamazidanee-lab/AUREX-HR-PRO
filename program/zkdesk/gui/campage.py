@@ -53,6 +53,8 @@ class CamCard(QFrame):
         n = QLabel(cam["name"]); n.setStyleSheet("font-size:15px;font-weight:900;color:#0B1B3F")
         sub = QLabel("%s · %s %d · %s" % (cam["ip"], T("قناة"), int(cam.get("channel") or 1), C.BRAND_LABELS.get(cam["brand"], "")))
         sub.setStyleSheet("font-size:12px;color:#64748B"); sub.setLayoutDirection(Qt.LeftToRight) if False else None
+        for lb in (n, sub):                                            # 100.43.0: أسماء الماركات الطويلة ما توسّع الصفحة
+            lb.setToolTip(lb.text()); lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); lb.setMinimumWidth(60)
         tv.addWidget(n); tv.addWidget(sub); h.addLayout(tv, 1)
         chips = QVBoxLayout(); chips.setSpacing(4)
         chips.addWidget(_chip(dept_name or T("بلا قسم"), "#3730A3", "#EEF2FF"))
