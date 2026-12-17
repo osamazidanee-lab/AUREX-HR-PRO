@@ -138,11 +138,13 @@ class DockItem(QAbstractButton):
     TINT = {"in": "#22C55E", "left": "#38BDF8", "late": "#F59E0B", "absent": "#EF4444", "leave": "#2DD4BF", "errand": "#A78BFA",
             "live": "#22C55E", "best": "#E6C35C", "pdf": "#60A5FA"}
 
+    LIGHT = False                     # 100.50.1: الرمادي الفضي (أنحف، الاسم والرقم بسطر واحد)
+
     def __init__(self, key, title, hint, icon, color, parent=None, action=False):
         super().__init__(parent)
         self.key, self.title, self.hint, self.icon_name, self.color, self.action = key, title, hint, icon, QColor(color), action
         self.value = "—"; self.hover = 0.0; self.target = 0.0
-        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(72); self.setMinimumWidth(98 if action else 104)
+        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(52 if self.LIGHT else 72); self.setMinimumWidth((112 if action else 108) if self.LIGHT else (98 if action else 104))
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setToolTip("%s — %s" % (title, hint) if hint else title)
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
 
@@ -161,9 +163,61 @@ class DockItem(QAbstractButton):
             self.hover = self.target; self.timer.stop()
         self.update()
 
+    def sizeHint(self):
+        from PySide6.QtCore import QSize
+        if not self.LIGHT:
+            return super().sizeHint()
+        from PySide6.QtGui import QFontMetricsF
+        f = QFont(self.font()); f.setBold(True); f.setPixelSize(14)
+        w = QFontMetricsF(f).horizontalAdvance(self.title) + (64 if self.action else 100)
+        return QSize(int(max(self.minimumWidth(), min(230, w))), 52)
+
+    def _paint_light(self, p):
+        from . import design2
+        from PySide6.QtGui import QFontMetricsF
+        hv = self.hover; rtl = self.layoutDirection() == Qt.RightToLeft; on = self.key == "in"
+        R = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(R, 16, 16)
+        if on:
+            g = QLinearGradient(R.topLeft(), R.bottomRight()); g.setColorAt(0, QColor("#F3D98A")); g.setColorAt(1, QColor("#D9B14F")); p.fillPath(path, g)
+        else:
+            p.fillPath(path, QColor("#FFFFFF") if hv > .3 else QColor("#F4F6F9")); p.setPen(QPen(QColor("#D9B14F") if hv > .3 else QColor("#D6DDE7"), 1)); p.drawPath(path)
+        tint = self.TINT.get(self.key, self.color.name()); ink = "#3A2A05" if on else tint
+        s = 30.0; ix = R.right() - 10 - s if rtl else R.left() + 10
+        bgc = QColor("#FFFFFF" if on else tint); bgc.setAlpha(120 if on else 36)
+        pm = design2.disc(self.ICON.get(self.key, "report"), s, ink, bgc, .55, 1.9)
+        p.drawPixmap(QRectF(ix, R.center().y() - s / 2, s, s), pm, QRectF(pm.rect()))
+        tx = QRectF(R.left() + 10, R.top(), ix - R.left() - 18, R.height()) if rtl else QRectF(ix + s + 8, R.top(), R.right() - ix - s - 18, R.height())
+        al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
+        f = QFont(self.font()); f.setBold(True)
+        if self.action:
+            f.setPixelSize(14); p.setFont(f); p.setPen(QColor("#0D1834")); p.drawText(QRectF(tx.x(), tx.y() + 6, tx.width(), 22), al, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tx.width()))
+            f.setPixelSize(10.5 if False else 11); f.setBold(False); p.setFont(f); p.setPen(QColor("#5B6B82"))
+            p.drawText(QRectF(tx.x(), tx.y() + 26, tx.width(), 18), al, theme_tr(self.SUB.get(self.key, self.hint)))
+            if self.key == "live":
+                d = QPointF(R.left() + 10, R.top() + 10) if rtl else QPointF(R.right() - 10, R.top() + 10)
+                p.setPen(Qt.NoPen); p.setBrush(QColor(34, 197, 94, 70)); p.drawEllipse(d, 6, 6); p.setBrush(QColor("#22C55E")); p.drawEllipse(d, 3.5, 3.5)
+            return
+        fv = QFont(f); fv.setPixelSize(22); vw = QFontMetricsF(fv).horizontalAdvance(self.value) + 6
+        for px in (15, 14, 13, 12, 11):
+            f.setPixelSize(px)
+            if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width() - vw - 6:
+                break
+        tw = min(tx.width() - vw - 6, QFontMetricsF(f).horizontalAdvance(self.title) + 2)
+        p.setFont(f); p.setPen(QColor("#3A2A05" if on else "#334155"))
+        trc = QRectF(tx.right() - tw, tx.y(), tw, tx.height()) if rtl else QRectF(tx.x(), tx.y(), tw, tx.height())
+        p.drawText(trc, al, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tw))
+        vc = QColor("#16244A" if on else "#0D1834")
+        if not on and self.key in ("late", "absent") and self.value not in ("0", "—"):
+            vc = QColor("#EA580C" if self.key == "late" else "#DC2626")
+        p.setFont(fv); p.setPen(vc)
+        vr = QRectF(trc.x() - vw - 4, tx.y(), vw, tx.height()) if rtl else QRectF(trc.right() + 4, tx.y(), vw, tx.height())
+        p.drawText(vr, Qt.AlignCenter, self.value)
+
     def paintEvent(self, e):
         from . import design2
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setRenderHint(QPainter.SmoothPixmapTransform)
+        if self.LIGHT:
+            self._paint_light(p); p.end(); return
         hv = self.hover; rtl = self.layoutDirection() == Qt.RightToLeft; on = self.key == "in"
         R = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(R, 18, 18)
         if on:
@@ -208,19 +262,21 @@ class StatusDock(QFrame):
     def __init__(self, parent=None):
         super().__init__(parent)
         from PySide6.QtWidgets import QHBoxLayout
-        self.setObjectName("statusdock"); self.setFixedHeight(92)
-        self.lay = QHBoxLayout(self); self.lay.setContentsMargins(10, 10, 10, 10); self.lay.setSpacing(8)
+        self.setObjectName("statusdock"); self.setFixedHeight(66 if DockItem.LIGHT else 92)
+        self.lay = QHBoxLayout(self); m = 7 if DockItem.LIGHT else 10; self.lay.setContentsMargins(m, m, m, m); self.lay.setSpacing(6 if DockItem.LIGHT else 8)
 
     def add(self, w):
         self.lay.addWidget(w)
 
     def separator(self):
         from PySide6.QtWidgets import QFrame as _F
-        s = _F(); s.setFixedWidth(1); s.setStyleSheet("background: rgba(255,255,255,0.12); margin: 12px 2px;"); self.lay.addWidget(s)
+        s = _F(); s.setFixedWidth(1); s.setStyleSheet("background: %s; margin: 10px 2px;" % ("#C9D2DF" if DockItem.LIGHT else "rgba(255,255,255,0.12)")); self.lay.addWidget(s)
 
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
-        r = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(r, 26, 26)
+        r = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(r, 26 if not DockItem.LIGHT else 22, 26 if not DockItem.LIGHT else 22)
+        if DockItem.LIGHT:                                              # 100.50.1: الرمادي الفضي
+            p.fillPath(path, QColor("#E6EAF1")); p.setPen(QPen(QColor("#C9D2DF"), 1.2)); p.drawPath(path); p.end(); return
         g = QLinearGradient(r.topLeft(), r.topRight()); g.setColorAt(0, QColor("#0A1230")); g.setColorAt(1, QColor("#16234F"))
         p.fillPath(path, g)
         p.setPen(QPen(QColor(212, 175, 55, 105), 1.2)); p.drawPath(path)

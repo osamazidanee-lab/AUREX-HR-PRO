@@ -193,7 +193,8 @@ def test_home_applies_user_layout_and_custom_cards():
         hb.fit(1000); hb.fill_all({"week": [], "pending": [], "docs": []}, _items(), [])
         assert hb.cards[c["id"]].view.data["value"] == 4
         w.apply_ui_prefs(uiprefs.default()); qa.processEvents(); hb.fit(1000)
-        assert hb.docs.isVisible() and c["id"] not in hb.cards and hb.bot.itemAt(0).widget() is hb.docs
+        # 100.50.1: التصميم المعتمد يخفي الصف السفلي القديم (الوثائق…) — الترتيب الافتراضي يرجع مع ذلك
+        assert not hb.docs.isVisible() and c["id"] not in hb.cards and hb.bot.itemAt(0).widget() is hb.docs
     finally:
         _close(w)
 

@@ -93,5 +93,6 @@ def test_server_port_is_exclusive_on_windows():
 def test_release_notes_and_installer_version():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     notes = open(os.path.join(root, "RELEASE_NOTES.txt"), encoding="utf-8").read()
-    assert notes.startswith("إصدار 100.43.1") and "ربط جوال المدير" in notes
-    assert '#define AppVer "100.43.1"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
+    if notes.startswith("إصدار 100.43.1"):                                   # 100.50.1: الملاحظات للإصدار الحالي بس
+        assert "ربط جوال المدير" in notes
+        assert '#define AppVer "100.43.1"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()

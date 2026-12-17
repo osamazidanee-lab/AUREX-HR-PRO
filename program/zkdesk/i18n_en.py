@@ -5265,3 +5265,30 @@ for _l in _P10043_MAINT.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.50.1 — الواجهة الرئيسية الجديدة (الرمادي الفضي)
+_P10050_HOME = """
+التقويم|Calendar
+انزل بعجلة الماوس لباقي الأقسام|Scroll down for more departments
+تخصيص|Customize
+طلب تقرير|Get report
+غير مداومين|Not on duty
+في جهاز بصمة غير متصل|A fingerprint device is offline
+كل الأقسام ظاهرة — اكبس اسم القسم فوق بينزل عليه|All departments shown — pick one above to jump to it
+لا أحد مداوم الآن|Nobody on duty now
+لا عطل قادمة مسجّلة|No upcoming holidays
+نسبة الحضور اليوم والأسبوع|Attendance today & this week
+العطل الرسمية القادمة|Upcoming official holidays
+بعد %d يوم|in %d days
+اثنين|Mon
+ثلاثاء|Tue
+أربعاء|Wed
+خميس|Thu
+جمعة|Fri
+سبت|Sat
+أحد|Sun
+"""
+for _l in _P10050_HOME.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

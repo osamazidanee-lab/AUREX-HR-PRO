@@ -22,6 +22,9 @@ PALETTE = ("#22C55E", "#3B82F6", "#14B8A6", "#F59E0B", "#8B5CF6", "#EC4899", "#0
 AVATARS = ("#2563EB", "#EA580C", "#DB2777", "#0891B2", "#7C3AED", "#16A34A", "#DC2626", "#0D9488")
 GREEN, AMBER, GREY, RED, GOLD = "#10B981", "#F59E0B", "#94A3B8", "#EF4444", "#E9C46A"
 PERIOD = 6.0                       # ثواني بين تقليب الصفحات
+# 100.50.1: ألوان «الرمادي الفضي» المعتمدة للرئيسية (لوحة فاتحة بدل الكحلي)
+SILVER = {"panel": "#E6EAF1", "col": "#DCE2EB", "card": "#F4F6F9", "soft": "#D6DDE7", "line": "#C9D2DF",
+          "ink": "#0D1834", "sub": "#5B6B82"}
 _PRE = ("عبد", "أبو", "ابو", "أم", "ام", "بن", "ابن", "آل", "ال")
 _TAIL = ("الدين", "الله", "الرحمن", "الرحيم", "الهدى", "الزهراء", "الإسلام", "الاسلام")
 
@@ -129,6 +132,9 @@ class DeptBoard(QWidget):
         # 100.41.0: خيارات من الإعدادات — الافتراضي لا يغيّر شيئاً بشكل 100.40.0
         self.opts = {}; self.arrange = None; self.flash = {}; self._freeze = None
         self.cams = {}; self._camhits = []; self._camhover = None        # 100.42.0: {رقم القسم: {"n": عدد، "on": متصلة؟}}
+        # 100.50.1: scroll = كل الأقسام جنب بعض بصفوف تنزل بعجلة الماوس (بلا تقليب)، light = ألوان الرمادي الفضي
+        self.scroll = False; self.light = False; self._off = 0.0; self._content_h = 0.0; self._rows_y = {}; self._chiphits = []
+        self.all_items = []
 
     # ------------------------------------------------------------ 100.42.0: زر الكاميرا برأس القسم
     def cam_of(self, g):
@@ -210,6 +216,7 @@ class DeptBoard(QWidget):
         self._t0 = time.monotonic()
 
     def set_items(self, items, shown=None):
+        self.all_items = list(items or [])
         self.groups = group(list(items or []), shown)
         if self.arrange is not None:
             self.groups = self.arrange(self.groups)
@@ -247,8 +254,10 @@ class DeptBoard(QWidget):
         if self._cam_hover(e.position()):
             return
         it = self._at(e.position())
+        chip = self._chip_at(e.position()) if self._chiphits else None
         if it is not self._hover:
-            self._hover = it; self.setCursor(Qt.PointingHandCursor if it is not None else Qt.ArrowCursor); self.update()
+            self._hover = it; self.update()
+        self.setCursor(Qt.PointingHandCursor if (it is not None or chip is not None) else Qt.ArrowCursor)
 
     def _cam_hover(self, pos):
         """True لو الماوس فوق زر كاميرا (بيظهر شرح صغير)."""
@@ -271,6 +280,9 @@ class DeptBoard(QWidget):
         self._hover = None; self.update(); super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
+        hit = self._chip_at(e.position()) if (e.button() == Qt.LeftButton and self._chiphits) else None
+        if hit is not None:
+            self._chip_menu(hit[0], hit[1], self.mapToGlobal(e.position().toPoint())); return
         g = self._cam_at(e.position()) if e.button() == Qt.LeftButton else None
         if g is not None:
             self.cam_clicked.emit({"id": g.get("id"), "name": g.get("name"), "now": g.get("now", 0), "total": g.get("total", 0)}); return
@@ -279,7 +291,52 @@ class DeptBoard(QWidget):
             self.clicked.emit(it)
 
     def wheelEvent(self, e):
+        if self.scroll:                                                 # 100.50.1: تمرير حقيقي بين صفوف الأقسام
+            self.scroll_by(-e.angleDelta().y() / 120.0 * 90.0); e.accept(); return
         self._t0 -= self.period if e.angleDelta().y() < 0 else -self.period; self.update()
+
+    def max_off(self):
+        return max(0.0, self._content_h - self.height())
+
+    def scroll_by(self, dy):
+        old = self._off; self._off = max(0.0, min(self.max_off(), self._off + dy))
+        if self._off != old:
+            self._hover = None; self.update()
+
+    def scroll_to(self, name):
+        """يقفز لصف القسم (من قائمة «كل الأقسام» بالأعلى)."""
+        y = self._rows_y.get(name)
+        if y is not None:
+            self._off = max(0.0, min(self.max_off(), y)); self.update()
+
+    def _chip_at(self, pos):
+        for r, g, kind in self._chiphits:
+            if r.contains(pos):
+                return g, kind
+        return None
+
+    def chip_people(self, g, kind):
+        """أسماء «غير مداومين / غادروا / تأخروا» لقسم."""
+        name = g.get("name"); src = [i for i in self.all_items if (i.get("dept") or T("بلا قسم")) == name]
+        if kind == "none":
+            return [i for i in src if i.get("state") not in ("in", "left")]
+        if kind == "left":
+            return [i for i in src if i.get("state") == "left"]
+        return [i for i in src if i.get("state") == "in" and i.get("late")]
+
+    def _chip_menu(self, g, kind, gpos):
+        from PySide6.QtWidgets import QMenu
+        ppl = self.chip_people(g, kind)
+        title = {"none": T("غير مداومين"), "left": T("غادروا"), "late": T("تأخروا")}[kind]
+        m = QMenu(self); m.setLayoutDirection(self.layoutDirection())
+        hd = m.addAction("%s — %s (%d)" % (title, g.get("name"), len(ppl))); hd.setEnabled(False)
+        if not ppl:
+            a = m.addAction(T("لا أحد")); a.setEnabled(False)
+        for i in ppl[:40]:
+            txt, _c = self._status(i)
+            extra = (" · " + i["last"].strftime("%H:%M")) if kind == "left" and i.get("last") is not None else ""
+            a = m.addAction("%s   —   %s%s" % (self._name(i.get("name")), txt, extra)); a.triggered.connect(lambda _=False, it=i: self.clicked.emit(it))
+        m.popup(gpos)
 
     # ------------------------------------------------------------ الرسم
     def paintEvent(self, _):
@@ -290,6 +347,8 @@ class DeptBoard(QWidget):
         if not self.groups:
             p.setPen(QColor("#9FB0D4" if dark else "#64748B")); self._font(p, 14, False)
             p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); return
+        if self.scroll and not self.big:
+            self._paint_scroll(p, now, rtl); p.end(); return
         m = self._metrics(); W, H = self.width(), self.height(); gap = 12 if not self.big else 14
         ncol = max(1, min(len(self.groups), int((W + gap) // (m["colw"] + gap)) or 1))
         pages = -(-len(self.groups) // ncol); step = self._step(); pg = step % pages if pages > 1 else 0
@@ -299,6 +358,110 @@ class DeptBoard(QWidget):
             x = W - (c + 1) * cw - c * gap if rtl else c * (cw + gap)
             self._column(p, QRectF(x, 0, cw, H), g, m, now, rtl, dark, step)
         p.end()
+
+    # ------------------------------------------------------------ 100.50.1: كل الأقسام جنب بعض + تمرير بالماوس
+    SC = {"colw": 300, "head": 34, "chips": 30, "card": 108, "gap": 8, "pad": 8, "vgap": 12}
+
+    def scroll_layout(self, W):
+        """[(y, h, [groups])] — صفوف أقسام، كل صف بارتفاع أطول قسم فيه (كل المداومين ظاهرين بلا تقليب)."""
+        m = self.SC; gap = 12
+        ncol = max(1, min(len(self.groups), int((W + gap) // (m["colw"] + gap)) or 1))
+        rows, y = [], 0.0
+        for k in range(0, len(self.groups), ncol):
+            chunk = self.groups[k:k + ncol]; hmax = 0.0
+            for g in chunk:
+                ins = [i for i in g["cards"] if i.get("state") == "in"]
+                nr = max(1, -(-len(ins) // 2))
+                h = m["head"] + m["chips"] + m["pad"] + nr * (m["card"] + m["gap"]) + m["pad"]
+                hmax = max(hmax, h)
+            rows.append((y, hmax, chunk)); y += hmax + m["vgap"]
+        return ncol, rows, max(0.0, y - m["vgap"])
+
+    def _paint_scroll(self, p, now, rtl):
+        W, H = self.width(), self.height(); gap = 12; self._chiphits = []
+        ncol, rows, total = self.scroll_layout(W); self._content_h = total
+        self._off = max(0.0, min(self.max_off(), self._off)); off = self._off
+        cw = (W - 8 - gap * (ncol - 1)) / ncol                         # 8 = مكان مؤشّر التمرير
+        self._rows_y = {}
+        p.save(); p.setClipRect(QRectF(0, 0, W, H))
+        for y, h, chunk in rows:
+            for g in chunk:
+                self._rows_y[g["name"]] = y
+            top = y - off
+            if top > H or top + h < 0:
+                continue
+            for c, g in enumerate(chunk):
+                x = W - (c + 1) * cw - c * gap if rtl else c * (cw + gap)
+                self._scol(p, QRectF(x, top, cw, h), g, now, rtl)
+        p.restore()
+        if total > H + 1:                                              # مؤشّر تمرير رفيع + تلاشي وتلميح بالأسفل
+            tr = QRectF(W - 5 if not rtl else 1, 2, 4, H - 4)
+            bp = QPainterPath(); bp.addRoundedRect(tr, 2, 2); p.fillPath(bp, QColor(SILVER["line"]))
+            th = max(30.0, tr.height() * H / total); ty = tr.y() + (tr.height() - th) * (off / max(1.0, total - H))
+            hp = QPainterPath(); hp.addRoundedRect(QRectF(tr.x(), ty, 4, th), 2, 2); p.fillPath(hp, QColor(GOLD))
+            if off < total - H - 2:
+                fr = QRectF(0, H - 46, W - 8, 46); fg = QLinearGradient(fr.topLeft(), fr.bottomLeft())
+                base = QColor(SILVER["panel"] if self.light else "#0B1736"); t0 = QColor(base); t0.setAlpha(0); fg.setColorAt(0, t0); fg.setColorAt(1, base); p.fillRect(fr, fg)
+                f = self._font(p, 12.5); txt = "⬇ " + T("انزل بعجلة الماوس لباقي الأقسام"); tw = QFontMetricsF(f).horizontalAdvance(txt) + 28
+                pr = QRectF((W - tw) / 2, H - 32, tw, 26); pp = QPainterPath(); pp.addRoundedRect(pr, 13, 13); p.fillPath(pp, QColor("#E9C46A"))
+                p.setPen(QColor("#3A2A05")); p.drawText(pr, Qt.AlignCenter, txt)
+        self.summary.emit(T("%d أقسام · %d مداومين الآن") % (len(self.groups), sum(g["now"] for g in self.groups)))
+
+    def _scol(self, p, r, g, now, rtl):
+        m = self.SC; L_ = self.light; col = QColor(g["color"]); total = max(1, g["total"]); pct = g["now"] / total
+        ink = QColor(SILVER["ink"] if L_ else "#FFFFFF"); sub = QColor(SILVER["sub"] if L_ else "#AEB6D3")
+        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
+        if L_:
+            p.fillPath(path, QColor(SILVER["col"])); p.setPen(QPen(QColor(SILVER["line"]), 1))
+        else:
+            p.fillPath(path, QColor(255, 255, 255, 9)); p.setPen(QPen(QColor(255, 255, 255, 26), 1))
+        p.setBrush(Qt.NoBrush); p.drawPath(path)
+        y = r.y() + 8; x0 = 10.0
+        p.setPen(Qt.NoPen); p.setBrush(col); p.drawEllipse(QRectF(self._sx(r, x0, 9, rtl), y + 6, 9, 9)); x0 += 16
+        f = self._font(p, 14.5); fm = QFontMetricsF(f); chip = T("%d مداومين") % g["now"]; of = T("من %d") % g["total"]; pc = "%d%%" % round(pct * 100)
+        f2 = QFont(f); f2.setPixelSize(11.5 if False else 12); fm2 = QFontMetricsF(f2)
+        cwid = fm2.horizontalAdvance(chip) + 14; ow = fm2.horizontalAdvance(of) + 4; pw = fm2.horizontalAdvance(pc) + 6
+        ci = self.cam_of(g); camw = (self.cam_width(ci, True) + 6) if ci else 0
+        room = r.width() - x0 - cwid - ow - pw - 24 - camw
+        name = fm.elidedText(str(g["name"]), Qt.ElideRight, max(40, room)); nw = fm.horizontalAdvance(name) + 2
+        p.setPen(ink); p.drawText(QRectF(self._sx(r, x0, nw, rtl), y, nw, 21), Qt.AlignCenter, name); x0 += nw + 6
+        cr = QRectF(self._sx(r, x0, cwid, rtl), y + 1, cwid, 19); cp = QPainterPath(); cp.addRoundedRect(cr, 6, 6); p.fillPath(cp, col)
+        p.setFont(f2); p.setPen(QColor("#FFFFFF" if L_ else "#0B1736")); p.drawText(cr, Qt.AlignCenter, chip); x0 += cwid + 5
+        p.setPen(sub); p.drawText(QRectF(self._sx(r, x0, ow, rtl), y, ow, 21), Qt.AlignCenter, of); x0 += ow + 4
+        if ci:
+            self.cam_pill(p, QRectF(self._sx(r, x0, camw - 6, rtl), y, camw - 6, 21), g, ci, rtl, True)
+        p.setPen(ink); p.drawText(QRectF(self._sx(r, r.width() - pw - 8, pw, rtl), y, pw, 21), Qt.AlignCenter, pc)
+        bar = QRectF(r.x() + 10, r.y() + m["head"] - 4, r.width() - 20, 4)
+        bp = QPainterPath(); bp.addRoundedRect(bar, 2, 2); p.fillPath(bp, QColor(SILVER["line"]) if L_ else QColor(255, 255, 255, 26))
+        fw = bar.width() * min(1.0, pct)
+        if fw > 0:
+            fp = QPainterPath(); fp.addRoundedRect(QRectF(bar.right() - fw, bar.y(), fw, 4) if rtl else QRectF(bar.x(), bar.y(), fw, 4), 2, 2); p.fillPath(fp, col)
+        # ---- أيقونات: غير مداومين · غادروا · تأخروا (كبسة = الأسماء)
+        cy = r.y() + m["head"] + 4; x0 = 10.0; self._font(p, 11.5)
+        for kind, label, c in (("none", T("غير مداومين"), "#DC2626"), ("left", T("غادروا"), "#2563EB"), ("late", T("تأخروا"), "#EA580C")):
+            n = len(self.chip_people(g, kind)); t = "%s  %d" % (label, n); tw = QFontMetricsF(p.font()).horizontalAdvance(t) + 18
+            if x0 + tw > r.width() - 8:
+                break
+            pr = QRectF(self._sx(r, x0, tw, rtl), cy, tw, 22); pp = QPainterPath(); pp.addRoundedRect(pr, 11, 11)
+            k = QColor(c); bg = QColor(k); bg.setAlpha(26 if n else 10); bd = QColor(k); bd.setAlpha(110 if n else 40)
+            p.fillPath(pp, bg); p.setPen(QPen(bd, 1)); p.setBrush(Qt.NoBrush); p.drawPath(pp)
+            fg = QColor(k) if n else QColor(SILVER["sub"] if L_ else "#8C96B4"); p.setPen(fg); p.drawText(pr, Qt.AlignCenter, t)
+            self._chiphits.append((QRectF(pr.x(), pr.y() + 0, pr.width(), pr.height()), g, kind)); x0 += tw + 6
+        # ---- بطاقات المداومين (عمودان) — كلهم، بلا تقليب
+        area = QRectF(r.x() + m["pad"], cy + m["chips"], r.width() - 2 * m["pad"], 0)
+        cwd = (area.width() - m["gap"]) / 2; ins = [i for i in g["cards"] if i.get("state") == "in"]
+        for k, it in enumerate(ins):
+            rr, cc = divmod(k, 2); x = area.right() - (cc + 1) * cwd - cc * m["gap"] if rtl else area.x() + cc * (cwd + m["gap"])
+            cr = QRectF(x, area.y() + rr * (m["card"] + m["gap"]), cwd, m["card"])
+            if cr.bottom() < 0 or cr.top() > self.height():
+                continue
+            self._card(p, cr, it, now, col, rtl, not L_); self._hits.append((cr, it))
+            if self._flashing(it):
+                self._flash_ring(p, cr, 10)
+        if not ins:
+            er = QRectF(area.x(), area.y(), area.width(), m["card"] - 30); ep = QPainterPath(); ep.addRoundedRect(er, 10, 10)
+            p.setPen(QPen(QColor(SILVER["line"]) if L_ else QColor(255, 255, 255, 40), 1, Qt.DashLine)); p.setBrush(Qt.NoBrush); p.drawPath(ep)
+            p.setPen(sub); self._font(p, 12); p.drawText(er, Qt.AlignCenter, T("لا أحد مداوم الآن"))
 
     def _column(self, p, r, g, m, now, rtl, dark, step):
         col = QColor(g["color"]); total = max(1, g["total"]); pct = g["now"] / total
@@ -390,7 +553,7 @@ class DeptBoard(QWidget):
         k = QColor(RED if over else (GREY if not on else col))
         if not on and done:
             pct = 1.0
-        light = self.big and not dark
+        light = (self.big and not dark) or (self.light and not dark)
         p.setPen(Qt.NoPen); p.setBrush(QColor("#F8FAFC") if light else QColor(255, 255, 255, 10)); p.drawEllipse(c, R + w * .9, R + w * .9)
         tick = QColor("#CBD5E1") if light else QColor(255, 255, 255, 70)
         for j in range(12):
@@ -427,7 +590,7 @@ class DeptBoard(QWidget):
 
     def _badge(self, p, r, label, value, kind, rtl, dark, stacked):
         """kind: in (أخضر) · out (برتقالي) · wait (منقّط رمادي)."""
-        light = self.big and not dark
+        light = (self.big and not dark) or (self.light and not dark)
         if kind == "in":
             bg, bd, fg = (QColor("#ECFDF5"), QColor("#86EFAC"), QColor("#047857")) if light else (QColor(16, 185, 129, 42), QColor(74, 222, 128, 150), QColor("#86EFAC"))
         elif kind == "out":
@@ -440,6 +603,10 @@ class DeptBoard(QWidget):
             self._font(p, 10.5); p.drawText(QRectF(r.x(), r.y() + 2, r.width(), 14), Qt.AlignCenter, label)
             self._font(p, 14 if kind != "wait" else 12); p.setLayoutDirection(Qt.LeftToRight); p.drawText(QRectF(r.x(), r.y() + 15, r.width(), 19), Qt.AlignCenter, value); p.setLayoutDirection(Qt.LayoutDirectionAuto)
         else:
+            f1 = QFont(fonts.family()); f1.setPixelSize(10); f1.setBold(True); f2 = QFont(f1); f2.setPixelSize(12)
+            if QFontMetricsF(f1).horizontalAdvance(label) + QFontMetricsF(f2).horizontalAdvance(value) + 16 > r.width():
+                self._font(p, 12); p.setLayoutDirection(Qt.LeftToRight); p.drawText(r, Qt.AlignCenter, value)   # 100.50.1: ضيّق ← الوقت بس
+                p.setLayoutDirection(Qt.LayoutDirectionAuto); return
             self._font(p, 10); p.drawText(r.adjusted(6, 0, -6, 0), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, label)
             self._font(p, 12); p.setLayoutDirection(Qt.LeftToRight); p.drawText(r.adjusted(6, 0, -6, 0), (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, value); p.setLayoutDirection(Qt.LayoutDirectionAuto)
 
@@ -477,15 +644,20 @@ class DeptBoard(QWidget):
         else:
             if left and self.opts.get("left", "dim") == "dim":
                 p.setOpacity(.74)
-            p.fillPath(path, QColor(255, 255, 255, 14)); p.setPen(QPen(QColor("#FFE08A") if hov else QColor(255, 255, 255, 46), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
-            f = self._font(p, 13.5); p.setPen(QColor("#FFFFFF")); nr = QRectF(r.x() + 8, r.y() + 4, r.width() - 16, 20)
+            lt = self.light and not dark                                # 100.50.1: بطاقة فاتحة (الرمادي الفضي)
+            if lt:
+                p.fillPath(path, QColor(SILVER["card"])); p.setPen(QPen(QColor("#D9B14F") if hov else QColor(SILVER["line"]), 1.3 if hov else 1))
+            else:
+                p.fillPath(path, QColor(255, 255, 255, 14)); p.setPen(QPen(QColor("#FFE08A") if hov else QColor(255, 255, 255, 46), 1))
+            p.setBrush(Qt.NoBrush); p.drawPath(path)
+            f = self._font(p, 13.5); p.setPen(QColor(SILVER["ink"] if lt else "#FFFFFF")); nr = QRectF(r.x() + 8, r.y() + 4, r.width() - 16, 20)
             p.drawText(nr, Qt.AlignCenter, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, nr.width()))
             body = QRectF(r.x() + 6, r.y() + 25, r.width() - 12, r.height() - 30)
             R = max(20.0, min(body.height() / 2 - 5, 30.0)); c = QPointF(self._sx(body, 4, 2 * R + 8, rtl) + R + 4, body.center().y())
-            self._ring(p, c, R, max(4.0, R * .2), i, now, col, True, max(8, R * .27), max(9.5, R * .36), False)
+            self._ring(p, c, R, max(4.0, R * .2), i, now, col, not lt, max(8, R * .27), max(9.5, R * .36), False)
             sw = body.width() - (2 * R + 18); sx = body.x() if rtl else body.right() - sw
             bh = min(19.0, (body.height() - 18) / 2 - 2); y = body.center().y() - (16 + 2 * bh + 5) / 2
-            self._font(p, 10.5); p.setPen(QColor(sc if sc != GREEN else "#4ADE80")); p.drawText(QRectF(sx, y, sw, 15), Qt.AlignCenter, "● " + txt)
-            self._badge(p, QRectF(sx, y + 17, sw, bh), _io("دخول"), tin, "in" if i.get("first") is not None else "wait", rtl, True, False)
-            self._badge(p, QRectF(sx, y + 20 + bh, sw, bh), _io("خروج"), tout, okind, rtl, True, False)
+            self._font(p, 10.5); p.setPen(QColor(sc if (sc != GREEN or lt) else "#4ADE80")); p.drawText(QRectF(sx, y, sw, 15), Qt.AlignCenter, "● " + txt)
+            self._badge(p, QRectF(sx, y + 17, sw, bh), _io("دخول"), tin, "in" if i.get("first") is not None else "wait", rtl, not lt, False)
+            self._badge(p, QRectF(sx, y + 20 + bh, sw, bh), _io("خروج"), tout, okind, rtl, not lt, False)
         p.restore()

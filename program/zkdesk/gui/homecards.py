@@ -1121,6 +1121,20 @@ QFrame#dutyshow QFrame#viewsw { background: rgba(255,255,255,0.06); border: 1px 
 QFrame#dutyshow QPushButton#viewtab { background: transparent; color: #C9D0EA; border: none; border-radius: 12px; padding: 4px 14px; font-size: 12px; font-weight: 800; }
 QFrame#dutyshow QPushButton#viewtab:checked { color: #16224D; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F1D48A, stop:1 #CF9F3F); }
 QFrame#dutyshow QLabel#showpage { color: #C7D2EA; font-size: 12px; font-weight: 800; }
+""" + """
+/* 100.50.1 — الرمادي الفضي المعتمد: لوحة فاتحة، والذهبي للمختار */
+QFrame#dutyshow { border-radius: 22px; border: 1px solid #C9D2DF; background: #E6EAF1; }
+QFrame#dutyshow QLabel#showtitle { color: #0D1834; font-size: 20px; font-weight: 900; }
+QFrame#dutyshow QLabel#showlive { color: #15803D; background: #DCFCE7; border: 1px solid #BBF7D0; }
+QFrame#dutyshow QPushButton#dutytab { background: #D6DDE7; color: #334155; border: 1px solid #C9D2DF; border-radius: 10px; padding: 5px 10px; font-size: 12px; }
+QFrame#dutyshow QPushButton#dutytab:checked { color: #FFE9A8; border: none; background: #16244A; }
+QFrame#dutyshow QPushButton#deptsbtn { background: #F4F6F9; color: #0D1834; border: 1px solid #C9D2DF; border-radius: 10px; padding: 5px 12px; font-size: 12px; font-weight: 800; }
+QFrame#dutyshow QPushButton#deptsbtn:hover { border-color: #D9B14F; }
+QFrame#dutyshow QFrame#viewsw { background: #D6DDE7; border: 1px solid #C9D2DF; }
+QFrame#dutyshow QPushButton#viewtab { color: #334155; }
+QFrame#dutyshow QPushButton#viewtab:checked { color: #FFE9A8; background: #16244A; }
+QFrame#dutyshow QPushButton#showctl { background: #F4F6F9; color: #8A6A12; border: 1px solid #C9D2DF; }
+QFrame#dutyshow QLabel#showpage { color: #3F4C63; font-size: 12px; font-weight: 700; }
 """
 
 
@@ -1165,13 +1179,19 @@ class DutyShow(QFrame):
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
         s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً")); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
         self.show_sub = s
-        lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv); h.addStretch()
+        lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv)
+        s.hide()                                                                # 100.50.1: رأس بسطر واحد (التصميم A المعتمد)
+        self._head = h; self._stretch_at = h.count()
         # 100.39.0: «كل الموظفين | حسب الأقسام» — الأقسام هي العرض الافتراضي (بسطر العنوان حتى لا يزيد عرض اللوحة على الشاشات الصغيرة)
         self.views = {}
         sw = QFrame(); sw.setObjectName("viewsw"); sl = QHBoxLayout(sw); sl.setContentsMargins(2, 2, 2, 2); sl.setSpacing(0)
         for key, text in (("all", "كل الموظفين"), ("dept", "حسب الأقسام")):
             b = QPushButton(T(text)); b.setObjectName("viewtab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
+        h.addStretch()
+        # 100.50.1: «كل الأقسام ▾» — قائمة بكل الأقسام بأعدادها، الكبس على قسم بينزل له باللوحة
+        self.b_depts = QPushButton("🏢 " + T("كل الأقسام") + " ▾"); self.b_depts.setObjectName("deptsbtn"); self.b_depts.setCursor(Qt.PointingHandCursor)
+        self.b_depts.clicked.connect(self._depts_menu); h.addWidget(self.b_depts)
         h.addWidget(sw)
         v.addLayout(h); h = QHBoxLayout(); h.setSpacing(6)                       # 100.31.3: شريط الحالات بسطر خاص
         self.tabs = {}
@@ -1179,12 +1199,16 @@ class DutyShow(QFrame):
                           ("done", "أكملوا"), ("over", "إضافي"), ("all", "الكل")):
             b = QPushButton(T(text)); b.setObjectName("dutytab"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: self.set_mode(k)); h.addWidget(b); self.tabs[key] = (b, text)
-        self.tabs["in"][0].setChecked(True); h.addStretch()
-        v.addLayout(h)
+        self.tabs["in"][0].setChecked(True)
+        for kk in self.tabs:                                                    # 100.50.1: الحالات بنفس سطر العنوان
+            b = self.tabs[kk][0]; self._head.insertWidget(self._stretch_at, b); self._stretch_at += 1
+            if kk in ("done", "over"):
+                b.hide()                                                        # «أكملوا» و«إضافي» بلوحة الدوام المباشر (السطر الواحد ما بيتّسع)
         from .dutymodes import DeptStrip                                       # 100.41.0: شريط الأقسام (من الإعدادات، مطفي افتراضياً)
         self.strip = DeptStrip(); self.strip.picked.connect(self._pick_dept); self.strip.hide(); v.addWidget(self.strip)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(self._click); v.addWidget(self.grid, 1)
         self.board = DeptBoard(); self.board.clicked.connect(self._click); v.addWidget(self.board, 1)
+        self.board.scroll = True; self.board.light = True                       # 100.50.1: كل الأقسام جنب بعض + تمرير، رمادي فضي
         self.cams = {}; self.board.cam_clicked.connect(self.camera_clicked)      # 100.42.0
         self.grid.flash = self.board.flash = self.flash
         self._v = v
@@ -1201,7 +1225,7 @@ class DutyShow(QFrame):
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addWidget(self.footw); self._tight = None
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
-        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل قسم يتقلّب لحاله إذا زاد عن خاناته")) if (self.view == "dept" and self._dmode() == "classic") else None)
+        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل الأقسام ظاهرة — اكبس اسم القسم فوق بينزل عليه")) if (self.view == "dept" and self._dmode() == "classic") else None)
         self.set_view("dept")
 
     # ---------------------------------------------------------- 100.41.0: طرق العرض والخيارات
@@ -1233,6 +1257,28 @@ class DutyShow(QFrame):
         b.opts = self.opts; new = b is not self.board
         dflt = all(self.opts.get(k) == v for k, v in (("depts", []), ("left", "dim"), ("sort", "hours"), ("empty", "grey"), ("order", "total")))
         b.arrange = None if (dflt and not new) else partial(arrange_groups, opts=self.opts, new=new)
+
+    def _depts_menu(self):
+        """100.50.1: كل الأقسام بأعدادها — بعرض الأقسام بينزل للقسم، وبعرض «كل الموظفين» بيفلتر عليه."""
+        from PySide6.QtWidgets import QMenu
+        from .deptduty import group
+        m = QMenu(self); m.setLayoutDirection(self.layoutDirection())
+        gs = group(self.all); a = m.addAction(T("كل الأقسام") + "  (%d)" % len(gs)); a.triggered.connect(lambda: self._jump(None))
+        m.addSeparator()
+        for g in gs:
+            a = m.addAction("●  %s   —   %d / %d" % (g["name"], g["now"], g["total"])); a.triggered.connect(lambda _=False, n=g["name"]: self._jump(n))
+        m.popup(self.b_depts.mapToGlobal(self.b_depts.rect().bottomLeft()))
+
+    def _jump(self, name):
+        if self.view == "dept" and self._dmode() == "classic":
+            self.dept_sel = None
+            if name is None:
+                self.board._off = 0; self.board.update()
+            else:
+                self.board.scroll_to(name)
+            self._apply()
+        else:
+            self.dept_sel = name; self._apply()
 
     def set_opts(self, opts):
         """يطبّق خيارات «المداومون الآن» فوراً (من الإعدادات أو من تخطيط المستخدم)."""
@@ -1314,7 +1360,34 @@ class DutyShow(QFrame):
             self.view_changed.emit(self.view)
 
     def resizeEvent(self, e):
-        super().resizeEvent(e); self._fit_foot()
+        super().resizeEvent(e); self._fit_head(); self._fit_foot()
+
+    def showEvent(self, e):
+        super().showEvent(e); self._fit_head()
+
+    def _fit_head(self):
+        """100.50.1: رأس السطر الواحد على الشاشات الأضيق — «إجازة» و«الكل» ثم «غادروا» بيختفوا (موجودين بالأيقونات وبلوحة الدوام)."""
+        if getattr(self, "_in_fit", False):
+            return
+        ww = self.window().width() if self.window() is not None else self.width()
+        drop = set()
+        if ww < 1700:
+            drop |= {"leave", "all"}
+        if ww < 1440:
+            drop |= {"left", "none"}
+        key = (frozenset(drop), self.mode)
+        if key == getattr(self, "_head_key", None):
+            return
+        self._head_key = key; self._in_fit = True
+        try:
+            for kk, (b, _t) in self.tabs.items():
+                if kk not in ("done", "over"):
+                    b.setVisible(kk not in drop or kk == self.mode)
+            lv = self.findChild(QLabel, "showlive")
+            if lv is not None:
+                lv.setVisible(ww >= 1440)
+        finally:
+            self._in_fit = False
 
     def _fit_foot(self):
         """بعرض الأقسام: لو مجموع الأجزاء (مع سطر الملاحظة) أطول من اللوحة، الملاحظة بتختفي والمسافات بتصغر شوي."""
@@ -1733,6 +1806,148 @@ class SelFrame(QWidget):
         p.setPen(QPen(QColor("#C99A2E"), 3, Qt.DashLine)); p.drawRoundedRect(QRectF(self.rect()).adjusted(2, 2, -2, -2), 20, 20); p.end()
 
 
+class _AttWeekView(QWidget):
+    """100.50.1: حلقة نسبة الحضور اليوم + أعمدة صغيرة لكل يوم من الأسبوع (اليوم بالذهبي)."""
+    def __init__(self):
+        super().__init__(); self.pct, self.total, self.present, self.week = 0, 0, 0, []; self.setMinimumHeight(70)
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); W, H = self.width(), self.height(); rtl = self.layoutDirection() == Qt.RightToLeft
+        d = min(H - 6.0, 78.0); rx = W - d - 4 if rtl else 4.0; r = QRectF(rx + 6, (H - d) / 2 + 6, d - 12, d - 12)
+        p.setPen(QPen(QColor("#2A375E" if _dark() else "#DCE2EB"), 8)); p.drawEllipse(r)
+        p.setPen(QPen(QColor(GOLD), 8, Qt.SolidLine, Qt.RoundCap)); p.drawArc(r, 90 * 16, -int(self.pct * 3.6 * 16))
+        p.setPen(QColor(_ink())); p.setFont(_f(15)); p.drawText(QRectF(r.x(), r.y() + r.height() / 2 - 14, r.width(), 20), Qt.AlignCenter, "%d%%" % self.pct)
+        p.setPen(QColor(_muted())); p.setFont(_f(8.5, False)); p.drawText(QRectF(r.x(), r.y() + r.height() / 2 + 4, r.width(), 14), Qt.AlignCenter, "%d / %d" % (self.present, self.total))
+        wk = list(self.week)[-5:]
+        if wk:
+            x0 = 4.0 if rtl else d + 14; x1 = (W - d - 14) if rtl else W - 4.0; n = len(wk); gap = 6.0
+            bw = max(8.0, (x1 - x0 - gap * (n - 1)) / n); top = max(1, max(v for _d, v in wk)); base = H - 16
+            days = (T("اثنين"), T("ثلاثاء"), T("أربعاء"), T("خميس"), T("جمعة"), T("سبت"), T("أحد"))
+            for k, (dd, v) in enumerate(wk):
+                kk = (n - 1 - k) if rtl else k; x = x0 + kk * (bw + gap); bh = max(4.0, (base - 6) * v / top)
+                last = k == n - 1; path = QPainterPath(); path.addRoundedRect(QRectF(x, base - bh, bw, bh), 4, 4)
+                p.fillPath(path, QColor(GOLD) if last else QColor("#C9D2DF" if not _dark() else "#334155"))
+                try:
+                    name = T("اليوم") if last else days[datetime.strptime(dd, "%Y-%m-%d").weekday()]
+                except ValueError:
+                    name = ""
+                p.setPen(QColor(_ink() if last else _muted())); p.setFont(_f(9, last)); p.drawText(QRectF(x - 6, base + 2, bw + 12, 14), Qt.AlignCenter, name)
+        p.end()
+
+
+class AttWeekMini(Card):
+    """100.50.1: «نسبة الحضور اليوم والأسبوع» بالصف السفلي (بدل العمود الجانبي)."""
+    open_section = Signal(str)
+
+    def __init__(self):
+        super().__init__("نسبة الحضور اليوم والأسبوع", "chart"); self.title.setStyleSheet("font-size:14px")
+        self.view = _AttWeekView(); self.body.addWidget(self.view, 1); self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(220)
+
+    def fill(self, items, week):
+        items = list(items or []); sched = [i for i in items if i.get("state") not in ("off", "past")]
+        present = sum(1 for i in items if i.get("state") in ("in", "left"))
+        v = self.view; v.pct = int(round(100.0 * present / len(sched))) if sched else 0; v.present = present; v.total = len(sched); v.week = list(week or []); v.update()
+
+
+class HolidayMini(MiniCard):
+    """100.50.1: «العطل القادمة» — أقرب العطل الرسمية وكم يوم باقي لكل وحدة."""
+    def __init__(self):
+        super().__init__("العطل القادمة", "cal", "العطل الرسمية القادمة", "#B8901F")
+        self.add_btn("التقويم", "rules", False)
+
+    def fill(self, repo):
+        from datetime import date as _date
+        try:
+            rows = [h for h in (repo.holidays() if repo is not None else []) if str(h.get("day") or "")[:10] >= _date.today().isoformat()]
+        except Exception:
+            rows = []
+        out = []
+        for h in rows[:6]:
+            try:
+                n = (datetime.strptime(str(h["day"])[:10], "%Y-%m-%d").date() - _date.today()).days
+            except ValueError:
+                continue
+            out.append(((h.get("name") or T("عطلة")) + "  ·  " + str(h["day"])[5:10], T("اليوم") if n == 0 else (T("بعد %d يوم") % n), "#B8901F"))
+        self.num.setText(str(len(rows)))
+        self.set_rows(out, "لا عطل قادمة مسجّلة")
+
+
+class _RailBtn(QPushButton):
+    """زر الشريط الجانبي: أيقونة بمربع فاتح والاسم تحتها، وشارة حمراء بعدد (أو نقطة حمراء)."""
+    def __init__(self, title, icon, color):
+        super().__init__(); self.title, self.icon_name, self.color = T(title), icon, color; self.badge = 0; self.dot = False; self.on = False; self.compact = False
+        self.setCursor(Qt.PointingHandCursor); self.setFixedSize(86, 76); self.setToolTip(self.title); self.setObjectName("railbtn")
+
+    def paintEvent(self, _):
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(3, 2, -3, -2)
+        hov = self.underMouse()
+        if self.on or hov:
+            path = QPainterPath(); path.addRoundedRect(r, 14, 14); p.fillPath(path, QColor("#FDF6E3" if self.on else "#EEF1F6"))
+        ic = QRectF(r.center().x() - 19, (r.center().y() - 17) if self.compact else r.y() + 4, 38, 34); ip = QPainterPath(); ip.addRoundedRect(ic, 11, 11)
+        if self.on:
+            g = QLinearGradient(ic.topLeft(), ic.bottomRight()); g.setColorAt(0, QColor("#F3D98A")); g.setColorAt(1, QColor("#D9B14F")); p.fillPath(ip, g)
+        else:
+            p.fillPath(ip, QColor("#E6EAF1"))
+        pm = design2.pix(self.icon_name, 20, "#3A2A05" if self.on else self.color, 2.0)
+        p.drawPixmap(QRectF(ic.center().x() - 10, ic.center().y() - 10, 20, 20), pm, QRectF(0, 0, pm.width(), pm.height()))
+        p.setPen(QColor("#8A6A12" if self.on else "#334155")); p.setFont(_f(10.5))
+        if not self.compact:
+            p.drawText(QRectF(r.x() - 1, ic.bottom() + 1, r.width() + 2, r.bottom() - ic.bottom() - 1), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
+        if self.badge or self.dot:
+            d = 17.0 if self.badge else 9.0; c = QPointF(ic.right() - 1 if self.layoutDirection() == Qt.LeftToRight else ic.left() + 1, ic.top() + 2)
+            p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(QColor("#E5484D")); p.drawEllipse(c, d / 2, d / 2)
+            if self.badge:
+                p.setPen(QColor("#FFFFFF")); p.setFont(_f(10)); p.drawText(QRectF(c.x() - d / 2, c.y() - d / 2, d, d), Qt.AlignCenter, str(min(99, self.badge)))
+        p.end()
+
+
+class QuickRail(QFrame):
+    """100.50.1 — الشريط الجانبي المعتمد: الخيارات الأساسية أيقونة تحت أيقونة على جنب البرنامج (أبيض/فضي)."""
+    activated = Signal(dict)
+    ITEMS = (("report:daily", "طلب تقرير", "report", "#1E3A8A"), ("page:employees", "الموظفين", "users", "#2563EB"),
+             ("act:new_emp", "موظف جديد", "useradd", "#16A34A"), ("page:liveboard", "الدوام المباشر", "live", "#059669"), ("-", "", "", ""),
+             ("page:leaves", "الإجازات", "leave", "#0F766E"), ("act:loan_req", "السلف", "bank", "#B8901F"), ("page:payroll", "الرواتب", "wallet", "#7C3AED"),
+             ("page:attsearch", "تصحيح بصمة", "edit", "#EA580C"), ("-", "", "", ""), ("act:pull", "سحب البصمات", "sync", "#0B1430"),
+             ("page:cameras", "الكاميرات", "camera", "#334155"), ("page:reports", "التقارير", "chart", "#1E3A8A"), ("act:customize", "تخصيص", "settings", "#64748B"))
+
+    def __init__(self, allowed=lambda action: True):
+        super().__init__(); self.setObjectName("quickrail"); self.btns = {}
+        self.setStyleSheet("QFrame#quickrail{background:#E6EAF1;border:1px solid #C9D2DF;border-radius:20px}"
+                           "QFrame#railsep{background:#C9D2DF;border:none}")
+        v = QVBoxLayout(self); v.setContentsMargins(6, 10, 6, 10); v.setSpacing(2)
+        for action, title, icon, color in self.ITEMS:
+            if action == "-":
+                sp = QFrame(); sp.setObjectName("railsep"); sp.setFixedHeight(1); v.addWidget(sp); continue
+            if not allowed(action):
+                continue
+            b = _RailBtn(title, icon, color); b.clicked.connect(lambda _=False, a=action: self.activated.emit({"action": a})); v.addWidget(b, 0, Qt.AlignHCenter)
+            self.btns[action] = b
+        v.addStretch(); self.setFixedWidth(98); self.setMinimumHeight(0)
+        self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Ignored)            # ما بيطوّل النافذة: بيتأقلم مع ارتفاع الشاشة
+
+    def resizeEvent(self, e):
+        """الأزرار بتصغر لما يقلّ الارتفاع (بلا أسماء، الاسم بالتلميح)، وآخرها بيختفي لو ما ضل مكان."""
+        super().resizeEvent(e); self.fit(self.height())
+
+    def fit(self, height):
+        bs = list(self.btns.values()); n = max(1, len(bs)); avail = height - 20 - 4 * 2 - n * 2
+        per = avail / n; h = int(max(44, min(76, per))); compact = per < 64
+        shown = n if per >= 44 else max(1, int(avail // 46))
+        key = (h, compact, shown)
+        if key == getattr(self, "_fit_key", None):
+            return
+        self._fit_key = key
+        for k, b in enumerate(bs):
+            b.compact = compact; b.setFixedSize(86, 46 if compact else h); b.setVisible(k < shown); b.update()
+
+    def set_counts(self, leaves=0, loans=0, dev_off=False):
+        for k, n in (("page:leaves", leaves), ("act:loan_req", loans)):
+            if k in self.btns:
+                self.btns[k].badge = int(n or 0); self.btns[k].update()
+        if "act:pull" in self.btns:
+            b = self.btns["act:pull"]; b.dot = bool(dev_off); b.setToolTip(b.title + ((" — " + T("في جهاز بصمة غير متصل")) if dev_off else "")); b.update()
+
+
 class HomeBody2(QWidget):
     """100.31.0 — جسم الرئيسية المعتمد: شريط التنبيهات، المداومون الآن + (نسبة الحضور، حضور الأسبوع)، ثم الصف السفلي.
     100.39.0: الترتيب والمقاسات والإظهار والبطاقات المضافة من تخطيط المستخدم (uiprefs) — يُطبَّق بـ apply_prefs."""
@@ -1743,13 +1958,18 @@ class HomeBody2(QWidget):
         super().__init__(); v = self.v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(14)
         from .homeboard import ShortcutBar                     # 100.41.0: أيقونات الاختصار (مخفية حتى يضيف المستخدم أيقونة)
         self.shortcuts = ShortcutBar(); v.addWidget(self.shortcuts); self.win = None
-        self.devices = DevicesCard(); self.strip = AlertStrip(self.devices); v.addWidget(self.strip)
+        self.devices = DevicesCard(); self.strip = AlertStrip(self.devices)
         mid = self.mid = QHBoxLayout(); mid.setSpacing(14)
         self.duty = DutyShow(); mid.addWidget(self.duty, 1)
         col = self.col = QVBoxLayout(); col.setSpacing(14); self.ratio = RatioCard(); self.week = WeekCard(); self.phones = PhonesCard(logo)
         col.addWidget(self.ratio, 0); col.addWidget(self.week, 1)                # 100.31.2: مطابق للصورة المعتمدة (حضور الأسبوع)
         side = self.side = QWidget(); side.setLayout(col); side.setMinimumWidth(320); side.setMaximumWidth(400); mid.addWidget(side, 0)
         v.addLayout(mid, 1)
+        # 100.50.1 — التصميم المعتمد: «المداومون الآن» بعرض الشاشة، وتحته صف واحد: نسبة الحضور والأسبوع، الطلبات، الغياب،
+        # البصمات الناقصة، العطل القادمة (أجهزة البصمة صارت نقطة على «سحب البصمات» بالشريط الجانبي).
+        self.attweek = AttWeekMini(); self.holidays = HolidayMini(); self.holidays.open_section.connect(self.open_section.emit)
+        self.strip.layout().insertWidget(0, self.attweek, 1); self.strip.layout().addWidget(self.holidays, 1)
+        v.addWidget(self.strip)
         bot = self.bot = QHBoxLayout(); bot.setSpacing(14)
         self.docs = DocsCard(); self.overtime = OvertimeCard(); self.coverage = CoverageCard(); self.quick = QuickCard()
         self.secline = QLabel(""); self.secline.setObjectName("cardmuted"); self.secline.setWordWrap(True); self.quick.body.addWidget(self.secline)
@@ -1952,7 +2172,28 @@ class HomeBody2(QWidget):
             b.setMinimumHeight(88 if big else 58); b.layout().setContentsMargins(6, 10 if big else 4, 6, 8 if big else 4); b.layout().setSpacing(6 if big else 2)
         for il in getattr(self.quick, "icons", []):
             il.setPixmap(_grad_tile(il._spec[0], 44 if big else 28, il._spec[1], il._spec[2]))
-        self._enforce()
+        self._enforce(); self._v5(avail)
+
+    V5_ORDER = ("attweek", "requests", "absent", "missing", "holidays")
+
+    def _v5(self, avail):
+        """100.50.1: يثبّت التصميم المعتمد فوق أي تخطيط قديم: بلا عمود جانبي وبلا الصف السفلي القديم، والصف التحتاني
+        خمس بطاقات بسطر واحد تحت «المداومون الآن»."""
+        self.side.setVisible(False)
+        customs = {id(w): cid for cid, w in self.custom.items()}
+        for w in list(self.bottom) + [self.devices, self.strip.backup]:
+            # بطاقات المستخدم المخصّصة تبقى ظاهرة بالصف التحتاني (إلا إذا أخفاها هو)
+            keep = id(w) in customs and customs[id(w)] not in self.hidden
+            w.setVisible(keep)
+        lay = self.strip.layout(); ws = {"attweek": self.attweek, "requests": self.strip.requests, "absent": self.strip.absent,
+                                         "missing": self.strip.missing, "holidays": self.holidays}
+        for k in self.V5_ORDER:
+            lay.removeWidget(ws[k]); lay.addWidget(ws[k], 1)
+            ws[k].setVisible(k not in self.hidden or k in ("attweek", "holidays"))
+        for c in (self.strip.missing, self.strip.requests, self.strip.absent, self.holidays):
+            c.max_rows = 1 if avail < 1000 else 2; c.subline.setVisible(False); c.setMinimumHeight(118); c.setMaximumHeight(150 if avail < 1000 else 170)
+        self.attweek.setMinimumHeight(118); self.attweek.setMaximumHeight(150 if avail < 1000 else 170)
+        self.strip.setVisible(avail >= 430)
 
     def fill_all(self, feed, items, pending, can=lambda k: True, health=()):
         items = list(items or []); self._data = (feed, items)
@@ -1962,6 +2203,7 @@ class HomeBody2(QWidget):
         from .. import homeboards
         self.shortcuts.set_counts(homeboards.badge_counts(feed, items))
         self.duty.fill(items); self.ratio.fill(items); self.week.fill(feed.get("week")); self.pending.fill(pending, can)
+        self.attweek.fill(items, feed.get("week")); self.holidays.fill(getattr(self.win, "repo", None))
         self.security.fill(feed.get("security")); self.security.set_health(list(health or []))
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
         self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.lv = FP.of(getattr(self.win, "repo", None)); self.overtime.fill(items); self.coverage.fill(items)
