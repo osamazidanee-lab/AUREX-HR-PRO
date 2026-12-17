@@ -6,12 +6,12 @@
 • وضعين نهاري وليلي بألوان البرنامج، وبتتبدّل مع وضع البرنامج وهي مفتوحة.
 • اختيارات كل مستخدم بتنحفظ تلقائياً (empexport.load_cfg / save_cfg)."""
 import copy
-from datetime import date, datetime
+from datetime import datetime
 
 from PySide6.QtCore import QDate, QPointF, QRectF, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (QAbstractButton, QComboBox, QDateEdit, QDialog, QFileDialog, QFrame, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
-                               QLineEdit, QMenu, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget)
+                               QLineEdit, QMenu, QPushButton, QScrollArea, QVBoxLayout, QWidget)
 
 from .. import empexport as X
 from . import empdoc

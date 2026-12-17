@@ -820,12 +820,31 @@ class Repo:
     def delete_contract(self, cid):
         self.db.x("DELETE FROM contracts WHERE id=?", (cid,))
 
+    PUNCH_COLS = "id,device_id,code,ts,status,punch,source"
+
+    def punch_src(self, start, alias=""):
+        """100.51.0: مصدر البصمات لمدى يبدأ من start: الجدول الأساسي، أو (لو المدى بيرجع لقبل حد الأرشفة) الجدول
+        الأساسي + الأرشيف معاً — فكشوف وتقارير الأشهر المؤرشفة بتطلع عادي بلا «إرجاع الأرشيف».
+        الأيام العادية (الشهر الحالي) ما بتلمس الأرشيف أبداً فبتضل بنفس السرعة."""
+        plain = "punches" + (" " + alias if alias else "")
+        cut = self.setting("archive_cut", "") or ""
+        if not cut or str(start or "") >= cut:
+            return plain
+        if not self.__dict__.get("_arch_ok"):          # جدول الأرشيف موجود فعلاً؟ (مرة وحدة لكل تشغيل)
+            try:
+                self.db.q("SELECT id FROM punches_archive WHERE 1=0")
+                self._arch_ok = True
+            except Exception:
+                return plain
+        return "(SELECT %s FROM punches UNION ALL SELECT %s FROM punches_archive) %s" % (self.PUNCH_COLS, self.PUNCH_COLS, alias or "pu")
+
     def punches(self, start, end_excl):
-        return self.db.q("SELECT code,ts,device_id,source FROM punches WHERE ts>=? AND ts<? ORDER BY ts", (start, end_excl))
+        return self.db.q("SELECT code,ts,device_id,source FROM %s WHERE ts>=? AND ts<? ORDER BY ts" % self.punch_src(start), (start, end_excl))
 
     def punches_of(self, code, start, end_excl):
         """بصمات موظف واحد بمدى زمني (نفس أعمدة وترتيب punches) — تستعمل فهرس (code, ts)."""
-        return self.db.q("SELECT code,ts,device_id,source FROM punches WHERE code=? AND ts>=? AND ts<? ORDER BY ts", (str(code), start, end_excl))
+        return self.db.q("SELECT code,ts,device_id,source FROM %s WHERE code=? AND ts>=? AND ts<? ORDER BY ts" % self.punch_src(start),
+                         (str(code), start, end_excl))
 
     def recent_punches(self, n=12):
         # الحدّ داخل الاستعلام نفسه: تحميل جدول البصمات كاملاً كان يبطّئ لوحة التحكم مع تراكم السنين
@@ -840,8 +859,8 @@ class Repo:
         أولاً، بحد أقصى limit. emp_id قد تكون رقماً مفرداً أو قائمة/مجموعة معرّفات (لتقرير عدة موظفين
         محدَّدين معاً — طلب المستخدم: اختيار موظفين محدَّدين بدل موظف واحد أو الكل)."""
         sql = ("SELECT p.id,p.ts,p.punch,p.code,p.device_id,p.source,d.name AS device_name,e.id AS emp_id,e.name_ar,e.name_en,dep.name_ar AS dept_name "
-               "FROM punches p LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
-               "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?")
+               "FROM %s LEFT JOIN devices d ON d.id=p.device_id LEFT JOIN employees e ON e.code=p.code "
+               "LEFT JOIN departments dep ON dep.id=e.dept_id WHERE p.ts>=? AND p.ts<?" % self.punch_src(start, "p"))
         params = [start, end_excl]
         if emp_id is not None:
             ids = list(emp_id) if isinstance(emp_id, (list, tuple, set)) else [emp_id]

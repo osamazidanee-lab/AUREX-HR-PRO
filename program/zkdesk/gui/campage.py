@@ -8,8 +8,7 @@ import time
 
 from PySide6.QtCore import QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import QColor, QImage, QPainter, QPainterPath, QPixmap
-from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QScrollArea,
-                               QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton, QSizePolicy, QSpinBox, QVBoxLayout, QWidget)
 
 from .. import cameras as C
 from ..i18n import T
@@ -454,7 +453,6 @@ class CamerasPage(Page):
         if self._scanning or not C.is_admin(self.user):
             return
         from .. import camfind
-        global _FOUND
         if not force and _FOUND is not None and time.monotonic() - _FOUND[0] < 300:
             self.found = _FOUND[1]; self._searched = True; return self._paint_found()
         self._scanning = True; self.found_n.setText(T("جاري البحث…")); self.b_scan.setEnabled(False)

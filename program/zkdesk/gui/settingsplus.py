@@ -248,5 +248,6 @@ class ContactUsPage(pages.Page):
         for t_, fn in (("نسخ", lambda: QApplication.clipboard().setText(CONTACT_MAIL)), ("إرسال", lambda: QDesktopServices.openUrl(QUrl("mailto:" + CONTACT_MAIL)))):
             mh.addWidget(pages.btn(t_, fn))
         w.addWidget(mail)
-        foot = QLabel("Osama Zidan IT & Communication Technology")   # 100.39.1: كانت «&amp;» بتطلع حرفياً (النص عادي مش HTML); foot.setAlignment(Qt.AlignCenter); foot.setStyleSheet("color:#94A3B8;background:transparent"); w.addWidget(foot)
+        # 100.39.1: كانت «&amp;» بتطلع حرفياً (النص عادي مش HTML). 100.51.0: التعليق كان بالع باقي السطر فالتذييل ما كان ينضاف
+        foot = QLabel("Osama Zidan IT & Communication Technology"); foot.setAlignment(Qt.AlignCenter); foot.setStyleSheet("color:#94A3B8;background:transparent"); w.addWidget(foot)
         self.v.addWidget(wrap, 0, Qt.AlignHCenter); self.v.addStretch()

@@ -115,7 +115,7 @@ def test_attweek_and_holidays_cards():
 def test_version_and_notes():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     from zkdesk.gui import app
-    assert app.VERSION == "100.50.1"
     notes = open(os.path.join(root, "RELEASE_NOTES.txt"), encoding="utf-8").read()
-    assert notes.startswith("إصدار 100.50.1") and "المداومون الآن" in notes
-    assert '#define AppVer "100.50.1"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
+    if app.VERSION == "100.50.1":                       # 100.51.0: الملاحظات للإصدار الحالي بس (الفحص صار بـ test_v100510_perf)
+        assert notes.startswith("إصدار 100.50.1") and "المداومون الآن" in notes
+    assert '#define AppVer "%s"' % app.VERSION in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()

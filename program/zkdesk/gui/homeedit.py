@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QFrame, QGridLayout, QHBoxLayout, QInputDialog, Q
 from .. import homeboards, homecustom, homewidgets, perms, uiprefs
 from ..i18n import T
 from . import design2, pages, theme
-from .homeboard import NAVY, ShortcutDialog, ShortcutTile, _font
+from .homeboard import NAVY, ShortcutDialog, ShortcutTile
 
 MIME = "application/x-aurex-widget"
 BLUE = "#3B82F6"
@@ -227,8 +227,7 @@ def _gallery_qss():
             "QPushButton#galchip{background:%(soft)s;color:%(ink)s;border:none;border-radius:13px;padding:5px 12px;font-weight:800;font-size:12.5px}"
             "QPushButton#galchip:checked{background:#141B3A;color:#F3D98B}"
             "QLineEdit#galsearch{border:1.5px solid %(line)s;border-radius:14px;padding:8px 12px;font-size:13px;background:%(bg)s;color:%(ink)s}") % {
-        "bg": bg, "ink": ink, "mute": mute, "line": line, "soft": soft, "blue": BLUE, "tag": "#34D399" if dk else "#047857",
-        "side": "right" if theme_rtl() else "left"}
+        "bg": bg, "ink": ink, "mute": mute, "line": line, "soft": soft, "blue": BLUE, "tag": "#34D399" if dk else "#047857"}
 
 
 def theme_rtl():

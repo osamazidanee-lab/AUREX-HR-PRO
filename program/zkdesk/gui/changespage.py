@@ -12,7 +12,7 @@ from datetime import date, timedelta
 from PySide6.QtCore import QDate, QDateTime, QRectF, Qt, QTimer
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QCompleter, QDateEdit, QDateTimeEdit, QDialog, QDialogButtonBox, QFormLayout,
-                               QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QStyledItemDelegate,
+                               QHBoxLayout, QHeaderView, QLabel, QLineEdit, QStyledItemDelegate,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import changelog

@@ -324,6 +324,21 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     if mem:
         st = OK if mem < 900 else WARN
         res.append(_item("memory", "البرنامج", "استهلاك الذاكرة", st, "%.0f MB" % mem, "cache" if st != OK else ""))
+    # 100.51.0: المعالج + زمن الفتح + مسجّل العمليات البطيئة
+    from . import perf
+    cpu = perf.cpu_percent()
+    if cpu is not None:
+        st = OK if cpu < 35 else (WARN if cpu < 75 else BAD)
+        res.append(_item("cpu", "البرنامج", "استهلاك المعالج", st, "%.0f%% من قدرة الجهاز%s" % (
+            cpu, "" if st == OK else " — في عملية ثقيلة شغّالة الآن (سحب، تقرير كبير، صيانة)")))
+    try:
+        su = perf.startup_item(repo)
+    except Exception:
+        su = None
+    if su:
+        res.append(_item("startup", "البرنامج", "سرعة فتح البرنامج", su[0], su[1]))
+    st, det = perf.health_item()
+    res.append(_item("slow_ops", "البرنامج", "العمليات البطيئة", st, det))
     res.append(_item("cache", "البرنامج", "الذاكرة المؤقتة للبرنامج", INFO, "تفريغها يخفف البرنامج بعد الاستعمال الطويل", "cache"))
     return res
 
@@ -441,10 +456,12 @@ def archive_punches(db, before, dest_db=None):
             else:
                 cur.execute("CREATE TABLE IF NOT EXISTS punches_archive AS SELECT %s FROM punches WHERE 0" % ARCH_COLS)
             # 100.39.1: فهرس للتحقق السريع وقت السحب (add_punches) ومنع النسخ المكرر للأرشيف
-            if db.kind == "mssql":
-                cur.execute("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='ix_parch_dev_ts') CREATE INDEX ix_parch_dev_ts ON punches_archive(device_id, ts)")
-            else:
-                cur.execute("CREATE INDEX IF NOT EXISTS ix_parch_dev_ts ON punches_archive(device_id, ts)")
+            # 100.51.0: + فهرسين لقراءة كشوف الأشهر المؤرشفة مباشرة (Repo.punch_src) بنفس سرعة الجدول الأساسي
+            for ix, cols in (("ix_parch_dev_ts", "device_id, ts"), ("ix_parch_ts", "ts"), ("ix_parch_code_ts", "code, ts")):
+                if db.kind == "mssql":
+                    cur.execute("IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE name='%s') CREATE INDEX %s ON punches_archive(%s)" % (ix, ix, cols))
+                else:
+                    cur.execute("CREATE INDEX IF NOT EXISTS %s ON punches_archive(%s)" % (ix, cols))
             cur.execute("INSERT INTO punches_archive(%s) SELECT %s FROM punches WHERE ts<?" % (ARCH_COLS, ARCH_COLS), (cut,))
             if ident:
                 cur.execute("SET IDENTITY_INSERT punches_archive OFF")
@@ -468,6 +485,45 @@ def archive_punches(db, before, dest_db=None):
                     pass
             raise
     return max(0, n or 0)
+
+
+AUTO_ARCHIVE_MONTHS = 24          # 100.51.0: الافتراضي — البصمات الأقدم من سنتين بتنتقل للأرشيف تلقائياً (0 = متوقف)
+MIN_ARCHIVE_MONTHS = 13           # أقل حد مسموح: ما منلمس السنة الحالية ولا الشهر اللي قبلها (رواتب مفتوحة، تصحيحات)
+
+
+def archive_months(get):
+    try:
+        v = int(float(get("auto_archive_months", str(AUTO_ARCHIVE_MONTHS)) or AUTO_ARCHIVE_MONTHS))
+    except ValueError:
+        v = AUTO_ARCHIVE_MONTHS
+    return 0 if v <= 0 else max(MIN_ARCHIVE_MONTHS, v)
+
+
+def archive_cut_for(today, months):
+    """أول يوم بالشهر اللي قبل months شهر — أرشفة بأشهر كاملة (ما في كشف شهر بينقسم نصّين)."""
+    y, m = today.year, today.month - months
+    while m <= 0:
+        m += 12; y -= 1
+    return "%04d-%02d-01" % (y, m)
+
+
+def auto_archive(repo, now=None):
+    """100.51.0: الأرشفة التلقائية — مرة بالشهر من الصيانة الليلية. البصمات ما بتنحذف: بتنتقل لجدول الأرشيف،
+    والكشوف والتقارير القديمة بتقرأها من هناك تلقائياً. يرجع (عدد المؤرشف، حد الأرشفة) أو None لو مش وقتها."""
+    now = now or datetime.now()
+    get = lambda k, d="": repo.setting(k, d)
+    months = archive_months(get)
+    if not months:
+        return None
+    stamp = now.strftime("%Y-%m")
+    if (get("archive_auto_last", "") or "") == stamp:
+        return None
+    cut = archive_cut_for(now.date(), months)
+    old = (repo.db.one("SELECT COUNT(*) AS n FROM punches WHERE ts<?", (cut + " 00:00:00",)) or {}).get("n") or 0
+    n = archive_punches(repo.db, cut) if old else 0
+    repo.set_setting("archive_auto_last", stamp)
+    repo.__dict__.pop("_cfg", None)                  # حد الأرشفة الجديد يبان فوراً للسحب والكشوف
+    return n, cut
 
 
 def repair(repo, keys, backup_fn=None):
