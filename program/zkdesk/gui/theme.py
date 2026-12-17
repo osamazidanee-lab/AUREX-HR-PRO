@@ -576,7 +576,7 @@ ROYAL_QSS = """
 QMainWindow, QDialog { background: #EEF0F6; }
 QFrame#navheader { background: rgba(255,255,255,0.82); border: 1px solid #E5E7F0; border-radius: 20px; }
 QFrame#brandstrip { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.45 #1B2A5E, stop:.8 #B8901F, stop:1 #D4AF37); border-radius: 3px; }
-QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #B8901F); border: none; border-radius: 22px; }
+QFrame#pagehead { background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #8F6D14); border: none; border-radius: 22px; }
 QFrame#navrow QToolButton#navtab:checked { color: #ffffff; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #0B1430, stop:.6 #1B2A5E, stop:1 #B8901F); border-color: #1B2A5E; }
 QPushButton#seg:checked { background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #1B2A5E, stop:1 #B8901F); color: #FFFFFF; border: 1px solid #1B2A5E; }
 QDialog#statusdlg QFrame#statushead { border-radius: 16px; }
