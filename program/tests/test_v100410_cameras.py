@@ -587,4 +587,5 @@ def test_release_notes_top_section_has_cameras():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     notes = open(os.path.join(root, "RELEASE_NOTES.txt"), encoding="utf-8").read()
     top = re.split(r"\n(?=إصدار )", notes)[0]                                                    # القسم الأعلى بس (الإصدار الحالي)
-    assert "كاميرات الأقسام (IP)" in top and "ما في تسجيل ولا حفظ" in top
+    if top.startswith("إصدار 100.43.0"):                                                          # 100.43.1: الملاحظات للإصدار الحالي بس
+        assert "كاميرات الأقسام (IP)" in top and "ما في تسجيل ولا حفظ" in top

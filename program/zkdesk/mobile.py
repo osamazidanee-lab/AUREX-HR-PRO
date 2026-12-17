@@ -20,6 +20,8 @@ from . import fieldperms
 
 API = "/api/v1"
 CODE_TTL, PAIR_TTL, SKEW = 300, 180, 120
+DELIVER_TTL = 120          # 100.43.1: نتيجة الموافقة/الرفض بتضل تنسلّم للجوال دقيقتين (لو ضاع الرد الأول ما بيضيع الربط)
+CLOCK_MAX = 7 * 86400      # 100.43.1: أكبر فرق ساعة بين الجوال والكمبيوتر منتعلّمه (أسبوع)
 MAX_BODY = 64 * 1024
 PRUNE_EVERY, PRUNE_MAX, PAIR_IPB_MAX = 60, 20000, 4096   # 100.37.1: تنظيف قواميس العناوين بالذاكرة
 GZIP_MIN = 700                       # 100.36.0: ضغط الردود الأكبر من هذا الحجم
@@ -612,6 +614,37 @@ class State:
         self.repo.audit("mobile", "إلغاء ربط جوال حضور: %s" % devs[did]["name"])
         return True
 
+    def _clock(self, kind, did, d, ts):
+        """100.43.1: ساعة الجوال غلط (مش تلقائية، أو منطقة زمنية غلط) كانت تخلّي كل طلب موقّع ينرفض «غير مصرّح» — الكمبيوتر وافق
+        والجوال ما بيشتغل، وبعد 8 رفضات عنوانه بينحظر ربع ساعة. التوقيع هون صحيح أصلاً (بسرّ الجهاز نفسه)، فمنتعلّم فرق ساعة هالجهاز
+        مرة وحدة (لحد أسبوع) ومنقيس عليه — والحماية من إعادة الإرسال (nonce + نافذة SKEW) بتضل متل ما هي. إذا الساعة رجعت مضبوطة
+        بينمسح الفرق. التعلّم بأول طلب بعد الربط بس (قبل أي «آخر ظهور») — جهاز شغّال وساعته مضبوطة ما بيقبل طلب قديم. يرجع الطابع الزمني بعد التصحيح أو يرفض 401."""
+        now = self.now()
+        if abs(now - ts) <= SKEW:
+            if d.get("clk"):
+                self._set_clk(kind, did, 0)
+            return ts
+        off = int(d.get("clk") or 0)
+        if off and abs(now - (ts + off)) <= SKEW:
+            return ts + off
+        if not off and not d.get("last_seen") and abs(now - ts) <= CLOCK_MAX:     # أول طلب بعد الربط بس (مش إعادة إرسال قديم لجهاز شغّال)
+            self._set_clk(kind, did, int(now - ts))
+            return now
+        raise ApiError(401, "غير مصرّح — ساعة الجوال مختلفة عن الكمبيوتر، اضبط الوقت تلقائياً")
+
+    def _set_clk(self, kind, did, off):
+        from .repo import SHARED_LOCK
+        load, save = (self.emp_devices, self._save_emp) if kind == "emp" else (self.devices, self._save)
+        with self.lock, SHARED_LOCK:
+            devs = load(); d = devs.get(did)
+            if not d or not d.get("active"):
+                return
+            if off:
+                d["clk"] = off
+            else:
+                d.pop("clk", None)
+            save(devs)
+
     def verify_emp(self, method, path, headers, body, ip):
         """نفس آلية verify() (توقيع HMAC + طابع زمني + nonce لمرة واحدة) لكن لجوالات الموظفين
         (X-EmpDevice بدل X-Device، سرّ medev_ بدل mdev_)."""
@@ -624,10 +657,11 @@ class State:
         if d and not d.get("active"):
             raise ApiError(410, UNLINKED_MSG)
         secret = self.repo.secret("medev_" + did) if d and d.get("active") else ""
-        if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
+        if not secret or len(nonce) < 8 or not sig:
             self.fail(ip, "unsigned"); raise ApiError(401, "غير مصرّح")
         if not ceq(sig, sign(secret, method, path, ts, nonce, body)):     # 100.37.1: كبايتات (رأس بحرف غير ASCII كان 500)
             self.fail(ip, "sig"); raise ApiError(401, "توقيع غير صحيح")
+        ts = self._clock("emp", did, d, ts)
         with self.lock:
             t = self.now()
             for k in [k for k, v in self.nonces.items() if v < t]:
@@ -767,7 +801,7 @@ class State:
             if p.get("exp", 0) < self.now():                             # 100.37.1: الطلب صالح 3 دقائق (PAIR_TTL) — لا موافقة بعدها
                 self.pending.pop(pid, None); return False
             if not ok:
-                p["status"] = "rejected"; return True
+                p.update(status="rejected", exp=self.now() + DELIVER_TTL); return True
             if perms is None:
                 use = dflt["perms"]
             else:
@@ -779,7 +813,7 @@ class State:
             if dflt["depts"]:
                 devs[did]["depts"] = dflt["depts"]
             self._save(devs); self.repo.set_secret("mdev_" + did, secret)
-            p.update(status="approved", device_id=did, secret=secret)
+            p.update(status="approved", device_id=did, secret=secret, exp=self.now() + DELIVER_TTL)     # 100.43.1: مهلة تسليم جديدة بعد الموافقة
         self.repo.audit("mobile", "تمت الموافقة على ربط جوال: %s" % p["name"])
         self.shield.log("link", p["ip"], "ربط جوال مدير: %s %s" % (p["name"], ("— " + p.get("user", "")) if p.get("user") else ""), "رُبط", "كل الطبقات صحيحة + موافقة المالك", by="المالك")
         return True
@@ -789,12 +823,14 @@ class State:
             p = self.pending.get(pid)
             if not p or not ceq(p["poll"], poll or ""):              # 100.37.1: كبايتات
                 raise ApiError(404, "طلب غير موجود أو انتهى")
-            if p["status"] == "pending" and p.get("exp", 0) < self.now():     # 100.37.1: انتهت مهلة الطلب بلا قرار
+            if p.get("exp", 0) < self.now():                            # 100.37.1: انتهت المهلة (100.43.1: ومهلة التسليم بعد القرار)
                 self.pending.pop(pid, None); raise ApiError(404, "طلب غير موجود أو انتهى")
+            # 100.43.1: كان يُسلَّم مرة وحدة وينمسح — لو ضاع الرد بالطريق (واي فاي ضعيف، تبديل شبكة) الكمبيوتر بيقول «مربوط» والجوال
+            # ما استلم شي. هلق نفس الجواب بيتسلّم لكل سؤال بنفس رمز الانتظار السري لحتى تخلص مهلة التسليم (دقيقتين).
             if p["status"] == "approved":
-                self.pending.pop(pid); return {"status": "approved", "device_id": p["device_id"], "secret": p["secret"]}     # يُسلَّم مرة واحدة
+                return {"status": "approved", "device_id": p["device_id"], "secret": p["secret"]}
             if p["status"] == "rejected":
-                self.pending.pop(pid); return {"status": "rejected"}
+                return {"status": "rejected"}
             return {"status": "pending"}
 
     # ---------- جدار الحماية
@@ -883,10 +919,11 @@ class State:
         if d and not d.get("active"):                                # 100.17.1: جوال أُلغي ربطه — رسالة واضحة بلا احتساب محاولة فاشلة
             raise ApiError(410, UNLINKED_MSG)
         secret = self.repo.secret("mdev_" + did) if d and d.get("active") else ""
-        if not secret or abs(self.now() - ts) > SKEW or len(nonce) < 8 or not sig:
+        if not secret or len(nonce) < 8 or not sig:
             self.fail(ip, "unsigned"); raise ApiError(401, "غير مصرّح")
         if not ceq(sig, sign(secret, method, path, ts, nonce, body)):     # 100.37.1: كبايتات (رأس بحرف غير ASCII كان 500)
             self.fail(ip, "sig"); raise ApiError(401, "توقيع غير صحيح")
+        ts = self._clock("mgr", did, d, ts)
         with self.lock:
             t = self.now()
             for k in [k for k, v in self.nonces.items() if v < t]:
@@ -2691,9 +2728,17 @@ class _Srv(ThreadingHTTPServer):
     """100.29.2 (أمان): حد للاتصالات المتزامنة (للعنوان الواحد وللكل) حتى لا يستهلك اتصال بطيء متعمّد (slowloris)
     خيوط البرنامج وذاكرته بلا حد. 100.36.0: الجوال يُبقي اتصالاً واحداً مفتوحاً (keep-alive) ويغلقه الخادم بعد 10 ثوانٍ خمول."""
     daemon_threads = True
+    # 100.43.1: على ويندوز SO_REUSEADDR بيخلّي برنامجين (الواجهة وخدمة السيرفر بالخلفية) يفتحوا نفس المنفذ 8787 سوا — طلب الربط
+    # بيوصل لواحد وسؤال «وافق؟» بيوصل للتاني، فالجوال ما بيعرف إنه انربط. هلق المنفذ حصري: التاني بيفشل وبيقول المنفذ مشغول.
+    allow_reuse_address = os.name != "nt"
     max_conns, max_per_ip = 400, 64                                    # 100.36.0: اتصالات دائمة/انتظار لكل جوال
     # 100.39.1: كان 16 لكل عنوان — مكتب فيه 40 جوال ورا راوتر واحد (NAT) ما كانوا يقدروا يتصلوا كلهم الساعة 8. هلق 64، والاتصال
     # البطيء المتعمّد صار إله مهلة كلية (REQ_DEADLINE) فما بيقدر يحجز خيط للأبد.
+
+    def server_bind(self):
+        if os.name == "nt":
+            self.socket.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
+        super().server_bind()
 
     def __init__(self, *a, **kw):
         self._cl = threading.Lock(); self._active = {}; self._total = 0
