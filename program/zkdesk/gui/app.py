@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.43.1"
+VERSION = "100.50.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -714,6 +714,44 @@ class FlowLayout(QLayout):
         return y + line_h - rect.y() + m.bottom()
 
 
+class _CenterClock(_QObject):
+    """100.50.1: يحط كبسولة الساعة بنص الشريط العلوي بالضبط؛ لو المكان بالنص مش فاضي بتنزاح لأقرب مكان فاضي."""
+    def __init__(self, bar, clock, slot, lay):
+        super().__init__(bar); self.bar, self.clock, self.slot, self.lay = bar, clock, slot, lay
+        bar.installEventFilter(self); clock.installEventFilter(self); QTimer.singleShot(0, self.place)
+
+    def eventFilter(self, obj, e):
+        if e.type() in (QEvent.Resize, QEvent.Show, QEvent.LayoutRequest):
+            QTimer.singleShot(0, self.place)
+        return False
+
+    def place(self):
+        try:
+            c, b, slot = self.clock, self.bar, self.slot
+            c.adjustSize(); sz = c.sizeHint(); c.resize(sz)
+            if slot.size() != sz:
+                slot.setFixedSize(sz)
+            sg = slot.geometry(); top = slot.mapTo(b, slot.rect().topLeft())
+            lo, hi = 0, b.width()
+            for k in range(self.lay.count()):
+                it = self.lay.itemAt(k); w = it.widget()
+                if w is slot or (w is None and it.layout() is None):
+                    continue
+                g = it.geometry()
+                if g.width() <= 0:
+                    continue
+                gx = (w.mapTo(b, w.rect().topLeft()).x() if w is not None else g.x() + (top.x() - sg.x()))
+                if gx + g.width() <= top.x():
+                    lo = max(lo, gx + g.width() + 10)
+                elif gx >= top.x() + sg.width():
+                    hi = min(hi, gx - 10)
+            x = (b.width() - sz.width()) // 2
+            x = max(lo, min(x, hi - sz.width())) if hi - lo >= sz.width() else top.x()
+            c.move(int(x), int(top.y() + (sg.height() - sz.height()) / 2)); c.raise_(); c.show()
+        except RuntimeError:
+            pass
+
+
 class MainWindow(QMainWindow):
     """شاشة رئيسية بأيقونات زجاجية فوق خلفية متحركة؛ كل قسم يفتح بخلفيته اللونية."""
     data_changed_sig = Signal()
@@ -883,7 +921,9 @@ class MainWindow(QMainWindow):
         # 100.33.0: جرس الإشعارات — بيضوي وعليه العدد لحد ما تشوفها، وصوت، وتذكير «بكرة مين إجازة»
         self.bell_btn = design2.HdrButton("bell", "#B8901F", T("الإشعارات")); self.bell_btn.setObjectName("bellbtn")
         lk, pw, card = self._account_buttons(bl)
-        bl.addWidget(self.clock); bl.addStretch()
+        # 100.50.1: الساعة بنص البرنامج بالضبط — مكانها بالسطر محجوز، والكبسولة نفسها بتتحرك لنص الشريط (وبتنزاح لو ما في مكان)
+        self.clock_slot = QWidget(); self.clock_slot.setFixedSize(self.clock.sizeHint()); bl.addWidget(self.clock_slot); bl.addStretch()
+        self.clock.setParent(self.bar); self._clock_center = _CenterClock(self.bar, self.clock, self.clock_slot, bl)
         grp = QFrame(); grp.setObjectName("hdrgroup"); gl = QHBoxLayout(grp); gl.setContentsMargins(5, 5, 5, 5); gl.setSpacing(5)
         for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
             gl.addWidget(b)
@@ -1845,6 +1885,7 @@ class MainWindow(QMainWindow):
         if self.can("reports"):
             # 100.14.0: شريط الحالات بنمط «Dock» الماك بالأعلى — أيقونات زجاجية فخمة والرقم كاملاً بجانب كل حالة،
             # وبنهايته (بعد فاصل) الزرّان السريعان كأيقونتين.
+            DockItem.LIGHT = True                                     # 100.50.1: شريط الأرقام بالرمادي الفضي، بالنص وأنحف
             self.dock = StatusDock()
             for key, title, hint, ic, col in self.STATUS:
                 tile = DockItem(key, T(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
@@ -1854,7 +1895,8 @@ class MainWindow(QMainWindow):
                                            ("best", "الأكثر التزاماً", "check", "#B45309", lambda: more.committed_dialog(self, self.repo).exec()),
                                            ("pdf", "تقرير اليوم", "print", "#1E3A8A", self._daily_pdf)):
                 a = DockItem(key, T(text), "", ic, col, action=True); a.clicked.connect(lambda _=False, f=fn: f()); self.dock.add(a)
-            v.addWidget(self.dock)
+            self.dock.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+            drow = QHBoxLayout(); drow.setContentsMargins(0, 0, 0, 0); drow.addStretch(1); drow.addWidget(self.dock, 0); drow.addStretch(1); v.addLayout(drow)
         # 100.28.0 — التصميم المعتمد رقم 1 (شكل D): شريط «تنبيهات ذكية» ثم أربع بطاقات (توقّع الغد، مناسبات اليوم،
         # مباشر من البوابات، مهامي اليوم). شبكة الأقسام القديمة أُزيلت من الرئيسية لأن كل الأقسام صارت بالشريط العائم بالأعلى.
         # 100.29.0 — مطابق للتصميم المعتمد (الصورة رقم 1): المناوبون الآن بعدّاد حي، نسبة الحضور، حضور الأسبوع، ثم بانتظار
@@ -1879,6 +1921,9 @@ class MainWindow(QMainWindow):
         self.home_scroll = sc; self.home_inner = inner
         # 100.41.0: لوحات أخرى (المالية، الدوام…) بنفس مكان الرئيسية، ومعرض الأدوات يظهر بجانبها أثناء التعديل
         page = QWidget(); box = self.home_page_box = QHBoxLayout(page); box.setContentsMargins(0, 0, 0, 0); box.setSpacing(12)
+        # 100.50.1: الشريط الجانبي للخيارات الأساسية (أيقونة تحت أيقونة) — كل زر بيمرّ على نفس فحص الصلاحيات تبع الاختصارات
+        self.home_rail = homecards.QuickRail(self._rail_allowed); self.home_rail.activated.connect(self.run_shortcut)
+        box.addWidget(self.home_rail, 0)
         self.home_stack = QStackedWidget(); self.home_stack.addWidget(sc); box.addWidget(self.home_stack, 1)
         self._board_views, self._home_editor = {}, None
         return page
@@ -1890,6 +1935,9 @@ class MainWindow(QMainWindow):
         ck = getattr(self, "clock", None)                         # 100.29.0: بالنوافذ الضيقة يختفي التاريخ من كبسولة الساعة
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
+            cc = getattr(self, "_clock_center", None)
+            if cc is not None:
+                cc.place()
         self._fit_home()
         if getattr(self, "_home_editor", None) is not None:
             self._home_editor.place()
@@ -2021,6 +2069,11 @@ class MainWindow(QMainWindow):
                 pend.insert(3, {"icon": "timer", "title": "تجاوزوا الساعات الشهرية", "sub": "مستحق لهم إضافي", "value": over, "target": "liveboard"})
             hb.fill_all(feed, items, pend, can, getattr(self, "_health_alerts", []))
             hb.duty.set_cameras(cams)
+            rail = getattr(self, "home_rail", None)                       # 100.50.1: شارات الشريط الجانبي
+            if rail is not None:
+                cnt = {r.get("target"): int(r.get("value") or 0) for r in pend if r.get("target") in ("leaves", "loans") and not r.get("chip")}
+                devs = (feed.get("devices") or {}).get("devices") or []
+                rail.set_counts(cnt.get("leaves", 0), cnt.get("loans", 0), any(not d.get("online") for d in devs))
             self._feed_boards()
         user = self.user if hasattr(self.user, "get") else {}
 
@@ -2050,6 +2103,16 @@ class MainWindow(QMainWindow):
             self.data_changed()
         pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
 
+    def _rail_allowed(self, action):
+        """100.50.1: زر الشريط الجانبي بيظهر بس لمين عنده صلاحيته (نفس قواعد run_shortcut)."""
+        kind, _, k = str(action).partition(":")
+        if kind == "page":
+            return k in SECTIONS and self.can_sec(k)
+        if kind == "report":
+            return self.can("reports")
+        need = self.SC_OPS_PERM.get(k)
+        return not need or all(self.can(x) if "." in x else self.can_sec(x) for x in need)
+
     def _quick_action(self, key):
         if key == "new_emp":
             if self.can_sec("employees"):
@@ -2065,6 +2128,9 @@ class MainWindow(QMainWindow):
         """فتح ما تشير إليه بطاقات الرئيسية (مع احترام الصلاحيات)."""
         if key == "loans" and self.can_sec("loans"):
             return self._loan_requests()
+        if key == "holidays" and self.can_sec("shifts"):              # 100.50.1: «التقويم» ببطاقة العطل القادمة
+            from .pages import HolidaysDialog
+            HolidaysDialog(self.repo).exec(); return self._refresh_alerts(force=True)
         if key in SECTIONS and self.can_sec(key):
             self.open(key)
 
