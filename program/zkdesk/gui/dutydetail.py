@@ -93,8 +93,10 @@ class EmpDutyDialog(QDialog):
         if self.item.get("state") == "in":
             st = T("مداوم الآن")
         c = QColor(sc)
+        # 100.43.0: النص بلون الحالة بس أفتح (الرأس كحلي غامق — الأحمر الصافي كان صعب ينقرا: تباين 3.4)
+        tc = QColor(int(c.red() + (255 - c.red()) * .45), int(c.green() + (255 - c.green()) * .45), int(c.blue() + (255 - c.blue()) * .45)).name()
         pill = QLabel("● " + st); pill.setStyleSheet("color:%s;background:rgba(%d,%d,%d,46);border:1px solid rgba(%d,%d,%d,110);border-radius:13px;padding:4px 12px;font-size:13px;font-weight:900"
-                                                    % (sc, c.red(), c.green(), c.blue(), c.red(), c.green(), c.blue()))
+                                                    % (tc, c.red(), c.green(), c.blue(), c.red(), c.green(), c.blue()))
         hh.addWidget(pill)
         x = QPushButton(); x.setObjectName("ddx"); x.setIcon(QIcon(design2.pix("x", 16, "#FFFFFF", 2.2)))
         x.setCursor(Qt.PointingHandCursor); x.setToolTip(T("إغلاق")); x.clicked.connect(self.reject); hh.addWidget(x)
