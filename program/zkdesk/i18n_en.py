@@ -5212,3 +5212,29 @@ for _l in _P10041_CAM.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.43.0: اكتشاف كاميرات الشبكة، ONVIF، ماركات أكثر
+_P10043_CAM = """
+XMeye / NetSurveillance (DVR صيني)|XMeye / NetSurveillance (Chinese DVR)
+ONVIF (تلقائي — أي كاميرا)|ONVIF (automatic — any camera)
+من الكاميرا نفسها (ONVIF) وقت «فحص الاتصال»|From the camera itself (ONVIF) during «Test connection»
+اكتب العنوان بلا منفذ — المنفذ إله خانة لحاله|Type the address without a port — the port has its own field
+كاميرا ONVIF: اعمل «فحص الاتصال» أول لحتى نجيب رابط البث من الكاميرا|ONVIF camera: run «Test connection» first so we can fetch the stream link from the camera
+اسم المستخدم أو كلمة السر انرفضوا قبل شوي — صلّحهم (أو استنى %d دقيقة) حتى ما تنقفل الكاميرا|The username or password was rejected a moment ago — fix them (or wait %d min) so the camera does not lock
+الكاميرا ما عطت أي بروفايل بث (ONVIF)|The camera returned no stream profile (ONVIF)
+الكاميرا ما عطت رابط بث (ONVIF)|The camera returned no stream link (ONVIF)
+رد ONVIF مش مفهوم (HTTP %s)|Unreadable ONVIF reply (HTTP %s)
+كاميرات لقيناها على الشبكة|Cameras found on the network
+بحث من جديد|Search again
+جاري البحث…|Searching…
+بيدوّر على كاميرات ONVIF وأي جهاز فاتح منفذ بث على نفس شبكة هالجهاز — بلا اسم مستخدم ولا كلمة سر. اكبس «ربط» وبتتعبّى الماركة والعنوان والمنافذ لحالها.|Looks for ONVIF cameras and any device with a stream port open on this computer's network — no username or password. Press «Link» and the brand, address and ports fill in by themselves.
+ما لقينا كاميرات على هالشبكة — تأكّد إن الكاميرا والجهاز على نفس الشبكة، أو اربطها بإيدك.|No cameras found on this network — make sure the camera and this computer are on the same network, or link it manually.
+مربوطة|Linked
+ربط|Link
+منافذ|Ports
+غيّرت العنوان أو اسم المستخدم — اكتب كلمة السر من جديد للفحص.|You changed the address or username — type the password again to test.
+"""
+for _l in _P10043_CAM.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)

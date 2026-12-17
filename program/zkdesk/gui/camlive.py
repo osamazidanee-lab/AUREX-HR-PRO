@@ -42,6 +42,36 @@ def multimedia_ok():
         return False
 
 
+# ---------------------------------------------------------------- 100.43.0: رفض كلمة السر عبر RTSP
+# Qt بيبعت للبرنامج «Could not open file» بس، وسبب الرفض (401 Unauthorized) بيطلع بسجل FFmpeg تبع Qt. منسمع لهالسجل
+# حتى نعرف إنه رفض دخول (ونوقف بلا محاولة تانية — Hikvision وDahua بيقفلوا الكاميرا بعد كم محاولة غلط).
+_FF_AUTH = {"t": 0.0}
+_HOOKED = [False, None]
+
+
+def _hook_qt_log():
+    if _HOOKED[0]:
+        return
+    try:
+        from PySide6.QtCore import qInstallMessageHandler
+    except Exception:
+        return
+
+    def handler(mode, ctx, msg):
+        m = str(msg or "")
+        if "401" in m and ("unauthor" in m.lower() or "authoriz" in m.lower()):
+            _FF_AUTH["t"] = time.monotonic()
+        prev = _HOOKED[1]
+        if prev is not None:
+            prev(mode, ctx, msg)
+        else:
+            try:
+                sys.stderr.write(m + "\n")
+            except Exception:
+                pass
+    _HOOKED[1] = qInstallMessageHandler(handler); _HOOKED[0] = True
+
+
 # ---------------------------------------------------------------- المصادر
 class RtspSource(QObject):
     """بث RTSP عبر QMediaPlayer → QVideoSink. بلا صوت، بلا تسجيل. stop() بيوقف وبيحرّر فوراً."""
@@ -55,6 +85,7 @@ class RtspSource(QObject):
 
     def start(self):
         from PySide6.QtMultimedia import QMediaPlayer, QVideoSink
+        _hook_qt_log(); self._t0 = time.monotonic()
         self.player = QMediaPlayer(self); self.sink = QVideoSink(self)
         self.player.setVideoSink(self.sink)
         try:                                                        # Qt 6.10+: بث مباشر بأقل تأخير وتخزين (نسخة 6.7 لويندوز سيرفر ما فيها)
@@ -85,6 +116,8 @@ class RtspSource(QObject):
 
     def _err(self, *a):
         msg = C.redact(str(a[-1] if a else ""))
+        if _FF_AUTH["t"] >= getattr(self, "_t0", 0.0) and not C.auth_failed(msg):          # السبب الحقيقي من سجل FFmpeg
+            msg = (msg + " — " if msg else "") + C.AUTH_ERR
         if not self._got:
             self._timer.stop(); self.failed.emit(msg or "RTSP")
 
@@ -141,17 +174,20 @@ class SnapshotSource(QObject):
             data, err = C.fetch_snapshot(self.cam, self._pw, timeout=4.0)
             if stop.is_set():
                 break
-            if data:
-                img = QImage.fromData(data)
-                if not img.isNull():
-                    self.errors = 0; self.frame.emit(img)
-                del data
-            else:
-                self.errors += 1
-                if C.auth_failed(err):                              # 401: وقف فوراً بلا إعادة (قفل الكاميرا بعد محاولات غلط)
-                    self.failed.emit(err); stop.set(); break
-                if self.errors in (1, 5):
-                    self.failed.emit(err or "HTTP")
+            try:                                                    # النافذة ممكن تكون انسكّرت بنفس اللحظة
+                if data:
+                    img = QImage.fromData(data)
+                    if not img.isNull():
+                        self.errors = 0; self.frame.emit(img)
+                    del data
+                else:
+                    self.errors += 1
+                    if C.auth_failed(err):                          # 401: وقف فوراً بلا إعادة (قفل الكاميرا بعد محاولات غلط)
+                        self.failed.emit(err); stop.set(); break
+                    if self.errors in (1, 5):
+                        self.failed.emit(err or "HTTP")
+            except RuntimeError:
+                break
             stop.wait(max(0.05, self.every - (time.monotonic() - t0)))
 
     def stop(self):
@@ -339,7 +375,7 @@ class LiveWindow(QWidget):
         from PySide6.QtGui import QIcon, QPixmap
         ok = (C._PROBE.get(c["id"]) or (0, None))[1]
         pm = QPixmap(20, 20); pm.fill(Qt.transparent); p = QPainter(pm); p.setRenderHint(QPainter.Antialiasing); p.setPen(Qt.NoPen)
-        p.setBrush(QColor("#22C55E" if ok else ("#94A3B8" if ok is False else "#22C55E"))); p.drawEllipse(QRectF(5, 5, 10, 10)); p.end()
+        p.setBrush(QColor("#22C55E" if ok else ("#94A3B8" if ok is False else "#E9C46A"))); p.drawEllipse(QRectF(5, 5, 10, 10)); p.end()
         return QIcon(pm)
 
     def cam(self, cid=None):
@@ -382,6 +418,9 @@ class LiveWindow(QWidget):
             except Exception:
                 pass
         pw = self._pw.get(c["id"], "")
+        left = C.auth_blocked(c, pw)
+        if left:                                                         # 100.43.0: انرفضت قبل شوي — ما منجرّب (قفل الكاميرا)
+            self.mode = ""; self.view.clear(T(C.AUTH_HELD) % max(1, (left + 59) // 60)); return
         url = C.rtsp_url(c, self.quality, pw)
         self.view.clear(T("جاري الاتصال بالكاميرا…"))
         if url and not FORCE_SNAPSHOT and multimedia_ok():
@@ -411,6 +450,9 @@ class LiveWindow(QWidget):
         if self.mode != "rtsp":
             return
         if C.auth_failed(why):                                       # 401: ولا محاولة زيادة (الكاميرا بتقفل العنوان)
+            c = self.cam()
+            if c is not None:
+                C.mark_bad_auth(c, self._pw.get(c["id"], ""))
             self.stop(); self.view.clear(T("اسم المستخدم أو كلمة السر غلط — صلّحهم من صفحة الكاميرات.")); return
         self._fallback(why)
 
