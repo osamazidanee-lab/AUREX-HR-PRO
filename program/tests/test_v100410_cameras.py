@@ -94,7 +94,7 @@ def test_snapshot_paths_per_brand():
     assert C.snapshot_url({"brand": "dahua", "ip": "1.2.3.4", "http_port": 8080, "channel": 1}) == "http://1.2.3.4:8080/cgi-bin/snapshot.cgi?channel=1"
     assert C.snapshot_url({"brand": "provision", "ip": "1.2.3.4", "http_port": 80, "channel": 1}) == ""          # ما في مسار معروف
     assert C.snapshot_url({"brand": "provision", "ip": "1.2.3.4", "http_port": 80, "channel": 1, "snap_path": "/GetSnapshot"}) == "http://1.2.3.4/GetSnapshot"
-    assert set(C.BRANDS) == {"hikvision", "dahua", "provision", "generic"}
+    assert {"hikvision", "dahua", "provision", "generic", "onvif"} <= set(C.BRANDS)          # 100.43.0: ماركات أكثر + ONVIF
 
 
 def test_validation():
@@ -255,7 +255,8 @@ def test_wrong_password_stops_on_first_401(fake_hik):
     src.failed.connect(bad.append); src.start()
     assert _pump(3, lambda: bad)
     _pump(0.4); src.stop()
-    assert C.auth_failed(bad[0]) and srv.failed_logins == 2 and not srv.locked                 # محاولة وحدة بس، الكاميرا ما انقفلت
+    # 100.43.0: نفس كلمة السر الغلط ما بتنجرّب مرة تانية أصلاً (بصمة الرفض) — ولا محاولة زيادة، الكاميرا ما انقفلت
+    assert C.auth_failed(bad[0]) and srv.failed_logins == 1 and not srv.locked
 
 
 def test_test_connection_reports_image_and_model(fake_dahua):
@@ -544,7 +545,8 @@ def test_new_strings_translated():
               "ما في تسجيل ولا حفظ", "بيوقف البث أول ما تسكّر", "ملء الشاشة", "خفيفة", "عالية", "مقطوعة", "مطفية",
               "انحفظت على سطح المكتب: %s", "%d مداوم من %d", "بث مباشر من كاميرات القسم — %d كاميرا", C.AUTH_ERR,
               "إدارة الكاميرات لمدير النظام بس", "ما عندك صلاحية مشاهدة الكاميرات", "هالكاميرا خارج أقسامك",
-              perms.LABEL["cameras.view"], *C.PATH_LABELS.values()):
+              perms.LABEL["cameras.view"], *C.PATH_LABELS.values(), C.AUTH_HELD, "كاميرات الشبكة", "بحث من جديد", "ربط",
+              "مربوطة", C.BRAND_LABELS["onvif"], C.BRAND_LABELS["xmeye"]):
         en = i18n.T(s, "en")
         assert en != s and not re.search(r"[؀-ۿ]", en), s
 

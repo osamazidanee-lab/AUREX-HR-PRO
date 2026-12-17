@@ -208,7 +208,9 @@ def _seed():
     eid = r.add_employee(code="1042", name_ar="خالد محمود سليم العلي", dept_id=did, phone="0791234521", hire_date="2021-03-14", job_title="مندوب مبيعات")
     r.save_device(None, "بوابة المدخل", "10.0.0.5"); dev = r.db.q("SELECT id FROM devices")[0]["id"]
     now = datetime.now()
-    r.add_punches(dev, [("1042", (now - timedelta(hours=2)).strftime("%Y-%m-%d %H:%M:%S"), 0, 0)])
+    # بصمة اليوم: قبل ساعتين، أو أقرب لنص الليل إذا الاختبار شغّال بين 12 و2 بالليل (كانت تطلع بصمة مبارح)
+    back = min(timedelta(hours=2), now - now.replace(hour=0, minute=0, second=0, microsecond=0))
+    r.add_punches(dev, [("1042", (now - back).strftime("%Y-%m-%d %H:%M:%S"), 0, 0)])
     return r, eid
 
 

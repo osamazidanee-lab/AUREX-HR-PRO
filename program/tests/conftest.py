@@ -18,6 +18,9 @@ def _no_background_autopull(monkeypatch):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from zkdesk import automation
     monkeypatch.setattr(automation, "DEFAULT_ON", False)
+    monkeypatch.setenv("AUREX_NO_CAMSCAN", "1")       # 100.43.0: ولا بحث حقيقي بالشبكة من صفحة الكاميرات بالاختبارات
+    from zkdesk import cameras
+    cameras._BAD_AUTH.clear()
 
 
 @pytest.fixture(autouse=True)
