@@ -2180,8 +2180,11 @@ class HomeBody2(QWidget):
         """100.50.1: يثبّت التصميم المعتمد فوق أي تخطيط قديم: بلا عمود جانبي وبلا الصف السفلي القديم، والصف التحتاني
         خمس بطاقات بسطر واحد تحت «المداومون الآن»."""
         self.side.setVisible(False)
+        customs = {id(w): cid for cid, w in self.custom.items()}
         for w in list(self.bottom) + [self.devices, self.strip.backup]:
-            w.setVisible(False)
+            # بطاقات المستخدم المخصّصة تبقى ظاهرة بالصف التحتاني (إلا إذا أخفاها هو)
+            keep = id(w) in customs and customs[id(w)] not in self.hidden
+            w.setVisible(keep)
         lay = self.strip.layout(); ws = {"attweek": self.attweek, "requests": self.strip.requests, "absent": self.strip.absent,
                                          "missing": self.strip.missing, "holidays": self.holidays}
         for k in self.V5_ORDER:
