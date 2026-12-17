@@ -1134,7 +1134,7 @@ QFrame#dutyshow QFrame#viewsw { background: #D6DDE7; border: 1px solid #C9D2DF; 
 QFrame#dutyshow QPushButton#viewtab { color: #334155; }
 QFrame#dutyshow QPushButton#viewtab:checked { color: #FFE9A8; background: #16244A; }
 QFrame#dutyshow QPushButton#showctl { background: #F4F6F9; color: #8A6A12; border: 1px solid #C9D2DF; }
-QFrame#dutyshow QLabel#showpage { color: #5B6B82; font-size: 12px; font-weight: 700; }
+QFrame#dutyshow QLabel#showpage { color: #3F4C63; font-size: 12px; font-weight: 700; }
 """
 
 
@@ -1367,19 +1367,27 @@ class DutyShow(QFrame):
 
     def _fit_head(self):
         """100.50.1: رأس السطر الواحد على الشاشات الأضيق — «إجازة» و«الكل» ثم «غادروا» بيختفوا (موجودين بالأيقونات وبلوحة الدوام)."""
+        if getattr(self, "_in_fit", False):
+            return
         ww = self.window().width() if self.window() is not None else self.width()
         drop = set()
         if ww < 1700:
             drop |= {"leave", "all"}
         if ww < 1440:
             drop |= {"left", "none"}
-        for kk, (b, _t) in self.tabs.items():
-            if kk not in ("done", "over"):
-                b.setVisible(kk not in drop or kk == self.mode)
-        self.show_sub.parentWidget()
-        lv = self.findChild(QLabel, "showlive")
-        if lv is not None:
-            lv.setVisible(ww >= 1440)
+        key = (frozenset(drop), self.mode)
+        if key == getattr(self, "_head_key", None):
+            return
+        self._head_key = key; self._in_fit = True
+        try:
+            for kk, (b, _t) in self.tabs.items():
+                if kk not in ("done", "over"):
+                    b.setVisible(kk not in drop or kk == self.mode)
+            lv = self.findChild(QLabel, "showlive")
+            if lv is not None:
+                lv.setVisible(ww >= 1440)
+        finally:
+            self._in_fit = False
 
     def _fit_foot(self):
         """بعرض الأقسام: لو مجموع الأجزاء (مع سطر الملاحظة) أطول من اللوحة، الملاحظة بتختفي والمسافات بتصغر شوي."""
@@ -1925,6 +1933,10 @@ class QuickRail(QFrame):
         bs = list(self.btns.values()); n = max(1, len(bs)); avail = height - 20 - 4 * 2 - n * 2
         per = avail / n; h = int(max(44, min(76, per))); compact = per < 64
         shown = n if per >= 44 else max(1, int(avail // 46))
+        key = (h, compact, shown)
+        if key == getattr(self, "_fit_key", None):
+            return
+        self._fit_key = key
         for k, b in enumerate(bs):
             b.compact = compact; b.setFixedSize(86, 46 if compact else h); b.setVisible(k < shown); b.update()
 

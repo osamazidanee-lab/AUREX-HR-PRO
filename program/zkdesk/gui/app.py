@@ -718,17 +718,20 @@ class _CenterClock(_QObject):
     """100.50.1: يحط كبسولة الساعة بنص الشريط العلوي بالضبط؛ لو المكان بالنص مش فاضي بتنزاح لأقرب مكان فاضي."""
     def __init__(self, bar, clock, slot, lay):
         super().__init__(bar); self.bar, self.clock, self.slot, self.lay = bar, clock, slot, lay
-        bar.installEventFilter(self); clock.installEventFilter(self); QTimer.singleShot(0, self.place)
+        self._pending = False; bar.installEventFilter(self); QTimer.singleShot(0, self.place)
 
     def eventFilter(self, obj, e):
-        if e.type() in (QEvent.Resize, QEvent.Show, QEvent.LayoutRequest):
-            QTimer.singleShot(0, self.place)
+        if e.type() in (QEvent.Resize, QEvent.Show) and not self._pending:
+            self._pending = True; QTimer.singleShot(0, self.place)
         return False
 
     def place(self):
+        self._pending = False
         try:
             c, b, slot = self.clock, self.bar, self.slot
-            c.adjustSize(); sz = c.sizeHint(); c.resize(sz)
+            sz = c.sizeHint()
+            if c.size() != sz:
+                c.resize(sz)
             if slot.size() != sz:
                 slot.setFixedSize(sz)
             sg = slot.geometry(); top = slot.mapTo(b, slot.rect().topLeft())
@@ -747,7 +750,11 @@ class _CenterClock(_QObject):
                     hi = min(hi, gx - 10)
             x = (b.width() - sz.width()) // 2
             x = max(lo, min(x, hi - sz.width())) if hi - lo >= sz.width() else top.x()
-            c.move(int(x), int(top.y() + (sg.height() - sz.height()) / 2)); c.raise_(); c.show()
+            pos = QPoint(int(x), int(top.y() + (sg.height() - sz.height()) / 2))
+            if c.pos() != pos:
+                c.move(pos)
+            if not c.isVisible():
+                c.raise_(); c.show()
         except RuntimeError:
             pass
 
