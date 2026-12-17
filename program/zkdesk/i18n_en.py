@@ -5239,3 +5239,29 @@ for _l in _P10043_CAM.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.43.0: تقرير الصيانة الليلية بيظهر بـ«آخر الأحداث» — كان يطلع عربي بالواجهة الإنجليزية
+_P10043_MAINT = """
+الصيانة الليلية|Nightly maintenance
+الصيانة الليلية تمت ✔|Nightly maintenance done ✔
+الفهارس الناقصة|Missing indexes
+الفهارس|Indexes
+ترتيب الفهارس|Index defrag
+الإحصائيات|Statistics
+محدّثة|updated
+تعذّر|failed
+إعدادات الحماية والسرعة|Protection and speed settings
+سجل جودة الشبكة|Network quality log
+حُذفت قياسات أقدم من # يوم (#)|removed readings older than # days (#)
+أُنشئ #|created #
+ترتيب الفهارس: #|Index defrag: #
+فحص السلامة الكامل|Full integrity check
+فحص السلامة|Integrity check
+وُجد تلف|damage found
+سليم ✔|healthy ✔
+لا صلاحية|no permission
+"""
+for _l in _P10043_MAINT.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
