@@ -119,3 +119,12 @@ def test_nightly_reports_archive_and_slow_ops():
     lines, text = netwatch.nightly(r, now=datetime(2026, 12, 17, 2, 0), checkdb_fn=lambda d, deep: (True, ""))
     assert any("الأرشفة التلقائية" in x and "4" in x for x in lines)
     assert any("العمليات البطيئة" in x for x in lines)
+
+
+def test_version_and_notes():
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    from zkdesk.gui import app
+    assert app.VERSION == "100.51.0"
+    notes = open(os.path.join(root, "RELEASE_NOTES.txt"), encoding="utf-8").read()
+    assert notes.startswith("إصدار 100.51.0") and "العمليات البطيئة" in notes and "الأرشفة التلقائية" in notes
+    assert '#define AppVer "100.51.0"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
