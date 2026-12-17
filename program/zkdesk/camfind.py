@@ -146,9 +146,11 @@ def ws_discover(timeout=2.5, ifaces=None, target=WSD_ADDR):
     for ip in (ifaces if ifaces is not None else (local_ipv4() or ["0.0.0.0"])):
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM, socket.IPPROTO_UDP)
-            s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+            if ipaddress.ip_address(target[0]).is_multicast:
+                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_TTL, 2)
+                if ip != "0.0.0.0":
+                    s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
             if ip != "0.0.0.0":
-                s.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(ip))
                 s.bind((ip, 0))
             s.settimeout(0.2)
             msg = (PROBE % uuid.uuid4()).encode("utf-8")
