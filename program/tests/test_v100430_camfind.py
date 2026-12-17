@@ -278,8 +278,9 @@ def test_page_onvif_test_fills_advanced_fields(monkeypatch):
 def test_rtsp_wrong_password_detected_from_qt_log(monkeypatch):
     """Qt بيقول «Could not open file» بس — الـ 401 من سجل FFmpeg بيتحوّل لرفض دخول (ولا محاولة تانية)."""
     from camkit.fixtures import rtsp_available
-    if not rtsp_available():
-        pytest.skip("ffmpeg/libx264 unavailable")
+    ok, why = rtsp_available()
+    if not ok:
+        pytest.skip("fake RTSP unavailable: " + why)
     _app()
     from PySide6.QtCore import QCoreApplication
     from camkit.rtsp import FakeRtsp

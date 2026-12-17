@@ -87,6 +87,8 @@ class FoundRow(QFrame):
         det = [x for x in (f.get("model") or f.get("name"), "ONVIF" if f.get("onvif") else "",
                            (T("منافذ") + " \u2066" + ", ".join(str(p) for p in f.get("ports") or []) + "\u2069") if f.get("ports") else "") if x]
         sub = QLabel(" · ".join(det)); sub.setStyleSheet("font-size:11px;color:#64748B")
+        for lb in (t, sub):                                               # نص طويل ما بيوسّع الصفحة
+            lb.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); lb.setMinimumWidth(40)
         tv.addWidget(t); tv.addWidget(sub); h.addLayout(tv, 1)
         if linked:
             h.addWidget(_chip(T("مربوطة"), "#166534", "#DCFCE7"))
@@ -123,7 +125,7 @@ class CamerasPage(Page):
         who = QLabel(T("مين بيشوف الكاميرا: مدير النظام، ومين انعطى «مشاهدة كاميرات الأقسام» من المستخدمين — وبحدود أقسامه بس."))
         who.setObjectName("hint"); who.setWordWrap(True); self.lp.body.addWidget(who); self.lp.body.addStretch()
         # ---- 100.43.0: كاميرات الشبكة (اكتشاف تلقائي بلا كلمة سر)
-        self.dp = uikit.panel(T("كاميرات لقيناها على الشبكة"))
+        self.dp = uikit.panel(T("كاميرات الشبكة"))
         self.found_n = _chip("…", "#8A6A1E", "#FFFBEB"); self.dp.head.insertWidget(1, self.found_n)
         self.b_scan = QPushButton(T("بحث من جديد")); self.b_scan.setCursor(Qt.PointingHandCursor)
         self.b_scan.setStyleSheet("QPushButton{color:#8A6A1E;background:#FFFBEB;border:1px solid #F3D98B;border-radius:10px;padding:4px 12px;font-weight:800}")
@@ -142,7 +144,9 @@ class CamerasPage(Page):
         self.f_name = QLineEdit(); self.f_dept = QComboBox(); self.f_brand = QComboBox()
         for k, t in C.BRAND_LABELS.items():
             self.f_brand.addItem(T(t), k)
-        self.f_path = QComboBox(); self.f_ip = QLineEdit(); self.f_ip.setPlaceholderText("192.168.1.64")
+        for cb in (self.f_brand, self.f_dept):                         # 100.43.0: أسماء الماركات طويلة — ما توسّع الصفحة
+            cb.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); cb.setMinimumContentsLength(12)
+        self.f_path = QComboBox(); self.f_path.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); self.f_path.setMinimumContentsLength(12); self.f_ip = QLineEdit(); self.f_ip.setPlaceholderText("192.168.1.64")
         self.f_rtsp = QSpinBox(); self.f_http = QSpinBox()
         for sp in (self.f_rtsp, self.f_http):
             sp.setRange(1, 65535)

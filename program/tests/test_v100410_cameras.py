@@ -545,7 +545,7 @@ def test_new_strings_translated():
               "ما في تسجيل ولا حفظ", "بيوقف البث أول ما تسكّر", "ملء الشاشة", "خفيفة", "عالية", "مقطوعة", "مطفية",
               "انحفظت على سطح المكتب: %s", "%d مداوم من %d", "بث مباشر من كاميرات القسم — %d كاميرا", C.AUTH_ERR,
               "إدارة الكاميرات لمدير النظام بس", "ما عندك صلاحية مشاهدة الكاميرات", "هالكاميرا خارج أقسامك",
-              perms.LABEL["cameras.view"], *C.PATH_LABELS.values(), C.AUTH_HELD, "كاميرات لقيناها على الشبكة", "بحث من جديد", "ربط",
+              perms.LABEL["cameras.view"], *C.PATH_LABELS.values(), C.AUTH_HELD, "كاميرات الشبكة", "بحث من جديد", "ربط",
               "مربوطة", C.BRAND_LABELS["onvif"], C.BRAND_LABELS["xmeye"]):
         en = i18n.T(s, "en")
         assert en != s and not re.search(r"[؀-ۿ]", en), s

@@ -5225,6 +5225,7 @@ ONVIF (تلقائي — أي كاميرا)|ONVIF (automatic — any camera)
 الكاميرا ما عطت رابط بث (ONVIF)|The camera returned no stream link (ONVIF)
 رد ONVIF مش مفهوم (HTTP %s)|Unreadable ONVIF reply (HTTP %s)
 كاميرات لقيناها على الشبكة|Cameras found on the network
+كاميرات الشبكة|Network cameras
 بحث من جديد|Search again
 جاري البحث…|Searching…
 بيدوّر على كاميرات ONVIF وأي جهاز فاتح منفذ بث على نفس شبكة هالجهاز — بلا اسم مستخدم ولا كلمة سر. اكبس «ربط» وبتتعبّى الماركة والعنوان والمنافذ لحالها.|Looks for ONVIF cameras and any device with a stream port open on this computer's network — no username or password. Press «Link» and the brand, address and ports fill in by themselves.
