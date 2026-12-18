@@ -745,7 +745,7 @@ class SettingsBody(QWidget):
                 QuickRow("globe", "لغة البرنامج", "العربية / English", lang),
                 QuickRow("timer", "ساعة 12 ساعة", "ص / م بدل 24 ساعة", _mirror_switch(p.h12)),
                 QuickRow("bell", "صوت التنبيهات", "", _mirror_switch(a.n_sound)),
-                QuickRow("speed", "شريط أداء الجهاز", "الذاكرة والمعالج وسرعة البرنامج والشبكة بأعلى الرئيسية", self._sysbar_switch())]
+                QuickRow("speed", "زر أداء الجهاز", "زر صغير بالأعلى يعرض الذاكرة والمعالج وسرعة البرنامج والشبكة عند الضغط", self._sysbar_switch())]
         for n, r in enumerate(rows):
             mv.addWidget(r)
             if n < len(rows) - 1:
@@ -783,7 +783,7 @@ class SettingsBody(QWidget):
 
         def flip(on):
             uiprefs.set_sysbar(self.repo, user, on)
-            bar = getattr(self.win, "sysbar", None)
+            bar = getattr(self.win, "perf_btn", None)
             if bar is not None:
                 bar.setVisible(on)
                 try:

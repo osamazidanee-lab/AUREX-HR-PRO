@@ -5458,6 +5458,10 @@ _P10051_AUDIT = """
 المبلغ أكبر من «حد الاعتماد» العام (%.2f) من الإعدادات ← النظام المالي. ليس لحسابك حد خاص، فيُطبَّق عليه الحد العام: يحتاج اعتماد مدير النظام.|The amount is above the general «approval limit» (%.2f) from Settings → Finance. Your account has no limit of its own, so the general limit applies: it needs the system admin's approval.
 تعذّر حفظ الجدول: %s|Couldn't save the roster: %s
 اضغط «فحص البورتات الآن» أولاً، ثم اختر الإجراء لكل بورت.|Press "Scan ports now" first, then choose an action for each port.
+زر أداء الجهاز|Performance button
+زر صغير بالأعلى يعرض الذاكرة والمعالج وسرعة البرنامج والشبكة عند الضغط|A small button at the top that shows memory, CPU, program speed and network when clicked
+أداء الجهاز: الذاكرة والمعالج وسرعة البرنامج والشبكة|Performance: memory, CPU, program speed and network
+يتحدّث كل ثانيتين|Updates every 2 seconds
 أيام بلا أجر|Unpaid days
 %s شهرياً|%s / month
 %s بالساعة|%s / hour

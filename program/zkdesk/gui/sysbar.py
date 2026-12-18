@@ -20,9 +20,10 @@ REFRESH_MS = 2000
 class SysBar(QWidget):
     """أربع خانات بشريط رفيع. كل خانة: أيقونة، الاسم، القيمة، ومؤشر صغير للنسبة."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, rows=1):
         super().__init__(parent)
-        self.setObjectName("sysbar"); self.setFixedHeight(40); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+        self.rows = rows
+        self.setObjectName("sysbar"); self.setFixedHeight(40 * rows + (6 if rows > 1 else 0)); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
         self.setAttribute(Qt.WA_StyledBackground, False)
         self.s = sysmon.Sampler(); self.data = {"ram": None, "cpu": None, "net": None, "lag": None, "app_mb": None}
         self._lags = []; self._last_tick = None
@@ -53,10 +54,10 @@ class SysBar(QWidget):
         super().hideEvent(e); self.tick.stop(); self.timer.stop()
 
     def sizeHint(self):
-        return QSize(900, 40)
+        return QSize(900 if self.rows == 1 else 540, self.height())
 
     def minimumSizeHint(self):
-        return QSize(300, 40)
+        return QSize(300, self.height())
 
     # ---------------- النصوص
     def cells(self):
@@ -94,15 +95,20 @@ class SysBar(QWidget):
         R = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(R, 14, 14)
         p.fillPath(path, QColor("#111A2E" if dark else "#F4F6F9")); p.setPen(QPen(QColor("#2B3A55" if dark else "#D6DDE7"), 1)); p.drawPath(path)
         cells = self.cells(); n = len(cells); rtl = self.layoutDirection() == Qt.RightToLeft
-        cw = R.width() / n; ink = QColor("#E2E8F0" if dark else "#0D1834"); muted = QColor("#94A3B8" if dark else "#5B6B82")
+        cols = n if self.rows == 1 else (n + 1) // 2
+        cw = R.width() / cols; chh = R.height() / self.rows; ink = QColor("#E2E8F0" if dark else "#0D1834"); muted = QColor("#94A3B8" if dark else "#5B6B82")
         fl = QFont(self.font()); fl.setPixelSize(12); fl.setBold(False)
         fv = QFont(self.font()); fv.setPixelSize(14); fv.setBold(True)
         for i, (key, ic, label, val, frac, lvl) in enumerate(cells):
-            x0 = R.right() - (i + 1) * cw if rtl else R.left() + i * cw
-            cell = QRectF(x0, R.top(), cw, R.height())
-            if i:
+            ci, ri = i % cols, i // cols
+            x0 = R.right() - (ci + 1) * cw if rtl else R.left() + ci * cw
+            cell = QRectF(x0, R.top() + ri * chh, cw, chh)
+            p.setPen(QPen(QColor("#2B3A55" if dark else "#D6DDE7"), 1))
+            if ci:
                 sep_x = cell.right() if rtl else cell.left()
-                p.setPen(QPen(QColor("#2B3A55" if dark else "#D6DDE7"), 1)); p.drawLine(int(sep_x), int(R.top() + 9), int(sep_x), int(R.bottom() - 9))
+                p.drawLine(int(sep_x), int(cell.top() + 9), int(sep_x), int(cell.bottom() - 9))
+            if ri:
+                p.drawLine(int(cell.left() + 12), int(cell.top()), int(cell.right() - 12), int(cell.top()))
             col = QColor(LEVEL_COLOR.get(lvl, "#94A3B8"))
             s = 24.0; bar_w = 46.0 if frac is not None else 0.0
             fmL, fmV = QFontMetricsF(fl), QFontMetricsF(fv)
@@ -138,3 +144,39 @@ class SysBar(QWidget):
                     fr = QRectF(bx + (bar_w - fw if rtl else 0), track.top(), fw, 6); fp = QPainterPath(); fp.addRoundedRect(fr, 3, 3)
                     p.fillPath(fp, col)
         p.end()
+
+
+class SysPopup(QWidget):
+    """100.52.1 (طلب المستخدم): الأداء ما بيظهر على الرئيسية، بس زر صغير بالشريط العلوي. الضغط عليه بيفتح
+    نافذة خفيفة تحت الزر فيها نفس الخانات الأربع، وبتتسكّر لما تضغط برّاها. القياس شغّال بس وهي مفتوحة."""
+
+    def __init__(self, parent=None):
+        from PySide6.QtWidgets import QLabel, QVBoxLayout, QHBoxLayout
+        super().__init__(parent, Qt.Popup | Qt.FramelessWindowHint | Qt.NoDropShadowWindowHint)
+        self.setAttribute(Qt.WA_TranslucentBackground, True); self.setObjectName("syspop")
+        v = QVBoxLayout(self); v.setContentsMargins(12, 10, 12, 12); v.setSpacing(8)
+        h = QHBoxLayout(); h.setContentsMargins(4, 0, 4, 0)
+        self.title = QLabel(T("أداء الجهاز")); self.title.setStyleSheet("font-weight:800;font-size:14px;background:transparent")
+        self.note = QLabel(T("يتحدّث كل ثانيتين")); self.note.setObjectName("hint"); self.note.setStyleSheet("background:transparent")
+        h.addWidget(self.title); h.addStretch(); h.addWidget(self.note); v.addLayout(h)
+        self.bar = SysBar(self, rows=2); self.bar.setFixedWidth(560); v.addWidget(self.bar)
+        self.adjustSize()
+
+    def paintEvent(self, e):
+        from . import theme
+        dark = bool(getattr(theme, "DARK", False))
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
+        R = QRectF(self.rect()).adjusted(1, 1, -1, -1); path = QPainterPath(); path.addRoundedRect(R, 16, 16)
+        p.fillPath(path, QColor("#0F172A" if dark else "#FFFFFF")); p.setPen(QPen(QColor("#2B3A55" if dark else "#D6DDE7"), 1)); p.drawPath(path)
+        p.end()
+
+    def show_under(self, btn):
+        """تحت الزر، ومحصورة بحدود الشاشة."""
+        from PySide6.QtCore import QPoint
+        self.setLayoutDirection(btn.layoutDirection()); self.adjustSize()
+        g = btn.mapToGlobal(QPoint(btn.width() // 2, btn.height() + 6))
+        x = g.x() - self.width() // 2; y = g.y()
+        scr = btn.screen().availableGeometry() if btn.screen() else None
+        if scr is not None:
+            x = max(scr.left() + 6, min(x, scr.right() - self.width() - 6))
+        self.move(x, y); self.show(); self.bar.refresh()

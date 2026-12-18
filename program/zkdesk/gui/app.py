@@ -929,6 +929,13 @@ class MainWindow(QMainWindow):
         self.health_btn = design2.HdrButton("pulse", "#16A34A"); self.health_btn.setObjectName("healthbtn")
         self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
         self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات: كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
+        # 100.52.1: أداء الجهاز (الذاكرة، المعالج، سرعة البرنامج، الشبكة) زر صغير بالأعلى بيفتح نافذة خفيفة، مش شريط دايم
+        from . import sysbar as _sysbar
+        self.perf_btn = design2.HdrButton("speed", "#0F766E", T("أداء الجهاز: الذاكرة والمعالج وسرعة البرنامج والشبكة")); self.perf_btn.setObjectName("perfbtn")
+        self.sysbar_pop = _sysbar.SysPopup(self); self.sysbar = self.sysbar_pop.bar
+        self.perf_btn.clicked.connect(lambda: self.sysbar_pop.show_under(self.perf_btn))
+        from .. import uiprefs as _up
+        self.perf_btn.setVisible(_up.sysbar_on(self.repo, self.user))
         self.gear_btn.clicked.connect(self.open_settings)
         # 100.33.0: جرس الإشعارات — بيضوي وعليه العدد لحد ما تشوفها، وصوت، وتذكير «بكرة مين إجازة»
         self.bell_btn = design2.HdrButton("bell", "#B8901F", T("الإشعارات")); self.bell_btn.setObjectName("bellbtn")
@@ -937,7 +944,7 @@ class MainWindow(QMainWindow):
         self.clock_slot = QWidget(); self.clock_slot.setFixedSize(self.clock.sizeHint()); bl.addWidget(self.clock_slot); bl.addStretch()
         self.clock.setParent(self.bar); self._clock_center = _CenterClock(self.bar, self.clock, self.clock_slot, bl)
         grp = QFrame(); grp.setObjectName("hdrgroup"); gl = QHBoxLayout(grp); gl.setContentsMargins(5, 5, 5, 5); gl.setSpacing(5)
-        for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
+        for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.perf_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
             gl.addWidget(b)
         from . import notify
         self.bell_glow = notify.GlowBell(self.bell_btn)
@@ -1136,9 +1143,9 @@ class MainWindow(QMainWindow):
             hb.apply_prefs(p, self)
         for key, tile in getattr(self, "status_tiles", {}).items():
             tile.setVisible(bool(p.get("dock", {}).get(key, True)))
-        sb = getattr(self, "sysbar", None)
-        if sb is not None:
-            sb.setVisible(uiprefs.sysbar_on(self.repo, self.user))
+        pb = getattr(self, "perf_btn", None)
+        if pb is not None:
+            pb.setVisible(uiprefs.sysbar_on(self.repo, self.user))
         self._fit_home()
         return p
 
@@ -1913,8 +1920,6 @@ class MainWindow(QMainWindow):
         # لوحة الإحصائيات القديمة تبقى (مخفية) لأن «تقرير اليوم PDF» واختبارات البرنامج تعتمد عليها.
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); self.dash.hide(); v.addWidget(self.dash)
         self.status_tiles = {}
-        from . import sysbar as _sysbar                         # 100.52.0: شريط أداء الجهاز (يُخفى من الإعدادات)
-        self.sysbar = _sysbar.SysBar(); v.addWidget(self.sysbar)
         if self.can("reports"):
             # 100.14.0: شريط الحالات بنمط «Dock» الماك بالأعلى — أيقونات زجاجية فخمة والرقم كاملاً بجانب كل حالة،
             # وبنهايته (بعد فاصل) الزرّان السريعان كأيقونتين.
@@ -1982,9 +1987,6 @@ class MainWindow(QMainWindow):
             return
         dock = getattr(self, "dock", None)
         used = (dock.sizeHint().height() + 8) if dock is not None and dock.isVisible() else 0
-        sb = getattr(self, "sysbar", None)
-        if sb is not None and not sb.isHidden():
-            used += sb.height() + 8
         hb.fit(sc.viewport().height() - used)
 
     def _status_data(self):
