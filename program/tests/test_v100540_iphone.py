@@ -295,3 +295,38 @@ def test_desktop_page_builds_and_makes_qr(qapp=None):
     s = Safari(iphone.State(r)); s.req("POST", "/api/login", {"u": "boss", "p": PW, "token": tok, "device": "iPhone"})
     p.refresh()
     assert p.devs.rowCount() == 1 and p.devs.item(0, 1).text() == "boss"
+
+
+# ------------------------------------------------------------------ 100.55.0: الشاشة الرئيسية الجديدة (التصميم الخامس)
+def test_v100550_home_board_gets_every_field_it_draws():
+    """«المداومون الآن» بـ3 أقسام: كل حقل بترسمه الواجهة لازم يوصل من الخادم، والعدّاد بيتحسب من ساعة الخادم."""
+    from datetime import date, datetime, timedelta
+    r = mk(); st = iphone.State(r)
+    t = date.today().isoformat(); start = (datetime.now() - timedelta(hours=2)).strftime("%H:%M:%S")
+    r.add_punches(0, [("1", t + " " + start, 0, 0)], "manual"); mobile._live_cache.clear()
+    s, fid, tok = enroll(r, st)
+    c, live = s.req("GET", "/api/m/live?period=month")
+    assert c == 200 and live["now"] and live["items"]
+    x = live["items"][0]
+    for k in ("id", "name", "dept", "state", "first", "last", "late", "day_req", "today_sec", "closed_sec", "open_from"):
+        assert k in x, k
+    assert x["dept"] == "المبيعات" and x["state"] == "in" and x["first"] == start[:5]
+    assert x["open_from"] and 7000 < x["today_sec"] < 7400
+    # نفس الحساب اللي بتعمله الواجهة: ثواني مغلقة + (ساعة الخادم - آخر دخول)
+    fmt = "%Y-%m-%d %H:%M:%S"
+    sec = x["closed_sec"] + (datetime.strptime(live["now"], fmt) - datetime.strptime(x["open_from"], fmt)).total_seconds()
+    assert abs(sec - x["today_sec"]) < 5
+
+
+def test_v100550_home_design_assets():
+    js, css, html = iphone_web.JS, iphone_web.CSS, iphone_web.FILES["/"][1].decode()
+    for k in ("function drawBoard", "حسب الأقسام", "كل الموظفين", "المداومون الآن", 'id="qi"', 'id="kp"', "data-dc", "setProperty(\"--dc\""):
+        assert k in js, k
+    assert 'style="' not in js                                  # CSP: الألوان والعرض بتنحط من الكود مش بالصفحة
+    assert "prefers-color-scheme:dark" in css and ".cols{" in css and "header.lux" in css
+    assert "googleapis" not in css and "@import" not in css and "url(http" not in css      # CSP 'self': ولا خط أو ملف من برّا
+    assert ("/app.css?v=" + iphone_web.ASSET_V) in html and ("/app.js?v=" + iphone_web.ASSET_V) in html
+    # الرابط مع ?v= بيوصل لنفس الملف
+    r = mk(); st = iphone.State(r)
+    code, ctype, body, _ = iphone.handle(st, "GET", "/app.js?v=" + iphone_web.ASSET_V, b"", {}, "1.2.3.4")
+    assert code == 200 and body == iphone_web.FILES["/app.js"][1]
