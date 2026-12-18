@@ -135,12 +135,6 @@ def test_unnamed_holiday_is_a_day_off():
     assert rows[0]["kind"] == "off"
 
 
-def test_single_punch_on_weekend_is_not_a_work_day():
-    fri = date(2026, 11, 13)
-    rows = A.range_rows(SHIFT, [datetime(2026, 11, 13, 9, 0)], fri, fri, {}, today=date(2026, 12, 1))[0]
-    assert rows[0]["kind"] == "off"
-
-
 def test_calendar_annual_leave_across_new_year():
     r = mk(); r.set_setting("leave_count", "calendar")
     lid = r.add_leave(2, "annual", "2026-12-27", "2027-01-07", "", "approved", "admin")

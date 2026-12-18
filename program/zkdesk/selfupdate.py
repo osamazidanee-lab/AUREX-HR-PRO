@@ -104,7 +104,9 @@ def download(info, progress=None, _retry=True):
     except UpdateError as e:
         if not (_retry and "404" in str(e)):
             raise
-        fresh = _fresh_info(info.get("version", "0"))
+        fresh = _fresh_info()
+        if fresh and is_newer(info.get("version", "0"), fresh.get("version", "0")):
+            fresh = None                                     # 100.51.1: لا رجوع لنسخة أقدم من التي كنا ننزّلها
         if not fresh or (fresh.get("url") == info.get("url") and fresh.get("sha256") == info.get("sha256")):
             raise UpdateError("ملف التحديث غير موجود حالياً — أعد فحص التحديثات بعد دقائق")
         info.clear(); info.update(fresh)                     # الواجهة ترى رقم النسخة الجديدة

@@ -95,8 +95,6 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
     f, l = times[0], times[-1]
     r["first"], r["last"] = f.strftime("%H:%M"), l.strftime("%H:%M")
     if (l - f).total_seconds() < 60:
-        if off or rest:                              # 100.51.1: بصمة وحيدة بيوم عطلة ما بتحوّله ليوم دوام (كانت تغيّر أجر اليوم بالراتب الشهري)
-            r.update(status="بصمة ناقصة (يوم عطلة)", kind="off"); return r
         r.update(status="بصمة ناقصة", kind="incomplete"); return r
     start, end = _m(sh["start_t"]), _m(sh["end_t"])
     if end <= start:                                  # وردية ليلية تعبر منتصف الليل

@@ -896,7 +896,8 @@ class EmployeesPage(Page):
         self._importing = True
         repo, by, lv = self.repo, self.username, fieldperms.for_page(self)
         # 100.51.1: الاستيراد يضيف موظفين جدد — نفس شروط زر «إضافة موظف»: الصلاحية وحد الترخيص
-        can_add = bool(self.can("employees.add")) and bool(self.can_act("add")); max_emp = int((self.lc.limits() or (0,))[0] or 0)
+        can_add = bool(self.can("employees.add")) and bool(self.can_act("add")); lc_ = getattr(self, "lc", None)
+        max_emp = int((lc_.limits() or (0,))[0] or 0) if lc_ is not None and hasattr(lc_, "limits") else 0
 
         def work():
             # 100.41.0 (الأداء): قراءة الملف والحفظ بالخلفية وبالدفعات — كان صف صف على خيط الواجهة: 1000 موظف = آلاف
