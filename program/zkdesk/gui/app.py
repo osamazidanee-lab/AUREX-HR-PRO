@@ -8,12 +8,12 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBo
 from zkapp import license as lic, licformat as lf, security
 from .. import auditchain, backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
 from .. import i18n
-from ..i18n import T
+from ..i18n import T, Ts
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms, fieldperms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
-from . import paypages, campage
+from . import paypages, campage, modset
 from . import appctl_page, changespage, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
@@ -575,7 +575,9 @@ SECTIONS = {
     "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
-    "rules": ("قواعد الرواتب", "settings", "#55636F", "#2563EB", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "rules": ("إعدادات الرواتب", "settings", "#55636F", "#2563EB", "payroll.rules", "العملة، الضريبة والضمان، الإضافي، السلف والاعتماد"),
+    "attset": ("إعدادات الحضور", "settings", "#0F766E", "#2563EB", "leaves", "رصيد الإجازة السنوية وطريقة احتسابها"),
+    "devset": ("إعدادات الأجهزة", "settings", "#0ea5e9", "#22c55e", "automation", "السحب التلقائي، ضبط الساعة، تيليجرام، تطبيق الموظفين"),
     "ledger": ("كشف حساب الموظفين", "list", "#0F766E", "#C9A227", "payroll", "مدين ودائن والرصيد له أو عليه، مع Excel"),
     "raises": ("الزيادات والترقيات", "chart", "#059669", "#C9A227", "employees.salary", "زيادة بنسبة أو مبلغ من تاريخ معيّن"),
     "payclose": ("إقفال رواتب الشهر", "check", "#B8892B", "#0B1F3A", "payroll", "مراجعة ← اعتماد ← دفع ← إقفال"),
@@ -586,7 +588,7 @@ SECTIONS = {
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
-    "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
+    "auto": ("السحب التلقائي وتيليجرام", "telegram", "#0ea5e9", "#22c55e", "automation", "السحب، ضبط الساعة، التقارير والتنبيهات"),
     "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة السر، النسخ والاسترجاع"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
     "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
@@ -597,7 +599,7 @@ SECTIONS = {
     "overtime": ("اعتماد الإضافي", "shift", "#0F766E", "#15803D", "adjust", "طلبات الإضافي واعتماده قبل ما ينحسب بالراتب"),
     "discipline": ("الانضباط الشهري", "chart", "#1D4ED8", "#7C3AED", "reports", "درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
-    "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
+    "settings": ("الإعدادات", "settings", "#0F172A", "#B45309", "backup", "إعدادات البرنامج العامة: الشركة، المظهر، اللغة، الإشعارات، الطباعة"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها: الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
@@ -614,12 +616,35 @@ SECTIONS = {
     "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
-GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
-          ("الحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
-          ("الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
-          ("الأجهزة", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "cameras", "appctl", "bcast", "auto", "status")),
-          ("الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
-          ("الإعدادات", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+# 100.53.0: كل شي بمكانه وبلا تكرار — كل قسم فيه صفحاته وآخرها «إعدادات القسم»، و«الإعدادات» للبرنامج العام بس.
+GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files", "contracts", "letters", "warnings", "custody", "reviews")),
+          ("الحضور", ("reports", "shifts", "schedule", "roster", "leaves", "overtime", "discipline", "followup", "tamper", "charts", "attset")),
+          ("الرواتب", ("payroll", "payclose", "ledger", "raises", "loans", "adjust", "eos", "paycost", "rules")),
+          ("الأجهزة", ("devices", "doors", "cameras", "emplink", "bcast", "devset")),
+          ("النظام", ("users", "audit", "backup", "network", "shield", "units", "license", "update", "health", "guide")),
+          ("الإعدادات", ("settings",))]
+# صفحات متقاربة صارت صفحة وحدة بتبويبات فوق (القائمة بتعرض أولها باسم العائلة)
+FAMILIES = {"contracts": ("contracts", "esign"), "reports": ("reports", "attsearch"), "charts": ("charts", "predict", "ask"),
+            "emplink": ("emplink", "mgrlink"), "audit": ("audit", "changes"), "backup": ("backup", "dbsettings", "sqlserver"),
+            "network": ("network", "netdiag", "status"), "shield": ("shield", "ports", "secsrv"), "guide": ("guide", "help", "support", "contactus")}
+FAMILY_TITLES = {"contracts": "العقود والتوقيع الإلكتروني", "reports": "الحضور والتقارير", "charts": "الرسوم والتحليلات", "emplink": "ربط الجوال",
+                 "audit": "السجلات", "backup": "النسخ وقاعدة البيانات", "network": "الشبكة والسيرفر", "shield": "الحماية والبورتات",
+                 "guide": "المساعدة والدعم"}
+FAMILY_OF = {m: lead for lead, ms in FAMILIES.items() for m in ms}
+# صفحات صارت قسماً داخل صفحة إعدادات: فتحها بيفتح مكانها الوحيد
+REDIRECT = {"appearance": ("settings", "appearance"), "company": ("settings", "company"), "reportdesign": ("settings", "print"),
+            "auto": ("devset", "auto"), "appctl": ("devset", "appctl")}
+
+
+def _menu_keys(keys):
+    """مفاتيح المجموعة مع صفحات عائلاتها والصفحات اللي صارت جوّا إعداداتها (لجدول الصلاحيات)."""
+    out = []
+    for k in keys:
+        out.extend(FAMILIES.get(k, (k,)))
+        out.extend(r for r, (host, _s) in REDIRECT.items() if host == k)
+    return tuple(dict.fromkeys(out))
+
+
 # 100.52.0: «الإعدادات» تبويب مباشر يفتح مركز الإعدادات (صفحة واحدة بكل البرنامج) بدل قائمة منسدلة؛
 # باقي صفحاتها (المظهر، الشركة، تصميم التقارير…) أقسام وروابط داخل المركز نفسه.
 DIRECT_GROUPS = {"الإعدادات": "settings"}
@@ -637,7 +662,7 @@ def _plain(name):
 # 100.16.0: صلاحية ظهور لكل قسم. 100.42.0: «الكاميرات» لمدير النظام بس — ما إلها مربع ظهور يتعطى لحدا (can_sec بيفحصها)
 ADMIN_ONLY_SECTIONS = ("cameras",)
 perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items() if k not in ADMIN_ONLY_SECTIONS})
-perms.MENU_GROUPS = [(g, tuple(k for k in keys if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
+perms.MENU_GROUPS = [(g, tuple(k for k in _menu_keys(keys) if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
 
 
 class _NavTab(QToolButton):
@@ -862,7 +887,9 @@ class MainWindow(QMainWindow):
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
                    "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),
-                   "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
+                   "rules": lambda: modset.ModuleSettingsPage(repo, lc, self, "payroll"), "users": lambda: hr.UsersPage(repo, lc),
+                   "attset": lambda: modset.ModuleSettingsPage(repo, lc, self, "attendance"),
+                   "devset": lambda: modset.ModuleSettingsPage(repo, lc, self, "devices"),
                    "audit": lambda: hr.AuditPage(repo, lc), "changes": lambda: changespage.ChangesPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
@@ -882,7 +909,7 @@ class MainWindow(QMainWindow):
                    "overtime": lambda: otpages.OvertimePage(repo, lc), "discipline": lambda: otpages.DisciplinePage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
-        self.nav_menu_btns = []
+        self.nav_menu_btns = []; self.factory = factory
         for gname, keys in GROUPS:
             visible = []
             for key in keys:
@@ -890,17 +917,17 @@ class MainWindow(QMainWindow):
                 # 100.10.2: الصفحة تُبنى عند أول فتح لها فقط (كانت تُبنى كل الـ 40 عند الدخول) — مكانها محجوز بعنصر فارغ.
                 self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
                 if self.can_sec(key):
-                    visible.append((key, title, ic, c1, c2))
+                    visible.append((key, FAMILY_TITLES.get(key, title), ic, c1, c2))
             if not visible:
                 continue
             gi = len(self.nav_tabs)
             direct = DIRECT_GROUPS.get(gname) if any(k == DIRECT_GROUPS.get(gname) for k, *_x in visible) else None
-            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(T(gname)).replace("&", "&&") + ("" if direct else "  ▾")); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(Ts(gname)).replace("&", "&&") + ("" if direct else "  ▾")); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
             tab.setProperty("direct_key", direct or "")
             tab.setIcon(design2.nav_icon(NAV_ICONS[min(len(NAV_ICONS) - 1, len(self.nav_tabs))])); tab.setIconSize(QSize(30, 30)); tab.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)   # 100.28.0: «&&» حتى لا يظهر «&» خطاً سفلياً (اختصار) بالإنجليزي
             tab.clicked.connect(lambda _=False, i=gi: self._drop_group(i)); tabs.addWidget(tab)
             holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder); holder.hide()   # صف الأيقونات القديم: مخفي دائماً
-            self.nav_tabs.append((tab, holder)); self.nav_items.append((T(gname), visible))
+            self.nav_tabs.append((tab, holder)); self.nav_items.append((Ts(gname), visible))
             for key, title, ic, c1, c2 in visible:
                 self.nav_group_of[key] = gi
                 btn = QToolButton(); btn.setObjectName("navmenubtn"); btn.setText(T(title))
@@ -908,6 +935,13 @@ class MainWindow(QMainWindow):
                 btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key: self.open(k)); btn.setProperty("sec_key", key)
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
+        for key in SECTIONS:                                          # 100.53.0: صفحات العائلات والصفحات المدمجة: مسجّلة بلا زر بالقائمة
+            if key not in self.index and key in factory:
+                self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
+        for key in SECTIONS:
+            lead = FAMILY_OF.get(key) or REDIRECT.get(key, (None,))[0]
+            if key not in self.nav_group_of and lead in self.nav_group_of:
+                self.nav_group_of[key] = self.nav_group_of[lead]
         self._show_group(-1)
         from PySide6.QtGui import QKeySequence as _KS, QShortcut as _SC
         for i in range(min(9, len(self.nav_tabs))):                  # 100.35.0: Alt+رقم بيفتح قائمة المجموعة
@@ -1041,6 +1075,12 @@ class MainWindow(QMainWindow):
         if getattr(w, "FILL", False):                       # 100.52.0: صفحة بتمريرها الداخلي (مركز الإعدادات): بلا شريط تمرير ثاني برّا
             sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)
         theme.restyle_tree(w)
+        self._wire(key, w)
+        return w
+
+    def _wire(self, key, w):
+        """صلاحيات الصفحة واسم المستخدم وشارة أيقونتها (لصفحة بالمكدّس أو صفحة مدمجة جوّا الإعدادات)."""
+        title, ic, c1, c2, perm, sub = SECTIONS[key]
         # 100.32.0: فوق صلاحية القسم، المدير يقدر يمنع عملية بعينها داخله (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)
         w.can = (lambda k, _s=key: k == "guide" or (perms.page_can(self.granted, _s, k) and perms.act_ok(self.granted, _s, perms.action_of(k))))
         # 100.35.3: منع «اعتماد» على القسم الأب (مثلاً الرواتب) بيسري كمان على صفحاته الفرعية (إقفال الشهر، كشف الحساب)
@@ -1051,6 +1091,22 @@ class MainWindow(QMainWindow):
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):
             w.set_icon(ic, c1, c2)
+
+    def embed_page(self, key):
+        """100.53.0: يبني صفحة البرنامج كقسم داخل صفحة إعدادات (مكانها الوحيد) بنفس صلاحياتها، بلا رأسها الملوّن."""
+        make = getattr(self, "factory", {}).get(key)
+        if make is None or not self.can_sec(key):
+            return None
+        old = pages._HOST[0]; pages._HOST[0] = None
+        try:
+            with theme.bulk():
+                w = make()
+        finally:
+            pages._HOST[0] = old
+        w.setAutoFillBackground(False); theme.restyle_tree(w); self._wire(key, w)
+        head = getattr(w, "_head", None)
+        if head is not None:
+            head.hide()
         return w
 
     @staticmethod
@@ -1172,6 +1228,14 @@ class MainWindow(QMainWindow):
         if not uiprefs.is_admin(self.user):
             return pages.say(self, "هذه الصلاحيات يحدّدها المدير فقط.", True, "صلاحيات")
         customizer.UiPermDialog(self).exec()
+
+    def open_in(self, host, section):
+        """يفتح صفحة إعدادات على قسم معيّن («الإعدادات» العامة أو إعدادات قسم)."""
+        self._open(host)
+        w = self.pages.get(host)
+        body = getattr(w, "body", None)
+        if body is not None and section in getattr(body, "keys", ()):
+            body.nav.setCurrentRow(body.keys.index(section))
 
     def settings_go(self, key):
         """انتقال من مركز الإعدادات: قسم عادي، أو تخصيص الواجهة، أو صلاحيات التخصيص."""
@@ -2450,6 +2514,9 @@ class MainWindow(QMainWindow):
     def _open(self, key):
         if key != "home" and getattr(self, "_cloud_locked", False):
             return self.apply_cloud_state()
+        host = REDIRECT.get(key)
+        if host and host[0] in self.index and self.can_sec(host[0]) and self.can_sec(key):
+            return self.open_in(host[0], host[1])                # 100.53.0: الصفحة صارت قسماً داخل صفحة إعدادات
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         prev = getattr(self, "cur", "home")
@@ -2479,8 +2546,10 @@ class MainWindow(QMainWindow):
         w = self.pages.get(key) or self.stack.currentWidget()
         if key != "home" and isinstance(w, pages.Page):
             try:
-                from . import backnav
+                from . import backnav, familytabs
                 backnav.attach(self, w, T(SECTIONS[key][0]))
+                if key in FAMILY_OF:
+                    familytabs.attach(self, w, key, FAMILIES[FAMILY_OF[key]])
             except Exception:
                 import logging
                 logging.getLogger(__name__).exception("back button attach failed")

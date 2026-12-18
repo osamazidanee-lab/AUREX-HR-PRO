@@ -9,16 +9,16 @@ from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 from ..i18n import T
 
 SCROLL_QSS = """
-QScrollBar:vertical { background: transparent; width: 8px; margin: 3px 1px; border: none; }
+QScrollBar:vertical { background: rgba(148,163,184,.18); width: 12px; margin: 2px 1px; border: none; border-radius: 6px; }
 QScrollBar::handle:vertical { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #D9B14F, stop:1 #B8901F);
-    border-radius: 3px; min-height: 40px; margin: 0 1px; }
-QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #E9C46A, stop:1 #9A7414); margin: 0; border-radius: 4px; }
-QScrollBar:horizontal { background: transparent; height: 8px; margin: 1px 3px; border: none; }
+    border: 1px solid #9A7414; border-radius: 5px; min-height: 48px; margin: 1px; }
+QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #F0CF73, stop:1 #9A7414); margin: 0; border-radius: 6px; }
+QScrollBar:horizontal { background: rgba(148,163,184,.18); height: 12px; margin: 1px 2px; border: none; border-radius: 6px; }
 QScrollBar::handle:horizontal { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #D9B14F, stop:1 #B8901F);
-    border-radius: 3px; min-width: 40px; margin: 1px 0; }
-QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #E9C46A, stop:1 #9A7414); margin: 0; border-radius: 4px; }
+    border: 1px solid #9A7414; border-radius: 5px; min-width: 48px; margin: 1px; }
+QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #F0CF73, stop:1 #9A7414); margin: 0; border-radius: 6px; }
 QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: none; }
-QScrollBar::add-page, QScrollBar::sub-page { background: rgba(148,163,184,.14); border-radius: 3px; }
+QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QPushButton#totop { background: #0B1430; color: #F3D98B; border: 1px solid #B8901F; border-radius: 13px; padding: 6px 14px; font-weight: 900; }
 QPushButton#totop:hover { background: #1A2A66; }
 QLabel#morehint { background: #FFF8E6; color: #8A6A1E; border: 1px solid #E9C46A; border-radius: 12px; padding: 3px 12px; font-weight: 900; font-size: 12px; }

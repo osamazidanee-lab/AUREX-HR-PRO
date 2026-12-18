@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QButtonGroup, QDateEdit, QHBoxLayout, QHeaderView,
 from .. import attreport, hrx
 from ..i18n import T, th
 from . import theme
-from .pages import STATUS_COL, Loading, Page, export_pdf, export_xlsx, fill, icon_btn, make_table, print_table, run_bg, say
+from .pages import STATUS_COL, Loading, Page, export_pdf, export_xlsx, fill, icon_btn, make_table, print_table, run_bg, say, two_line
 
 SCOPES = (("one", "موظف واحد", "emp"), ("group", "مجموعة", "list"), ("all", "كل الموظفين", "dept"))
 KINDS = (("summary", "ملخص", "chart"), ("detail", "يوم بيوم", "cal"), ("matrix", "مصفوفة الساعات", "shift"), ("log", "سجل البصمات", "finger"))
@@ -254,7 +254,7 @@ class AttendanceSearchPage(Page):
         rows = res["rows"]
         if kind == "summary" and rows:
             # عمود «الالتزام» (تصميم 10.11.0): نسبة الحضور من أيام الدوام ناقص أثر التأخير، كشريط ملوّن
-            heads = list(res["headers"]) + ["الالتزام"]; self.t.setColumnCount(len(heads)); self.t.setHorizontalHeaderLabels([th(h) for h in heads])
+            heads = list(res["headers"]) + ["الالتزام"]; self.t.setColumnCount(len(heads)); self.t.setHorizontalHeaderLabels([two_line(th(h)) for h in heads])
             out = []
             for r in rows:
                 pres, absn, latd = float(r[2] or 0), float(r[3] or 0), float(r[4] or 0)

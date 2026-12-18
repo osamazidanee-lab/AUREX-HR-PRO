@@ -15,23 +15,21 @@ from . import theme
 GOLD, GOLD_L, NAVY = "#C99A2E", "#F3D98B", "#0E1838"
 # تقسيم صفحات كل مجموعة: (العنوان، مفاتيح الصفحات). صفحة غير مذكورة تنضاف لآخر قسم بمجموعتها تلقائياً.
 CATS = (("الأساسي", ("liveboard", "employees", "departments", "files")),
-        ("المستندات والعقود", ("esign", "letters", "contracts")),
+        ("المستندات والعقود", ("contracts", "letters")),
         ("الانضباط والتقييم", ("warnings", "custody", "reviews")),
-        ("الذكاء والتوقع", ("ask", "predict", "roster")),
-        ("الورديات والإجازات", ("shifts", "schedule", "leaves")),
-        ("الحضور والتقارير", ("reports", "attsearch", "followup", "charts")),
+        ("الحضور والتقارير", ("reports", "followup", "charts")),
+        ("الورديات والإجازات", ("shifts", "schedule", "roster", "leaves")),
         ("الرقابة والاعتماد", ("overtime", "discipline", "tamper")),
         ("الرواتب الشهرية", ("payroll", "payclose", "paycost")),
         ("الحسابات والسلف", ("ledger", "loans", "adjust")),
-        ("التغييرات والقواعد", ("raises", "rules", "eos")),
-        ("ربط الجوالات", ("emplink", "mgrlink", "appctl")),
-        ("الأجهزة والشبكة", ("devices", "doors", "network", "netdiag", "secsrv", "ports")),
-        ("الحماية والمتابعة", ("shield", "status", "bcast", "auto")),
-        ("المستخدمون والفروع", ("users", "units", "audit", "changes")),
-        ("البيانات والترخيص", ("backup", "dbsettings", "license")),
-        ("المساعدة والتحديث", ("update", "guide", "help", "support")),
-        ("الإعدادات", ("settings", "appearance", "company", "reportdesign")),
-        ("النظام والدعم", ("health", "sqlserver", "contactus")))
+        ("التغييرات ونهاية الخدمة", ("raises", "eos")),
+        ("الأجهزة والبوابات", ("devices", "doors", "cameras")),
+        ("الجوال والتعاميم", ("emplink", "bcast")),
+        ("المستخدمون والسجلات", ("users", "audit", "units")),
+        ("البيانات والشبكة", ("backup", "network", "shield")),
+        ("الترخيص والتحديث", ("license", "update", "health", "guide")),
+        ("إعدادات القسم", ("attset", "rules", "devset")),
+        ("الإعدادات", ("settings",)))
 _CAT_OF = {k: n for n, ks in CATS for k in ks}
 TILE_W, TILE_H, ICON = 118, 158, 72
 TILE_H_MAX = 236                     # 100.39.1: البلاطة بتطول على قد نصّها (لحد هالحد) بدل ما ينقصّ الشرح
@@ -274,7 +272,7 @@ class RoyalNav(QFrame):
         if "users" in keys:
             acts += [(T("مستخدم جديد"), lambda: self._run("users", "on_add")), (T("نسخة احتياطية الآن"), lambda: self._open("backup"))]
         if "settings" in keys:
-            acts += [(T("مركز الإعدادات"), lambda: self._open("settings")), (T("فحص النظام"), lambda: self._open("health"))]
+            acts += [(T("الإعدادات"), lambda: self._open("settings")), (T("فحص النظام"), lambda: self._open("health"))]
         acts.append((T("بحث سريع"), lambda: (self.close(), self.win._open_search())))
         for k, (txt, fn) in enumerate(acts[:4]):
             b = QPushButton(txt); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(42); b.clicked.connect(fn); b.setObjectName("nqa%d" % k)

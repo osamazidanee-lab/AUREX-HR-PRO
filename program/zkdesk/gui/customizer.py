@@ -206,7 +206,7 @@ class CustomizePanel(QFrame):
             b = _btn(t, checkable=True); b.setChecked(self.p["density"] == k); b.clicked.connect(lambda _=False, x=k: self._set("density", x)); hh.addWidget(b)
         lay.addLayout(hh)
         self._h(lay, "حجم الخط والواجهة")
-        n = QLabel(T("حجم الخط يُضبط للبرنامج كله من الإعدادات ← الأمان والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).")); n.setObjectName("czhint"); n.setWordWrap(True); lay.addWidget(n)
+        n = QLabel(T("حجم الخط يُضبط للبرنامج كله من الإعدادات ← التشغيل والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).")); n.setObjectName("czhint"); n.setWordWrap(True); lay.addWidget(n)
         b = _btn("فتح إعداد حجم الخط"); b.clicked.connect(lambda: self._leave_to("prefs")); lay.addWidget(b)
         if uiprefs.can(self.repo, self.user, "colors"):
             self._h(lay, "الألوان والمظهر"); b2 = _btn("فتح المظهر والألوان"); b2.clicked.connect(lambda: self._leave_to("appearance")); lay.addWidget(b2)

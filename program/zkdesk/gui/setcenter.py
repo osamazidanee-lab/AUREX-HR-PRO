@@ -14,27 +14,21 @@ from .empui import Switch
 
 # (المفتاح، أيقونة خطية من design2، العنوان، الشرح، جديد؟)
 # 100.41.0: الأقسام مرتّبة بأربع مجموعات (عام، العمل، الأمان، النظام) — رأس كل مجموعة فوق أول قسم فيها.
-SECTIONS = (("overview", "home", "نظرة عامة", "حالة النظام وأهم الإعدادات", False),
-            ("customize", "grid", "تخصيص الواجهة", "رتّب الشاشة وأضف بطاقات", True),
-            ("home", "home", "الشاشة الرئيسية", "المداومون الآن وطريقة عرضهم", True),
+# 100.53.0: الإعدادات العامة للبرنامج فقط. إعدادات كل قسم صارت جوّا قسمها («الرواتب ‹ إعدادات الرواتب»،
+# «الحضور ‹ إعدادات الحضور»، «الأجهزة ‹ إعدادات الأجهزة»)، وصفحات الشغل اليومي بمكانها بالقائمة — بلا تكرار.
+SECTIONS = (("overview", "home", "نظرة عامة", "حالة البرنامج وأهم الإعدادات", False),
+            ("customize", "grid", "تخصيص الواجهة", "رتّب الشاشة وأضف بطاقات", False),
+            ("home", "home", "الشاشة الرئيسية", "المداومون الآن وطريقة عرضهم", False),
             ("appearance", "sun", "المظهر والألوان", "نهاري، ليلي، التصاميم", False),
-            ("region", "globe", "اللغة والمنطقة", "اللغة، الوقت، العملة", False),
+            ("region", "globe", "اللغة والمنطقة", "اللغة، الوقت، الصفحة الأولى", False),
             ("alerts", "bell", "الإشعارات والأصوات", "الصوت، التذكير، التأخير", False),
-            ("attendance", "clockin", "الدوام والحضور", "الورديات، الإجازات، السحب", False),
-            ("finance", "money", "النظام المالي", "العملة، الضريبة، الإضافي، السلف، الاعتماد", True),
-            ("payroll", "wallet", "الرواتب", "القواعد، الإقفال، الزيادات", False),
-            ("reports", "chart", "التقارير", "الأعمدة، من يطّلع، الإرسال التلقائي", True),
-            ("company", "building", "الشركة والتقارير", "الاسم، الشعار، التواصل", False),
-            ("print", "report", "الطباعة", "قوالب التقارير والترويسة", False),
-            ("prefs", "lock", "الأمان والقفل", "القفل، الإغلاق، التشغيل", False),
-            ("security", "shield", "المستخدمون والأمان", "الصلاحيات، السجل، الترخيص", False),
-            ("sql", "db", "قاعدة البيانات والنسخ", "SQL Server، النسخ", False),
-            ("network", "net", "الشبكة والسيرفر", "الفروع، البورتات، الحماية", False),
-            ("devices", "finger", "الأجهزة والربط", "السحب، الجوال، تيليجرام", False),
-            ("health", "pulse", "الفحص والصيانة", "فحص الشبكة والسرعة وإصلاح", False),
-            ("about", "flag", "عن البرنامج", "الإصدار والتحديث", False))
+            ("company", "building", "الشركة والهوية", "الاسم، الشعار، العنوان", False),
+            ("print", "report", "الطباعة وشكل التقارير", "القوالب والترويسة والألوان", False),
+            ("reports", "chart", "التقارير", "الأعمدة، من يطّلع، الإرسال التلقائي", False),
+            ("prefs", "lock", "التشغيل والقفل", "صفحة البداية، القفل، الإغلاق", False),
+            ("about", "flag", "عن البرنامج", "الإصدار ورقم الجهاز", False))
 # المجموعة: (العنوان، أول قسم فيها). الأقسام بعده لحد أول قسم بالمجموعة اللي بعدها تابعة إلها.
-GROUPS = (("عام", "overview"), ("العمل", "attendance"), ("الأمان", "prefs"), ("النظام", "sql"))
+GROUPS = (("عام", "overview"), ("الشركة والتقارير", "company"), ("البرنامج", "prefs"))
 NAV_H, HEAD_H = 44, 30
 
 
@@ -46,23 +40,13 @@ def group_of(key):
     return out
 
 # 100.41.0: كلمات بحث إضافية — صفحة «الشاشة الرئيسية» (إعداد المداومين) ما فيها بطاقات بحث، وصلاحيات الحقول جوّا «المستخدمون»
-SEARCH_KW = {"home": "المداومون الآن، طريقة العرض، التقليب، بطاقة الموظف", "security": "صلاحيات الحقول، الحقول الحسّاسة، مخفي، مقنّع"}
+SEARCH_KW = {"home": "المداومون الآن، طريقة العرض، التقليب، بطاقة الموظف"}
 LINK_KW = {"users": "صلاحيات الحقول الحسّاسة: مخفي، مقنّع، عرض، تعديل، وحقول تقارير تيليجرام",
            "changes": "التراجع عن تعديل، قبل وبعد، سبب التعديل"}
 
 HDR_SUB = {"finance": "كل قواعد الرواتب والعملة والسلف والاعتمادات بمكان واحد",
            "reports": "شكل كل تقرير وأعمدته ومن يطّلع عليه وإرساله التلقائي"}
-LINKS = {"company": ("company", "contactus"),
-         "print": ("reportdesign", "company"),
-         "attendance": ("shifts", "schedule", "roster", "leaves", "overtime", "discipline", "auto"),
-         "payroll": ("rules", "payclose", "raises", "ledger", "loans", "eos"),
-         "finance": ("rules", "loans", "adjust", "overtime", "paycost"),
-         "sql": ("sqlserver", "dbsettings", "backup"),
-         "network": ("network", "netdiag", "secsrv", "ports", "shield", "units"),
-         "health": ("health", "status", "update"),
-         "security": ("users", "changes", "audit", "license", "tamper"),
-         "devices": ("devices", "doors", "emplink", "mgrlink", "appctl", "auto", "bcast"),
-         "about": ("guide", "help", "contactus")}
+LINKS = {}                     # 100.53.0: ما في بطاقات بتطلّعك برّا الإعدادات — كل قسم بيفتح بمكانه
 # مفاتيح الإعدادات التي تُصدَّر/تُستورد (تفضيلات وواجهة فقط — لا كلمات سر ولا مفاتيح ولا تراخيص)
 EXPORT_PREFIXES = ("start_page", "idle_min", "bg_anim", "confirm_exit", "currency_symbol", "clock_12h", "auto_backup", "alert_", "notif_",
                    "ui_prefs_", "ui_perm_", "live_warn_pct", "live_forgot_hours", "live_under_hours", "live_month_limit")
@@ -292,7 +276,7 @@ def make_alerts(repo, changed, start_sw):
                        SetCard("🔁", "إذا ما شفته، ذكّرني", "تكرار الإشعار لحد ما تشوفه", None, w.n_rep),
                        SetCard("🤫", "ساعات الهدوء", "يصل الإشعار دون صوت", w.n_quiet, qbox)])
     _sec(w, v, "التنبيهات التلقائية (فحص النظام كل نص ساعة)", spins + [SetCard("✋", "توقف جهاز بصمة", "نبّهني إذا جهاز ما ردّ", w.dev),
-                                                                     SetCard("✈️", "إرسال لتيليجرام المدير", "من إعدادات «تقارير آلية»", w.tg)])
+                                                                     SetCard("✈️", "إرسال لتيليجرام المدير", "من «الأجهزة ‹ إعدادات الأجهزة»", w.tg)])
     v.addStretch()
     for x in (w.n_sound, w.n_glow, w.n_tmr, w.n_quiet, w.dev, w.tg):
         x.toggled.connect(changed)
@@ -557,11 +541,14 @@ def _mirror_combo(orig):
 class SettingsBody(QWidget):
     """100.39.0 — مركز الإعدادات المعتمد: قائمة كحلية جانبية ببحث، رأس أبيض بأزرار التصدير/الاستيراد/الافتراضي،
     «نظرة عامة» (حالة النظام، الأكثر استخداماً، تخصيص الواجهة، توصيات)، ثم أقسام الإعدادات نفسها ببطاقات المفاتيح."""
+    SECTIONS, GROUPS = SECTIONS, GROUPS
+    TOOLS = True                                          # أزرار التصدير/الاستيراد/الافتراضي بالرأس (للإعدادات العامة)
+
     def __init__(self, win, repo, start="overview", go=None):
         super().__init__(); self.win, self.repo, self._go_cb = win, repo, go; dk = _dark()
         root = QHBoxLayout(self); root.setContentsMargins(0, 0, 0, 0); root.setSpacing(16)
         # ---- القائمة الجانبية الكحلية
-        side = QFrame(); side.setObjectName("setside"); side.setFixedWidth(300)
+        side = self.side = QFrame(); side.setObjectName("setside"); side.setFixedWidth(300)
         side.setStyleSheet("QFrame#setside{background:qradialgradient(cx:1,cy:0,radius:1.4,fx:1,fy:0,stop:0 #24346F,stop:.55 #0E1838,stop:1 #070C20);border-radius:22px}")
         sv = QVBoxLayout(side); sv.setContentsMargins(12, 14, 12, 12); sv.setSpacing(8)
         self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث في كل الإعدادات…")); self.q.setClearButtonEnabled(True)
@@ -585,7 +572,7 @@ class SettingsBody(QWidget):
         ic.setStyleSheet("border-radius:16px;background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E)"); hh.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0)
         self.h_title = QLabel(T("الإعدادات")); self.h_title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F1F5F9" if dk else "#141B3A"))
-        self.h_sub = QLabel(T("حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد")); self.h_sub.setStyleSheet("font-size:13px;font-weight:600;color:%s" % _muted())
+        self.h_sub = QLabel(T("حالة البرنامج وأهم الإعدادات العامة")); self.h_sub.setStyleSheet("font-size:13px;font-weight:600;color:%s" % _muted())
         self.h_sub.setWordWrap(True)                          # 100.39.1: الشرح الطويل كان يفرض عرض أكبر من شاشة 1366 (مسطرة أفقية وأزرار نصّها برّا)
         tv.addWidget(self.h_title); tv.addWidget(self.h_sub); hh.addLayout(tv, 1)
         self.b_export, self.b_import, self.b_reset = _ghost("تصدير الإعدادات"), _ghost("استيراد"), _ghost("استعادة الافتراضي")
@@ -593,7 +580,7 @@ class SettingsBody(QWidget):
         from .. import uiprefs
         admin = uiprefs.is_admin(getattr(win, "user", None))
         for b in (self.b_export, self.b_import, self.b_reset):
-            hh.addWidget(b)
+            hh.addWidget(b); b.setVisible(self.TOOLS)
         for b in (self.b_export, self.b_import):              # التصدير والاستيراد للمدير فقط (فيهما تخطيطات وصلاحيات كل المستخدمين)
             b.setEnabled(admin); b.setToolTip("" if admin else T("للمدير فقط"))
         right.addWidget(hdr)
@@ -615,12 +602,12 @@ class SettingsBody(QWidget):
             x.setProperty("royal_fixed", True)               # ألوانها محسوبة هنا للوضعين
         # ---- الأقسام: «الأمان والقفل» و«الإشعارات» تُبنيان فوراً (نظرة عامة تربط مفاتيحهما وشريط الحفظ يتابعهما)،
         # وباقي الأقسام تُبنى عند أول فتح أو أول بحث — ففتح الإعدادات صار أسرع بثلاث مرات.
-        self.keys, self.rows, self.prefs, self.alerts, self._last = [k[0] for k in SECTIONS], [], None, None, None
+        self.keys, self.rows, self.prefs, self.alerts, self._last = [k[0] for k in self.SECTIONS], [], None, None, None
         self.fin = self.rep = None
         self._built, self._areas = {}, []
         self.pages = _Pages(self)
-        heads = {first: g for g, first in GROUPS}
-        for key, icon, title, sub, new in SECTIONS:
+        heads = {first: g for g, first in self.GROUPS}
+        for key, icon, title, sub, new in self.SECTIONS:
             row = NavRow(icon, title, sub, new, heads.get(key, ""))
             it = QListWidgetItem(); it.setSizeHint(QSize(250, NAV_H + row.head_h())); self.nav.addItem(it)
             self.nav.setItemWidget(it, row); self.rows.append(row)
@@ -628,7 +615,8 @@ class SettingsBody(QWidget):
             sc.setStyleSheet("QScrollArea{background:transparent}QScrollArea>QWidget>QWidget{background:transparent}")
             self.stack.addWidget(sc); self._areas.append(sc)
         for k in ("prefs", "alerts"):
-            self._ensure(self.keys.index(k))
+            if k in self.keys:
+                self._ensure(self.keys.index(k))
         self.nav.currentRowChanged.connect(self._sel)
         self.nav.setCurrentRow(self.keys.index(start) if start in self.keys else 0)
         # 100.39.1: أول حرف بالبحث كان يبني كل الأقسام دفعة وحدة (~400ms تعليق). هلق بتنبنى قسم قسم وقت الفراغ بعد الفتح.
@@ -706,11 +694,21 @@ class SettingsBody(QWidget):
             from . import setfin
             self.fin = setfin.make_finance(self.win, self.repo, self._dirty)
             return self._with_links(self.fin, k)
+        if k in ("company", "print"):                      # 100.53.0: الصفحة نفسها جوّا الإعدادات (كانت بطاقة بتطلّعك برّا)
+            return self._embed({"company": "company", "print": "reportdesign"}[k])
         if k == "reports":
             from . import setfin
             self.rep = setfin.make_reports(self.win, self.repo, self._dirty); self.rep.go = self._go
             return self.rep
         return self._links(k)
+
+    def _embed(self, key):
+        """صفحة البرنامج نفسها (بصلاحياتها) كقسم داخل الإعدادات، بلا رأسها الملوّن (الرأس الأبيض فوق بيحمل العنوان)."""
+        w = self.win.embed_page(key) if self.win is not None and hasattr(self.win, "embed_page") else None
+        if w is None:
+            return QWidget()
+        w.setProperty("embedded", True)
+        return w
 
     def _with_links(self, page, k):
         """صفحة + اختصارات الأقسام المرتبطة تحتها (نفس بطاقات LinkTile)."""
@@ -824,11 +822,9 @@ class SettingsBody(QWidget):
     def _region(self):
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10); p = self.prefs
         lang = _ghost("English" if _lang() == "ar" else "العربية"); lang.clicked.connect(self._switch_lang)
-        cur = QLabel(T("يُغيَّر من «الأمان والقفل» ← التشغيل")); cur.setStyleSheet("font-weight:700;color:%s;background:transparent" % _muted())
         _sec(w, v, "اللغة والمنطقة", [SetCard("🌐", "لغة البرنامج", "العربية أو English: يُعاد فتح البرنامج لتطبيقها", None, lang),
                                       SetCard("🕐", "ساعة 12 ساعة", "ص / م بدل 24 ساعة", _mirror_switch(p.h12)),
-                                      SetCard("🏠", "الصفحة الأولى", "تُفتح عند الدخول إلى البرنامج", None, _mirror_combo(p.start)),
-                                      SetCard("💱", "رمز العملة", "يظهر بجانب المبالغ في الكشوفات", None, cur)])
+                                      SetCard("🏠", "الصفحة الأولى", "تُفتح عند الدخول إلى البرنامج", None, _mirror_combo(p.start))])
         v.addStretch()
         return w
 
@@ -851,7 +847,7 @@ class SettingsBody(QWidget):
     def _links(self, k):
         from .app import SECTIONS as APP
         w = QWidget(); v = QVBoxLayout(w); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(10)
-        title = next(x[2] for x in SECTIONS if x[0] == k)
+        title = next(x[2] for x in self.SECTIONS if x[0] == k)
         tiles = []
         for key in LINKS.get(k, ()):
             if key not in APP:
@@ -901,16 +897,23 @@ class SettingsBody(QWidget):
     def _sel(self, i):
         if i < 0:
             return
-        self._ensure(i); self.stack.setCurrentIndex(i)
+        w = self._ensure(i); self.stack.setCurrentIndex(i)
+        if w.property("embedded") and hasattr(w, "refresh") and getattr(w, "_shown_once", False):
+            try:
+                w.refresh()                                 # صفحة مدمجة: بياناتها تتحدّث كل ما ترجعلها
+            except Exception:
+                import logging
+                logging.getLogger(__name__).exception("embedded refresh failed")
+        w._shown_once = True
         for k, r in enumerate(self.rows):
             r.set_sel(k == i)
         key = self.keys[i]                                  # 100.41.0: الرأس بيحمل اسم القسم المفتوح وشرحه
         from . import design2
-        self.h_ic.setPixmap(design2.pix("settings" if key == "overview" else next(x[1] for x in SECTIONS if x[0] == key), 28, "#0E1838", 1.9))
+        self.h_ic.setPixmap(design2.pix("settings" if key == "overview" else next(x[1] for x in self.SECTIONS if x[0] == key), 28, "#0E1838", 1.9))
         if key == "overview":
-            self.h_title.setText(T("الإعدادات")); self.h_sub.setText(T("حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد"))
+            self.h_title.setText(T("الإعدادات")); self.h_sub.setText(T("حالة البرنامج وأهم الإعدادات العامة"))
         else:
-            sec = next(x for x in SECTIONS if x[0] == key)
+            sec = next(x for x in self.SECTIONS if x[0] == key)
             self.h_title.setText(T(sec[2])); self.h_sub.setText(T(HDR_SUB.get(key, sec[3])))
 
     def _count_row(self, i):
@@ -924,7 +927,8 @@ class SettingsBody(QWidget):
             self._count_row(i)
 
     def _eds(self):
-        return [e for e in (self.prefs, self.alerts, self.fin, self.rep) if e is not None and hasattr(e, "saved")]
+        extra = [e for e, _n in getattr(self, "extra_eds", ())]
+        return [e for e in [self.prefs, self.alerts, self.fin, self.rep] + extra if e is not None and hasattr(e, "saved")]
 
     def _n_changed(self, e):
         return sum(1 for x, y in zip(_flat(e.snapshot()), _flat(e.saved)) if x != y)
@@ -956,7 +960,7 @@ class SettingsBody(QWidget):
         restart = False
         if self.prefs is not None and self._n_changed(self.prefs):
             restart = save_prefs(self.prefs); self.prefs.saved = self.prefs.snapshot(); msgs.append(T("التفضيلات"))
-        for ed, name in ((self.fin, "النظام المالي"), (self.rep, "التقارير")):      # 100.41.0
+        for ed, name in [(self.fin, "إعدادات الرواتب"), (self.rep, "التقارير")] + list(getattr(self, "extra_eds", ())):      # 100.41.0
             if ed is not None and self._n_changed(ed):
                 try:
                     ed.save()
@@ -1008,7 +1012,7 @@ class SettingsBody(QWidget):
 
     def _nav_matches(self, i, q):
         """عنوان القسم وشرحه وكلمات بحثه الإضافية (بلغة الواجهة)."""
-        key = self.keys[i]; sec = next(x for x in SECTIONS if x[0] == key)
+        key = self.keys[i]; sec = next(x for x in self.SECTIONS if x[0] == key)
         texts = (self.rows[i].t.text(), T(sec[3]), T(SEARCH_KW[key]) if key in SEARCH_KW else "")
         return any(q in t.casefold() for t in texts if t)
 
@@ -1105,7 +1109,7 @@ class SettingsBody(QWidget):
             if int(self.repo.num_setting("idle_min", 15)) == 0:
                 out.append(("💡", T("القفل التلقائي مطفي"), T("فعّله حتى ما يضل البرنامج مفتوح بغيابك"), "#3B82F6", "تفعيل", lambda: self.nav.setCurrentRow(self.keys.index("prefs"))))
             n = len(self.repo.devices())
-            out.append(("✓", T("أجهزة البصمة: %d") % n, T("السحب التلقائي من «الأجهزة والربط»"), "#10B981", "", None) if n else
+            out.append(("✓", T("أجهزة البصمة: %d") % n, T("السحب التلقائي من «الأجهزة» ‹ «إعدادات الأجهزة»"), "#10B981", "", None) if n else
                        ("💡", T("لا توجد أجهزة بصمة بعد"), T("أضف جهازاً من «أجهزة البصمة»"), "#3B82F6", "إضافة", lambda: self._go("devices")))
         except Exception:
             pass
@@ -1113,7 +1117,7 @@ class SettingsBody(QWidget):
             self.rec_host.addWidget(self._rec_row(*r))
 
     def _kpis(self):
-        if self.keys.index("overview") not in self._built:
+        if "overview" not in self.keys or self.keys.index("overview") not in self._built:
             return
         try:
             t0 = time.perf_counter(); self.repo.db.q("SELECT 1"); ms = (time.perf_counter() - t0) * 1000

@@ -3205,6 +3205,7 @@ _P390 = """
 الفروع، البورتات، الحماية|Branches, ports, protection
 فتح تخصيص الواجهة|Open interface customization
 حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد|System status at a glance, and the key settings in one place
+حالة البرنامج وأهم الإعدادات العامة|Program status and key general settings
 تصدير الإعدادات|Export settings
 استعادة الافتراضي|Restore default
 العربية|Arabic
@@ -5462,6 +5463,68 @@ _P10051_AUDIT = """
 زر صغير بالأعلى يعرض الذاكرة والمعالج وسرعة البرنامج والشبكة عند الضغط|A small button at the top that shows memory, CPU, program speed and network when clicked
 أداء الجهاز: الذاكرة والمعالج وسرعة البرنامج والشبكة|Performance: memory, CPU, program speed and network
 يتحدّث كل ثانيتين|Updates every 2 seconds
+إعدادات الأجهزة|Device settings
+إعدادات الإجازات|Leave settings
+إعدادات البرنامج العامة|General program settings
+إعدادات البرنامج العامة: الشركة، المظهر، اللغة، الإشعارات، الطباعة|General program settings: company, appearance, language, notifications, printing
+إعدادات الحضور|Attendance settings
+إعدادات الرواتب|Payroll settings
+إعدادات الرواتب والإجازات|Payroll & leave settings
+إعدادات القسم|Section settings
+الأجهزة والبوابات|Devices & gates
+الإجازة السنوية|Annual leave
+الإجازة تنحسب بأيام الدوام|Count leave in working days
+الإصدار ورقم الجهاز|Version & machine ID
+الاسم، الشعار، العنوان|Name, logo, address
+البيانات والشبكة|Data & network
+الترخيص والتحديث|License & updates
+التشغيل والقفل|Startup & lock
+التغييرات ونهاية الخدمة|Changes & end of service
+الجوال والتعاميم|Mobile & announcements
+الحماية والبورتات|Protection & ports
+الرسوم والتحليلات|Charts & analytics
+السجلات|Logs
+السحب التلقائي من «الأجهزة» ‹ «إعدادات الأجهزة»|Auto-pull from Devices › Device settings
+السحب التلقائي وتيليجرام|Auto-pull & Telegram
+السحب التلقائي، ضبط الساعة، تقارير تيليجرام، وتطبيق الموظفين|Auto-pull, clock sync, Telegram reports and the employee app
+السحب التلقائي، ضبط الساعة، تيليجرام، تطبيق الموظفين|Auto-pull, clock sync, Telegram, employee app
+السحب وتيليجرام|Auto-pull & Telegram
+السحب، ضبط الساعة، التقارير والتنبيهات|Pulling, clock sync, reports and alerts
+الشركة والهوية|Company & identity
+الطباعة وشكل التقارير|Printing & report design
+العقود والتوقيع الإلكتروني|Contracts & e-signature
+القوالب والترويسة والألوان|Templates, letterhead and colors
+اللغة، الوقت، الصفحة الأولى|Language, time, start page
+المساعدة والدعم|Help & support
+المستخدمون والسجلات|Users & logs
+النسخ وقاعدة البيانات|Backup & database
+الشركة والتقارير|Company & reports
+حالة البرنامج وأهم الإعدادات|Program status and key settings
+رصيد الإجازة السنوية|Annual leave balance
+رصيد الإجازة السنوية وطريقة احتسابها|Annual leave balance and how it is counted
+صفحة البداية، القفل، الإغلاق|Start page, lock, closing
+عدد أيام الإجازة لكل موظف بالسنة|Leave days per employee per year
+بدون العطلة الأسبوعية والعطل الرسمية|Excluding weekly rest days and public holidays
+تُطبَّق على كل الموظفين|Applies to all employees
+للعرض فقط: تعديل إعدادات الرواتب يتطلب صلاحية «إعدادات الرواتب».|View only: editing payroll settings requires the "Payroll settings" permission.
+للعرض فقط: تعديل الإجازات يتطلب صلاحية «إعدادات الرواتب».|View only: editing leave settings requires the "Payroll settings" permission.
+من «الأجهزة ‹ إعدادات الأجهزة»|From Devices › Device settings
+أرسل التنبيهات لتيليجرام المدير (من «إعدادات الأجهزة»)|Send alerts to the manager's Telegram (set up in Device settings)
+أدخل توكن البوت ورقم المحادثة أولاً (من «الأجهزة ‹ إعدادات الأجهزة»)|Enter the bot token and chat ID first (Devices › Device settings)
+PDF على تيليجرام المدير (من «إعدادات الأجهزة»). البريد الإلكتروني غير متاح: لا يوجد مرسِل بريد في البرنامج.|PDF to the manager's Telegram (set up in Device settings). Email isn't available: the program has no mail sender.
+المبلغ أكبر من «حد الاعتماد» العام (%.2f) من «الرواتب ‹ إعدادات الرواتب». ليس لحسابك حد خاص، فيُطبَّق عليه الحد العام: يحتاج اعتماد مدير النظام.|The amount exceeds the general approval limit (%.2f) set in Payroll › Payroll settings. Your account has no personal limit, so the general limit applies: a system administrator must approve it.
+حجم الخط يُضبط للبرنامج كله من الإعدادات ← التشغيل والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).|Font size is set for the whole program in Settings → Startup & lock → "Font & interface size" (applies after reopening).
+نسخ مشفّر بكلمة سر، استرجاع، ومجلد النسخ|Password-encrypted backups, restore, and the backup folder
+من «إعدادات الأجهزة»: التوكن والأوامر.|From Device settings: token and commands.
+من «إعدادات الأجهزة»: الفترة وتفعيل السحب.|From Device settings: interval and enabling auto-pull.
+من «إعدادات الأجهزة»: المواعيد والمستلمون.|From Device settings: schedules and recipients.
+تعديل إعدادات الإجازات|Edit leave settings
+تطبيق الموظفين|Employee app
+الصلاحيات، الاستراحة، الإذن، التذكيرات|Permissions, break, leave of absence, reminders
+العملة والتقريب، الضريبة والضمان، الإضافي والخصومات، السلف والاعتماد|Currency and rounding, tax and social security, overtime and deductions, loans and approvals
+العملة، الضريبة، الإضافي، السلف، الاعتماد|Currency, tax, overtime, loans, approvals
+العملة، الضريبة والضمان، الإضافي، السلف والاعتماد|Currency, tax and social security, overtime, loans and approvals
+الرصيد السنوي وطريقة العدّ|Annual balance and counting method
 أيام بلا أجر|Unpaid days
 %s شهرياً|%s / month
 %s بالساعة|%s / hour

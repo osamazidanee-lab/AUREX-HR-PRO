@@ -134,6 +134,7 @@ class DeptBoard(QWidget):
         self.cams = {}; self._camhits = []; self._camhover = None        # 100.42.0: {رقم القسم: {"n": عدد، "on": متصلة؟}}
         # 100.50.1: scroll = كل الأقسام جنب بعض بصفوف تنزل بعجلة الماوس (بلا تقليب)، light = ألوان الرمادي الفضي
         self.scroll = False; self.light = False; self._off = 0.0; self._content_h = 0.0; self._rows_y = {}; self._chiphits = []
+        self._sdrag = None                                              # 100.53.0: سحب شريط التمرير بالماوس
         self.all_items = []
 
     # ------------------------------------------------------------ 100.42.0: زر الكاميرا برأس القسم
@@ -250,7 +251,28 @@ class DeptBoard(QWidget):
                 return it
         return None
 
+    def _sbar(self):
+        """شريط التمرير بوضع «كل الأقسام»: (المسار، المقبض) أو (None, None)."""
+        W, H = self.width(), self.height(); total = self._content_h
+        if not self.scroll or total <= H + 1:
+            return None, None
+        rtl = self.layoutDirection() == Qt.RightToLeft; bw = 10
+        tr = QRectF(1 if rtl else W - bw - 1, 2, bw, H - 4)
+        th = max(40.0, tr.height() * H / total); ty = tr.y() + (tr.height() - th) * (self._off / max(1.0, total - H))
+        return tr, QRectF(tr.x(), ty, bw, th)
+
+    def mousePressEvent(self, e):
+        tr, kn = self._sbar()
+        if tr is not None and e.button() == Qt.LeftButton and tr.adjusted(-4, 0, 4, 0).contains(e.position()):
+            if not kn.contains(e.position()):                           # كبسة على المسار = قفزة لمكانها
+                self._off = max(0.0, min(self.max_off(), (e.position().y() - tr.y()) / tr.height() * self._content_h - self.height() / 2)); self.update()
+            self._sdrag = (e.position().y(), self._off); e.accept(); return
+        super().mousePressEvent(e)
+
     def mouseMoveEvent(self, e):
+        if self._sdrag is not None:
+            y0, o0 = self._sdrag
+            self._off = max(0.0, min(self.max_off(), o0 + (e.position().y() - y0) * self._content_h / max(1.0, self.height()))); self.update(); return
         if self._cam_hover(e.position()):
             return
         it = self._at(e.position())
@@ -280,6 +302,8 @@ class DeptBoard(QWidget):
         self._hover = None; self.update(); super().leaveEvent(e)
 
     def mouseReleaseEvent(self, e):
+        if self._sdrag is not None:
+            self._sdrag = None; self.update(); return
         hit = self._chip_at(e.position()) if (e.button() == Qt.LeftButton and self._chiphits) else None
         if hit is not None:
             self._chip_menu(hit[0], hit[1], self.mapToGlobal(e.position().toPoint())); return
@@ -381,7 +405,7 @@ class DeptBoard(QWidget):
         W, H = self.width(), self.height(); gap = 12; self._chiphits = []
         ncol, rows, total = self.scroll_layout(W); self._content_h = total
         self._off = max(0.0, min(self.max_off(), self._off)); off = self._off
-        cw = (W - 8 - gap * (ncol - 1)) / ncol                         # 8 = مكان مؤشّر التمرير
+        cw = (W - 14 - gap * (ncol - 1)) / ncol                        # 14 = مكان شريط التمرير
         self._rows_y = {}
         p.save(); p.setClipRect(QRectF(0, 0, W, H))
         for y, h, chunk in rows:
@@ -395,12 +419,13 @@ class DeptBoard(QWidget):
                 self._scol(p, QRectF(x, top, cw, h), g, now, rtl)
         p.restore()
         if total > H + 1:                                              # مؤشّر تمرير رفيع + تلاشي وتلميح بالأسفل
-            tr = QRectF(W - 5 if not rtl else 1, 2, 4, H - 4)
-            bp = QPainterPath(); bp.addRoundedRect(tr, 2, 2); p.fillPath(bp, QColor(SILVER["line"]))
-            th = max(30.0, tr.height() * H / total); ty = tr.y() + (tr.height() - th) * (off / max(1.0, total - H))
-            hp = QPainterPath(); hp.addRoundedRect(QRectF(tr.x(), ty, 4, th), 2, 2); p.fillPath(hp, QColor(GOLD))
+            tr, kn = self._sbar()                                       # 100.53.0: أعرض وبينسحب بالماوس
+            bp = QPainterPath(); bp.addRoundedRect(tr, 5, 5); p.fillPath(bp, QColor(148, 163, 184, 90))
+            hp = QPainterPath(); hp.addRoundedRect(kn.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
+            kg = QLinearGradient(kn.topLeft(), kn.topRight()); kg.setColorAt(0, QColor("#F0CF73" if self._sdrag else "#D9B14F")); kg.setColorAt(1, QColor("#B8901F"))
+            p.fillPath(hp, kg); p.setPen(QPen(QColor("#9A7414"), 1)); p.setBrush(Qt.NoBrush); p.drawPath(hp)
             if off < total - H - 2:
-                fr = QRectF(0, H - 46, W - 8, 46); fg = QLinearGradient(fr.topLeft(), fr.bottomLeft())
+                fr = QRectF(0, H - 46, W - 14, 46); fg = QLinearGradient(fr.topLeft(), fr.bottomLeft())
                 base = QColor(SILVER["panel"] if self.light else "#0B1736"); t0 = QColor(base); t0.setAlpha(0); fg.setColorAt(0, t0); fg.setColorAt(1, base); p.fillRect(fr, fg)
                 f = self._font(p, 12.5); txt = T("انزل بعجلة الماوس لباقي الأقسام"); tw = QFontMetricsF(f).horizontalAdvance(txt) + 28
                 pr = QRectF((W - tw) / 2, H - 32, tw, 26); pp = QPainterPath(); pp.addRoundedRect(pr, 13, 13); p.fillPath(pp, QColor("#E9C46A"))

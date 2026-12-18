@@ -11,7 +11,7 @@
 from datetime import datetime
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from .. import liveboard as L
@@ -103,6 +103,23 @@ def under_text(i, how):
     return txt + ((" · " + f.strftime("%H:%M")) if f is not None and i.get("state") == "in" else "")
 
 
+# 100.53.0: اللوحة صارت رمادي فضي فاتح (100.50.1) والطرق الجديدة كانت بترسم أبيض فوقه فما بتنقرا.
+# _col بيرجّع لون النسخة الكحلية كما هو، وبالفاتح لون مقابل مقروء (نفس ألوان SILVER بلوحة الأقسام).
+_LIGHT = {"#FFFFFF": "#0D1834", "#E6ECFA": "#0D1834", "#AEB6D3": "#5B6B82", "#C9D0EA": "#5B6B82", "#9FB0D4": "#5B6B82",
+          "#8E9AB8": "#8391A6", "#64748B": "#94A3B8", "#5FF0A0": "#15803D", "#86EFAC": "#15803D", "#FDBA74": "#C2410C",
+          "#0C1A3C": "#F4F6F9", "#0F2050": "#F4F6F9", "#FF9AA5": "#BE123C", "#7DFFB5": "#15803D", "#FFD27A": "#B45309",
+          "#FFE08A": "#9A7414", "#FFE9A8": "#8A6410"}
+
+
+def light_col(light, c):
+    if isinstance(c, tuple):
+        if not light:
+            return QColor(*c)
+        a = c[3]
+        return QColor("#C9D2DF") if a >= 26 else QColor("#F4F6F9" if a >= 10 else "#EEF1F6")
+    return QColor(_LIGHT.get(c, c) if light else c)
+
+
 # ---------------------------------------------------------------- شريط الأقسام
 class DeptStrip(QWidget):
     """كبسولة لكل قسم: نقطة حية (أخضر فيه مداومين / رمادي ما فيه) و«المبيعات 12/14». كبسة = فلترة، كبسة ثانية = الكل."""
@@ -110,7 +127,10 @@ class DeptStrip(QWidget):
 
     def __init__(self):
         super().__init__(); self.rows = []; self.sel = None; self.off = 0.0; self._hits = []; self.setMouseTracking(True)
-        self.setFixedHeight(30); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self._hover = None
+        self.setFixedHeight(30); self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self._hover = None; self.light = False
+
+    def _col(self, c):
+        return light_col(self.light, c)
 
     def set_rows(self, rows, sel=None):
         self.rows = list(rows); self.sel = sel; self.update()
@@ -151,8 +171,8 @@ class DeptStrip(QWidget):
             if sel:
                 p.fillPath(path, QColor("#E9C46A")); ink = QColor("#16224D")
             else:
-                p.fillPath(path, QColor(255, 255, 255, 22 if self._hover == k else 12)); ink = QColor("#E6ECFA" if on or k is None else "#8E9AB8")
-                p.setPen(QPen(QColor(255, 255, 255, 40), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+                p.fillPath(path, self._col((255, 255, 255, 22 if self._hover == k else 12))); ink = self._col("#E6ECFA" if on or k is None else "#8E9AB8")
+                p.setPen(QPen(self._col((255, 255, 255, 40)), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
             dot = QPointF(r.right() - 13 if rtl else r.left() + 13, r.center().y())
             if k is not None:
                 if on:
@@ -193,6 +213,9 @@ class _Board(DeptBoard):
         n = sum(g["now"] for g in self.groups)
         self.summary.emit(T("%d أقسام · %d مداومين الآن") % (len(self.groups), n))
 
+    def _col(self, c):
+        return light_col(self.light, c)
+
     def _k(self):
         return SIZE.get(self.opts.get("size", "M"), 1.0)
 
@@ -213,14 +236,15 @@ class _Board(DeptBoard):
         H = self.height()
         if self.content <= H + 1:
             return None, None
-        rtl = self.layoutDirection() == Qt.RightToLeft; x = 1 if rtl else self.width() - 6
-        track = QRectF(x, 2, 5, H - 4); hh = max(28.0, track.height() * H / self.content)
+        # 100.53.0: الشريط كان 5px وشبه شفاف (ما بيبان على الخلفية الفاتحة) — صار 10px بمسار ظاهر ومقبض ذهبي
+        rtl = self.layoutDirection() == Qt.RightToLeft; bw = 10; x = 1 if rtl else self.width() - bw - 1
+        track = QRectF(x, 2, bw, H - 4); hh = max(40.0, track.height() * H / self.content)
         y = track.y() + (track.height() - hh) * (self.off / max(1.0, self.content - H))
-        return track, QRectF(x, y, 5, hh)
+        return track, QRectF(x, y, bw, hh)
 
     def mousePressEvent(self, e):
         track, knob = self._bar()
-        if track is not None and track.adjusted(-6, 0, 6, 0).contains(e.position()):
+        if track is not None and track.adjusted(-4, 0, 4, 0).contains(e.position()):
             self._drag = (e.position().y(), self.off) if knob.contains(e.position()) else None
             if self._drag is None:                                     # كبسة على المسار = قفزة لمكانها
                 self.off = (e.position().y() - track.y()) / track.height() * self.content - self.height() / 2; self._clamp(); self.update()
@@ -276,7 +300,7 @@ class _Board(DeptBoard):
         p.setLayoutDirection(Qt.LayoutDirectionAuto)
         rtl = self.layoutDirection() == Qt.RightToLeft; now = datetime.now(); self._hits, self._heads, self._camhits = [], [], []
         if not self.groups:
-            p.setPen(QColor("#9FB0D4")); p.setFont(_f(14, False))
+            p.setPen(self._col("#9FB0D4")); p.setFont(_f(14, False))
             p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); self._sync_tip(); return
         self._clamp()
         try:
@@ -285,8 +309,9 @@ class _Board(DeptBoard):
             pass
         track, knob = self._bar()
         if track is not None:
-            p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 18)); p.drawRoundedRect(track, 2.5, 2.5)
-            p.setBrush(QColor("#E9C46A")); p.drawRoundedRect(knob, 2.5, 2.5)
+            p.setPen(Qt.NoPen); p.setBrush(QColor(148, 163, 184, 70)); p.drawRoundedRect(track, 5, 5)
+            g = QLinearGradient(knob.topLeft(), knob.topRight()); g.setColorAt(0, QColor("#F0CF73" if self._drag else "#D9B14F")); g.setColorAt(1, QColor("#B8901F"))
+            p.setPen(QPen(QColor("#9A7414"), 1)); p.setBrush(g); p.drawRoundedRect(knob.adjusted(0.5, 0.5, -0.5, -0.5), 5, 5)
         p.end(); self._sync_tip()
 
     def _paint(self, p, now, rtl):
@@ -363,7 +388,7 @@ class ScrollBoard(_Board):
                 continue
             r = QRectF(x0, y - self.off, W, h); col = QColor(g["color"])
             path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
-            p.fillPath(path, QColor(255, 255, 255, 9)); p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 255, 255, 26), 1)); p.drawPath(path)
+            p.fillPath(path, self._col((255, 255, 255, 9))); p.setBrush(Qt.NoBrush); p.setPen(QPen(self._col((255, 255, 255, 26)), 1)); p.drawPath(path)
             p.save(); p.setClipPath(path); p.fillRect(QRectF(r.x(), r.y(), r.width(), 3), col); p.restore()
             self._head(p, QRectF(r.x(), r.y(), r.width(), 34), g, col, rtl)
             self._heads.append((QRectF(r.x(), r.y(), r.width(), 32), g["name"]))
@@ -378,35 +403,35 @@ class ScrollBoard(_Board):
                     k = rr * ncol + cc; xx = area.right() - (cc + 1) * cw - cc * gap if rtl else area.x() + cc * (cw + gap)
                     cr = QRectF(xx, area.y() + rr * (ch + gap), cw, ch)
                     if k < len(cards):
-                        it = cards[k]; self._card(p, cr, it, now, col, rtl, True); self._hits.append((cr, it))
+                        it = cards[k]; self._card(p, cr, it, now, col, rtl, not self.light); self._hits.append((cr, it))
                         if self._flashing(it):
                             self._flash_ring(p, cr, 10)
                     elif k == len(cards) and g["total"] - g["now"] > 0:
                         pth = QPainterPath(); pth.addRoundedRect(cr.adjusted(.5, .5, -.5, -.5), 10, 10)
-                        p.setPen(QPen(QColor(255, 255, 255, 34), 1, Qt.DashLine)); p.setBrush(Qt.NoBrush); p.drawPath(pth)
-                        p.setPen(QColor(255, 255, 255, 120)); self._font(p, 12.5); p.drawText(cr, Qt.AlignCenter, T("غير موجودين الآن: %d") % (g["total"] - g["now"]))
+                        p.setPen(QPen(self._col((255, 255, 255, 34)), 1, Qt.DashLine)); p.setBrush(Qt.NoBrush); p.drawPath(pth)
+                        p.setPen(self._col((255, 255, 255, 120))); self._font(p, 12.5); p.drawText(cr, Qt.AlignCenter, T("غير موجودين الآن: %d") % (g["total"] - g["now"]))
 
     def _head(self, p, r, g, col, rtl):
         """رأس القسم بنفس شكل 100.40.0 (نقطة، الاسم، «N مداومين»، «من N»، الشريط، النسبة) + سهم الطي."""
         pct = g["now"] / max(1, g["total"]); y = r.y() + 8; x0 = 10
         if self.opts.get("collapse", True):
-            p.setPen(QColor("#C9D0EA")); self._font(p, 12); ar = "◂" if (g["name"] in self.collapsed and rtl) else ("▸" if g["name"] in self.collapsed else "▾")
+            p.setPen(self._col("#C9D0EA")); self._font(p, 12); ar = "◂" if (g["name"] in self.collapsed and rtl) else ("▸" if g["name"] in self.collapsed else "▾")
             p.drawText(QRectF(self._sx(r, x0, 12, rtl), y, 12, 20), Qt.AlignCenter, ar); x0 += 18
         p.setPen(Qt.NoPen); p.setBrush(col); p.drawEllipse(QRectF(self._sx(r, x0, 9, rtl), y + 5, 9, 9)); x0 += 16
         f = self._font(p, 15); fm = QFontMetricsF(f); chip = T("%d مداومين") % g["now"]; of = T("من %d") % g["total"]; pc = "%d%%" % round(pct * 100)
         f2 = QFont(f); f2.setPixelSize(12); fm2 = QFontMetricsF(f2); cwid = fm2.horizontalAdvance(chip) + 16; ow = fm2.horizontalAdvance(of) + 4; pw = fm2.horizontalAdvance(pc) + 6
         ci = self.cam_of(g); camw = self.cam_width(ci) + 8 if ci else 0          # 100.42.0
         name = fm.elidedText(str(g["name"]), Qt.ElideRight, max(40, r.width() - x0 - cwid - ow - pw - 90 - camw)); nw = fm.horizontalAdvance(name) + 2
-        p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(self._sx(r, x0, nw, rtl), y, nw, 20), Qt.AlignCenter, name); x0 += nw + 8
+        p.setPen(self._col("#FFFFFF")); p.drawText(QRectF(self._sx(r, x0, nw, rtl), y, nw, 20), Qt.AlignCenter, name); x0 += nw + 8
         cr = QRectF(self._sx(r, x0, cwid, rtl), y + 1, cwid, 18); cp = QPainterPath(); cp.addRoundedRect(cr, 6, 6); p.fillPath(cp, col)
         p.setFont(f2); p.setPen(QColor("#0B1736")); p.drawText(cr, Qt.AlignCenter, chip); x0 += cwid + 6
-        p.setPen(QColor("#AEB6D3")); p.drawText(QRectF(self._sx(r, x0, ow, rtl), y, ow, 20), Qt.AlignCenter, of); x0 += ow + 8
-        p.setPen(QColor("#C9D0EA")); p.drawText(QRectF(self._sx(r, r.width() - pw - 8, pw, rtl), y, pw, 20), Qt.AlignCenter, pc)
+        p.setPen(self._col("#AEB6D3")); p.drawText(QRectF(self._sx(r, x0, ow, rtl), y, ow, 20), Qt.AlignCenter, of); x0 += ow + 8
+        p.setPen(self._col("#C9D0EA")); p.drawText(QRectF(self._sx(r, r.width() - pw - 8, pw, rtl), y, pw, 20), Qt.AlignCenter, pc)
         if ci:
             cw_ = camw - 8; self.cam_pill(p, QRectF(self._sx(r, x0, cw_, rtl), y - 1, cw_, 22), g, ci, rtl); x0 += camw
         bw = max(0.0, r.width() - x0 - pw - 16); bar = QRectF(self._sx(r, x0, bw, rtl), y + 8, bw, 5)
         if bar.width() > 12:
-            bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, QColor(255, 255, 255, 26)); fw = bar.width() * min(1.0, pct)
+            bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, self._col((255, 255, 255, 26))); fw = bar.width() * min(1.0, pct)
             if fw > 0:
                 fp = QPainterPath(); fp.addRoundedRect(QRectF(bar.right() - fw, bar.y(), fw, 5) if rtl else QRectF(bar.x(), bar.y(), fw, 5), 2.5, 2.5); p.fillPath(fp, col)
 
@@ -467,8 +492,8 @@ class TilesBoard(_Board):
         if empty:
             p.setOpacity(.62)
         path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 14, 14)
-        p.fillPath(path, QColor(255, 255, 255, 16 if op else 11))
-        p.setPen(QPen(QColor("#E9C46A") if op else QColor(255, 255, 255, 30), 1.6 if op else 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+        p.fillPath(path, self._col((255, 255, 255, 16 if op else 11)))
+        p.setPen(QPen(QColor("#E9C46A") if op else self._col((255, 255, 255, 30)), 1.6 if op else 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
         pad = 14 * k; al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter; ae = (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter
         inner = r.adjusted(pad, 10 * k, -pad, -10 * k)
         dot = QPointF(inner.right() - 6 if rtl else inner.left() + 6, inner.y() + 12 * k)
@@ -478,11 +503,11 @@ class TilesBoard(_Board):
         f = _f(16 * k); p.setFont(f); nr = QRectF(inner.x() + (stw if rtl else 18 * k), inner.y(), inner.width() - stw - 18 * k, 24 * k)
         if rtl:
             nr = QRectF(inner.x() + stw, inner.y(), inner.width() - stw - 18 * k, 24 * k)
-        p.setPen(QColor("#FFFFFF")); p.drawText(nr, al, QFontMetricsF(f).elidedText(str(g["name"]), Qt.ElideRight, nr.width()))
+        p.setPen(self._col("#FFFFFF")); p.drawText(nr, al, QFontMetricsF(f).elidedText(str(g["name"]), Qt.ElideRight, nr.width()))
         y = inner.y() + 28 * k
         p.setFont(_f(30 * k)); big = str(g["now"]); bw = p.fontMetrics().horizontalAdvance(big) + 6
-        p.setPen(QColor("#FFFFFF")); br = QRectF(inner.right() - bw if rtl else inner.x(), y, bw, 38 * k); p.drawText(br, Qt.AlignCenter, big)
-        p.setFont(_f(13 * k, False)); p.setPen(QColor("#AEB6D3"))
+        p.setPen(self._col("#FFFFFF")); br = QRectF(inner.right() - bw if rtl else inner.x(), y, bw, 38 * k); p.drawText(br, Qt.AlignCenter, big)
+        p.setFont(_f(13 * k, False)); p.setPen(self._col("#AEB6D3"))
         ofr = QRectF(inner.x(), y + 8 * k, inner.width() - bw - 8, 30 * k)
         if rtl:
             p.drawText(ofr, (Qt.AlignRight | Qt.AlignVCenter), T("من %d") % g["total"])
@@ -492,7 +517,7 @@ class TilesBoard(_Board):
         if ci:                                                          # 100.42.0: زر الكاميرا بآخر سطر العدد
             cw_ = self.cam_width(ci); self.cam_pill(p, QRectF(inner.x() if rtl else inner.right() - cw_, y + 9 * k, cw_, 24), g, ci, rtl)
         y += 42 * k
-        bar = QRectF(inner.x(), y, inner.width(), 5 * k); bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, QColor(255, 255, 255, 24))
+        bar = QRectF(inner.x(), y, inner.width(), 5 * k); bp = QPainterPath(); bp.addRoundedRect(bar, 2.5, 2.5); p.fillPath(bp, self._col((255, 255, 255, 24)))
         fw = bar.width() * min(1.0, g["now"] / max(1, g["total"]))
         if fw > 0:
             fp = QPainterPath(); fp.addRoundedRect(QRectF(bar.right() - fw, bar.y(), fw, bar.height()) if rtl else QRectF(bar.x(), bar.y(), fw, bar.height()), 2.5, 2.5)
@@ -502,7 +527,7 @@ class TilesBoard(_Board):
         show = ins[:room - 1] if len(ins) > room else ins
         for n, i in enumerate(show):
             ar = QRectF(inner.right() - d - n * step if rtl else inner.x() + n * step, y, d, d)
-            self._avatar(p, ar, i, True, ring="#0C1A3C")
+            self._avatar(p, ar, i, True, ring=self._col("#0C1A3C"))
         if len(ins) > len(show):
             n = len(show); ar = QRectF(inner.right() - d - n * step if rtl else inner.x() + n * step, y, d, d)
             p.setPen(Qt.NoPen); p.setBrush(QColor("#334155")); p.drawEllipse(ar); p.setPen(QColor("#E2E8F0")); p.setFont(_f(9 * k))
@@ -511,11 +536,11 @@ class TilesBoard(_Board):
 
     def _panel(self, p, r, g, pc, now, rtl, k):
         path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 14, 14)
-        p.fillPath(path, QColor(255, 255, 255, 8)); p.setPen(QPen(QColor("#E9C46A"), 1.4)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+        p.fillPath(path, self._col((255, 255, 255, 8))); p.setPen(QPen(QColor("#E9C46A"), 1.4)); p.setBrush(Qt.NoBrush); p.drawPath(path)
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter; ae = (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter
         hr = QRectF(r.x() + 14, r.y() + 6, r.width() - 28, 28)
-        p.setPen(QColor("#FFFFFF")); p.setFont(_f(15)); p.drawText(hr, al, str(g["name"]))
-        p.setPen(QColor("#5FF0A0")); p.setFont(_f(12)); p.drawText(hr, ae, ("● " + T("%d مداوم الآن من %d") % (g["now"], g["total"])) + "  ▴")
+        p.setPen(self._col("#FFFFFF")); p.setFont(_f(15)); p.drawText(hr, al, str(g["name"]))
+        p.setPen(self._col("#5FF0A0")); p.setFont(_f(12)); p.drawText(hr, ae, ("● " + T("%d مداوم الآن من %d") % (g["now"], g["total"])) + "  ▴")
         self._heads.append((QRectF(r.x(), r.y(), r.width(), 34), g["name"]))
         ppl = self._people(g); ph = 48 * k; gap = 8; cw = (r.width() - 24 - gap * (pc - 1)) / pc; H = self.height()
         for n, i in enumerate(ppl):
@@ -533,17 +558,17 @@ class TilesBoard(_Board):
         p.save()
         if dim:
             p.setOpacity(.6)
-        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 10, 10); p.fillPath(path, QColor(255, 255, 255, 14))
-        p.setPen(QPen(QColor("#FFE08A") if hov else QColor(255, 255, 255, 30), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
+        path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 10, 10); p.fillPath(path, self._col((255, 255, 255, 14)))
+        p.setPen(QPen(QColor("#FFE08A") if hov else self._col((255, 255, 255, 30)), 1)); p.setBrush(Qt.NoBrush); p.drawPath(path)
         d = r.height() - 14; ar = QRectF(r.right() - 8 - d if rtl else r.x() + 8, r.y() + 7, d, d); self._avatar(p, ar, i, on or not dim)
-        p.setPen(QPen(QColor("#0C1A3C"), 1.4)); p.setBrush(QColor(sc)); p.drawEllipse(QPointF(ar.left() + 4 if rtl else ar.right() - 4, ar.bottom() - 4), 4, 4)
+        p.setPen(QPen(self._col("#0C1A3C"), 1.4)); p.setBrush(QColor(sc)); p.drawEllipse(QPointF(ar.left() + 4 if rtl else ar.right() - 4, ar.bottom() - 4), 4, 4)
         tx = QRectF(r.x() + 8, r.y() + 4, r.width() - d - 22, r.height() / 2 - 2) if rtl else QRectF(ar.right() + 8, r.y() + 4, r.width() - d - 22, r.height() / 2 - 2)
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
-        f = _f(13 * k); p.setFont(f); p.setPen(QColor("#FFFFFF"))
+        f = _f(13 * k); p.setFont(f); p.setPen(self._col("#FFFFFF"))
         p.drawText(tx, al, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, tx.width()))
         sub = under_text(i, self.opts.get("under", "status"))
         if sub:
-            p.setFont(_f(10.5 * k, False)); p.setPen(QColor(sc if self.opts.get("under", "status") == "status" else "#9FB0D4"))
+            p.setFont(_f(10.5 * k, False)); p.setPen(QColor(sc) if self.opts.get("under", "status") == "status" else self._col("#9FB0D4"))
             p.drawText(tx.translated(0, tx.height()), al, p.fontMetrics().elidedText(sub, Qt.ElideRight, int(tx.width())))
         p.restore()
 
@@ -578,7 +603,7 @@ class TableBoard(_Board):
             row = QRectF(10 if rtl else 0, y, W, rh - 2)
             hov = i is self._hover
             if hov or n % 2 == 0:
-                p.setPen(Qt.NoPen); p.setBrush(QColor(255, 224, 138, 30) if hov else QColor(255, 255, 255, 8)); p.drawRoundedRect(row, 8, 8)
+                p.setPen(Qt.NoPen); p.setBrush(QColor(255, 224, 138, 30) if hov else self._col((255, 255, 255, 8))); p.drawRoundedRect(row, 8, 8)
             self._row(p, row, cols, g, i, now, rtl, k); self._hits.append((row, i))
             if self._flashing(i):
                 self._flash_ring(p, row, 8)
@@ -598,7 +623,7 @@ class TableBoard(_Board):
             cr = QRectF(x + 8, row.y(), w - 16, row.height())
             if key == "name":
                 d = row.height() - 8; ar = QRectF(cr.right() - d if rtl else cr.x(), row.y() + 4, d, d); self._avatar(p, ar, i, not dim)
-                tr = cr.adjusted(0, 0, -d - 8, 0) if rtl else cr.adjusted(d + 8, 0, 0, 0); f = _f(12.5 * k); p.setFont(f); p.setPen(QColor("#FFFFFF"))
+                tr = cr.adjusted(0, 0, -d - 8, 0) if rtl else cr.adjusted(d + 8, 0, 0, 0); f = _f(12.5 * k); p.setFont(f); p.setPen(self._col("#FFFFFF"))
                 p.drawText(tr, al, QFontMetricsF(f).elidedText(self._name(i.get("name")), Qt.ElideRight, tr.width()))
             elif key == "dept":
                 dot = QPointF(cr.right() - 4 if rtl else cr.x() + 4, row.center().y()); p.setPen(Qt.NoPen); p.setBrush(QColor(g["color"])); p.drawEllipse(dot, 4, 4)
@@ -607,17 +632,17 @@ class TableBoard(_Board):
                 if ci:                                                  # 100.42.0: زر كاميرا صغير بآخر خانة القسم
                     cw_ = self.cam_width(ci, True); pr = QRectF(cr.x() if rtl else cr.right() - cw_, row.center().y() - 10, cw_, 20)
                     self.cam_pill(p, pr, g, ci, rtl, small=True); tr = tr.adjusted(cw_ + 6, 0, 0, 0) if rtl else tr.adjusted(0, 0, -cw_ - 6, 0)
-                p.setFont(_f(11.5 * k, False)); p.setPen(QColor("#C9D0EA"))
+                p.setFont(_f(11.5 * k, False)); p.setPen(self._col("#C9D0EA"))
                 p.drawText(tr, al, p.fontMetrics().elidedText(str(g["name"]), Qt.ElideRight, int(tr.width())))
             elif key in ("in", "out", "hours"):
                 f, l_ = i.get("first"), i.get("last")
                 if key == "in":
-                    v = f.strftime("%H:%M") if f is not None else "—"; c = "#86EFAC" if f is not None else "#64748B"
+                    v = f.strftime("%H:%M") if f is not None else "—"; c = self._col("#86EFAC" if f is not None else "#64748B")
                 elif key == "out":
-                    v = l_.strftime("%H:%M") if (i.get("state") == "left" and l_ is not None) else "—"; c = "#FDBA74" if v != "—" else "#64748B"
+                    v = l_.strftime("%H:%M") if (i.get("state") == "left" and l_ is not None) else "—"; c = self._col("#FDBA74" if v != "—" else "#64748B")
                 else:
                     sec = L.live_seconds(i, now) if on else float(i.get("today_sec") or 0)
-                    v = ("%d:%02d" % (sec // 3600, sec % 3600 // 60)) if (on or sec) else "—"; c = "#FFFFFF" if on else "#AEB6D3"
+                    v = ("%d:%02d" % (sec // 3600, sec % 3600 // 60)) if (on or sec) else "—"; c = self._col("#FFFFFF" if on else "#AEB6D3")
                 p.setFont(_f(12.5 * k)); p.setPen(QColor(c)); p.setLayoutDirection(Qt.LeftToRight); p.drawText(cr, Qt.AlignCenter, v); p.setLayoutDirection(Qt.LayoutDirectionAuto)
             else:
                 p.setFont(_f(11.5 * k)); fm = p.fontMetrics(); tw = min(cr.width(), fm.horizontalAdvance(txt) + 18)
@@ -656,14 +681,14 @@ class FacesBoard(_Board):
             if y - self.off > H or y + h - self.off < 0:
                 continue
             r = QRectF(x0, y - self.off, W, h); col = QColor(g["color"])
-            path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12); p.fillPath(path, QColor(255, 255, 255, 9))
+            path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12); p.fillPath(path, self._col((255, 255, 255, 9)))
             p.save(); p.setClipPath(path); p.fillRect(QRectF(r.right() - 3 if rtl else r.x(), r.y(), 3, r.height()), col); p.restore()
             lab = QRectF(r.right() - lw if rtl else r.x() + 10, r.y() + 8, lw - 14, 22)
             on = g["now"] > 0; dot = QPointF(lab.right() - 6 if rtl else lab.x() + 6, lab.center().y())
             p.setPen(Qt.NoPen); p.setBrush(QColor(ON_COLOR if on else OFF_COLOR)); p.drawEllipse(dot, 4.5, 4.5)
-            f = _f(14); p.setFont(f); p.setPen(QColor("#FFFFFF")); tl = lab.adjusted(0, 0, -16, 0) if rtl else lab.adjusted(16, 0, 0, 0)
+            f = _f(14); p.setFont(f); p.setPen(self._col("#FFFFFF")); tl = lab.adjusted(0, 0, -16, 0) if rtl else lab.adjusted(16, 0, 0, 0)
             p.drawText(tl, al, QFontMetricsF(f).elidedText(str(g["name"]), Qt.ElideRight, tl.width()))
-            p.setFont(_f(12)); p.setPen(QColor("#AEB6D3")); p.setLayoutDirection(Qt.LeftToRight)
+            p.setFont(_f(12)); p.setPen(self._col("#AEB6D3")); p.setLayoutDirection(Qt.LeftToRight)
             p.drawText(tl.translated(0, 20), al, "%d / %d" % (g["now"], g["total"])); p.setLayoutDirection(Qt.LayoutDirectionAuto)
             ci = self.cam_of(g)
             if ci:                                                      # 100.42.0: زر الكاميرا تحت اسم القسم

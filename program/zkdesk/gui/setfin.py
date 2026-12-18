@@ -213,7 +213,7 @@ def make_finance(win, repo, changed):
     _box(w, g, "السلف والدفع والاعتماد", "", "wallet", rows_d, (1, 1))
     g.setColumnStretch(0, 1); g.setColumnStretch(1, 1); v.addLayout(g)
     if not w.can_edit:
-        no = QLabel(T("للعرض فقط: تعديل النظام المالي بده صلاحية «قواعد الرواتب».")); no.setStyleSheet("color:#B45309;font-weight:800;background:transparent"); v.addWidget(no)
+        no = QLabel(T("للعرض فقط: تعديل إعدادات الرواتب يتطلب صلاحية «إعدادات الرواتب».")); no.setStyleSheet("color:#B45309;font-weight:800;background:transparent"); v.addWidget(no)
     v.addStretch()
     ctl = (w.cur, w.cur_name, w.cur_sub, w.bank_cur, w.rnd, w.fy, w.cycle, w.payday, w.ins, w.tax, w.otw, w.oth, w.ot_appr, w.late_on, w.late_mult,
            w.late_free, w.methods, w.loan_pct, w.appr, w.cc_btn)
@@ -378,7 +378,7 @@ def make_reports(win, repo, changed):
     w.s_time = _combo([("%02d:%02d" % (h, m), "%02d:%02d" % (h, m)) for h in range(24) for m in (0, 30)], "10:00", 96)
     w.s_day = QSpinBox(); w.s_day.setRange(1, 28); w.s_day.setPrefix(T("يوم "))
     w.s_wday = _combo([(d, i) for i, d in enumerate(("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"))], 6, 100)
-    note = T("PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح: لا يوجد مرسِل بريد في البرنامج.")
+    note = T("PDF على تيليجرام المدير (من «إعدادات الأجهزة»). البريد الإلكتروني غير متاح: لا يوجد مرسِل بريد في البرنامج.")
     w.send_row = FinRow("timer", "إرسال تلقائي", note, w.s_on, "schedule telegram pdf email auto send")
     sb = sc._card("repsend"); sv = QVBoxLayout(sb); sv.setContentsMargins(18, 10, 18, 12); sv.addWidget(w.send_row)
     w.s_line = _pair(w.s_freq, w.s_wday, w.s_day, w.s_time); sv.addWidget(w.s_line)

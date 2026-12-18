@@ -149,6 +149,15 @@ def make_table(headers, stretch=True):
     return t
 
 
+def two_line(text):
+    """100.53.0: عنوان عمود من كلمتين أو أكثر على سطرين (بالجداول الضيقة كان ينقص: «م الحضو»، «ائق التأ»)."""
+    w = str(text).split(" ")
+    if len(w) < 2:
+        return str(text)
+    best = min(range(1, len(w)), key=lambda k: abs(len(" ".join(w[:k])) - len(" ".join(w[k:]))))
+    return " ".join(w[:best]) + "\n" + " ".join(w[best:])
+
+
 def debounce(edit, fn, ms=300, instant=None):
     """يؤخّر تنفيذ fn حتى يتوقف المستخدم عن الكتابة ms مللي ثانية — يمنع إعادة بناء جدول كبير مع كل حرف (سبب تعليق البحث).
     instant: دالة اختيارية؛ إن أعادت True (جدول صغير) يُنفَّذ البحث فوراً بلا تأخير."""
@@ -2804,8 +2813,9 @@ class ReportsPage(Page):
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
         from . import hrplus
         self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
+        self.e.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); self.e.setMinimumContentsLength(8)   # 100.53.0: ما يدفش أزرار الصف برّا الشاشة
         top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(190); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMinimumWidth(145); self.q.setMaximumWidth(210); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
         top.addWidget(btn("إضافة بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export"))
         from . import uikit
@@ -2861,7 +2871,7 @@ class ReportsPage(Page):
         return h, d
 
     def _fill_emps(self):
-        cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem(T("كل الموظفين (ملخص)"), None)
+        cur = self.e.currentData(); self.e.blockSignals(True); self.e.clear(); self.e.addItem(T("كل الموظفين"), None)
         [self.e.addItem("%s — %s" % (x["code"], x["name"]), x["id"]) for x in self.repo.emp_brief()]; self.e.setCurrentIndex(max(self.e.findData(cur), 0)); self.e.blockSignals(False)
 
     def manual(self):
@@ -2925,7 +2935,7 @@ class ReportsPage(Page):
                 self.t.setColumnCount(len(det["headers"])); self.t.setHorizontalHeaderLabels([T(x) for x in det["headers"]])
                 fill(self.t, det["rows"], [STATUS_COL.get(k) for k in det["kinds"]]); self.cur_rows = (det["headers"], det["rows"])
             else:
-                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels([T(h) for h in self.SUM_H])
+                self.t.setColumnCount(len(self.SUM_H)); self.t.setHorizontalHeaderLabels([two_line(T(h)) for h in self.SUM_H])
                 data = [(x["emp"]["code"], x["emp"]["name"], x["s"]["present"], x["s"]["absent"], x["s"]["late_days"], x["s"]["late_min"], x["s"]["hours"], x["s"]["ot"], x["s"]["leave_days"] + x["s"]["unpaid_days"], x["s"]["incomplete"]) for x in res]
                 fill(self.t, data); self.cur_rows = (self.SUM_H, data); self._filter()
                 # عمود «الالتزام» كشريط (للعرض فقط؛ الطباعة والتصدير بنفس الأعمدة السابقة)
@@ -2935,7 +2945,7 @@ class ReportsPage(Page):
                     v = max(0, round((100.0 * pr / (pr + ab) if pr + ab else 100.0) - (25.0 * ld / pr if pr else 0)))
                     self.t.setItem(i, n, QTableWidgetItem(str(v)))
                 self.t.setItemDelegateForColumn(n, self._bar)
-                hh = self.t.horizontalHeader(); hh.setSectionResizeMode(n, QHeaderView.Fixed); self.t.setColumnWidth(n, 180)
+                hh = self.t.horizontalHeader(); hh.setSectionResizeMode(n, QHeaderView.Fixed); self.t.setColumnWidth(n, 150)
                 hh.setSectionResizeMode(1, QHeaderView.ResizeToContents)
             if getattr(self, "_pending_refresh", False):
                 self._pending_refresh = False; self.refresh()

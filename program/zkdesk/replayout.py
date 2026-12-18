@@ -327,7 +327,7 @@ def send_pdf(repo, key, render, opener=None, now=None, mark=True):
     from . import tgreport
     c = tgreport.conf(repo)
     if not (c["token"] and c["chat"]):
-        raise tgreport.SendError("أدخل توكن البوت ورقم المحادثة أولاً (من «تقارير آلية»)")
+        raise tgreport.SendError("أدخل توكن البوت ورقم المحادثة أولاً (من «الأجهزة ‹ إعدادات الأجهزة»)")
     now = now or datetime.now()
     s = schedules(repo).get(key) or {}
     month = _month_for(s.get("freq", "monthly"), now.date())

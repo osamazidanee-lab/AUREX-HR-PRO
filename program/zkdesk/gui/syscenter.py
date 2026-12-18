@@ -192,7 +192,7 @@ class AlertsPanel(QWidget):
             self.w[k] = sp; f.addRow(T(lbl), sp)
         self.dev = QCheckBox(T("نبّهني إذا توقف جهاز بصمة عن الرد")); self.dev.setChecked(bool(th["alert_devices"])); f.addRow(self.dev)
         self.start = QCheckBox(T("افحص النظام عند فتح البرنامج")); self.start.setChecked(bool(th["alert_on_start"])); f.addRow(self.start)
-        self.tg = QCheckBox(T("أرسل التنبيهات لتيليجرام المدير (من إعدادات «تقارير آلية»)")); self.tg.setChecked((repo.setting("alert_telegram", "1") or "1") == "1"); f.addRow(self.tg)
+        self.tg = QCheckBox(T("أرسل التنبيهات لتيليجرام المدير (من «إعدادات الأجهزة»)")); self.tg.setChecked((repo.setting("alert_telegram", "1") or "1") == "1"); f.addRow(self.tg)
         cv.addLayout(f)
         cv.addWidget(icon_btn("حفظ التنبيهات", self.save, "save", "", "", primary=True), 0, Qt.AlignRight)
         v.addWidget(c)
@@ -758,7 +758,7 @@ class SettingsHubPage(Page):
     FILL = True                                             # 100.52.0: المركز بيملا الصفحة وبيتمرّر من جوّا
 
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "مركز الإعدادات", "كل إعدادات AUREX HR PRO بمكان واحد")
+        super().__init__(repo, lc, "الإعدادات", "إعدادات البرنامج العامة")
         self.win = win
         from .setcenter import SettingsBody
         self.body = SettingsBody(win, repo, "overview", go=lambda key: win.settings_go(key) if win else None)

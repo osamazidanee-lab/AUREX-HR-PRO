@@ -55,7 +55,7 @@ def T(ar, lang=None):
 # أسماء مختصرة للإنجليزي بأماكن ضيقة (مربعات الرئيسية وعناوين بطاقاتها) بدل ما تنقص «On lea…».
 SHORT_EN = {"في إجازة": "Leave", "في مهمة عمل": "Errand", "لم يبصموا": "No punch", "طلبات معلّقة": "Requests",
             "غياب بدون إذن": "Unexcused", "بصمات ناقصة": "Missing punches", "العطل القادمة": "Holidays",
-            "الآن من البوابات": "From the gates", "مباشر من البوابات": "From the gates"}
+            "الآن من البوابات": "From the gates", "مباشر من البوابات": "From the gates", "النظام": "System"}
 
 
 def Ts(ar, lang=None):

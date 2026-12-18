@@ -266,7 +266,7 @@ def test_approval_limits_after_upgrade(kind):
     assert finrules.user_limit(r, us["payonly"]) == 1500                                # حدّه الشخصي أعلى: بيضل
     assert perms.over_limit(us["acc"], 1200, r) and not perms.over_limit(us["acc"], 1200)
     msg = finrules.limit_msg(r, finrules.user_limit(r, us["acc"]))
-    assert "حد الاعتماد" in msg and "النظام المالي" in msg and "1000.00" in msg
+    assert "حد الاعتماد" in msg and "إعدادات الرواتب" in msg and "1000.00" in msg
     assert "لحسابك" in finrules.limit_msg(r, 500) and "النظام المالي" not in finrules.limit_msg(r, 500)
     # ومدير مستخدمين تحت الحد العام ما بيعطي غيره حد أكبر منه
     actor = dict(us["acc"], perms=us["acc"]["perms"] + ",users")

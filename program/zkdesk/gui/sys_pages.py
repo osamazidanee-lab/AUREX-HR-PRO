@@ -104,7 +104,7 @@ class BackupMenu(QPushButton):
 
 class BackupPage(Page):
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "النسخ الاحتياطي والإعدادات", "نسخ مشفّر بكلمة سر، استرجاع، نسخ تلقائي وقفل عند عدم النشاط")
+        super().__init__(repo, lc, "النسخ الاحتياطي", "نسخ مشفّر بكلمة سر، استرجاع، ومجلد النسخ")
         self.win = win
         r = QHBoxLayout()
         for text, fn, ic, c1, c2 in (
@@ -114,10 +114,7 @@ class BackupPage(Page):
                 ("تغيير كلمة سر قاعدة البيانات", self.change_db, "lock", "#55636F", "#1B3D5C")):
             r.addWidget(icon_btn(text, fn, ic, c1, c2, perm="backup"))
         r.addStretch(); self.v.addLayout(r)
-        f = QFrame(); f.setObjectName("card"); g = rtl_form(QFormLayout(f))
-        self.auto = QCheckBox("نسخة تلقائية كاملة عند إغلاق البرنامج (تُحفظ آخر 10)"); self.idle = QSpinBox(); self.idle.setRange(0, 240); self.idle.setSpecialValueText("معطّل"); self.idle.setSuffix(" دقيقة")
-        g.addRow(self.auto); g.addRow("القفل التلقائي عند عدم النشاط", self.idle)
-        sv = icon_btn("حفظ الإعدادات", self.save, "save", "#2563EB", "#2563EB", perm="backup", primary=True); g.addRow(sv); self.v.addWidget(f)
+        # 100.53.0: «نسخة عند الإغلاق» و«القفل التلقائي» مكانهم الوحيد «الإعدادات ‹ التشغيل والقفل» (كانوا مكررين هون)
         fc = QFrame(); fc.setObjectName("card"); gc = rtl_form(QFormLayout(fc))
         self.dirlbl = QLabel(); self.dirlbl.setObjectName("hint"); self.dirlbl.setWordWrap(True)
         rr = QHBoxLayout()
@@ -152,21 +149,12 @@ class BackupPage(Page):
             self.log("إرجاع مجلد النسخ الاحتياطي للافتراضي"); self.refresh()
 
     def refresh(self):
-        self.auto.setChecked(self.repo.setting("auto_backup", "1") == "1"); self.idle.setValue(int(self.repo.num_setting("idle_min", 15)))
         self.lst.clear(); self.paths = []
         for name, ts, kb, fp in backup.list_backups():
             self.lst.addItem("%s     %s     %d KB" % (name, ts, kb)); self.paths.append(fp)
         self.where.setText(T("المجلد: ") + backup.backup_dir())
         d = backup.backup_dir()
         self.dirlbl.setText(d + ("   (مجلد سحابة متزامن)" if backup.is_cloud_synced(d) else ""))
-
-    def save(self):
-        if not self.need("backup"):
-            return
-        self.repo.set_setting("auto_backup", "1" if self.auto.isChecked() else "0"); self.repo.set_setting("idle_min", self.idle.value())
-        self.log("تعديل إعدادات النسخ والقفل"); say(self, "تم الحفظ.", False, "إعدادات")
-        if self.win:
-            self.win.reset_idle()
 
     def full(self):
         if self.need("backup"):
@@ -251,6 +239,11 @@ class AutoPage(Page):
         p1 = QWidget(); h1 = QHBoxLayout(p1); h1.setContentsMargins(0, 0, 0, 0); h1.setSpacing(14)
         dv = uikit.panel("السحب لكل جهاز"); dv.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
         self.dev_t = make_table(["الجهاز", "النوع", "يُسحب كل", "آخر سحب", "التالي", "آخر نتيجة", ""]); self.dev_t.verticalHeader().setDefaultSectionSize(46); self.dev_t.setShowGrid(False)
+        from PySide6.QtWidgets import QHeaderView as _HV                 # 100.53.0: عناوين الأعمدة كانت مقصوصة («خر نتيجة»)
+        _hh = self.dev_t.horizontalHeader(); _hh.setMinimumSectionSize(60)
+        for _c in range(6):
+            _hh.setSectionResizeMode(_c, _HV.ResizeToContents)
+        _hh.setStretchLastSection(True)
         dv.body.addWidget(self.dev_t, 1); h1.addWidget(dv, 3)
         rules = uikit.panel("قواعد السحب"); rules.title.setStyleSheet("font-size:15px;font-weight:900;color:#075985")
         g2 = rtl_form(QFormLayout())

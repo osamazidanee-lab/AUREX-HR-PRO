@@ -355,9 +355,11 @@ def test_perms_punch_edit_implied_and_audit_undo_admin_only():
 def test_section_in_admin_menu_nav_and_security_group():
     from zkdesk.gui import app, navroyal, setcenter
     assert "changes" in app.SECTIONS
-    assert any("changes" in keys for g, keys in app.GROUPS if "الإدارة" in g)
-    assert any("changes" in keys for _, keys in navroyal.CATS)
-    assert "changes" in setcenter.LINKS["security"]
+    # 100.53.0: «سجل التعديلات» تبويب بصفحة «السجلات» تحت «النظام» (مع سجل التدقيق)، ومكانه الوحيد هناك
+    assert any("audit" in keys for g, keys in app.GROUPS if "النظام" in g)
+    assert "changes" in app.FAMILIES["audit"] and app.FAMILY_OF["changes"] == "audit"
+    assert any("changes" in keys for g, keys in app.perms.MENU_GROUPS if "النظام" in g)
+    assert not setcenter.LINKS
 
 
 def test_no_delete_or_edit_of_log_in_ui_code():
