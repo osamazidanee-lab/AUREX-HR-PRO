@@ -408,7 +408,12 @@ class ContractDialog(QDialog):
         self.d1, self.d2 = QLineEdit(self.rec.get("start_d") or date.today().isoformat()), QLineEdit(self.rec.get("end_d", ""))
         for w in (self.d1, self.d2):
             w.setPlaceholderText("YYYY-MM-DD")
-        self.sal = QDoubleSpinBox(); self.sal.setMaximum(10 ** 7); self.sal.setDecimals(2); self.sal.setValue(float(self.rec.get("salary") or 0))
+        from .. import fieldperms as FP
+        lv = FP.of(repo); self.sal_view, self.sal_edit = FP.can_view(lv, "base_salary"), FP.can_edit(lv, "base_salary")   # 100.51.1: الراتب حسب صلاحية الحقل
+        self.sal = QDoubleSpinBox(); self.sal.setMaximum(10 ** 7); self.sal.setDecimals(2); self.sal.setValue(float(self.rec.get("salary") or 0) if self.sal_view else 0)
+        self.sal.setEnabled(self.sal_edit)
+        if not self.sal_view:
+            self.sal.setSpecialValueText("••••")
         self.status = QComboBox(); [self.status.addItem(t, k) for k, t in (("active", "ساري"), ("ended", "منتهٍ"), ("draft", "مسودة"))]
         self.status.setCurrentIndex(max(self.status.findData(self.rec.get("status", "active")), 0))
         for lab, w in (("الموظف", self.emp), ("رقم العقد", self.no), ("نوع العقد", self.kind), ("تاريخ البداية", self.d1), ("تاريخ النهاية (فارغ = غير محدد)", self.d2), ("الأجر الشهري", self.sal), ("الحالة", self.status)):
@@ -424,13 +429,13 @@ class ContractDialog(QDialog):
 
     def _fill_salary(self):
         e = self._emp()
-        if e and not self.rec.get("salary"):
+        if e and not self.rec.get("salary") and self.sal_view:
             self.sal.setValue(float(e.get("base_salary") or 0))
 
     def gen(self):
         e = self._emp()
         if e:
-            self.body.setPlainText(contract_text(self.repo, e, self.kind.currentText(), self.d1.text().strip(), self.d2.text().strip(), self.sal.value()))
+            self.body.setPlainText(contract_text(self.repo, e, self.kind.currentText(), self.d1.text().strip(), self.d2.text().strip(), self.sal.value() if self.sal_view else 0))
 
     def save(self):
         for w in (self.d1, self.d2):
@@ -442,8 +447,14 @@ class ContractDialog(QDialog):
                     return pages.say(self, "التاريخ يجب أن يكون بصيغة YYYY-MM-DD", True)
         if not self.emp.currentData():
             return pages.say(self, "اختر موظفاً", True)
+        if self.d2.text().strip() and self.d2.text().strip() < self.d1.text().strip():
+            return pages.say(self, "تاريخ نهاية العقد قبل تاريخ بدايته", True)        # 100.51.1
+        if self.sal_edit:
+            sal = self.sal.value()
+        else:                                                                        # بدون صلاحية تعديل الراتب: المحفوظ أو راتب الملف كما هو
+            sal = float(self.rec.get("salary") or ((self._emp() or {}).get("base_salary") or 0))
         self.repo.save_contract(self.rec.get("id"), emp_id=self.emp.currentData(), no=self.no.text().strip(), kind=self.kind.currentText(), start_d=self.d1.text().strip(),
-                                end_d=self.d2.text().strip(), salary=self.sal.value(), body=self.body.toPlainText(), status=self.status.currentData())
+                                end_d=self.d2.text().strip(), salary=sal, body=self.body.toPlainText(), status=self.status.currentData())
         self.accept()
 
 

@@ -895,6 +895,8 @@ class EmployeesPage(Page):
             return
         self._importing = True
         repo, by, lv = self.repo, self.username, fieldperms.for_page(self)
+        # 100.51.1: الاستيراد يضيف موظفين جدد — نفس شروط زر «إضافة موظف»: الصلاحية وحد الترخيص
+        can_add = bool(self.can("employees.add")) and bool(self.can_act("add")); max_emp = int((self.lc.limits() or (0,))[0] or 0)
 
         def work():
             # 100.41.0 (الأداء): قراءة الملف والحفظ بالخلفية وبالدفعات — كان صف صف على خيط الواجهة: 1000 موظف = آلاف
@@ -909,6 +911,7 @@ class EmployeesPage(Page):
                 return "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel»."
             dept_ids = {d["name_ar"]: d["id"] for d in repo.departments()}
             shift_ids = {s["name"]: s["id"] for s in repo.shifts()}
+            neg = []
             parsed = {}                                     # الرقم ← التعديلات (صف مكرر بنفس الرقم: الأحدث فوق الأقدم، متل قبل)
             for r in rows:
                 d = {cols[i]: r[i] for i in range(min(len(cols), len(r))) if cols[i]}
@@ -926,6 +929,9 @@ class EmployeesPage(Page):
                             d[num_k] = float(d[num_k])
                         except (TypeError, ValueError):
                             d.pop(num_k, None)
+                        else:
+                            if d[num_k] < 0:                # 100.51.1: راتب/أجر سالب ما بينكتب
+                                d.pop(num_k, None); neg.append("%s: قيمة سالبة بعمود الراتب تم تجاهلها" % code)
                 if "active" in d:
                     d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
                 d = {k: v for k, v in d.items() if v is not None and v != fieldperms.MASKED}
@@ -936,9 +942,16 @@ class EmployeesPage(Page):
             bad = dict(repo.update_employees([(e["id"], d) for e, d in upd]))
             ok = [(e, d) for e, d in upd if e["id"] not in bad]
             repo.log_emp_edits(ok, by, "استيراد Excel")
-            added, fails = repo.add_employees([dict(d, code=c) for c, d in parsed.items() if c not in have], by)
+            new = [(c, d) for c, d in parsed.items() if c not in have]
+            skipped = []
+            if new and not can_add:
+                skipped = ["%s: ما عندك صلاحية إضافة موظفين" % c for c, _d in new]; new = []
+            elif new and max_emp:
+                room = max(0, max_emp - len(have))          # نفس عدّ زر الإضافة (كل الموظفين)
+                skipped = ["%s: بلغت حد الموظفين في ترخيصك (%d)" % (c, max_emp) for c, _d in new[room:]]; new = new[:room]
+            added, fails = repo.add_employees([dict(d, code=c) for c, d in new], by)
             failed = ["%s: %s" % (e.get("code"), bad[e["id"]]) for e, _d in upd if e["id"] in bad]
-            failed += ["%s: %s" % (c, err) for c, err in fails]
+            failed += ["%s: %s" % (c, err) for c, err in fails] + skipped + neg
             return len(added), len(ok), failed
 
         def done(res, err):

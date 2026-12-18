@@ -1228,6 +1228,8 @@ class Repo:
             da, db_, dl, dh = (date.fromisoformat(x) for x in (a, b, lo, hi))
         except ValueError:
             return float(r["days"] or 0) if ya <= a <= yb else 0.0
+        if self.setting("leave_count", "work") == "calendar":    # 100.51.1: بنظام «أيام تقويمية» تنحسب أيام التقويم (كانت أيام الدوام فقط)
+            return float((dh - dl).days + 1)
         part = ((dh - dl).days + 1) / max(1, (db_ - da).days + 1)
         return float(self.leave_work_days(r["emp_id"], dl, dh, fallback=round(float(r["days"] or 0) * part)))
 

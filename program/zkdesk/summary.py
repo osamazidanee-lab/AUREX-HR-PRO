@@ -29,7 +29,7 @@ def employee_card(repo, emp_id, month, today=None):
     contract = e["base_salary"] if e.get("salary_type") == "monthly" else e["hourly_rate"]
     return {"name": e["name"], "code": e["code"], "month": month, "type": e.get("salary_type", "hourly"),
             "days_worked": s["present"], "work_days": s["work_days"], "absent": s["absent"], "late_days": s["late_days"], "leave_days": s["leave_days"],
-            "hours": s["hours"], "contract": contract, "base_due": round(p["gross"] - p["deduct"], 2), "allow": p["allow"],
+            "hours": s["hours"], "contract": contract, "base_due": round(p["gross"] - p["deduct"] - p.get("late_ded", 0), 2), "allow": p["allow"],
             "ot_hours": round(s["ot"] + x["ot_hours"], 2), "ot_hours_auto": s["ot"], "ot_hours_manual": x["ot_hours"], "ot_pay": round(p["ot_pay"] + p["ot_manual"], 2),
             "loans_new_count": len(new), "loans_new_amount": round(sum(l["amount"] for l in new), 2),
             "loan_installment": round(sum(a for a, _, _ in st), 2), "loan_remaining": round(sum(c for _, _, c in st), 2),
@@ -158,7 +158,7 @@ def monthly_payroll_report(repo, month=None, company="", lv=None):
     keep = [c for c in cols if not c[1] or FP.visible(lv, c[1])]
     rows, net = [], 0.0
     for r in sorted(A.month_all(repo, month), key=lambda x: x["emp"]["code"]):
-        p = r["pay"]; ded = round(p["deduct"] + p["other_deduct"] + p["ins"] + p["tax"], 2)
+        p = r["pay"]; ded = round(p["deduct"] + p.get("late_ded", 0) + p["other_deduct"] + p["ins"] + p["tax"], 2)   # 100.51.1: + خصم التأخير
         vals = {None: r["emp"]["name"], "base_salary": p["gross"], "deductions": ded, "loans": p["loan"] or "-", "net_pay": p["net"]}
         rows.append(tuple(FP.show(lv, c[1], vals[c[1]], "-") if c[1] else vals[None] for c in keep))
         net += p["net"]

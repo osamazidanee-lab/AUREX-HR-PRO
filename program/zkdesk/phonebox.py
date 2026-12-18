@@ -128,6 +128,7 @@ def add_fix(repo, emp, day, t, kind, reason):
         d = datetime.strptime(str(day), "%Y-%m-%d"); datetime.strptime(str(t), "%H:%M")
     except (ValueError, TypeError):
         raise ValueError("تحقق من اليوم والوقت")
+    day, t = d.strftime("%Y-%m-%d"), datetime.strptime(str(t), "%H:%M").strftime("%H:%M")   # 100.51.1: «8:5» ← «08:05» (كان يُحفظ كما هو فيصير آخر بصمة باليوم)
     if d.date() > datetime.now().date() or d.date() < (datetime.now() - timedelta(days=14)).date():
         raise ValueError("التصحيح لآخر 14 يوماً فقط")
     if kind not in ("in", "out"):
@@ -163,7 +164,7 @@ def decide_fix(repo, fid, approve, by=""):
 @_locked
 def add_swap(repo, emp, with_name, day, note):
     try:
-        datetime.strptime(str(day), "%Y-%m-%d")
+        day = datetime.strptime(str(day), "%Y-%m-%d").strftime("%Y-%m-%d")
     except (ValueError, TypeError):
         raise ValueError("تحقق من التاريخ")
     if not str(with_name or "").strip():

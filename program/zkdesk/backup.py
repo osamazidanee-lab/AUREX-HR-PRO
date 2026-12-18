@@ -113,10 +113,15 @@ def dump(repo, tables=None, pw=None, admin=True):
             _cam_seal(repo, rows, pw, cam_salt)
         out[t] = rows
     cfg = db.q("SELECT k,v FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
+    # 100.51.1: كود المالك (يفتح إدارة SQL Server ويُنشئ حساب مدير) لا يُنسخ للنسخة الاحتياطية — أي مستخدم لديه صلاحية النسخ كان يقرأه منها
+    cfg = [r for r in cfg if r.get("k") not in BACKUP_SKIP_CFG]
     data = {"v": 2, "ts": datetime.now().strftime("%Y-%m-%d %H:%M:%S"), "tables": out, "cfg": cfg}
     if "cameras" in out:
         data[CAM_SALT] = base64.b64encode(cam_salt).decode("ascii")
     return data
+
+
+BACKUP_SKIP_CFG = {"cfg_sql_owner_code", "cfg_pw_resets"}
 
 
 def _exists(db, t):
@@ -309,9 +314,10 @@ def restore(repo, blob, pw, tables=None, admin=True):
             if "change_log" in tables:                       # 100.41.0: الأسطر المسترجعة بلا توقيع — مرساة الذيل القديمة ما عادت إلها معنى
                 cur.execute("DELETE FROM meta WHERE k=?", ("chg_anchor",))
             if full:
-                cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%' ESCAPE '\\'")
+                # 100.51.1: كود المالك وسجل استرجاع كلمات السر يبقيان كما هما على هذا الجهاز (لا يُمسحان ولا يُستبدلان من النسخة)
+                cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%%' ESCAPE '\\' AND k NOT IN (%s)" % ",".join("?" * len(BACKUP_SKIP_CFG)), tuple(sorted(BACKUP_SKIP_CFG)))
                 for r in data.get("cfg", []):
-                    if str(r.get("k", "")).startswith("cfg_"):     # 100.29.2: إعدادات cfg_ فقط (لا مفاتيح/أسرار أخرى)
+                    if str(r.get("k", "")).startswith("cfg_") and r.get("k") not in BACKUP_SKIP_CFG:     # 100.29.2: إعدادات cfg_ فقط (لا مفاتيح/أسرار أخرى)
                         cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"]))
             raw.commit()
         except Exception:

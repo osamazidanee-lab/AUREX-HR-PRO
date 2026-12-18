@@ -147,7 +147,19 @@ class ShiftsPage(Page):
             self._save(s)
 
     def on_del(self, s):
-        if self.need("shifts") and ask(self, "حذف الوردية «%s»؟" % s["name"]):
+        if not self.need("shifts"):
+            return
+        # 100.51.1: وردية مستعملة بنظام تناوب أو لموظفين: حذفها كان يحوّل أيامهم بصمت لوردية تانية (تأخير/غياب غلط)
+        pats = [p["name"] for p in self.repo.patterns() if s["id"] in p.get("cyc", [])]
+        emps = [e["name"] for e in self.repo.employees(active_only=False) if e.get("shift_id") == s["id"]]
+        if pats or emps:
+            parts = []
+            if emps:
+                parts.append("%d موظف (%s%s)" % (len(emps), "، ".join(emps[:3]), "…" if len(emps) > 3 else ""))
+            if pats:
+                parts.append("نظام التناوب: %s" % "، ".join(pats[:3]))
+            return say(self, "ما بينفع تحذف الوردية «%s» لأنها مستعملة عند: %s.\nانقلهم لوردية تانية أولاً." % (s["name"], " و ".join(parts)), True)
+        if ask(self, "حذف الوردية «%s»؟" % s["name"]):
             try:
                 self.repo.delete_shift(s["id"])
             except Exception as e:

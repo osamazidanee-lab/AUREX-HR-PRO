@@ -17,10 +17,31 @@ STATUS_COL = {"pending": "#ca8a04", "approved": "#16a34a", "rejected": "#dc2626"
 SEARCH_ROLE = Qt.UserRole + 100  # نص بحث مركَّب (الاسم + الرقم + الهاتف) مخفي عن العرض، يُستخدم فقط لمطابقة الإكمال التلقائي
 
 
+class PickCombo(QComboBox):
+    """100.51.1: قائمة قابلة للكتابة؛ currentData() ترجع العنصر المطابق للنص المكتوب فعلاً — لا الاختيار السابق.
+    كانت كتابة «5» أو اسم ثم الحفظ بدون اختيار من القائمة تحفظ الإجازة/السلفة/الخصم على الموظف الأول."""
+    def currentData(self, role=Qt.UserRole):
+        if role != Qt.UserRole or not self.isEditable():
+            return super().currentData(role)
+        t = self.currentText().strip()
+        if not t:
+            return None
+        i = self.findText(t, Qt.MatchFixedString)
+        if i >= 0:
+            return self.itemData(i)
+        low = t.lower()
+        exact = [k for k in range(self.count()) if self.itemData(k) is not None and self.itemText(k).split(" — ")[0].strip().lower() == low]
+        if len(exact) == 1:
+            return self.itemData(exact[0])
+        hits = [k for k in range(self.count()) if self.itemData(k) is not None
+                and low in ("%s %s" % (self.itemText(k), self.itemData(k, SEARCH_ROLE) or "")).lower()]
+        return self.itemData(hits[0]) if len(hits) == 1 else None
+
+
 def emp_combo(repo, allow_all=False, active_only=True):
     """قائمة اختيار موظف قابلة للبحث بالاسم أو الرقم أو رقم الهاتف أثناء الكتابة — طلب المستخدم: نفس
     البحث الموجود بفهرس الموظفين يكون متاحاً بكل الأقسام (الإجازات، السلف، المكافآت والخصومات، ...)."""
-    c = QComboBox(); c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
+    c = PickCombo(); c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
     if allow_all:
         c.addItem("كل الموظفين", None)
     ph = FP.can_view(FP.of(repo), "phone")                 # 100.41.0: ما بندوّر بهاتف مش ظاهر للمستخدم

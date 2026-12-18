@@ -259,7 +259,8 @@ class MoveDialog(QDialog):
     def __init__(self, parent, emps, emp=None):
         super().__init__(parent); self.setWindowTitle(T("حركة يدوية")); self.setMinimumWidth(440)
         f = rtl_form(QFormLayout(self))
-        self.emp = QComboBox(); self.emp.setEditable(True)
+        from .hr_pages import PickCombo
+        self.emp = PickCombo(); self.emp.setEditable(True)                 # 100.51.1: النص المكتوب هو المعتمد
         for e in emps:
             self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         if emp:
@@ -296,7 +297,8 @@ class RaisesPage(Page):
         body = QHBoxLayout(); body.setSpacing(12)
         lc_, lv = _card("١ · مين بتشمل الزيادة؟")
         self.scope = QComboBox(); [self.scope.addItem(T(t), k) for t, k in (("موظف واحد", "emp"), ("قسم", "dept"), ("كل الموظفين", "all"))]
-        self.who = QComboBox(); self.who.setEditable(True); lv.addWidget(self.scope); lv.addWidget(self.who)
+        from .hr_pages import PickCombo
+        self.who = PickCombo(); self.who.setEditable(True); lv.addWidget(self.scope); lv.addWidget(self.who)
         t2 = QLabel(T("٢ · قديش الزيادة؟")); t2.setStyleSheet("font-size:15px;font-weight:900"); lv.addWidget(t2)
         self.mode = QComboBox(); [self.mode.addItem(T(t), k) for t, k in (("نسبة %", "pct"), ("مبلغ ثابت ₪", "amt"), ("راتب جديد", "new"))]
         self.val = QDoubleSpinBox(); self.val.setRange(0, 10 ** 7); self.val.setDecimals(2); self.val.setValue(5)

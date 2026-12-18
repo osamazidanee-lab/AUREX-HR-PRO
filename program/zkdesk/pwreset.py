@@ -190,7 +190,15 @@ USED_KEY = "owner_codes_used"
 def _code_fp(text):
     from zkapp import licformat as lf
     core = lf.clean_code(lf.extract_code(str(text or ""), lf.TAG_SQL))
-    return hashlib.sha256(("aurex-owner|" + core).encode()).hexdigest() if core else ""
+    if not core:
+        return ""
+    # 100.51.1: البصمة من البايتات بعد فك base32 لا من النص — آخر حرف فيه بت زائد يتجاهله فك الترميز، فكان تغييره
+    # يعطي نصاً مختلفاً بنفس التوقيع الصالح ويتخطى قيد «مرة واحدة».
+    try:
+        raw = lf.b32d(core)
+    except Exception:
+        raw = core.encode()
+    return hashlib.sha256(b"aurex-owner|" + raw).hexdigest()
 
 
 def _used(db):

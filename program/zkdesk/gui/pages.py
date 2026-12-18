@@ -1329,6 +1329,8 @@ class EmployeeDialog(QDialog):
         v = int(100 * sum(1 for k in keys if k) / len(keys)); self.fill_bar.setValue(v); self.fill_lbl.setText("%s: %d٪" % (T("اكتمال الملف"), v))
 
     def save(self):
+        if not (self.name_ar.text().strip() or (self.name_en.text().strip() if hasattr(self, "name_en") else "")):
+            return say(self, "اكتب اسم الموظف", True)          # 100.51.1: كان يُحفظ موظف بلا اسم
         hd = self.hire.text().strip()
         if hd:
             try:
@@ -2408,6 +2410,8 @@ class DevicesPage(Page):
         return d
 
     def on_add(self):
+        if not self.need("devices.ops"):                 # 100.51.1: الصلاحية داخل الإجراء نفسه (مش بس زر معطّل)
+            return
         mx = self.lc.limits()[1]
         if mx and len(self.rows) >= mx:
             return say(self, "بلغت حد الأجهزة في ترخيصك (%d)" % mx, True)
@@ -2416,12 +2420,12 @@ class DevicesPage(Page):
 
     def on_edit(self):
         d = self.cur()
-        if d and DeviceDialog(self.repo, d).exec() == QDialog.Accepted:
+        if d and self.need("devices.ops") and DeviceDialog(self.repo, d).exec() == QDialog.Accepted:
             self.refresh()
 
     def on_del(self):
         d = self.cur()
-        if d and ask(self, "حذف الجهاز «%s»؟ (بصماته المسحوبة تبقى)" % d["name"]):
+        if d and self.need("devices.ops") and ask(self, "حذف الجهاز «%s»؟ (بصماته المسحوبة تبقى)" % d["name"]):
             self.repo.delete_device(d["id"]); self.refresh()
 
     def _go(self, title, fn, show):
@@ -3235,7 +3239,8 @@ class PayrollPage(Page):
 
     def _rows_with_total(self):
         sel = sorted({i.row() for i in self.t.selectedIndexes()})
-        rows = [self.data[i] for i in sel] if sel else [self.data[i] for i in range(len(self.data)) if not self.t.isRowHidden(i)]
+        # 100.51.1: نفس قاعدة _totals/_items — صف واحد مضغوط ما بيحصر التصدير فيه (كان Excel يطلع موظف واحد بس)
+        rows = [self.data[i] for i in sel if i < len(self.data)] if len(sel) >= 2 else [self.data[i] for i in range(len(self.data)) if not self.t.isRowHidden(i)]
         return rows + [("", "الإجمالي") + ("",) * 14 + (round(sum(r[-1] for r in rows), 2),)] if rows else []
 
     def _items(self):

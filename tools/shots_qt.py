@@ -63,6 +63,8 @@ else:
         info = {"features": ["hr", "payroll", "devices"], "name": "شركة النور", "exp": None}
         def limits(self): return (100, 5)
         def has(self, f): return True
+        def _get(self, k, d=None): return d                # 100.51.1: يستدعيها فحص السحابة الدوري (_cloud_tick) — كان يرمي AttributeError
+        def _put(self, k, v): pass
     db = Db.sqlite(); schema.create(db); repo = Repo(db, bytes(range(32)))
     for d, m in (("المحاسبة", "سامر"), ("المبيعات", "هدى"), ("المستودع", "خالد")): repo.add_department(d, manager=m)
     sa = repo.add_shift("صباحية"); sb = repo.add_shift("مسائية", "14:00", "22:00")
@@ -162,7 +164,7 @@ else:
     w.open("payroll"); snap(w, "103_payroll", (1366, 720))
     lo = w.page("payroll").loading; pages.SYNC = False; lo.start("جارٍ تحميل بيانات الرواتب ..."); pages.SYNC = True; snap(w, "104_loading", (1366, 720)); lo.stop()
     w.open("status"); snap(w, "105_status", (1366, 720))
-    w.open("mobile"); w.page("mobile").show_side(1); snap(w, "106_mobile_employees", (1366, 720)); w.page("mobile").show_side(0); snap(w, "107_mobile_manager", (1366, 720))
+    w.open("emplink"); snap(w, "106_mobile_employees", (1366, 720)); w.open("mgrlink"); snap(w, "107_mobile_manager", (1366, 720))
     snap(pages.EmployeeCardDialog(repo, repo.employees()[0], True), "108_employee_card", (700, 500))
     from zkdesk.gui import updateprompt
     from PySide6.QtGui import QColor, QPainter
@@ -172,8 +174,7 @@ else:
     base = w.grab(); dim = QPainter(base); dim.fillRect(base.rect(), QColor(15, 23, 42, 110))
     pm = up.grab(); dim.drawPixmap((base.width() - pm.width()) // 2, (base.height() - pm.height()) // 2, pm); dim.end()
     base.save(os.path.join(out, "109_update_prompt.png")); up.close()
-    w.page("mobile").show_side(1)
-    for k in ("attsearch", "payroll", "status", "mobile"):
+    for k in ("attsearch", "payroll", "status", "emplink"):
         sc = w.stack.widget(w.index[k]); w.open(k); app.processEvents()
         print("scroll", k, "v", sc.verticalScrollBar().maximum(), "h", sc.horizontalScrollBar().maximum(), "window", w.width(), w.height())
     # الوضع الليلي
@@ -181,7 +182,7 @@ else:
     nw = gui.MainWindow(repo, FakeLic(), admin); nw.resize(1366, 720)
     def night(key, name):
         nw.open(key); app.processEvents(); snap(nw, name, (1366, 720))
-    for i, k in enumerate(("home", "employees", "payroll", "attsearch", "status", "mobile", "leaves", "devices", "reports", "charts", "letters", "schedule", "rules", "users", "backup", "guide", "loans", "shifts", "company", "update", "followup", "auto", "gates", "help")):
+    for i, k in enumerate(("home", "employees", "payroll", "attsearch", "status", "emplink", "leaves", "devices", "reports", "charts", "letters", "schedule", "rules", "users", "backup", "guide", "loans", "shifts", "company", "update", "followup", "auto", "gates", "help")):
         if k in nw.index:
             if k == "payroll": nw.page("payroll").m.setCurrentIndex(1)
             night(k, "N%02d_%s" % (i, k))

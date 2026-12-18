@@ -87,6 +87,9 @@ def check(current_version, timeout=6, raw=False):
             pick = pick_build(data)
             if pick is None:
                 LAST_ERROR = "لا توجد نسخة متوافقة مع نظام ويندوز هذا في ملف التحديث"
+            elif not is_newer(pick.get("version", "0"), current_version):
+                # 100.51.1: نسخة Server 2016 (legacy) لها رقمها الخاص — لا نقبلها إن كانت أقدم من المثبّتة (منع الرجوع لنسخة قديمة موقّعة)
+                return None
             return pick
     except Exception as e:
         LAST_ERROR = "%s: %s" % (type(e).__name__, e)
@@ -101,21 +104,25 @@ def download(info, progress=None, _retry=True):
     except UpdateError as e:
         if not (_retry and "404" in str(e)):
             raise
-        fresh = _fresh_info()
+        fresh = _fresh_info(info.get("version", "0"))
         if not fresh or (fresh.get("url") == info.get("url") and fresh.get("sha256") == info.get("sha256")):
             raise UpdateError("ملف التحديث غير موجود حالياً — أعد فحص التحديثات بعد دقائق")
         info.clear(); info.update(fresh)                     # الواجهة ترى رقم النسخة الجديدة
         return download(info, progress, _retry=False)
 
 
-def _fresh_info():
+def _fresh_info(min_version="0"):
+    """100.51.1: ملف التحديث من جديد — ولا يُقبل إلا بنسخة مساوية أو أحدث من التي كنا ننزّلها (لا رجوع لنسخة أقدم)."""
     try:
         with urllib.request.urlopen(MANIFEST_URL + "?t=%d" % int(__import__("time").time()), timeout=10) as r:
             data = json.loads(r.read().decode("utf-8"))
         from . import protect
         if REQUIRE_SIG and not protect.verify_update(data):
             return None
-        return pick_build(data)
+        pick = pick_build(data)
+        if pick is None or is_newer(min_version, pick.get("version", "0")):
+            return None
+        return pick
     except Exception:
         return None
 
