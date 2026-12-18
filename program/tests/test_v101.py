@@ -67,7 +67,7 @@ def test_english_translations_keep_placeholders():
     from zkdesk import i18n
     bad = [a for a, b in i18n.STRINGS.items() if re.findall(r"%\(?\w*\)?[sdgf.\d]*", a) != re.findall(r"%\(?\w*\)?[sdgf.\d]*", b)]
     assert not bad, bad[:5]
-    assert len(i18n.STRINGS) > 1200 and i18n.tr("🖨 طباعة") == "🖨 Print" and i18n.tr("لا يوجد نص") == "لا يوجد نص"
+    assert len(i18n.STRINGS) > 1200 and i18n.tr("طباعة") == "Print" and i18n.tr("لا يوجد نص") == "لا يوجد نص"
 
 
 def test_report_themes_apply():

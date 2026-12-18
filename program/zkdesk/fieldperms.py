@@ -349,7 +349,7 @@ def summary(lv):
     msk = [T(LABEL[k]) for k in KEYS if lv.get(k) == MASK]
     parts = []
     if hid:
-        parts.append(T("ما بيشوف:") + " " + T("، ").join(hid))
+        parts.append(T("لا يطّلع على:") + " " + T("، ").join(hid))
     if msk:
         parts.append(T("مقنّع:") + " " + T("، ").join(msk))
     return "  ·  ".join(parts)

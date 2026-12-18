@@ -35,14 +35,14 @@ class BroadcastPage(Page):
         send = QHBoxLayout(); send.setSpacing(12)
         for label, via, c1, c2, ico in (("إرسال داخل الشبكة\nواي فاي الشركة", "lan", "#2F5BFF", "#19C6B7", "phone"), ("إرسال خارج الشبكة\nعبر الإنترنت", "ext", "#7C5CFF", "#E8579A", "device")):
             c1, c2 = theme.fit(c1), theme.fit(c2)            # 100.39.1: نص أبيض فوق التدرّج لازم يكون مقروء (الفيروزي كان 2.2:1)
-            b = QPushButton(T(label)); b.setIcon(theme.lux(ico, 34)); b.setIconSize(QSize(34, 34)); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(66)
+            b = QPushButton(T(label).replace("\n", "  ·  ")); b.setIcon(theme.lux(ico, 30)); b.setIconSize(QSize(30, 30));   # سطر واحد: Qt بيركّب الأيقونة فوق النص متعدد الأسطر b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(66)
             b.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 %s,stop:1 %s);color:#FFFFFF;border:none;border-radius:22px;font-size:15px;font-weight:900;padding:8px 18px;}"
                             "QPushButton:hover{border:2px solid rgba(255,255,255,0.8);}" % (c1, c2))
             glassui.shadow(b, 24, 8, 80, (60, 80, 200)); b.clicked.connect(lambda _=False, x=via: self.send(x)); send.addWidget(b, 1)
         v.addLayout(send)
         hint = QLabel(T("داخل الشبكة: يصل للجوالات المتصلة بواي فاي الشركة. خارج الشبكة: للجوالات المتصلة عبر الإنترنت. يستلمها الجوال خلال دقائق، ويظهر للموظف إشعار وصوت.")); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
         self.t = make_table(["التعميم", "الوقت", "المسار", "وصل/قرأ", "لم يقرأ"]); glassui.table_style(self.t); v.addWidget(self.t, 1)
-        tabs.addTab(w, T("📣 التعاميم"))
+        tabs.addTab(w, T("التعاميم"))
         # ---------------- طلبات التصحيح والتبديل
         w2 = QWidget(); v2 = QVBoxLayout(w2)
         v2.addWidget(QLabel("<b>%s</b>" % T("طلبات تصحيح البصمة")))
@@ -55,7 +55,7 @@ class BroadcastPage(Page):
         self.ta = make_table(["الموظف", "النوع", "الموضوع", "التفاصيل"]); glassui.table_style(self.ta); v2.addWidget(self.ta, 1)
         r4 = QHBoxLayout(); r4.addWidget(icon_btn("قبول", lambda: self.decide_ask(True), "check", "", "", perm="automation")); r4.addWidget(icon_btn("رفض", lambda: self.decide_ask(False), "ban", "", "", perm="automation")); r4.addStretch(); v2.addLayout(r4)
         note = QLabel(T("اعتماد التبديل يُسجَّل ويصل الموظف إشعاره، وتعديل جدول الدوام نفسه يبقى يدوياً من صفحة الجداول.")); note.setObjectName("hint"); note.setWordWrap(True); v2.addWidget(note)
-        tabs.addTab(w2, T("🔁 طلبات الموظفين"))
+        tabs.addTab(w2, T("طلبات الموظفين"))
         # ---------------- حدود الموقع
         w3 = QWidget(); f = QFormLayout(w3)
         self.mode = QComboBox(); self.mode.addItems([T("معطّل"), T("تحذير فقط (يُسجَّل بسجل التدقيق)"), T("منع التسجيل خارج النطاق")])
@@ -71,7 +71,7 @@ class BroadcastPage(Page):
         f.addRow(T("وضع الموقع"), self.mode); f.addRow(T("خط العرض"), self.lat); f.addRow(T("خط الطول"), self.lon); f.addRow(T("نصف القطر"), self.rad)
         f.addRow(icon_btn("حفظ حدود الموقع", self.save_geo, "save", "", "", perm="automation", primary=True))
         g = QLabel(T("خذ الإحداثيات من خرائط جوجل: اضغط مطولاً على موقع الشركة ثم انسخ الرقمين. الموظف يحتاج تفعيل الموقع بجواله عند التسجيل.")); g.setObjectName("hint"); g.setWordWrap(True); f.addRow(g)
-        tabs.addTab(w3, T("📍 حدود الموقع"))
+        tabs.addTab(w3, T("حدود الموقع"))
         self.refresh()
 
     def _scope(self):

@@ -27,7 +27,7 @@ class AppControlPage(Page):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "تحكم تطبيق الموظفين", "الصلاحيات والإعدادات التي تصل جوالات الموظفين")
         self.win = win; self._head.hide(); self.v.setSpacing(10)
-        self.v.addWidget(glassui.banner("تحكم تطبيق الموظفين", "حدّد من يرى كل خدمة، وكيف تعمل البصمات والاستراحة والإذن — تصل التغييرات للجوالات مع المزامنة التالية", "phone", LAV1, LAV2))
+        self.v.addWidget(glassui.banner("تحكم تطبيق الموظفين", "حدّد من يرى كل خدمة، وكيف تعمل البصمات والاستراحة والإذن، تصل التغييرات للجوالات مع المزامنة التالية", "phone", LAV1, LAV2))
         bar = QHBoxLayout(); bar.addStretch()
         bar.addWidget(icon_btn("حفظ وإرسال للجوالات", self.save, "save", "", "", perm="automation", primary=True)); self.v.addLayout(bar)
 
@@ -130,7 +130,7 @@ class AppControlPage(Page):
             return
         appctl.set_roles(self.repo, self.collect_roles()); appctl.set_cfg(self.repo, self.collect_cfg())
         self.log("تعديل صلاحيات وإعدادات تطبيق الموظفين"); self.load_emp()
-        say(self, "حُفظت الصلاحيات والإعدادات — تصل للجوالات مع المزامنة التالية")
+        say(self, "حُفظت الصلاحيات والإعدادات: تصل للجوالات مع المزامنة التالية")
 
     def save_emp(self):
         eid = self.emp.currentData()

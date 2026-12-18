@@ -168,7 +168,7 @@ class RoyalNav(QFrame):
         self.gicon.setStyleSheet("background:%s;border-radius:14px" % ("#1D2D6B" if d else NAVY))
         self.gtitle = QLabel(""); self.gtitle.setStyleSheet("color:%s;font-size:24px;font-weight:900;background:transparent" % ink)
         top.addWidget(self.gicon); top.addWidget(self.gtitle); top.addStretch()
-        self.q = QLineEdit(); self.q.setPlaceholderText("🔍  " + T("ابحث عن صفحة…")); self.q.setFixedWidth(320); self.q.setClearButtonEnabled(True)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث عن صفحة…")); self.q.setFixedWidth(320); self.q.setClearButtonEnabled(True)
         self.q.setStyleSheet("QLineEdit{background:%s;border:1.5px solid %s;border-radius:14px;padding:9px 14px;color:%s;font-weight:700}"
                              "QLineEdit:focus{border-color:#C99A2E}" % (("#0B1430", "#33447F", "#F8FAFC") if d else ("#FFFFFF", "#E9E3D3", NAVY)))
         self.q.textChanged.connect(self._filter); self.q.returnPressed.connect(self._enter); top.addWidget(self.q)
@@ -266,7 +266,7 @@ class RoyalNav(QFrame):
             acts += [(T("إضافة موظف"), lambda: self._run("employees", "on_add")), (T("استيراد من Excel"), lambda: self._run("employees", "on_import_xlsx"))]
         if "reports" in keys or "leaves" in keys:
             acts += [(T("حضور اليوم"), lambda: self._open("liveboard" if self.win.can_sec("liveboard") else "reports")),
-                     (T("مين إجازة بكرة؟"), lambda: (self.close(), self.win.notify.open_panel() if hasattr(self.win, "notify") else None))]
+                     (T("من في إجازة غداً؟"), lambda: (self.close(), self.win.notify.open_panel() if hasattr(self.win, "notify") else None))]
         if "payroll" in keys:
             acts += [(T("إقفال رواتب الشهر"), lambda: self._open("payclose")), (T("كشف حساب الموظفين"), lambda: self._open("ledger"))]
         if "devices" in keys:

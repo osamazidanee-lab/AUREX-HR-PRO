@@ -81,7 +81,7 @@ def test_analytics_and_assistant_local_answers(repo):
     a = analytics.build(repo, today=date(2026, 12, 9))
     assert 0 <= a["compliance"] <= 100 and a["forecast"]["end_hours"] >= a["ot_hours"] and len(a["forecast"]["next"]) == 3
     assert a["top_late"] and a["heatmap"]
-    t = assistant.ask(repo, "مين أكثر 3 تأخروا هالشهر؟", today=date(2026, 12, 9))
+    t = assistant.ask(repo, "من أكثر 3 موظفين تأخراً هذا الشهر؟", today=date(2026, 12, 9))
     assert t["source"] == "local" and t["text"].count("\n") == 3
     assert "التوقّع" in assistant.ask(repo, "قديش رح يكلفنا الاضافي؟", today=date(2026, 12, 9))["text"]
     no_money = assistant.ask(repo, "قديش رح يكلفنا الاضافي؟", can_money=False, today=date(2026, 12, 9))["text"]

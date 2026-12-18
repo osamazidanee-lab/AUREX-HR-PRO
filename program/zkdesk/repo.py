@@ -64,8 +64,8 @@ def mobile_label(source):
     """تسمية مصدر البصمة إذا كانت من جوال الموظف (للأيقونة بالبرنامج)، وإلا نص فارغ."""
     src = str(source or "")
     if src == "mobile-offline":
-        return "📱 جوال (دون اتصال)"
-    return "📱 جوال" if src.startswith("mobile") else ""
+        return "جوال (دون اتصال)"
+    return "جوال" if src.startswith("mobile") else ""
 
 
 class Repo:
@@ -86,7 +86,13 @@ class Repo:
             v = self.setting("lone_rest_from", "")
             if not v:
                 t = date.today(); v = ("%04d-%02d-01" % ((t.year + 1, 1) if t.month == 12 else (t.year, t.month + 1)))
-                self.set_setting("lone_rest_from", v)
+                try:                                        # الإعدادات انقرت للتو كلها: إدخال مباشر بلا رحلة فحص إضافية
+                    self.db.insert("meta", {"k": "cfg_lone_rest_from", "v": v})
+                    c = self.__dict__.get("_cfg")
+                    if c is not None:
+                        c[1]["lone_rest_from"] = v
+                except Exception:                           # جهاز تاني سبقنا وحفظه: نقرأ قيمته
+                    self.__dict__.pop("_cfg", None); v = self.setting("lone_rest_from", "") or v
             attendance.LONE_REST_FROM = date.fromisoformat(v)
         except Exception:
             pass
@@ -1192,7 +1198,7 @@ class Repo:
     def _leave_text(self, l):
         """100.37.3: وصف الإجازة بسطر واحد لسجل التعديلات."""
         kind = self.LEAVE_KINDS.get(l.get("kind"), (l.get("kind") or "",))[0]
-        return "%s من %s إلى %s (%s يوم) — %s" % (kind, l.get("start_d", ""), l.get("end_d", ""), "%g" % float(l.get("days") or 0),
+        return "%s من %s إلى %s (%s يوم)، %s" % (kind, l.get("start_d", ""), l.get("end_d", ""), "%g" % float(l.get("days") or 0),
                                           self.LEAVE_STATUS.get(l.get("status"), l.get("status") or ""))
 
     def set_leave_status(self, lid, status, by=""):
@@ -1569,7 +1575,7 @@ class Repo:
         m = str(month or "")[:7]
         if len(m) == 7 and self.month_closed(m):
             from .i18n import T
-            raise ValueError(T("رواتب شهر %s مقفلة — ما بينفع %s فيه. افتح الشهر من «إقفال رواتب الشهر» أول.") % (m, T(what)))
+            raise ValueError(T("رواتب شهر %s مقفلة، فلا يمكن %s فيه. افتح الشهر من «إقفال رواتب الشهر» أولاً.") % (m, T(what)))
 
     def closed_months(self):
         return [r["month"] for r in self.db.q("SELECT month FROM payroll_close WHERE status='closed' ORDER BY month")]
@@ -1699,7 +1705,7 @@ class Repo:
         self.set_user_extra(uid, extra)
         return uid
 
-    USER_CONFLICT = "هالحساب تعدّل من جهاز تاني بعد ما فتحت النافذة — سكّرها وافتحها من جديد لتشوف آخر نسخة."
+    USER_CONFLICT = "عُدّل هذا الحساب من جهاز آخر بعد فتح النافذة. أغلقها وافتحها من جديد لعرض أحدث نسخة."
 
     @staticmethod
     def _user_norm(k, v):
@@ -1737,7 +1743,7 @@ class Repo:
             raise
         except Exception as e:
             if "1205" in str(e) or "deadlock" in str(e).lower():          # SQL Server اختار هالعملية ضحية تعارض
-                raise ValueError("تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.") from e
+                raise ValueError("تعارض مع تعديل من جهاز آخر في اللحظة نفسها، حاول مرة أخرى.") from e
             raise
         _sig_tables("users")
         return out
@@ -1757,7 +1763,7 @@ class Repo:
         def work():
             cur = self._raw_one("SELECT * FROM users WHERE id=?", (uid,))
             if cur is None:
-                raise ValueError("هالحساب انحذف من جهاز تاني.")
+                raise ValueError("حُذف هذا الحساب من جهاز آخر.")
             if orig is None:
                 keys = list(new)
             else:
@@ -2097,7 +2103,7 @@ class Repo:
         from datetime import datetime
         reason = str(reason or "").strip()
         if not reason:
-            raise ValueError("اكتب سبب التعديل — إجباري")
+            raise ValueError("اكتب سبب التعديل: إجباري")
         p = self.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
         if not p:
             raise ValueError("البصمة غير موجودة")
@@ -2108,7 +2114,7 @@ class Repo:
             raise ValueError("وقت البصمة غير صالح")
         new_punch = int(p["punch"] or 0) if new_punch is None else int(new_punch)
         if new_ts == str(p["ts"])[:19] and new_punch == int(p["punch"] or 0):
-            raise ValueError("ما في تغيير")
+            raise ValueError("لا يوجد تغيير")
         for m in sorted({str(p["ts"])[:7], new_ts[:7]}):
             self.guard_open_month(m, "تعديل بصمة")
         if self.db.one("SELECT id FROM punches WHERE device_id=? AND code=? AND ts=? AND id<>?", (p["device_id"], p["code"], new_ts, p["id"])):
@@ -2122,7 +2128,7 @@ class Repo:
         """حذف بصمة — السبب إجباري. البصمة كاملة بتنحفظ (مشفّرة) بالسجل حتى «تراجع» يرجّعها."""
         reason = str(reason or "").strip()
         if not reason:
-            raise ValueError("اكتب سبب الحذف — إجباري")
+            raise ValueError("اكتب سبب الحذف: إجباري")
         p = self.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
         if not p:
             raise ValueError("البصمة غير موجودة")

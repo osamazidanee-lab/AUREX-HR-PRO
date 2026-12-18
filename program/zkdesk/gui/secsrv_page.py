@@ -14,37 +14,37 @@ from .netdiag_page import _table
 class SecSrvPage(Page):
     def __init__(self, repo, lc, win=None, conn_file=None):
         super().__init__(repo, lc, "حماية السيرفر والتشغيل التلقائي",
-                         "يشتغل لحاله بعد إقلاع السيرفر بدون تسجيل دخول، يصلح SQL تلقائياً، ومنافذ الشبكة محمية")
+                         "يعمل تلقائياً بعد إقلاع السيرفر دون تسجيل دخول، ويصلح SQL تلقائياً، ومنافذ الشبكة محمية")
         self.win, self.conn_file = win, conn_file
         self.role = getattr(win, "net_role", "main") if win else "main"
         self._st, self._st_cb, self._busy = None, None, False
         # ① وضع الخدمة
         c1, v1 = _card("① التشغيل التلقائي بدون تسجيل دخول ويندوز",
                        "بعد إطفاء السيرفر أو انقطاع الكهرباء: أول ما يقلع الجهاز يشتغل البرنامج مخفياً ويقوم بكل الأعمال الآلية (سحب البصمات، "
-                       "تيليجرام، خادم الجوال، النسخ الاحتياطي، الصيانة) — بدون ما يدخل أحد على ويندوز، والشاشة تبقى مقفولة.")
+                       "تيليجرام، خادم الجوال، النسخ الاحتياطي، الصيانة): بدون ما يدخل أحد على ويندوز، والشاشة تبقى مقفولة.")
         r = QHBoxLayout()
         self.svc_chip = _chip("…", "#334155", "#F1F5F9"); r.addWidget(self.svc_chip)
         self.svc_info = QLabel(""); self.svc_info.setObjectName("hint"); self.svc_info.setWordWrap(True); r.addWidget(self.svc_info, 1)
         self.b_on = icon_btn("تفعيل التشغيل بدون تسجيل دخول", self.svc_on, "check", "", "", perm="dbsettings", primary=True)
         self.b_off = icon_btn("إيقاف", self.svc_off, "shield", "", "", perm="dbsettings")
         r.addWidget(self.b_on); r.addWidget(self.b_off); v1.addLayout(r)
-        n = QLabel(T("عند التفعيل تظهر نافذة ويندوز تطلب كلمة سر حساب ويندوز هذا مرة واحدة — يحفظها ويندوز نفسه ولا يراها البرنامج. "
+        n = QLabel(T("عند التفعيل تظهر نافذة ويندوز تطلب كلمة سر حساب ويندوز هذا مرة واحدة، يحفظها ويندوز نفسه ولا يراها البرنامج. "
                      "وفعّل من BIOS «Restore on AC Power Loss = Power On» حتى يشتغل الجهاز وحده بعد رجوع الكهرباء."))
         n.setWordWrap(True); n.setStyleSheet("color:#475569;font-size:11.5px"); v1.addWidget(n)
         self.v.addWidget(c1)
         # ② الصيانة التلقائية
         c2, v2 = _card("② صيانة SQL التلقائية",
                        "أثناء العمل: فحص خفيف كل 30 دقيقة وإصلاح فوري لما لا يزعج المستخدمين. ليلاً: الإعدادات الكاملة وإصلاح أي تلف (نسخة احتياطية أولاً). "
-                       "وعند تشغيل السيرفر: لو SQL لم يقم — يشغّل الخدمة وينتظرها ويصلح القاعدة ثم يفتح البرنامج. لا يحذف أي بيانات أبداً.")
+                       "وعند تشغيل السيرفر: لو SQL لم يقم: يشغّل الخدمة وينتظرها ويصلح القاعدة ثم يفتح البرنامج. لا يحذف أي بيانات أبداً.")
         r2 = QHBoxLayout()
         self.heal = QCheckBox(T("صيانة تلقائية أثناء العمل (كل 30 دقيقة)")); self.heal.setChecked((repo.setting("auto_heal", "1") or "1") == "1")
         self.heal.toggled.connect(lambda on: self.need("dbsettings") and repo.set_setting("auto_heal", "1" if on else "0"))
-        r2.addWidget(self.heal); r2.addWidget(_chip("✔ صيانة SQL عند تشغيل السيرفر: دائماً", "#047857", "#DCFCE7")); r2.addStretch()
+        r2.addWidget(self.heal); r2.addWidget(_chip("✓ صيانة SQL عند تشغيل السيرفر: دائماً", "#047857", "#DCFCE7")); r2.addStretch()
         v2.addLayout(r2)
         self.m_rep = QLabel(""); self.m_rep.setWordWrap(True); self.m_rep.setStyleSheet("color:#475569;font-size:12px"); v2.addWidget(self.m_rep)
         self.v.addWidget(c2)
         # ③ حماية الشبكة والمنافذ
-        c3, v3 = _card("③ حماية الشبكة والمنافذ", "منفذ خاص لـ SQL، الجدار الناري للشبكة المحلية فقط، إيقاف المنافذ والخدمات غير اللازمة — والأجهزة الفرعية تكتشف المنفذ الجديد تلقائياً")
+        c3, v3 = _card("③ حماية الشبكة والمنافذ", "منفذ خاص لـ SQL، الجدار الناري للشبكة المحلية فقط، إيقاف المنافذ والخدمات غير اللازمة، والأجهزة الفرعية تكتشف المنفذ الجديد تلقائياً")
         r3 = QHBoxLayout()
         r3.addWidget(QLabel(T("منفذ SQL Server:")))
         self.port = QSpinBox(); self.port.setRange(1024, 65535); self.port.setLayoutDirection(Qt.LeftToRight)
@@ -79,13 +79,13 @@ class SecSrvPage(Page):
 
     def show_svc(self, installed, running):
         txt, fg, bg = (("● مفعّل ويعمل", "#047857", "#DCFCE7") if installed and running else
-                       (("● مفعّل — يبدأ مع الإقلاع القادم", "#B45309", "#FEF3C7") if installed else ("○ غير مفعّل", "#64748B", "#F1F5F9")))
+                       (("● مفعّل: يبدأ مع الإقلاع القادم", "#B45309", "#FEF3C7") if installed else ("○ غير مفعّل", "#64748B", "#F1F5F9")))
         self.svc_chip.setText(T(txt)); self.svc_chip.setStyleSheet("background:%s;color:%s;border-radius:9px;padding:3px 10px;font-weight:800" % (bg, fg))
         remembered = bool(vault.supported() and vault.recall("dbpass"))
-        info = ("الأعمال الآلية تعمل من الخدمة — هذه النافذة واجهة فقط" if running else
+        info = ("الأعمال الآلية تعمل من الخدمة، هذه النافذة واجهة فقط" if running else
                 "بعد الإقلاع يعمل البرنامج مخفياً قبل تسجيل الدخول")
         if not remembered and vault.supported():
-            info = "⚠ كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا — فعّل «تذكّر كلمة السر» عند فتح البرنامج، وإلا لن تفتح الخدمة القاعدة"
+            info = "كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، فعّل «تذكّر كلمة السر» عند فتح البرنامج، وإلا لن تفتح الخدمة القاعدة"
         self.svc_info.setText(T(info))
         self.b_on.setVisible(not installed); self.b_off.setVisible(installed)
 
@@ -137,7 +137,7 @@ class SecSrvPage(Page):
             self.repo.set_setting("svc_mode", "1"); self.log("تفعيل تشغيل البرنامج بدون تسجيل دخول ويندوز")
             from . import bgmode
             bgmode.set_autostart(False)
-            say(self, "تم ✔ البرنامج يعمل الآن كخدمة، وسيشتغل وحده بعد كل إقلاع. سيُعاد فتح هذه النافذة كواجهة.", False, "وضع الخدمة")
+            say(self, "تم ✓ البرنامج يعمل الآن كخدمة، وسيشتغل وحده بعد كل إقلاع. سيُعاد فتح هذه النافذة كواجهة.", False, "وضع الخدمة")
             if self.win and hasattr(self.win, "restart_app"):
                 self.win.restart_app()
         self._elevated(svcmode.install_script("__STATUS__"), "وضع الخدمة", done)
@@ -184,6 +184,6 @@ class SecSrvPage(Page):
             except Exception:
                 pass
             self.log("حماية الشبكة: منفذ SQL %d" % port)
-            say(self, "تم تطبيق الحماية ✔ منفذ SQL الآن %d. الأجهزة الفرعية تتصل بالمنفذ الجديد تلقائياً خلال دقيقتين." % port, False, "الحماية")
+            say(self, "تم تطبيق الحماية ✓ منفذ SQL الآن %d. الأجهزة الفرعية تتصل بالمنفذ الجديد تلقائياً خلال دقيقتين." % port, False, "الحماية")
             self.check()
         self._elevated(netsec.harden_script(port, self.subnet.isChecked(), self.browser.isChecked(), self.cmdshell.isChecked()), "الحماية", done)

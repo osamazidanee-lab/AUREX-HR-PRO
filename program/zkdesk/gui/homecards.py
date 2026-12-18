@@ -1054,7 +1054,7 @@ class DutyShowGrid(DutyGrid):
             p.setPen(QColor("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width()))
             p.drawText(QRectF(tx.x(), ay + 2, tx.width(), 18), al, nm)
             p.setPen(QColor("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
-            tag = T("⚠ إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
+            tag = T("إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
             if tag:
                 p.setFont(_f(9.5)); tw = p.fontMetrics().horizontalAdvance(tag) + 12; trr = QRectF(r.left() + 8 if rtl else r.right() - 8 - tw, r.top() + 8, tw, 17)
                 p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(trr, 7, 7); p.setPen(QColor("#FFFFFF" if over else NAVY)); p.drawText(trr, Qt.AlignCenter, tag)
@@ -1190,7 +1190,7 @@ class DutyShow(QFrame):
             b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
         h.addStretch()
         # 100.50.1: «كل الأقسام ▾» — قائمة بكل الأقسام بأعدادها، الكبس على قسم بينزل له باللوحة
-        self.b_depts = QPushButton("🏢 " + T("كل الأقسام") + " ▾"); self.b_depts.setObjectName("deptsbtn"); self.b_depts.setCursor(Qt.PointingHandCursor)
+        self.b_depts = QPushButton(T("كل الأقسام") + " ▾"); self.b_depts.setObjectName("deptsbtn"); self.b_depts.setCursor(Qt.PointingHandCursor)
         self.b_depts.clicked.connect(self._depts_menu); h.addWidget(self.b_depts)
         h.addWidget(sw)
         v.addLayout(h); h = QHBoxLayout(); h.setSpacing(6)                       # 100.31.3: شريط الحالات بسطر خاص
@@ -1225,7 +1225,7 @@ class DutyShow(QFrame):
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addWidget(self.footw); self._tight = None
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
-        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل الأقسام ظاهرة — اكبس اسم القسم فوق بينزل عليه")) if (self.view == "dept" and self._dmode() == "classic") else None)
+        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل الأقسام ظاهرة: اضغط اسم القسم في الأعلى للانتقال إليه")) if (self.view == "dept" and self._dmode() == "classic") else None)
         self.set_view("dept")
 
     # ---------------------------------------------------------- 100.41.0: طرق العرض والخيارات
@@ -1530,8 +1530,8 @@ class PhonesCard(Card):
         self.head.addWidget(self.badge)
         self.radar = _Radar(logo); self.radar.setCursor(Qt.PointingHandCursor); self.body.addWidget(self.radar, 1)
         g = QHBoxLayout(); g.setSpacing(6); self.nums = {}
-        for key, text, fg, bg, bgd in (("inside", "داخل الشركة", "#17924F", "#F3FBF6", "#173226"), ("outside", "من الخارج 🔒", "#B8862B", "#FFF8E8", "#3A2F14"),
-                                       ("attempts", "محظورة ⛔", "#D92C40", "#FFF3F4", "#3A1D2A")):
+        for key, text, fg, bg, bgd in (("inside", "داخل الشركة", "#17924F", "#F3FBF6", "#173226"), ("outside", "من الخارج", "#B8862B", "#FFF8E8", "#3A2F14"),
+                                       ("attempts", "محظورة", "#D92C40", "#FFF3F4", "#3A1D2A")):
             f = QFrame(); f.setStyleSheet("QFrame{background:%s;border-radius:11px}QLabel{background:transparent}" % (bgd if _dark() else bg))
             fv = QVBoxLayout(f); fv.setContentsMargins(4, 4, 4, 4); fv.setSpacing(0)
             n = QLabel("0"); n.setAlignment(Qt.AlignCenter); n.setStyleSheet("color:%s;font-size:17px;font-weight:900" % fg)
@@ -1581,7 +1581,7 @@ class PhonesPopup(QFrame):
             nv = QVBoxLayout(); nv.setSpacing(0); nm = QLabel(str(d.get("name") or "")); nm.setStyleSheet("font-weight:900;font-size:13px")
             kd = QLabel(T("مدير") if d["kind"] == "mgr" else T("موظف")); kd.setObjectName("pm"); nv.addWidget(nm); nv.addWidget(kd)
             dev = QLabel(str(d.get("dev") or "—")[:22]); dev.setObjectName("pm"); dev.setFixedWidth(140)
-            loc = QLabel(T("داخل · الشبكة") if d["inside"] else "🔒 " + T("خارج · مشفّر")); loc.setFixedWidth(108); loc.setAlignment(Qt.AlignCenter)
+            loc = QLabel(T("داخل · الشبكة") if d["inside"] else T("خارج · مشفّر")); loc.setFixedWidth(108); loc.setAlignment(Qt.AlignCenter)
             loc.setStyleSheet("border-radius:8px;padding:2px 6px;font-size:11px;font-weight:900;background:%s;color:%s" % (("#E3F8EC", "#17924F") if d["inside"] else ("#FFF1D0", "#A8781F")))
             ago = d.get("ago"); seen = QLabel(T("الآن") if ago is not None and ago < 2 else (T("قبل %d د") % ago if ago is not None and ago < 60 else (T("قبل %d س") % (ago // 60) if ago is not None and ago < 1440 else "—")))
             seen.setObjectName("pm"); seen.setFixedWidth(70)
@@ -1589,13 +1589,13 @@ class PhonesPopup(QFrame):
             st.setStyleSheet("color:%s;font-weight:800;font-size:11px" % ("#22C46E" if d.get("active") else "#9AA3BD"))
             rh.addWidget(av); rh.addLayout(nv, 1); rh.addWidget(dev); rh.addWidget(loc); rh.addWidget(seen); rh.addWidget(st); bv.addWidget(f)
         if not lst:
-            e = QLabel(T("لا جوالات مرتبطة بعد — اربط جوال موظف أو مدير من الأزرار بالأسفل.")); e.setObjectName("pm"); e.setAlignment(Qt.AlignCenter); bv.addWidget(e)
+            e = QLabel(T("لا جوالات مرتبطة بعد: اربط جوال موظف أو مدير من الأزرار بالأسفل.")); e.setObjectName("pm"); e.setAlignment(Qt.AlignCenter); bv.addWidget(e)
         bv.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(box); sc.setStyleSheet("QScrollArea{background:transparent}")
         box.setStyleSheet("background:transparent"); sc.setFixedHeight(min(360, 52 * max(1, min(len(lst), 7)) + 10)); v.addWidget(sc)
         fb = QHBoxLayout(); fb.setSpacing(8)
         for text, key, sty in (("＋ ربط جوال موظف", "emplink", "background:#13234A;color:#FFE08A"), ("＋ ربط جوال مدير", "mgrlink", "background:#FFF4D6;color:#A8781F"),
-                               ("⛔ جدار الحماية والسجل", "shield", "background:#FFE5E8;color:#D92C40")):
+                               ("جدار الحماية والسجل", "shield", "background:#FFE5E8;color:#D92C40")):
             b = QPushButton(T(text)); b.setObjectName("pbtn"); b.setStyleSheet(sty); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: (self.close(), self.open_section(k))); fb.addWidget(b)
         fb.addStretch(); v.addLayout(fb)
@@ -1671,7 +1671,7 @@ class CoverageCard(Card):
             h.addWidget(l); h.addWidget(bar, 1); h.addWidget(n_); self.list.addLayout(h)
         if not rows:
             e = ElideLabel(T("لا دوام مجدول الآن")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
-        self.warn.setText(("⚠ " + T("نقص في %s: %d مطلوبين") % worst) if worst else "")
+        self.warn.setText((T("نقص في %s: %d مطلوبين") % worst) if worst else "")
 
 
 # ======================================================================= 100.39.0 — بطاقات المستخدم («صانع البطاقات»)
@@ -2214,5 +2214,5 @@ class HomeBody2(QWidget):
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
         self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.lv = FP.of(getattr(self.win, "repo", None)); self.overtime.fill(items); self.coverage.fill(items)
         ok = not health
-        self.secline.setText(("🛡 " + T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else ("⚠ " + T(list(health)[0])[:70]))
+        self.secline.setText((T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else (T(list(health)[0])[:70]))
         self.secline.setStyleSheet("color:%s;font-size:11px;font-weight:800" % ("#16A34A" if ok else "#D97706"))

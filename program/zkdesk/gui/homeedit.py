@@ -584,7 +584,7 @@ class HomeEditor(QObject):
         if row == "strip" and narrow:
             cap = min(cap, 4)                                          # 1366: أربع بطاقات تتّسع بلا قصّ نصوص
         if len(shown) >= cap and tgt is None:
-            return pages.say(self.win, T("هذا الصف ممتلئ — اسحب الأداة فوق بطاقة لتحلّ مكانها، أو أخفِ بطاقة أولاً (×)."), True, "تعديل الشاشة")
+            return pages.say(self.win, T("هذا الصف ممتلئ: اسحب الأداة فوق بطاقة لتحلّ مكانها، أو أخفِ بطاقة أولاً (×)."), True, "تعديل الشاشة")
         spec.update(row=row, size="S" if row == "strip" else "M")
         c = uiprefs.add_custom(self.p, spec)
         if c is None:
@@ -651,7 +651,7 @@ class HomeEditor(QObject):
 
     # ---- إنهاء
     def reset(self):
-        if not pages.ask(self.win, T("رجوع للشكل الأصلي؟ كل التعديلات على هذه الشاشة بتنشال (بعد «حفظ»).")):
+        if not pages.ask(self.win, T("العودة للشكل الأصلي؟ ستُزال كل التعديلات على هذه الشاشة (بعد «حفظ»).")):
             return
         if self.bid == "home":
             lay = self.p.get("layouts", {}); self.p = uiprefs.default(); self.p["layouts"] = lay
@@ -728,7 +728,7 @@ class BoardTabs(QWidget):
         for b in d["boards"]:
             t = QPushButton(T(b["name"])); t.setObjectName("btab"); t.setCheckable(True); t.setChecked(b["id"] == act); t.setCursor(Qt.PointingHandCursor)
             if b.get("locked"):
-                t.setIcon(QIcon(design2.pix("lock", 12, "#B8901F", 2.2))); t.setToolTip(T("لوحة جهّزها المدير لدورك — للعرض فقط"))
+                t.setIcon(QIcon(design2.pix("lock", 12, "#B8901F", 2.2))); t.setToolTip(T("لوحة جهّزها المدير لدورك: للعرض فقط"))
             t.clicked.connect(lambda _=False, x=b["id"]: self.win.switch_board(x))
             t.setContextMenuPolicy(Qt.CustomContextMenu); t.customContextMenuRequested.connect(lambda _p, x=b["id"], w=t: self.menu(x, w))
             self.h.addWidget(t); self.btns[b["id"]] = t
@@ -737,7 +737,7 @@ class BoardTabs(QWidget):
         self.edit = QPushButton(T("تعديل الشاشة")); self.edit.setObjectName("bedit"); self.edit.setCursor(Qt.PointingHandCursor)
         self.edit.setIcon(QIcon(design2.pix("edit", 12, "#F3D98B", 2.4))); self.edit.clicked.connect(self.win.open_home_editor)
         ab = homeboards.active(d); ok = uiprefs.can_any(self.win.repo, self.win.user) and (not ab.get("locked") or uiprefs.is_admin(self.win.user))
-        self.edit.setEnabled(ok); self.edit.setToolTip(T("سحب ونقل وتكبير وإخفاء وإضافة أدوات وأيقونات") if ok else T("المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه."))
+        self.edit.setEnabled(ok); self.edit.setToolTip(T("سحب ونقل وتكبير وإخفاء وإضافة أدوات وأيقونات") if ok else T("لم يسمح لك المدير بتخصيص الواجهة، يمكنك طلب ذلك منه."))
         self.h.addSpacing(6); self.h.addWidget(self.edit)
 
     def new_menu(self, anchor):

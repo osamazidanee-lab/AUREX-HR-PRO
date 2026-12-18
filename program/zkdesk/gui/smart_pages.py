@@ -69,7 +69,7 @@ def _fill(t, rows):
 class PredictPage(Page):
     INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "التحليلات التنبؤية", "توقّع الإضافي وتكلفته، أوقات التأخير، والموظفين بخطر الاستقالة — من بيانات البصمة نفسها")
+        super().__init__(repo, lc, "التحليلات التنبؤية", "توقّع الإضافي وتكلفته، أوقات التأخير، والموظفين بخطر الاستقالة: من بيانات البصمة نفسها")
         h = QHBoxLayout()
         self.month = QComboBox()
         d = date.today().replace(day=1)
@@ -135,7 +135,7 @@ class RosterPage(Page):
     PAL = ["#DBEAFE", "#EDE9FE", "#FCE7F3", "#E0F2FE", "#FFEDD5", "#ECFCCB"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "الجدول الذكي للورديات", "توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة")
+        super().__init__(repo, lc, "توزيع الورديات تلقائياً للورديات", "توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة")
         self.plan = None
         top = QHBoxLayout()
         self.day = QDateEdit(date.today() + timedelta(days=7)); self.day.setCalendarPopup(True); self.day.setDisplayFormat("yyyy-MM-dd")
@@ -143,7 +143,7 @@ class RosterPage(Page):
         top.addWidget(QLabel(T("أسبوع يبدأ قرب:"))); top.addWidget(self.day)
         self.rest = QSpinBox(); self.rest.setRange(0, 3); self.rest.setValue(1); top.addWidget(QLabel(T("أيام راحة:"))); top.addWidget(self.rest)
         top.addStretch()
-        top.addWidget(icon_btn("✨ توزيع تلقائي", self.generate, "cycle", "", ""))
+        top.addWidget(icon_btn("توزيع تلقائي", self.generate, "cycle", "", ""))
         self.apply_b = icon_btn("اعتماد الجدول", self.apply, "check", "", ""); self.apply_b.setEnabled(False); top.addWidget(self.apply_b)
         top.addWidget(icon_btn("مسح الأسبوع", self.clear, "trash", "", ""))
         self.v.addLayout(top)
@@ -213,9 +213,9 @@ class RosterPage(Page):
         self._render(self.plan["names"], self.plan["grid"], self.plan["days"], self.plan["shifts"])
         ok = not self.plan["warnings"]
         self.warn.setStyleSheet("color:%s;font-weight:800" % ("#047857" if ok else "#B45309"))
-        self.warn.setText(T("✔ كل الورديات مغطّاة بالحد الأدنى") if ok else "⚠ " + "\n⚠ ".join(self.plan["warnings"]))
+        self.warn.setText(T("✓ كل الورديات مغطّاة بالحد الأدنى") if ok else "\n".join(self.plan["warnings"]))
         self.apply_b.setEnabled(True)
-        self.foot.setText(T("هذا اقتراح — راجعه ثم اضغط «اعتماد الجدول». الحضور والتأخير والرواتب ستُحسب حسبه."))
+        self.foot.setText(T("هذا اقتراح: راجعه ثم اضغط «اعتماد الجدول». الحضور والتأخير والرواتب ستُحسب حسبه."))
 
     def apply(self):
         """100.39.1: الاعتماد بخيط خلفي (الزر معطّل ورسالة «جاري الاعتماد») — كان يجمّد الشاشة دقائق على سيرفر بعيد."""
@@ -241,7 +241,7 @@ class RosterPage(Page):
             except Exception:
                 pass
             self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
-            say(self, T("تم اعتماد الجدول ✔"), False, "الجدول الذكي"); self.show_saved()
+            say(self, T("تم اعتماد الجدول ✓"), False, "الجدول الذكي"); self.show_saved()
         run_bg(self, work, done)
 
     def clear(self):
@@ -257,7 +257,7 @@ class RosterPage(Page):
 # ============================================================ اسأل AUREX
 class AskPage(Page):
     def __init__(self, repo, lc, can_money=True):
-        super().__init__(repo, lc, "اسأل AUREX", "اسأل بالعربي العادي عن الدوام والموظفين والإضافي — يقرأ فقط ولا يعدّل شيئاً")
+        super().__init__(repo, lc, "اسأل AUREX", "اسأل بالعربي العادي عن الدوام والموظفين والإضافي، يقرأ فقط ولا يعدّل شيئاً")
         self.can_money = can_money
         from PySide6.QtWidgets import QTextBrowser
         self.log = QTextBrowser(); self.log.setMinimumHeight(330); self.log.setLayoutDirection(Qt.RightToLeft)
@@ -271,15 +271,15 @@ class AskPage(Page):
             b.clicked.connect(lambda _=False, q=q: self.send(q)); chips.addWidget(b, i // 4, i % 4)
         self.v.addLayout(chips)
         h = QHBoxLayout()
-        self.inp = QLineEdit(); self.inp.setPlaceholderText(T("اكتب سؤالك… مثلاً: مين أكثر 3 تأخروا هالشهر؟")); self.inp.returnPressed.connect(lambda: self.send(self.inp.text()))
+        self.inp = QLineEdit(); self.inp.setPlaceholderText(T("اكتب سؤالك… مثلاً: من أكثر 3 موظفين تأخراً هذا الشهر؟")); self.inp.returnPressed.connect(lambda: self.send(self.inp.text()))
         h.addWidget(self.inp, 1); h.addWidget(icon_btn("إرسال", lambda: self.send(self.inp.text()), "upload", "", "")); self.v.addLayout(h)
-        kc, kcv = _card("الذكاء الاصطناعي (اختياري)", "بدون مفتاح: يجيب على الأسئلة الشائعة محلياً مجاناً. مع مفتاح Claude: يجيب على أي سؤال — يُرسل ملخص أرقام فقط بلا هويات ولا هواتف، ولكل سؤال تكلفة بسيطة من حساب المفتاح.")
+        kc, kcv = _card("الذكاء الاصطناعي (اختياري)", "بدون مفتاح: يجيب على الأسئلة الشائعة محلياً مجاناً. مع مفتاح Claude: يجيب على أي سؤال: يُرسل ملخص أرقام فقط بلا هويات ولا هواتف، ولكل سؤال تكلفة بسيطة من حساب المفتاح.")
         kh = QHBoxLayout()
         self.key = QLineEdit(); self.key.setEchoMode(QLineEdit.Password); self.key.setPlaceholderText("sk-ant-…")
         self.state = _chip("مفعّل" if self._key() else "محلي فقط", "#047857" if self._key() else "#334155", "#DCFCE7" if self._key() else "#F1F5F9")
         kh.addWidget(self.key, 1); kh.addWidget(icon_btn("حفظ المفتاح", self.save_key, "check", "", "")); kh.addWidget(icon_btn("حذف", self.del_key, "trash", "", "")); kh.addWidget(self.state)
         kcv.addLayout(kh); self.v.addWidget(kc)
-        self._add("bot", T("مرحباً 👋 أنا AUREX. اسألني عن الحضور اليوم، المتأخرين، الإضافي وتوقّعه، أو من بخطر الاستقالة."))
+        self._add("bot", T("اسأل عن الحضور اليوم، المتأخرين، الإضافي وتوقّعه، أو من بخطر الاستقالة."))
 
     def _add(self, who, text):
         self._msgs.append((who, text)); self._render()
@@ -307,7 +307,7 @@ class AskPage(Page):
         if not k:
             return
         self.repo.set_secret("ai_key", k); self.key.clear()
-        self.state.setText(T("مفعّل")); say(self, T("تم حفظ المفتاح مشفّراً ✔"), False, "اسأل AUREX")
+        self.state.setText(T("مفعّل")); say(self, T("تم حفظ المفتاح مشفّراً ✓"), False, "اسأل AUREX")
 
     def del_key(self):
         self.repo.set_secret("ai_key", ""); self.state.setText(T("محلي فقط"))
@@ -332,11 +332,11 @@ class AskPage(Page):
 
 # ============================================================ التوقيع الإلكتروني
 class ESignPage(Page):
-    ST = {"pending": ("بانتظار التوقيع", "#B45309", "#FEF3C7"), "signed": ("موقّع ✔", "#047857", "#DCFCE7"), "rejected": ("مرفوض", "#BE123C", "#FFE4E6")}
+    ST = {"pending": ("بانتظار التوقيع", "#B45309", "#FEF3C7"), "signed": ("موقّع ✓", "#047857", "#DCFCE7"), "rejected": ("مرفوض", "#BE123C", "#FFE4E6")}
 
     def __init__(self, repo, lc):
         from PySide6.QtWidgets import QListWidget, QAbstractItemView
-        super().__init__(repo, lc, "التوقيع الإلكتروني", "أرسل عقداً أو إنذاراً أو استلام عهدة — الموظف يوقّع من تطبيق البصمة، ويُحفظ التوقيع ببصمة تمنع التلاعب")
+        super().__init__(repo, lc, "التوقيع الإلكتروني", "أرسل عقداً أو إنذاراً أو استلام عهدة، الموظف يوقّع من تطبيق البصمة، ويُحفظ التوقيع ببصمة تمنع التلاعب")
         from .. import esign
         self.esign = esign
         g = QHBoxLayout()
@@ -353,7 +353,7 @@ class ESignPage(Page):
         from PySide6.QtWidgets import QListWidgetItem
         for e in repo.emp_brief():               # 100.39.1
             it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name_ar") or e.get("name", ""))); it.setData(Qt.UserRole, e["id"]); self.emps.addItem(it)
-        ecv.addWidget(self.emps); ecv.addWidget(icon_btn("إرسال للتوقيع ✍", self.send, "upload", "", ""))
+        ecv.addWidget(self.emps); ecv.addWidget(icon_btn("إرسال للتوقيع", self.send, "upload", "", ""))
         g.addWidget(ec, 2); self.v.addLayout(g)
         lc_, lcv = _card("المستندات المرسلة", "«سليم» = لم يُعدّل النص أو التوقيع بعد التوقيع")
         self.t = _table(["#", "الموظف", "المستند", "النوع", "أُرسل", "الحالة", "وقت التوقيع", "التحقق"], 2); self.t.setMinimumHeight(240)
@@ -369,7 +369,7 @@ class ESignPage(Page):
         except ValueError as e:
             return say(self, T(str(e)), True, "التوقيع الإلكتروني")
         self.title_e.clear(); self.body.clear(); self.emps.clearSelection()
-        say(self, T("أُرسل لـ %d موظف — يظهر عندهم في تطبيق البصمة") % len(ids), False, "التوقيع الإلكتروني"); self.refresh()
+        say(self, T("أُرسل لـ %d موظف، يظهر عندهم في تطبيق البصمة") % len(ids), False, "التوقيع الإلكتروني"); self.refresh()
 
     def refresh(self):
         rows = self.esign.listing(self.repo)
@@ -377,7 +377,7 @@ class ESignPage(Page):
         for i, r in enumerate(rows):
             st = self.ST.get(r["status"], (r["status"], "#334155", "#F1F5F9"))
             vals = [r["id"], r["name"], r["title"], T(self.esign.KINDS.get(r["kind"], "")), r["created"], T(st[0]), r.get("signed_at") or "—",
-                    {True: T("سليم ✔"), False: T("⚠ معدّل!"), None: "—"}[r["valid"]]]
+                    {True: T("سليم ✔"), False: T("معدّل!"), None: "—"}[r["valid"]]]
             for j, v in enumerate(vals):
                 it = QTableWidgetItem(str(v)); it.setTextAlignment(Qt.AlignCenter)
                 if j == 5:

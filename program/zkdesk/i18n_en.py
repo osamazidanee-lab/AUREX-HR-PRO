@@ -5353,6 +5353,115 @@ _P10051_AUDIT = """
 داخل الآن|In now
 يوم راحة: بصمة واحدة|Rest day: single punch
 عطلة رسمية: بصمة واحدة|Public holiday: single punch
+مدير النظام: يطّلع على كل الأقسام ويملك كل الصلاحيات.|System admin: sees every section and can do everything.
+<b>طريقة الاحتساب:</b> الحضور 50 نقطة (البصمة الناقصة بنصف يوم)، الوصول في الوقت 30 نقطة (كل ساعة تأخير في الشهر تُنقص نقطة حتى 10)، والانصراف دون خروج مبكر 20 نقطة. لا تُحتسب العطل والراحة والإجازات المعتمدة. ويجب أن يكون موظف الشهر قد عمل نصف أيام الدوام على الأقل.|<b>How it is scored:</b> attendance 50 points (a missing punch counts as half a day), arriving on time 30 points (each hour late in the month takes off one point, up to 10), and leaving without early exit 20 points. Holidays, rest days and approved leave are not counted. The employee of the month must have worked at least half of the working days.
+الأعلى|Max
+الفرع|Branch
+المتوسط|Average
+انقطاع|Loss
+زمن الوصول|Latency
+البرنامج / الخدمة|Program / service
+الشرح|Description
+المستلمون|Recipients
+شريط أداء الجهاز|System performance bar
+الذاكرة والمعالج وسرعة البرنامج والشبكة بأعلى الرئيسية|Memory, CPU, program speed and network at the top of the home screen
+كلمة سر|Password
+الذاكرة|Memory
+المعالج|CPU
+سرعة البرنامج|Program speed
+الشبكة|Network
+سريع|Fast
+متوسط|Medium
+بطيء|Slow
+فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)|%d s apart · together on %d of %d days both attended (%d%%)
+أداء الجهاز|System performance
+الذاكرة: %.1f من %.1f GB مستخدمة|Memory: %.1f of %.1f GB used
+المعالج: %d%% من طاقة الجهاز|CPU: %d%% of capacity
+استجابة البرنامج: %d ms|Program response: %d ms
+ذاكرة البرنامج: %d MB|Program memory: %d MB
+الشبكة: تنزيل %s، رفع %s|Network: download %s, upload %s
+بانتظار موافقة ويندوز…|Waiting for Windows approval…
+فحص تلقائي كل ساعة + تنبيه لو انفتح بورت جديد|Automatic scan every hour + alert if a new port opens
+بورتات البرنامج (SQL، الاكتشاف، الجوال) محمية من الإغلاق حتى لا ينقطع الاتصال. وكل تغيير له «تراجع».|The program's ports (SQL, discovery, mobile) are protected from closing so the connection is not lost. Every change can be undone.
+جارِ فحص البورتات…|Scanning ports…
+فحص البورتات يعمل على ويندوز فقط|Port scanning works on Windows only
+تعذّر الفحص: |Scan failed: 
+السماح لعنوان محدد|Allow a specific address
+العنوان أو الشبكة المسموحة للبورت %s (مثال 192.168.1.50 أو 10.0.0.0/24):|Address or network allowed for port %s (e.g. 192.168.1.50 or 10.0.0.0/24):
+فحص عميق (أبطأ وأدق)|Deep scan (slower, more accurate)
+صيانة ليلية تلقائية|Automatic nightly maintenance
+تقرير الصيانة على تيليجرام|Maintenance report on Telegram
+تنبيهات الشبكة على تيليجرام|Network alerts on Telegram
+جارِ فحص القاعدة… (الفحص لا يغيّر أي شيء)|Checking the database… (the check changes nothing)
+لا توجد قياسات لهذا اليوم بعد، كل جهاز يسجّل كل 5 دقائق|No measurements for this day yet; each device records every 5 minutes
+الإصلاح يتم من جهاز السيرفر الرئيسي فقط|Repair runs from the main server only
+آخر صيانة: |Last maintenance: 
+القاعدة سليمة وسريعة ✓|The database is healthy and fast ✓
+لم تُنفّذ بعد (تعمل تلقائياً ليلاً على السيرفر الرئيسي)|Not run yet (runs automatically at night on the main server)
+أبطأ الأوقات: |Slowest times: 
+لا يوجد بطء ولا انقطاع في هذا اليوم ✓|No slowness or outages on this day ✓
+%d مشكلة قابلة للإصلاح، اضغط «إصلاح وتسريع» من السيرفر الرئيسي|%d fixable issue(s); press “Repair and speed up” on the main server
+أمس|Yesterday
+لا يرد على ping|Not responding to ping
+أرقام فقط، حتى 8 خانات|Digits only, up to 8
+تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج.|The fingerprint was enrolled on the device and is ready for check-in and check-out.
+اعتماد التبديل يُسجَّل ويصل الموظف إشعاره، وتعديل جدول الدوام نفسه يبقى يدوياً من صفحة الجداول.|Approving the swap is logged and the employee is notified; changing the schedule itself stays manual from the Schedules page.
+وضع الموقع|Location mode
+خذ الإحداثيات من خرائط جوجل: اضغط مطولاً على موقع الشركة ثم انسخ الرقمين. الموظف يحتاج تفعيل الموقع بجواله عند التسجيل.|Take the coordinates from Google Maps: long-press the company location, then copy the two numbers. The employee must turn on location on their phone when checking in.
+رد على الموظف|Reply to employee
+اكتب ردّاً قصيراً (اختياري):|Write a short reply (optional):
+تحذير فقط (يُسجَّل بسجل التدقيق)|Warn only (logged in the audit log)
+منع التسجيل خارج النطاق|Block check-in outside the area
+طلبات تصحيح البصمة|Punch correction requests
+طلبات تبديل الوردية|Shift swap requests
+الطلبات الموجّهة للإدارة|Requests addressed to management
+ويختفون من: الحضور والتقارير، الرواتب، الإجازات والسلف، الموارد البشرية، طلبات الجوال، ربط الجوال وتيليجرام، التعاميم والمجموعات. ولن يُعاد سحبهم من أجهزة البصمة تلقائياً.|They are also hidden from: attendance and reports, payroll, leave and advances, HR, mobile requests, mobile and Telegram links, announcements and groups. They will not be pulled from fingerprint devices again automatically.
+عند التفعيل تظهر نافذة ويندوز تطلب كلمة سر حساب ويندوز هذا مرة واحدة، يحفظها ويندوز نفسه ولا يراها البرنامج. وفعّل من BIOS «Restore on AC Power Loss = Power On» حتى يشتغل الجهاز وحده بعد رجوع الكهرباء.|When enabled, Windows asks once for this Windows account's password. Windows stores it; the program never sees it. Also set “Restore on AC Power Loss = Power On” in the BIOS so the computer starts by itself when power returns.
+صيانة تلقائية أثناء العمل (كل 30 دقيقة)|Automatic maintenance while running (every 30 minutes)
+الشبكة المحلية فقط|Local network only
+إيقاف SQL Browser|Stop SQL Browser
+إيقاف xp_cmdshell|Disable xp_cmdshell
+منفذ SQL Server:|SQL Server port:
+آخر صيانة ليلية: |Last nightly maintenance: 
+لم تُنفّذ بعد|Not run yet
+مفعّل: يُحتسب إضافي كل يوم في الراتب بقدر الساعات المعتمدة فقط. يطلب الموظف من صفحة الجوال أو تيليجرام (/overtime)، ويمكنك أيضاً اعتماد إضافي نُفّذ دون طلب. الشهر المقفل لا يتغيّر.|Enabled: overtime is paid each day only for the approved hours. The employee requests it from the mobile page or Telegram (/overtime), and you can also approve overtime done without a request. A closed month does not change.
+الاتصال بالسيرفر منقطع: يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة|Server connection lost: retrying automatically; saved data is safe
+الأرشفة تنقل البصمات إلى جدول الأرشيف ولا تحذفها، والكشوف والتقارير القديمة تقرأ من الأرشيف تلقائياً. تعمل الأرشفة التلقائية مرة في الشهر مع الصيانة الليلية (الحد الأدنى 13 شهراً).|Archiving moves punches to the archive table without deleting them; old payrolls and reports read from the archive automatically. Automatic archiving runs once a month with nightly maintenance (minimum 13 months).
+لاحقاً|Later
+تحديث من الجهاز الرئيسي|Update from the main computer
+النسخة الجديدة منشورة على الجهاز الرئيسي، التنزيل من الشبكة الداخلية بدون إنترنت.|The new version is published on the main computer; it downloads over the local network without internet.
+جارٍ أخذ التحديث من الجهاز الرئيسي...|Getting the update from the main computer...
+الجديد في هذا الإصدار|What's new in this version
+تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً)، ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره.|Warning: this update is not signed with the program key (it was published manually from a file). Install it only if you are sure the main computer published it.
+تحديث إلزامي: يبدأ تلقائياً|Mandatory update: starts automatically
+صفحة %d من %d|Page %d of %d
+لا توجد نسخة استرجاع على هذا الجهاز (تُنشأ تلقائياً عند أول فتح للقاعدة بعد تحديث 100.17.0).|No recovery copy on this computer (created automatically the first time the database is opened after update 100.17.0).
+البدائل: افتح البرنامج على جهاز فرعي مرتبط بنفس السيرفر، أو استرجع نسخة احتياطية بكلمة سرها.|Alternatives: open the program on a branch computer linked to the same server, or restore a backup with its password.
+كلمتا السر غير متطابقتين أو أقل من %d أحرف|Passwords don't match or are shorter than %d characters
+هذا الإصبع مسجّل مسبقاً للموظف «%s» على الجهاز. هل تريد حذف بصمته القديمة وتسجيلها من جديد؟|This finger is already registered on the device for «%s». Delete the old print and enrol it again?
+تم الإلغاء: بقيت البصمة القديمة كما هي.|Cancelled: the old print was kept.
+عدد اليوم|Today
+لا توجد أجهزة بصمة بعد|No fingerprint devices yet
+اضغط «إضافة جهاز» وأدخل اسم الجهاز وعنوان IP الخاص به.|Press “Add device” and enter the device name and its IP address.
+إضافة يوم|Add a day
+حذف آخر يوم|Remove last day
+إضافة حركة يدوية|Add a manual entry
+إضافة حركة للموظف|Add an entry for this employee
+مدة الحظر تتصاعد تلقائياً إذا رجع نفس العنوان:  ① 24 ساعة  ←  ② 7 أيام  ←  ③ 30 يوماً  ←  ④ دائم|The ban grows automatically if the same address returns:  ① 24 hours  →  ② 7 days  →  ③ 30 days  →  ④ permanent
+٢ · كم الزيادة؟|2 · How much?
+ليس له بصمة على الجهاز|No fingerprint on the device
+هذا التقرير ليس له ملف Excel|This report has no Excel file
+كل تعديل على موظف أو بصمة أو راتب: من عدّله، ومتى، ومن أي جهاز، والقيمة قبله وبعده|Every change to an employee, punch or salary: who, when, from which computer, before and after
+السيرفر مشغول الآن بعمليات أخرى (كل اتصالات قاعدة البيانات مستعملة). انتظر قليلاً ثم حاول مرة أخرى، البيانات سليمة.|The server is busy with other work right now (all database connections are in use). Wait a moment and try again; your data is safe.
+ما صافي الرواتب هذا الشهر؟|What is net payroll this month?
+الموظف ليس له رقم بصمة صالح على الجهاز.|The employee has no valid fingerprint number on the device.
+المبلغ أكبر من «حد الاعتماد» العام (%.2f) من الإعدادات ← النظام المالي. ليس لحسابك حد خاص، فيُطبَّق عليه الحد العام: يحتاج اعتماد مدير النظام.|The amount is above the general «approval limit» (%.2f) from Settings → Finance. Your account has no limit of its own, so the general limit applies: it needs the system admin's approval.
+أيام بلا أجر|Unpaid days
+%s شهرياً|%s / month
+%s بالساعة|%s / hour
+ساعات الإضافي|Overtime hours
+السلفة|Advance
+%.1f MB، بلا حد حجم|%.1f MB, no size limit
 """
 for _l in _P10051_AUDIT.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

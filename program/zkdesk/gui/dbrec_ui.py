@@ -58,13 +58,13 @@ class DbRecoverDialog(QDialog):
         self.ready = dbrec.available(key_file, mid if mid != "—" else None)
         if not self.ready:
             w = QFrame(); w.setObjectName("recwarn"); wv = QVBoxLayout(w); wv.setContentsMargins(14, 10, 14, 10)
-            l = QLabel(T("⚠️ لا توجد نسخة استرجاع على هذا الجهاز (تُنشأ تلقائياً عند أول فتح للقاعدة بعد تحديث 100.17.0).\n"
-                         "البدائل: افتح البرنامج على جهاز فرعي مرتبط بنفس السيرفر، أو استرجع نسخة احتياطية بكلمة سرها."))
+            l = QLabel(T("لا توجد نسخة استرجاع على هذا الجهاز (تُنشأ تلقائياً عند أول فتح للقاعدة بعد تحديث 100.17.0).") + "\n"
+                       + T("البدائل: افتح البرنامج على جهاز فرعي مرتبط بنفس السيرفر، أو استرجع نسخة احتياطية بكلمة سرها."))
             l.setWordWrap(True); l.setStyleSheet("color:#9A3412;font-weight:700"); wv.addWidget(l); v.addWidget(w)
         b1 = _step(v, 1, "أرسل طلب الاسترجاع للمالك", "رقم هذا الجهاز: %s" % mid)
         r = QHBoxLayout()
-        self.btg = QPushButton("✈  " + T("إرسال عبر تيليجرام")); self.btg.setObjectName("tg"); self.btg.clicked.connect(self.send_tg); r.addWidget(self.btg)
-        self.bml = QPushButton("✉  " + T("إرسال بالبريد")); self.bml.setObjectName("ml"); self.bml.clicked.connect(self.send_mail); r.addWidget(self.bml)
+        self.btg = QPushButton(T("إرسال عبر تيليجرام")); self.btg.setObjectName("tg"); self.btg.clicked.connect(self.send_tg); r.addWidget(self.btg)
+        self.bml = QPushButton(T("إرسال بالبريد")); self.bml.setObjectName("ml"); self.bml.clicked.connect(self.send_mail); r.addWidget(self.bml)
         self.bcp = QPushButton(T("نسخ الطلب")); self.bcp.clicked.connect(self.copy_req); r.addWidget(self.bcp); b1.addLayout(r)
         b2 = _step(v, 2, "الصق كود الاسترجاع الذي وصلك", "يصلك على نفس المحادثة في تيليجرام أو على بريدك. صالح 48 ساعة ولمرة واحدة.")
         self.code = QPlainTextEdit(); self.code.setPlaceholderText(T("الصق رسالة كود الاسترجاع [ZK-REC] كاملة هنا")); self.code.setFixedHeight(78); b2.addWidget(self.code)
@@ -97,9 +97,9 @@ class DbRecoverDialog(QDialog):
             return
         bot = lic.telegram_bot()
         if not bot:
-            return self._say("لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد أو «نسخ الطلب».")
+            return self._say("لم يُضبط بوت تيليجرام في هذه النسخة، استعمل البريد أو «نسخ الطلب».")
         QDesktopServices.openUrl(QUrl("https://t.me/%s?start=%s" % (bot, tok)))
-        self._say("فُتح تيليجرام — اضغط «Start/ابدأ» في محادثة البوت ليصل الطلب للمالك.", True)
+        self._say("فُتح تيليجرام: اضغط «Start/ابدأ» في محادثة البوت ليصل الطلب للمالك.", True)
 
     def send_mail(self):
         from zkapp import license as lic, licformat as lf
@@ -108,14 +108,14 @@ class DbRecoverDialog(QDialog):
             return
         to = lic.owner_email()
         if not to:
-            return self._say("لم يُضبط بريد المالك في هذه النسخة — استعمل تيليجرام أو «نسخ الطلب».")
+            return self._say("لم يُضبط بريد المالك في هذه النسخة، استعمل تيليجرام أو «نسخ الطلب».")
         QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب استرجاع كلمة سر قاعدة البيانات - AUREX HR PRO", dbrec.request_mail(tok, self.mid, _pc()))))
-        self._say("فُتح برنامج البريد — أرسل الرسالة كما هي.", True)
+        self._say("فُتح برنامج البريد: أرسل الرسالة كما هي.", True)
 
     def copy_req(self):
         tok = self._token()
         if tok:
-            QApplication.clipboard().setText(dbrec.request_mail(tok, self.mid, _pc())); self._say("نُسخ الطلب — أرسله للمالك بأي طريقة.", True)
+            QApplication.clipboard().setText(dbrec.request_mail(tok, self.mid, _pc())); self._say("نُسخ الطلب: أرسله للمالك بأي طريقة.", True)
 
     def go(self):
         if self.p1.text() != self.p2.text():

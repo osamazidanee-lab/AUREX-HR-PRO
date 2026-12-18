@@ -79,7 +79,7 @@ def status(i):
         return T("تجاوز ساعات الشهر"), RED
     if st == "in":
         if i.get("forgot"):
-            return T("ما بصم خروج؟"), "#EA580C"
+            return T("لم يبصم خروجاً؟"), "#EA580C"
         if i.get("day_done"):
             return T("أكمل ساعات اليوم"), "#D4A017"
         if i.get("late"):
@@ -183,7 +183,7 @@ class DeptBoard(QWidget):
 
     def cam_tip(self, g):
         info = self.cam_of(g) or {}
-        return (T("بث مباشر من كاميرات القسم — %d كاميرا") % info.get("n", 0)) + " · " + (T("متصلة") if info.get("on") else T("غير متصلة")) + " · " + T("بلا تسجيل ولا حفظ")
+        return (T("بث مباشر من كاميرات القسم، %d كاميرا") % info.get("n", 0)) + " · " + (T("متصلة") if info.get("on") else T("غير متصلة")) + " · " + T("بلا تسجيل ولا حفظ")
 
     def _name(self, n):
         return fmt_name(n, self.opts.get("name", "short"))
@@ -402,7 +402,7 @@ class DeptBoard(QWidget):
             if off < total - H - 2:
                 fr = QRectF(0, H - 46, W - 8, 46); fg = QLinearGradient(fr.topLeft(), fr.bottomLeft())
                 base = QColor(SILVER["panel"] if self.light else "#0B1736"); t0 = QColor(base); t0.setAlpha(0); fg.setColorAt(0, t0); fg.setColorAt(1, base); p.fillRect(fr, fg)
-                f = self._font(p, 12.5); txt = "⬇ " + T("انزل بعجلة الماوس لباقي الأقسام"); tw = QFontMetricsF(f).horizontalAdvance(txt) + 28
+                f = self._font(p, 12.5); txt = T("انزل بعجلة الماوس لباقي الأقسام"); tw = QFontMetricsF(f).horizontalAdvance(txt) + 28
                 pr = QRectF((W - tw) / 2, H - 32, tw, 26); pp = QPainterPath(); pp.addRoundedRect(pr, 13, 13); p.fillPath(pp, QColor("#E9C46A"))
                 p.setPen(QColor("#3A2A05")); p.drawText(pr, Qt.AlignCenter, txt)
         self.summary.emit(T("%d أقسام · %d مداومين الآن") % (len(self.groups), sum(g["now"] for g in self.groups)))

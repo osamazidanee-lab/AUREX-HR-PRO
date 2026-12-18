@@ -28,7 +28,7 @@ class UnitDialog(QDialog):
         self.setWindowTitle(T("فرع مستقل")); self.setMinimumWidth(620)
         v = QVBoxLayout(self)
         v.addWidget(dialog_header("فرع مستقل" if not unit else "تعديل الفرع", "customers", "#0EA5E9", "#1D4ED8",
-                                  "موظفو الفرع وأجهزته وطرق البصمة — ومستخدموه لا يرون إلا بياناته"))
+                                  "موظفو الفرع وأجهزته وطرق البصمة، ومستخدموه لا يرون إلا بياناته"))
         f = rtl_form(QFormLayout())
         self.name = QLineEdit(self.unit.get("name", "")); self.name.setPlaceholderText(T("مثال: فرع المنطقة الصناعية"))
         f.addRow(T("اسم الفرع"), self.name); v.addLayout(f)
@@ -126,7 +126,7 @@ class UnitsPage(Page):
         emps, devs = self.repo.employees_unscoped(True), self.repo.db.q("SELECT * FROM devices ORDER BY name")
         depts = {d["id"]: d["name_ar"] for d in self.repo.departments()}
         if not units:
-            e = QLabel(T("لا توجد فروع مستقلة بعد — اضغط «فرع مستقل جديد».")); e.setObjectName("hint"); e.setAlignment(Qt.AlignCenter)
+            e = QLabel(T("لا توجد فروع مستقلة بعد، اضغط «فرع مستقل جديد».")); e.setObjectName("hint"); e.setAlignment(Qt.AlignCenter)
             self.grid.addWidget(e, 0, 0); return
         for i, u in enumerate(units):
             self.grid.addWidget(self._card(u, workunits.summary(self.repo, u, emps, devs), depts), i // 2, i % 2)
@@ -135,10 +135,10 @@ class UnitsPage(Page):
         f = QFrame(); f.setObjectName("card"); f.setMinimumHeight(220)
         f.setStyleSheet("QFrame#card{background:#FFFFFF;border:1px solid #E2E8F0;border-radius:18px;border-top:5px solid #0EA5E9}")
         v = QVBoxLayout(f); v.setContentsMargins(18, 14, 18, 14)
-        h = QHBoxLayout(); t = QLabel("🏢  " + u["name"]); t.setStyleSheet("font-size:17px;font-weight:900;color:#0B1B3F"); h.addWidget(t); h.addStretch()
+        h = QHBoxLayout(); t = QLabel(u["name"]); t.setStyleSheet("font-size:17px;font-weight:900;color:#0B1B3F"); h.addWidget(t); h.addStretch()
         for on, txt in ((u["device_punch"], "جهاز البصمة"), (u["mobile_punch"], "بصمة الجوال")):
             if on:
-                h.addWidget(_chip("✔ " + txt, "#047857", "#DCFCE7"))
+                h.addWidget(_chip(txt, "#047857", "#DCFCE7"))
         v.addLayout(h)
         k = QHBoxLayout()
         for val, lbl in ((sm["employees"], "موظف"), (len(sm["devices"]), "جهاز بصمة"), (sm["users"], "مستخدم")):
@@ -169,8 +169,8 @@ class UnitsPage(Page):
 
     def add_user(self, u):
         if self.need("users") and UnitUserDialog(self.repo, u, self).exec() == QDialog.Accepted:
-            self.refresh(); say(self, "تم إنشاء المستخدم — يدخل باسمه وكلمة سره من أي جهاز متصل بالسيرفر.", False, "الفروع المستقلة")
+            self.refresh(); say(self, "تم إنشاء المستخدم: يدخل باسمه وكلمة سره من أي جهاز متصل بالسيرفر.", False, "الفروع المستقلة")
 
     def delete(self, u):
-        if self.need("users") and ask(self, "حذف فرع «%s»؟ الموظفون والبيانات لا تُحذف — فقط يُلغى تقسيم الفرع." % u["name"]):
+        if self.need("users") and ask(self, "حذف فرع «%s»؟ الموظفون والبيانات لا تُحذف: فقط يُلغى تقسيم الفرع." % u["name"]):
             workunits.remove(self.repo, u["id"]); self.log("حذف فرع %s" % u["name"]); self.refresh()

@@ -280,7 +280,7 @@ def test_stale_dialog_does_not_undo_other_pc():
     # B غيّر نفس الحقل اللي غيّره A ← رفض بلا كتابة
     with pytest.raises(ValueError) as e:
         B.update_user(uid, "Accountant (renamed)", "hr", perms.role_perms("hr"), True, {}, orig=rowB)
-    assert "جهاز تاني" in str(e.value) and _row(A, "acct")["role"] == "viewer"
+    assert "جهاز آخر" in str(e.value) and _row(A, "acct")["role"] == "viewer"
 
 
 def test_user_dialog_passes_snapshot(monkeypatch):

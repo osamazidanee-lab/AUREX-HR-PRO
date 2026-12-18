@@ -445,7 +445,7 @@ class GalleryCard(Card):
                     w.setParent(None); w.deleteLater()
             items = d.get("items") or []
             if d.get("off") and not items:
-                return self.rows.set_rows([], "اعتماد الإضافي غير مفعّل — الإضافي بينحسب تلقائياً")
+                return self.rows.set_rows([], "اعتماد الإضافي غير مفعّل: يُحتسب الإضافي تلقائياً")
             can = bool(getattr(self.host, "can_approve", lambda s: False)("overtime"))
             if not can:
                 return self.rows.set_rows([(it["text"], it["right"], "#F59E0B") for it in items], "لا طلبات إضافي بانتظارك ✓")
@@ -586,12 +586,12 @@ class ShortcutDialog(QDialog):
                 b = QLabel(T(hint)); b.setObjectName("schint"); v.addWidget(b)
             return w
         self.name = QLineEdit(self.spec["name"]); self.name.setMaxLength(30); self.name.textEdited.connect(self._name_edit)
-        g.addWidget(head("الاسم", "اللي بيطلع تحت الأيقونة"), row, 0); g.addWidget(self.name, row, 1); row += 1
+        g.addWidget(head("الاسم", "النص الظاهر تحت الأيقونة"), row, 0); g.addWidget(self.name, row, 1); row += 1
         self.act = QComboBox()
         for key, title, _ic in self.actions:
             self.act.addItem(T(title), key)
         self.act.setCurrentIndex(max(0, self.act.findData(self.spec["action"]))); self.act.activated.connect(self._act)
-        g.addWidget(head("شو بتعمل لما تكبسها", "تفتح صفحة، أو تقرير، أو تعمل عملية مباشرة"), row, 0); g.addWidget(self.act, row, 1); row += 1
+        g.addWidget(head("ما يحدث عند الضغط عليها", "تفتح صفحة، أو تقرير، أو تعمل عملية مباشرة"), row, 0); g.addWidget(self.act, row, 1); row += 1
         form.addWidget(head("الأيقونة"))
         ig = QGridLayout(); ig.setSpacing(6); grp = QButtonGroup(self); self.icon_btns = {}
         for n, ic in enumerate(homeboards.ICON_CHOICES):
@@ -644,7 +644,7 @@ class ShortcutDialog(QDialog):
         b2 = QLabel(T("بالوضع الليلي:")); b2.setObjectName("schint"); b2.setAlignment(Qt.AlignCenter); pl.addWidget(b2)
         dk = QFrame(); dk.setObjectName("scdark"); dl = QVBoxLayout(dk); dl.setContentsMargins(16, 12, 16, 12); self.pv_dark = _PreviewHost(True); dl.addWidget(self.pv_dark, 0, Qt.AlignHCenter)
         pl.addWidget(dk, 0, Qt.AlignHCenter)
-        h3 = QLabel(T("بتقدر تجمع أكثر من أيقونة بمجلد واحد بالسحب فوق بعض بوضع التعديل")); h3.setObjectName("schint"); h3.setWordWrap(True); h3.setAlignment(Qt.AlignCenter)
+        h3 = QLabel(T("يمكنك جمع أكثر من أيقونة في مجلد واحد بسحب بعضها فوق بعض في وضع التعديل")); h3.setObjectName("schint"); h3.setWordWrap(True); h3.setAlignment(Qt.AlignCenter)
         pl.addWidget(h3); pl.addStretch(); root.addWidget(pv, 2)
         self.removed = False; self._preview()
         # 100.41.0 فحص الواجهة: الارتفاع على قد المحتوى (بـ600 كانت آخر 3 قوائم تنعصر وتنقص نصوصها) وضمن شاشة 1366×768

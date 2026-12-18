@@ -79,7 +79,7 @@ class QualityChart(QWidget):
         p.setPen(QColor("#475569")); p.drawText(QRectF(4, t - 13, 40, 12), Qt.AlignLeft | Qt.AlignAbsolute, "ms")
         if not self.data:
             p.setPen(QColor("#94A3B8")); p.setFont(QFont(self.font().family(), 11))
-            p.drawText(QRectF(l, t, cw, ch), Qt.AlignCenter, T("لا توجد قياسات لهذا اليوم بعد — كل جهاز يسجّل كل 5 دقائق"))
+            p.drawText(QRectF(l, t, cw, ch), Qt.AlignCenter, T("لا توجد قياسات لهذا اليوم بعد، كل جهاز يسجّل كل 5 دقائق"))
             return
         lx = l
         for i, (host, pts) in enumerate(sorted(self.data.items())):
@@ -105,16 +105,16 @@ class QualityChart(QWidget):
 
 class NetDiagPage(Page):
     def __init__(self, repo, lc, win=None, conn_file=None):
-        super().__init__(repo, lc, "فحص الشبكة وقاعدة SQL", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح قاعدة SQL Server — بدون حذف أي بيانات")
+        super().__init__(repo, lc, "فحص الشبكة وقاعدة SQL", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح قاعدة SQL Server، بدون حذف أي بيانات")
         self.win, self.conn_file = win, conn_file
         self.role = getattr(win, "net_role", "branch") if win else "branch"
         self.rep, self.sql_res, self._busy = None, [], False
         # --- الإجراءات
         ac, acv = _card("", "")
         r = QHBoxLayout()
-        self.b_net = icon_btn("🔌 فحص الاتصال وسرعة الشبكة", self.scan_net, "refresh", "", "", primary=True)
-        self.b_sql = icon_btn("🩺 فحص قاعدة SQL Server", self.scan_sql, "db", "", "")
-        self.b_fix = icon_btn("🛠 إصلاح وتسريع (بدون حذف بيانات)", self.fix, "check", "", "", perm="dbsettings")
+        self.b_net = icon_btn("فحص الاتصال وسرعة الشبكة", self.scan_net, "refresh", "", "", primary=True)
+        self.b_sql = icon_btn("فحص قاعدة SQL Server", self.scan_sql, "db", "", "")
+        self.b_fix = icon_btn("إصلاح وتسريع (بدون حذف بيانات)", self.fix, "check", "", "", perm="dbsettings")
         self.deep = QCheckBox(T("فحص عميق (أبطأ وأدق)"))
         for w in (self.b_net, self.b_sql, self.b_fix):
             r.addWidget(w)
@@ -138,7 +138,7 @@ class NetDiagPage(Page):
         self.v.addLayout(g)
         # --- الأجهزة + نصائح
         mid = QHBoxLayout()
-        dc, dcv = _card("الاتصال بين الأجهزة", "كل جهاز يعمل على البرنامج — حالته وزمن الوصول إليه")
+        dc, dcv = _card("الاتصال بين الأجهزة", "كل جهاز يعمل على البرنامج، حالته وزمن الوصول إليه")
         self.t_dev = _table(["الجهاز", "الدور", "الفرع", "IP", "الحالة", "زمن الوصول", "آخر اتصال", "المستخدم"], 0)
         self.t_dev.setMinimumHeight(210); dcv.addWidget(self.t_dev); mid.addWidget(dc, 3)
         nc, ncv = _card("النتيجة والنصائح", "")
@@ -151,7 +151,7 @@ class NetDiagPage(Page):
         self.log_box = QLabel(""); self.log_box.setObjectName("hint"); self.log_box.setWordWrap(True); scv.addWidget(self.log_box)
         self.v.addWidget(sc, 1)
         # --- 100.19.0: سجل جودة الشبكة على مدار اليوم
-        qc, qcv = _card("جودة الشبكة على مدار اليوم", "كل جهاز يسجّل كل 5 دقائق سرعة رد القاعدة — يبيّن إيمتا وبأي جهاز بيصير البطء أو الانقطاع (يُحفظ 30 يوماً)")
+        qc, qcv = _card("جودة الشبكة على مدار اليوم", "كل جهاز يسجّل كل 5 دقائق سرعة استجابة القاعدة، ليبيّن متى وفي أي جهاز يحدث البطء أو الانقطاع (يُحفظ 30 يوماً)")
         qr = QHBoxLayout()
         self.day = QComboBox()
         for i in range(7):
@@ -239,7 +239,7 @@ class NetDiagPage(Page):
         if worst:
             self.worst.setText(T("أبطأ الأوقات: ") + "  ·  ".join("%s %s (%s)" % (h, tm, T("انقطاع") if v is None else "%.0f ms" % v) for h, tm, v in worst[:8]))
         else:
-            self.worst.setText(T("لا يوجد بطء ولا انقطاع في هذا اليوم ✔") if ser else "")
+            self.worst.setText(T("لا يوجد بطء ولا انقطاع في هذا اليوم ✓") if ser else "")
 
     def refresh(self):
         self.load_quality()
@@ -335,7 +335,7 @@ class NetDiagPage(Page):
             text, fg, bg = STATUS_UI[r["status"]]; self.t_sql.setCellWidget(i, 1, _chip(text, fg, bg))
             self.t_sql.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + ("   🔧" if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
         n = len(sqldoctor.fix_keys(res))
-        self.log_box.setText(T("القاعدة سليمة وسريعة ✔") if not n else T("%d مشكلة قابلة للإصلاح — اضغط «إصلاح وتسريع» من السيرفر الرئيسي") % n)
+        self.log_box.setText(T("القاعدة سليمة وسريعة ✓") if not n else T("%d مشكلة قابلة للإصلاح، اضغط «إصلاح وتسريع» من السيرفر الرئيسي") % n)
 
     def fix(self):
         if self._busy or not self.need("dbsettings"):

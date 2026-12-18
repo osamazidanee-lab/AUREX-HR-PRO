@@ -209,9 +209,9 @@ def os_item(build=None, name=None):
             return None
     name = name or ("Windows %s" % platform.release())
     if build < 14393:
-        return _item("os", "البرنامج", "نظام التشغيل", BAD, "%s (بناء %d) — غير مدعوم: الحد الأدنى Windows 10 1607 أو Windows Server 2016" % (name, build))
+        return _item("os", "البرنامج", "نظام التشغيل", BAD, "%s (إصدار %d)، غير مدعوم: الحد الأدنى Windows 10 1607 أو Windows Server 2016" % (name, build))
     note = " · قاعدة السيرفر عليه: SQL Server 2022 Express" if build < 17763 else ""
-    return _item("os", "البرنامج", "نظام التشغيل", OK, "%s (بناء %d) — مدعوم%s" % (name, build, note))
+    return _item("os", "البرنامج", "نظام التشغيل", OK, "%s (إصدار %d)، مدعوم%s" % (name, build, note))
 
 
 def server_bg_items(db, get, svc=sql_service_state, autostart=None, role=None):
@@ -225,7 +225,7 @@ def server_bg_items(db, get, svc=sql_service_state, autostart=None, role=None):
             ok = st == "auto" and running
             out.append(_item("sql_service", "قاعدة البيانات", "خدمة SQL Server بالخلفية", OK if ok else BAD,
                              "تعمل دائماً بالخلفية وتبدأ تلقائياً مع ويندوز" if ok else
-                             "نوع التشغيل: %s · %s — يجب أن تكون «تلقائي» وشغّالة (services.msc ← SQL Server (SQLEXPRESS))"
+                             "نوع التشغيل: %s · %s، يجب أن تكون «تلقائي» وشغّالة (services.msc ← SQL Server (SQLEXPRESS))"
                              % ({"manual": "يدوي", "disabled": "معطّلة"}.get(st, st), "شغّالة" if running else "متوقفة")))
     try:                                                   # 100.15.2: إعداد الخلفية خاص بهذا الجهاز (لا المشترك)
         from .gui import bgmode
@@ -240,7 +240,7 @@ def server_bg_items(db, get, svc=sql_service_state, autostart=None, role=None):
                 autostart = None
         if autostart is not None:
             out.append(_item("bg_mode", "البرنامج", "تشغيل السيرفر مع ويندوز", OK if autostart else WARN,
-                             "مفعّل — يبدأ بالخلفية مع ويندوز ويبقى شغّالاً" if autostart else "غير مفعّل — فعّله من التفضيلات «يعمل بالخلفية دائماً»"))
+                             "مفعّل: يبدأ بالخلفية مع ويندوز ويبقى شغّالاً" if autostart else "غير مفعّل: فعّله من التفضيلات «يعمل بالخلفية دائماً»"))
     return out
 
 
@@ -255,7 +255,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
         ms = latency_ms(db)
         st = OK if ms < th["alert_latency_ms"] * 0.4 else (WARN if ms < th["alert_latency_ms"] else BAD)
         res.append(_item("db_latency", "قاعدة البيانات", "سرعة الاتصال بقاعدة البيانات", st,
-                         "%.1f ملّي ثانية لكل استعلام%s" % (ms, "" if st == OK else " — الشبكة بين هذا الجهاز والسيرفر بطيئة أو السيرفر مشغول")))
+                         "%.1f ملّي ثانية لكل استعلام%s" % (ms, "" if st == OK else " الشبكة بين هذا الجهاز والسيرفر بطيئة أو السيرفر مشغول")))
     except Exception as e:
         res.append(_item("db_latency", "قاعدة البيانات", "الاتصال بقاعدة البيانات", BAD, "فشل الاتصال: %s" % str(e)[:160]))
         return res
@@ -264,32 +264,32 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
         pct = 100.0 * info["size_mb"] / info["limit_mb"]
         st = OK if pct < th["alert_db_pct"] - 15 else (WARN if pct < th["alert_db_pct"] else BAD)
         res.append(_item("db_size", "قاعدة البيانات", "حجم قاعدة البيانات", st,
-                         "%.0f MB من %.0f MB (%.0f%%) — حد نسخة %s%s" % (info["size_mb"], info["limit_mb"], pct, info["edition"] or "Express",
+                         "%.0f MB من %.0f MB (%.0f%%)، حد نسخة %s%s" % (info["size_mb"], info["limit_mb"], pct, info["edition"] or "Express",
                                                                          "" if st == OK else ". أرشف البصمات القديمة أو رقِّ SQL Server لنسخة Standard"),
                          "archive" if st != OK else ""))
     else:
-        res.append(_item("db_size", "قاعدة البيانات", "حجم قاعدة البيانات", OK, "%.1f MB — بلا حد حجم" % info["size_mb"]))
+        res.append(_item("db_size", "قاعدة البيانات", "حجم قاعدة البيانات", OK, "%.1f MB، بلا حد حجم" % info["size_mb"]))
     sizes = table_sizes(db)
     res.append(_item("db_rows", "قاعدة البيانات", "حجم البيانات", INFO, "%s موظف · %s بصمة · %s سجل تدقيق"
                      % tuple("{:,}".format(max(0, sizes[k])) for k in ("employees", "punches", "audit"))))
     miss = missing_indexes(db)
     res.append(_item("db_indexes", "قاعدة البيانات", "فهارس السرعة", WARN if miss else OK,
-                     ("ناقص %d فهرس: %s — يُنشأ تلقائياً بالإصلاح" % (len(miss), "، ".join(n for n, _, _ in miss))) if miss else "كل الفهارس موجودة (%d)" % len(INDEXES),
+                     ("ناقص %d فهرس: %s، يُنشأ تلقائياً بالإصلاح" % (len(miss), "، ".join(n for n, _, _ in miss))) if miss else "كل الفهارس موجودة (%d)" % len(INDEXES),
                      "indexes" if miss else ""))
     frag = fragmented(db)
     if db.kind == "mssql":
         res.append(_item("db_frag", "قاعدة البيانات", "تجزئة الفهارس", WARN if frag else OK,
-                         ("%d فهرس مجزّأ (أعلاها %.0f%%) — إعادة ترتيب تلقائية بالإصلاح" % (len(frag), max(f["pct"] for f in frag))) if frag else "الفهارس مرتبة",
+                         ("%d فهرس مجزّأ (أعلاها %.0f%%)، إعادة ترتيب تلقائية بالإصلاح" % (len(frag), max(f["pct"] for f in frag))) if frag else "الفهارس مرتبة",
                          "defrag" if frag else ""))
     res.append(_item("db_stats", "قاعدة البيانات", "إحصائيات الاستعلامات", INFO, "تحديثها يسرّع التقارير الكبيرة", "stats"))
     if sizes.get("audit", 0) > th["alert_audit_rows"]:
         res.append(_item("audit_rows", "قاعدة البيانات", "سجل التدقيق كبير", WARN,
-                         "{:,} سجل — يمكن أرشفة ما هو أقدم من سنتين".format(sizes["audit"]), "trim_audit"))
+                         "{:,} سجل: يمكن أرشفة ما هو أقدم من سنتين".format(sizes["audit"]), "trim_audit"))
     for it in audit_chain_items(db):
         res.append(it)
     age = last_backup_age_days()
     if age is None:
-        res.append(_item("backup", "قاعدة البيانات", "النسخ الاحتياطي", WARN, "لا توجد أي نسخة احتياطية بعد — خذ نسخة الآن", "backup"))
+        res.append(_item("backup", "قاعدة البيانات", "النسخ الاحتياطي", WARN, "لا توجد أي نسخة احتياطية بعد، خذ نسخة الآن", "backup"))
     else:
         st = OK if age < th["alert_backup_days"] else WARN
         res.append(_item("backup", "قاعدة البيانات", "النسخ الاحتياطي", st, "آخر نسخة قبل %s" % (
@@ -304,7 +304,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     for d in devs:
         if d["ms"] is None:
             res.append(_item("dev_%s" % d["ip"], "الشبكة والأجهزة", "جهاز البصمة: %s" % d["name"], BAD,
-                             "لا يرد على %s:%s — تأكد أنه شغّال وموصول بنفس الشبكة وأن رقم IP صحيح" % (d["ip"], d["port"])))
+                             "لا يرد على %s:%s، تأكد أنه شغّال وموصول بنفس الشبكة وأن رقم IP صحيح" % (d["ip"], d["port"])))
         else:
             res.append(_item("dev_%s" % d["ip"], "الشبكة والأجهزة", "جهاز البصمة: %s" % d["name"], OK if d["ms"] < 150 else WARN,
                              "متصل · %s:%s · %.0f ms" % (d["ip"], d["port"], d["ms"])))
@@ -319,7 +319,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     # 3) البرنامج
     if ui_lag_ms is not None:
         st = OK if ui_lag_ms < 80 else (WARN if ui_lag_ms < 400 else BAD)
-        res.append(_item("ui_lag", "البرنامج", "سرعة استجابة الواجهة", st, "تأخير %.0f ملّي ثانية%s" % (ui_lag_ms, "" if st == OK else " — أغلق الصفحات الثقيلة أو أعد تشغيل البرنامج")))
+        res.append(_item("ui_lag", "البرنامج", "سرعة استجابة الواجهة", st, "تأخير %.0f ملّي ثانية%s" % (ui_lag_ms, "" if st == OK else " أغلق الصفحات الثقيلة أو أعد تشغيل البرنامج")))
     mem = process_memory_mb()
     if mem:
         st = OK if mem < 900 else WARN
@@ -330,7 +330,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     if cpu is not None:
         st = OK if cpu < 35 else (WARN if cpu < 75 else BAD)
         res.append(_item("cpu", "البرنامج", "استهلاك المعالج", st, "%.0f%% من قدرة الجهاز%s" % (
-            cpu, "" if st == OK else " — في عملية ثقيلة شغّالة الآن (سحب، تقرير كبير، صيانة)")))
+            cpu, "" if st == OK else " في عملية ثقيلة شغّالة الآن (سحب، تقرير كبير، صيانة)")))
     try:
         su = perf.startup_item(repo)
     except Exception:
@@ -413,11 +413,11 @@ def audit_chain_items(db, limit=5000):
         return []
     if r["broken"]:
         return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", BAD,
-                      "السلسلة مكسورة في %d سطر (أولها رقم %s: %s) — عُدّل أو حُذف سجل تدقيق مباشرة بالقاعدة خارج البرنامج"
+                      "السلسلة مكسورة في %d سطر (أولها رقم %s: %s)، عُدّل أو حُذف سجل تدقيق مباشرة بالقاعدة خارج البرنامج"
                       % (len(r["broken"]), r["broken"][0][0], r["broken"][0][1]))]
     if r["unsigned"]:
         return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", WARN,
-                      "%d سطر غير موقّع بعد بدء التوقيع — من أجهزة بنسخة أقدم (حدّثها) أو أُدخل مباشرة بالقاعدة" % r["unsigned"])]
+                      "%d سطر غير موقّع بعد بدء التوقيع، من أجهزة بنسخة أقدم (حدّثها) أو أُدخل مباشرة بالقاعدة" % r["unsigned"])]
     return [_item("audit_chain", "قاعدة البيانات", "سلامة سجل التدقيق", OK, "%d سطر موقّع وسليم" % r["checked"])]
 
 
@@ -593,7 +593,7 @@ def telegram_alert(repo, alerts, now=None, opener=None):
             return False
     except ValueError:
         pass
-    text = "⚠️ <b>تنبيه فحص النظام — AUREX HR PRO</b>\n" + "\n".join("• %s" % tgreport.esc(a) for a in alerts) + "\n\nافتح «فحص النظام» واضغط «إصلاح كل المشاكل»."
+    text = "<b>تنبيه فحص النظام: AUREX HR PRO</b>\n" + "\n".join("• %s" % tgreport.esc(a) for a in alerts) + "\n\nافتح «فحص النظام» واضغط «إصلاح كل المشاكل»."
     tgreport.send(c["token"], c["chat"], text, opener)
     repo.set_setting("health_tg_last", "%s@%s" % (sig, now.strftime("%Y-%m-%d %H:%M")))
     return True
@@ -607,6 +607,6 @@ def security_alert(repo, incidents, opener=None):
     c = tgreport.conf(repo)
     if not (c["token"] and c["chat"]):
         return False
-    text = ("🚨 <b>تنبيه أمني — AUREX HR PRO</b>\nالجهاز: %s\n" % netsys.hostname()) + "\n".join("• %s" % x for x in incidents[:15])
+    text = ("<b>تنبيه أمني: AUREX HR PRO</b>\nالجهاز: %s\n" % netsys.hostname()) + "\n".join("• %s" % x for x in incidents[:15])
     tgreport.send(c["token"], c["chat"], text, opener)
     return True

@@ -20,7 +20,7 @@ from ..i18n import T
 from . import theme
 from .pages import Page, ar, ask, dialog_header, icon_btn, make_table, rtl_form, run_bg, say
 
-HEAD = ["الوقت", "المستخدم", "الجهاز", "الموظف", "النوع", "شو تغيّر", "قبل", "بعد", "السبب"]
+HEAD = ["الوقت", "المستخدم", "الجهاز", "الموظف", "النوع", "ما الذي تغيّر", "قبل", "بعد", "السبب"]
 C_TYPE, C_OLD, C_NEW = 4, 6, 7
 PERIODS = (("7", "آخر 7 أيام"), ("today", "اليوم"), ("30", "آخر 30 يوماً"), ("month", "هذا الشهر"), ("90", "آخر 3 أشهر"), ("all", "كل السجل"),
            ("custom", "فترة مخصّصة"))
@@ -128,7 +128,7 @@ def _put(t, rows, mask, start):
                 it.setToolTip(str(full[j]))
             if r.get("undone") or r.get("undo_of"):
                 if j == 0:
-                    it.setToolTip(T("انعمل تراجع عن هاد التعديل") if r.get("undone") else T("هاد السطر تراجع عن تعديل سابق"))
+                    it.setToolTip(T("تم التراجع عن هذا التعديل") if r.get("undone") else T("هذا السطر تراجع عن تعديل سابق"))
             t.setItem(start + i, j, it)
     t.setUpdatesEnabled(True)
 
@@ -172,7 +172,7 @@ class _Pager:
         if self.info is None:
             return
         n = self.total
-        self.info.setText(T("%s سجل — معروض %d") % ("{:,}".format(n) if n is not None else "…", len(self.rows)))
+        self.info.setText(T("%s سجل، معروض %d") % ("{:,}".format(n) if n is not None else "…", len(self.rows)))
 
     def _scrolled(self, v):
         sb = self.t.verticalScrollBar()
@@ -207,7 +207,7 @@ class _Pager:
 class ChangesPage(Page):
     """صفحة «سجل التعديلات» (الإدارة ← سجل التعديلات، والإعدادات ← المستخدمون والأمان)."""
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "سجل التعديلات", "كل تعديل على موظف أو بصمة أو راتب: مين، إمتى، من أي جهاز، وشو كان وشو صار")
+        super().__init__(repo, lc, "سجل التعديلات", "كل تعديل على موظف أو بصمة أو راتب: من عدّله، ومتى، ومن أي جهاز، والقيمة قبله وبعده")
         from . import uikit
         self.v.setSpacing(10)
         self._title = "سجل التعديلات"
@@ -281,7 +281,7 @@ class ChangesPage(Page):
         self.b_undo = icon_btn("تراجع", self.undo, "refresh", "", "", perm="audit.undo")
         self.b_emp = icon_btn("كل تعديلات الموظف", self.only_emp, "emp", "", "")
         r.addWidget(self.b_undo); r.addWidget(self.b_emp); p.body.addLayout(r)
-        self.lock = QLabel(T("السجل محمي بتوقيع: ما حدا بيقدر يحذفه أو يعدّله، حتى المدير.")); self.lock.setWordWrap(True); self.lock.setObjectName("hint")
+        self.lock = QLabel(T("السجل محمي بتوقيع: لا يمكن لأحد حذفه أو تعديله، حتى المدير.")); self.lock.setWordWrap(True); self.lock.setObjectName("hint")
         p.body.addWidget(self.lock)
         self.b_chk = icon_btn("فحص سلامة السجل", self.verify, "shield", "", ""); p.body.addWidget(self.b_chk)
         self.b_undo.setEnabled(False); self.b_emp.setEnabled(False)
@@ -305,10 +305,10 @@ class ChangesPage(Page):
         self.dv["usr"].setText(esc(r["usr"] or "—")); self.dv["pc"].setText(esc(r["pc"] or "—")); self.dv["ts"].setText(esc(r["ts"]))
         rs = esc(r["reason"] or "—")
         if r.get("undone"):
-            rs += "<br><span style='color:%s'>%s</span>" % (red, esc(T("انعمل تراجع عن هاد التعديل")))
+            rs += "<br><span style='color:%s'>%s</span>" % (red, esc(T("تم التراجع عن هذا التعديل")))
         self.dv["reason"].setText(rs)
         self.b_undo.setEnabled(bool(r.get("can_undo") and not r.get("undone") and self.can("audit.undo")))
-        self.b_undo.setToolTip(T("رجّع القيمة القديمة — والتراجع نفسه بينسجّل") if r.get("can_undo") else T("هاد النوع من التعديلات ما بيدعم التراجع"))
+        self.b_undo.setToolTip(T("إرجاع القيمة السابقة: ويُسجَّل التراجع نفسه") if r.get("can_undo") else T("هذا النوع من التعديلات لا يدعم التراجع"))
         self.b_emp.setEnabled(bool(int(r.get("emp_id") or 0)))
         nm = (r.get("emp_name") or "").split(" ")[0]
         self.b_emp.setText(T("كل تعديلات %s") % nm if nm else T("كل تعديلات الموظف"))
@@ -406,8 +406,8 @@ class ChangesPage(Page):
         if not r or not self.need("audit.undo"):
             return
         if not r.get("can_undo") or r.get("undone"):
-            return say(self, "هاد التعديل ما بيدعم التراجع أو انعمل تراجع عنه من قبل.", True)
-        if not ask(self, T("ترجيع «%s» للموظف %s لقيمته القديمة؟\nالتراجع نفسه بينسجّل بالسجل.") % (r["field"], _emp_text(r))):
+            return say(self, "هذا التعديل لا يدعم التراجع أو تم التراجع عنه سابقاً.", True)
+        if not ask(self, T("إرجاع «%s» للموظف %s إلى قيمته السابقة؟\nيُسجَّل التراجع نفسه في السجل.") % (r["field"], _emp_text(r))):
             return
         if getattr(self, "_undoing", False):
             return
@@ -429,7 +429,7 @@ class ChangesPage(Page):
         def done(res, err):
             if err:
                 return say(self, T("تعذّر الفحص: %s") % str(err)[:200], True)
-            txt = T(changelog.verify_text(res)) if res["ok"] else T("تحذير: %d سطر فيه تلاعب أو حذف — أول واحد #%s") % (len(res["broken"]), res["broken"][0][0])
+            txt = T(changelog.verify_text(res)) if res["ok"] else T("تحذير: %d سطر فيه تلاعب أو حذف، أول واحد #%s") % (len(res["broken"]), res["broken"][0][0])
             if not res["ok"] and not res["broken"][0][0]:                    # مرساة الذيل (حذف آخر الأسطر)
                 txt = T("تحذير:") + " " + T(res["broken"][0][1])
             self.lock.setText(txt)
@@ -481,7 +481,7 @@ class EmpChangesWidget(QWidget):
         super().__init__(); self.repo, self.emp_id = repo, int(emp_id)
         self._mask = changelog.masker(repo, can_salary, can_sens)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(8)
-        h = QLabel(T("كل تعديل على بيانات هالموظف وبصماته ورواتبه وإجازاته وسلفه — مين عمله وإمتى ومن أي جهاز."))
+        h = QLabel(T("كل تعديل على بيانات هذا الموظف وبصماته ورواتبه وإجازاته وسلفه: من نفّذه ومتى ومن أي جهاز."))
         h.setWordWrap(True); h.setObjectName("chint"); v.addWidget(h)
         self.t = _table(); self.t.setItemDelegateForColumn(C_TYPE, TypeDelegate(self.t)); self.t.setColumnHidden(3, True)
         self.t.setItemDelegateForColumn(C_OLD, ValueDelegate(self.t, True)); self.t.setItemDelegateForColumn(C_NEW, ValueDelegate(self.t, False))
@@ -525,7 +525,7 @@ class PunchEditDialog(QDialog):
         self.reason = QComboBox(); self.reason.setEditable(True); self.reason.addItem(""); [self.reason.addItem(T(x)) for x in REASONS]
         self.reason.lineEdit().setPlaceholderText(T("اكتب السبب (إجباري)")); self.reason.setMinimumWidth(320)
         f.addRow(T("السبب"), self.reason)
-        note = QLabel(T("التعديل بينسجّل بسجل التعديلات باسمك واسم جهازك، وبتقدر ترجّعه من هناك.")); note.setWordWrap(True); note.setObjectName("pehint"); note.setStyleSheet("color:%s" % ("#A7B1C2" if getattr(theme, "DARK", False) else "#475569")); f.addRow(note)
+        note = QLabel(T("يُسجَّل التعديل في سجل التعديلات باسمك واسم جهازك، ويمكنك التراجع عنه من هناك.")); note.setWordWrap(True); note.setObjectName("pehint"); note.setStyleSheet("color:%s" % ("#A7B1C2" if getattr(theme, "DARK", False) else "#475569")); f.addRow(note)
         self.bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); self.bb.accepted.connect(self._ok); self.bb.rejected.connect(self.reject); f.addRow(self.bb)
         if mode != "edit":                                   # نافذة الحذف: الزر بيقول «حذف» مش «حفظ»
             self.bb.button(QDialogButtonBox.Save).setText(T("حذف"))
@@ -539,7 +539,7 @@ class PunchEditDialog(QDialog):
 
     def _ok(self):
         if not self.text().strip():
-            return say(self, "اكتب سبب التعديل — إجباري", True)
+            return say(self, "اكتب سبب التعديل: إجباري", True)
         self.accept()
 
     def values(self):
@@ -565,7 +565,7 @@ def edit_punch(owner, repo, pid, name, mode="edit", by=""):
     except ValueError as ex:
         say(owner, str(ex), True); return False
     try:
-        repo.audit(by or getattr(repo, "actor", ""), "%s بصمة %s (%s) — السبب: %s" % ("تعديل" if mode == "edit" else "حذف", name, str(p["ts"])[:16], v["reason"]))
+        repo.audit(by or getattr(repo, "actor", ""), "%s بصمة %s (%s)، السبب: %s" % ("تعديل" if mode == "edit" else "حذف", name, str(p["ts"])[:16], v["reason"]))
     except Exception:
         pass
     return True

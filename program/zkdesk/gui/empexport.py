@@ -185,7 +185,7 @@ class SectionRow(QFrame):
             from PySide6.QtWidgets import QGraphicsOpacityEffect
             ef = QGraphicsOpacityEffect(self); ef.setOpacity(0.55); self.setGraphicsEffect(ef)
         if hasattr(self, "mask_btn"):
-            self.mask_btn.setText(_T("⚙ إخفاء جزئي: %s") % (_T("مفعّل") if self.dlg.cfg.get("mask_ids") else _T("موقوف")))
+            self.mask_btn.setText(_T("إخفاء جزئي: %s") % (_T("مفعّل") if self.dlg.cfg.get("mask_ids") else _T("موقوف")))
 
     def toggle_open(self):
         o = not self.box.isVisible(); self.box.setVisible(o); self.arrow.setText("▾" if o else "◂")
@@ -265,7 +265,7 @@ class EmpExportDialog(QDialog):
         tv = QVBoxLayout(); tv.setSpacing(0)
         t = QLabel(); t.setObjectName("ttl"); t.setText("%s <span style='color:%s'>%s</span>" % (_T("تصدير"), self.tok["gold"], _T("ملف الموظف الكامل"))); self._ttl = t
         tv.addWidget(t)
-        s = QLabel(_T("تحكّم بكل قسم وكل حقل — ما تخفيه هنا لا يظهر في PDF ولا الطباعة ولا الصورة")); s.setObjectName("sub"); tv.addWidget(s)
+        s = QLabel(_T("تحكّم بكل قسم وكل حقل، ما تخفيه هنا لا يظهر في PDF ولا الطباعة ولا الصورة")); s.setObjectName("sub"); tv.addWidget(s)
         top.addLayout(tv, 1)
         emp = QFrame(); emp.setObjectName("emp"); eh = QHBoxLayout(emp); eh.setContentsMargins(10, 6, 12, 6); eh.setSpacing(10)
         self.av = QLabel(); self.av.setFixedSize(42, 42); eh.addWidget(self.av)
@@ -412,7 +412,7 @@ class EmpExportDialog(QDialog):
 
     # ---------------------------------------------------------- الحالة
     def _buttons(self):
-        names = {"pdf": ("⬇ " + _T("حفظ PDF"), "pdf"), "print": ("🖨️ " + _T("طباعة"), "pdf"), "image": ("🖼️ " + _T("حفظ كصورة"), "img")}
+        names = {"pdf": (_T("حفظ PDF"), "pdf"), "print": (_T("طباعة"), "pdf"), "image": (_T("حفظ كصورة"), "img")}
         f = self.cfg.get("fmt", "pdf"); others = [k for k in ("pdf", "print", "image") if k != f]
         self.go.setText(names[f][0])
         for b, k in ((self.alt1, others[0]), (self.alt2, others[1])):
@@ -671,7 +671,7 @@ class EmpExportDialog(QDialog):
                     if not ok:
                         return
                     if len(pw) < 4:
-                        return self._say("كلمة المرور قصيرة — 4 أحرف على الأقل", True)
+                        return self._say("كلمة المرور قصيرة: 4 أحرف على الأقل", True)
                     pw2, ok = QInputDialog.getText(self, _T("قفل PDF"), _T("أعد كتابة كلمة المرور:"), QLineEdit.Password)
                     if not ok or pw2 != pw:
                         return self._say("كلمتا المرور غير متطابقتين", True)

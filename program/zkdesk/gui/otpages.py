@@ -42,19 +42,19 @@ class OvertimePage(Page):
     H = ["الموظف", "اليوم", "إضافي البصمة", "الساعات المطلوبة", "المعتمد", "الحالة", "ملاحظة"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "اعتماد الإضافي", "الإضافي ما بينحسب بالراتب إلا بعد ما تعتمده — طلبات الموظفين والإضافي اللي اشتغلوه بدون طلب")
+        super().__init__(repo, lc, "اعتماد الإضافي", "لا يُحتسب الإضافي في الراتب إلا بعد اعتماده: طلبات الموظفين والإضافي المنفَّذ دون طلب")
         from . import uikit
         self.h_pend, self.h_none, self.h_appr, self.h_wait = (hero_stat(self, "طلبات بانتظارك"), hero_stat(self, "إضافي بدون طلب"),
                                                               hero_stat(self, "ساعات معتمدة"), hero_stat(self, "ساعات بانتظار الاعتماد"))
         from .app import FlowLayout
         bar = uikit.panel(); top_w = QWidget(); top = FlowLayout(top_w, hspacing=8, vspacing=6)
-        self.on = QCheckBox(T("الإضافي بيحتاج اعتماد قبل ما ينحسب بالراتب"))
+        self.on = QCheckBox(T("يحتاج الإضافي إلى اعتماد قبل احتسابه في الراتب"))
         self.on.setChecked(otreq.enabled(repo)); self.on.setStyleSheet("font-weight:800")
         self.on.toggled.connect(self._toggle)
         top.addWidget(self.on)
         self.month = _month_combo(); self.month.currentIndexChanged.connect(lambda *_: self.refresh())
         self.filt = QComboBox(); self.filt.setMinimumHeight(36)
-        for k, t in (("open", "اللي بيستنى قرارك"), ("all", "الكل"), ("approved", "المعتمد"), ("rejected", "المرفوض")):
+        for k, t in (("open", "ما ينتظر قرارك"), ("all", "الكل"), ("approved", "المعتمد"), ("rejected", "المرفوض")):
             self.filt.addItem(T(t), k)
         self.filt.currentIndexChanged.connect(lambda *_: self.show_rows())
         self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setMinimumHeight(36)
@@ -80,16 +80,16 @@ class OvertimePage(Page):
 
     def _state_text(self):
         if otreq.enabled(self.repo):
-            self.state.setText(T("مفعّل: إضافي كل يوم بينحسب بالراتب بقدر الساعات المعتمدة بس. الموظف بيطلب من صفحة الجوال أو تيليجرام (/overtime)، "
-                                 "وإنت بتقدر تعتمد كمان إضافي اشتغله بدون طلب. الشهر المقفل ما بيتغيّر."))
+            self.state.setText(T("مفعّل: يُحتسب إضافي كل يوم في الراتب بقدر الساعات المعتمدة فقط. يطلب الموظف من صفحة الجوال أو تيليجرام (/overtime)، "
+                                 "ويمكنك أيضاً اعتماد إضافي نُفّذ دون طلب. الشهر المقفل لا يتغيّر."))
         else:
-            self.state.setText(T("مطفّي: الإضافي بينحسب تلقائياً من البصمات زي قبل. فعّل الخيار فوق لما بدك تعتمد الإضافي قبل ما ينحسب."))
+            self.state.setText(T("غير مفعّل: يُحتسب الإضافي تلقائياً من البصمات كما في السابق. فعّل الخيار أعلاه عندما تريد اعتماد الإضافي قبل احتسابه."))
 
     def _toggle(self, v):
         if not self.can("adjust"):
             self.on.blockSignals(True); self.on.setChecked(not v); self.on.blockSignals(False)
-            return say(self, T("ما عندك صلاحية تغيير هالإعداد — اطلبها من المدير."), True)
-        if v and not ask(self, T("لما تفعّله، الإضافي اللي ما إله اعتماد ما رح ينحسب بالراتب من الشهر الحالي وطالع. الأشهر اللي قبله بتضل زي ما هي. بدك تكمل؟")):
+            return say(self, T("ليس لديك صلاحية تغيير هذا الإعداد، اطلبها من مدير النظام."), True)
+        if v and not ask(self, T("عند التفعيل، لن يُحتسب الإضافي غير المعتمد في الراتب بدءاً من الشهر الحالي، وتبقى الأشهر السابقة كما هي. هل تريد المتابعة؟")):
             self.on.blockSignals(True); self.on.setChecked(False); self.on.blockSignals(False)
             return
         otreq.set_enabled(self.repo, v, self.username)
@@ -155,9 +155,9 @@ class OvertimePage(Page):
             return
         items = [r for r in self._picked() if r["status"] in ("pending", "none")]
         if not items:
-            return say(self, T("اختار يوم أو أكثر بيستنى قرار (بانتظار الاعتماد أو بدون طلب)."), True)
+            return say(self, T("اختر يوماً أو أكثر بانتظار القرار (بانتظار الاعتماد أو دون طلب)."), True)
         if not otreq.enabled(self.repo) and approve is not None:
-            say(self, T("ملاحظة: اعتماد الإضافي مطفّي، فالإضافي بينحسب تلقائياً لحد ما تفعّله. القرار بينحفظ وبيشتغل على الأشهر من تفعيله وطالع."))
+            say(self, T("ملاحظة: اعتماد الإضافي غير مفعّل، فيُحتسب الإضافي تلقائياً حتى تفعيله. يُحفظ القرار ويُطبَّق على الأشهر من تاريخ التفعيل فصاعداً."))
 
         def done(res, err):                       # 100.39.1: دفعة وحدة بالخلفية بدل يوم يوم على خيط الواجهة
             if err:
@@ -172,7 +172,7 @@ class OvertimePage(Page):
             return
         items = [r for r in self._picked() if r["status"] in ("pending", "none", "approved")]
         if len(items) != 1:
-            return say(self, T("اختار يوم واحد بس عشان تحدد عدد ساعاته."), True)
+            return say(self, T("اختر يوماً واحداً فقط لتحديد عدد ساعاته."), True)
         r = items[0]
         dflt = r["asked"] or r["worked"] or 1.0
         h, ok = QInputDialog.getDouble(self, T("اعتماد بعدد ساعات"), T("كم ساعة إضافي تعتمد لـ %s يوم %s؟") % (r["name"], r["day"]),
@@ -208,8 +208,8 @@ class DisciplinePage(Page):
         self.v.addWidget(bar)
         p = uikit.panel("الترتيب")
         self.t = make_table(self.H); p.body.addWidget(self.t, 1)
-        how = QLabel(T("<b>كيف بتنحسب؟</b> الحضور 50 نقطة (البصمة الناقصة بنص يوم)، الوصول بالوقت 30 نقطة (وكل ساعة تأخير بالشهر بتنقص نقطة لحد 10)، "
-                       "والانصراف بدون خروج مبكر 20 نقطة. العطل والراحة والإجازات المعتمدة ما بتنحسب. موظف الشهر لازم يكون اشتغل نص أيام الدوام عالأقل."))
+        how = QLabel(T("<b>طريقة الاحتساب:</b> الحضور 50 نقطة (البصمة الناقصة بنصف يوم)، الوصول في الوقت 30 نقطة (كل ساعة تأخير في الشهر تُنقص نقطة حتى 10)، "
+                       "والانصراف دون خروج مبكر 20 نقطة. لا تُحتسب العطل والراحة والإجازات المعتمدة. ويجب أن يكون موظف الشهر قد عمل نصف أيام الدوام على الأقل."))
         how.setWordWrap(True); how.setObjectName("hint"); p.body.addWidget(how)
         self.v.addWidget(p, 1)
         self._all, self._shown = [], []
@@ -239,10 +239,10 @@ class DisciplinePage(Page):
         self.h_avg.big.setText(str(sm["avg"]) if sm["avg"] is not None else "—")
         self.h_top.big.setText(str(sm["grades"].get("ممتاز", 0))); self.h_low.big.setText(str(sm["grades"].get("ضعيف", 0)))
         if best:
-            self.star.setText(T("🏆 <b>موظف الشهر: %s</b> — درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وطلع بكير %d مرة.")
+            self.star.setText(T("<b>موظف الشهر: %s</b>، درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وطلع بكير %d مرة.")
                               % (best["name"], best["score"], T(best["grade"]), best["present"], best["days"], best["late_days"], best["early_days"]))
         else:
-            self.star.setText(T("ما في أيام دوام كفاية بهالشهر لاختيار موظف الشهر."))
+            self.star.setText(T("لا توجد أيام دوام كافية هذا الشهر لاختيار موظف الشهر."))
 
     def _cells(self, i):
         rk = i["rank"]

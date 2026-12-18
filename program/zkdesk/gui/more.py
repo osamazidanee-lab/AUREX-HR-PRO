@@ -26,11 +26,11 @@ def committed_dialog(parent, repo):
     rows = hrx.committed(A.month_all(repo, month))
     medals = ("🥇", "🥈", "🥉")
     return _list_dialog(parent, "الأكثر التزاماً", "check", ["الترتيب", "الموظف", "أيام الحضور", "الغياب", "أيام التأخير", "دقائق التأخير"],
-                        [(medals[i] if i < 3 else str(i + 1),) + r for i, r in enumerate(rows)], "شهر %s — أقل غياب ثم أقل تأخير" % month)
+                        [(medals[i] if i < 3 else str(i + 1),) + r for i, r in enumerate(rows)], "شهر %s، أقل غياب ثم أقل تأخير" % month)
 
 
 def occasions_dialog(parent, repo):
-    rows = [("اليوم 🎉" if n == 0 else "بعد %d يوم" % n, day, name, what) for n, day, name, what in hrx.occasions(repo)]
+    rows = [("اليوم" if n == 0 else "بعد %d يوم" % n, day, name, what) for n, day, name, what in hrx.occasions(repo)]
     return _list_dialog(parent, "مناسبات قريبة", "gift", ["متى", "التاريخ", "الموظف", "المناسبة"], rows, "خلال 14 يوماً")
 
 
@@ -52,7 +52,7 @@ def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_appr
             return say(d, "اختر طلباً أولاً")
         r = d.reqs[i]
         if not can_approve():                       # 100.32.1: منع «اعتماد» السلف من نافذة المستخدم يسري هون كمان
-            return say(d, "ما عندك صلاحية اعتماد السلف — اطلبها من المدير.", True)
+            return say(d, "ليس لديك صلاحية اعتماد السلف، اطلبها من مدير النظام.", True)
         if ok and limit and r["amount"] > limit:    # 100.51.1: حد مبلغ الاعتماد للمستخدم (متل نافذة السلفة اليدوية)
             from .. import finrules
             return say(d, finrules.limit_msg(repo, limit), True)

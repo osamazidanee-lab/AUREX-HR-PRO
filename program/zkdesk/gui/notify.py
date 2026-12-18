@@ -272,10 +272,10 @@ class ReminderDialog(QDialog):
         hv.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setWidget(host); sc.setFrameShape(QFrame.NoFrame)
         sc.setMinimumHeight(min(60 + 38 * len(rows), 360)); v.addWidget(sc, 1)
-        note = QLabel("✨ " + T("الجرس فوق بيضل يضوي لحد ما تضغط «شفته»")); note.setObjectName("hint"); note.setContentsMargins(16, 0, 16, 0); v.addWidget(note)
+        note = QLabel(T("يبقى الجرس في الأعلى مضيئاً حتى تضغط «تمت المشاهدة»")); note.setObjectName("hint"); note.setContentsMargins(16, 0, 16, 0); v.addWidget(note)
         bt = QHBoxLayout(); bt.setContentsMargins(14, 0, 14, 0); bt.setSpacing(8)
         for txt, fn, kind in (("✓  " + T("شفته"), self._seen, "gold"), ("⏰  " + T("ذكّرني بعد ساعة"), self._snooze, ""),
-                              ("🔕  " + T("اكتم اليوم"), self._mute, ""), ("✕  " + T("احذف"), self._delete, "red")):
+                              (T("اكتم اليوم"), self._mute, ""), (T("احذف"), self._delete, "red")):
             b = QPushButton(txt); b.setMinimumHeight(40); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(fn)
             if kind == "gold":
                 b.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none;border-radius:12px;font-weight:900;padding:0 16px}")
@@ -310,8 +310,8 @@ class PanelDialog(QDialog):
         super().__init__(parent); self.c = center
         self.setWindowTitle(T("الإشعارات")); self.setMinimumSize(560, 480)
         v = QVBoxLayout(self); v.setSpacing(8)
-        top = QHBoxLayout(); tl = QLabel("🔔  " + T("كل الإشعارات")); tl.setStyleSheet("font-size:17px;font-weight:900"); top.addWidget(tl); top.addStretch()
-        now_b = QPushButton("🌙  " + T("مين إجازة بكرة؟")); now_b.clicked.connect(self._now); top.addWidget(now_b)
+        top = QHBoxLayout(); tl = QLabel(T("كل الإشعارات")); tl.setStyleSheet("font-size:17px;font-weight:900"); top.addWidget(tl); top.addStretch()
+        now_b = QPushButton(T("من في إجازة غداً؟")); now_b.clicked.connect(self._now); top.addWidget(now_b)
         allb = QPushButton("✓  " + T("علّم الكل مقروء")); allb.clicked.connect(self._all_seen); top.addWidget(allb)
         v.addLayout(top)
         self.host = QWidget(); self.lv = QVBoxLayout(self.host); self.lv.setSpacing(8)
@@ -325,7 +325,7 @@ class PanelDialog(QDialog):
                 it.widget().deleteLater()
         items = list(reversed(self.c.store.load()))
         if not items:
-            e = QLabel(T("ما في إشعارات.")); e.setObjectName("hint"); self.lv.addWidget(e)
+            e = QLabel(T("لا توجد إشعارات.")); e.setObjectName("hint"); self.lv.addWidget(e)
         for x in items:
             f = QFrame(); f.setObjectName("nitem"); f.setProperty("royal_fixed", True)
             f.setStyleSheet("QFrame#nitem{border-radius:14px;border:1.5px solid %s;background:%s}QFrame#nitem QLabel{background:transparent}"
@@ -347,7 +347,7 @@ class PanelDialog(QDialog):
         w = self.c.win                                  # 100.35.3: أسماء المجازين بس لمين عنده صلاحية الإجازات
         if w is not None and hasattr(w, "can_sec") and not w.can_sec("leaves"):
             from PySide6.QtWidgets import QMessageBox
-            QMessageBox.information(self, T("صلاحيات"), T("ما عندك صلاحية الإجازات، فما بتقدر تشوف مين مجاز بكرة.")); return
+            QMessageBox.information(self, T("صلاحيات"), T("ليس لديك صلاحية الإجازات، لذا لا يمكنك معرفة من في إجازة غداً.")); return
         day, rows = tomorrow_rows(self.c.repo)
         from .. import attendance as A
         d = ReminderDialog(self.c, {"id": "", "title": T("بكرة %s %s") % (T(A.DAYS_AR[day.weekday()]), day.strftime("%d-%m")), "rows": rows}, self)

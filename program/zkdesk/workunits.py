@@ -14,7 +14,7 @@ KEY = "work_units"
 
 # قوالب صلاحيات جاهزة لمستخدمي الفرع
 UNIT_ROLES = {
-    "manager": ("مدير الفرع — الرواتب والحضور وكل حقوق الموظفين",
+    "manager": ("مدير الفرع: الرواتب والحضور وكل حقوق الموظفين",
                 ["employees", "employees.edit", "employees.add", "employees.salary", "employees.sensitive", "shifts", "leaves", "leaves.approve",
                  "loans", "adjust", "devices", "devices.ops", "reports", "punch.manual", "payroll", "export"]),
     "accountant": ("محاسب رواتب الفرع", ["employees", "employees.salary", "reports", "payroll", "loans", "adjust", "export"]),
@@ -61,7 +61,7 @@ def upsert(repo, unit):
         if x["name"] == u["name"]:
             raise ValueError("يوجد فرع بنفس الاسم")
         if set(x["depts"]) & set(u["depts"]):
-            raise ValueError("بعض الأقسام تابعة لفرع «%s» — القسم يتبع فرعاً واحداً فقط" % x["name"])
+            raise ValueError("بعض الأقسام تابعة لفرع «%s»، القسم يتبع فرعاً واحداً فقط" % x["name"])
         if set(x["devices"]) & set(u["devices"]):
             raise ValueError("بعض الأجهزة تابعة لفرع «%s»" % x["name"])
     if not u["id"]:

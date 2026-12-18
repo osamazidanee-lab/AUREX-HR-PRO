@@ -639,7 +639,7 @@ def test_unreachable_device_fails_fast_with_clear_message(monkeypatch):
     monkeypatch.setattr(zkdevice, "_factory", lambda d: pytest.fail("ما لازم نحاول الاتصال الكامل"))
     t0 = time.monotonic()
     res = automation.sync_all(r)
-    assert time.monotonic() - t0 < 1 and res[0][1] is False and "ما بيرد" in res[0][2] and seen == ["10.255.255.1"]
+    assert time.monotonic() - t0 < 1 and res[0][1] is False and "لا يستجيب" in res[0][2] and seen == ["10.255.255.1"]
     assert zkdevice.PRECHECK_SEC <= 3
 
 

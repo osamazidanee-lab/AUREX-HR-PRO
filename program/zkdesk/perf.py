@@ -189,7 +189,7 @@ def health_item(now=None, rows=None):
         return ("ok", "ولا عملية بطيئة آخر 24 ساعة")
     top = summary(rows=rows, top=1)[0]
     st = "warn" if len(ui) >= 20 or top["max"] >= 3000 else "ok"
-    return (st, "%d عملية أبطأ من الحد آخر 24 ساعة (%d منها جمّدت الشاشة) — الأبطأ: %s (%.0f ms)"
+    return (st, "%d عملية أبطأ من الحد آخر 24 ساعة (%d منها جمّدت الشاشة)، الأبطأ: %s (%.0f ms)"
             % (len(rows), len(ui), (top["where"] or top["what"])[:70], top["max"]))
 
 
@@ -197,7 +197,7 @@ def report_line(now=None):
     """سطر للتقرير الليلي (تيليجرام)."""
     s = summary(1, 3, now)
     if not s:
-        return "العمليات البطيئة: ولا وحدة آخر 24 ساعة ✔"
+        return "العمليات البطيئة: ولا وحدة آخر 24 ساعة ✓"
     return "العمليات البطيئة آخر 24 ساعة: " + " | ".join(
         "%s ×%d (أقصى %.0f ms)" % ((a["where"] or a["what"])[:50], a["n"], a["max"]) for a in s)
 
@@ -229,7 +229,7 @@ def startup_item(repo):
     srt = sorted(vals[:-1]) or [last]
     med = srt[len(srt) // 2]
     st = "warn" if (last > 25) or (len(vals) >= 3 and last > med * 1.6 and last - med > 4) else "ok"
-    return (st, "آخر فتح %.1f ثانية (المعتاد %.1f ثانية)%s" % (last, med, " — أبطأ من العادة" if st == "warn" else ""))
+    return (st, "آخر فتح %.1f ثانية (المعتاد %.1f ثانية)%s" % (last, med, " أبطأ من العادة" if st == "warn" else ""))
 
 
 def cpu_percent(interval=0.3):

@@ -96,7 +96,7 @@ class InstallDialog(QDialog):
         def work():
             try:
                 def prog(what, d, t):
-                    self.br.msg.emit("%s — %.1f / %.1f ميغا" % (what, d / 1048576.0, t / 1048576.0 if t else 0), int(10 * d / t) if t else -1)
+                    self.br.msg.emit("%s، %.1f / %.1f ميغا" % (what, d / 1048576.0, t / 1048576.0 if t else 0), int(10 * d / t) if t else -1)
                 need_odbc = not netsys.odbc_ok().startswith("ODBC Driver 1")
                 self.br.done.emit(("prepared", netsys.prepare_install(True, need_odbc, prog)), None)
             except Exception as e:
@@ -113,7 +113,7 @@ class InstallDialog(QDialog):
             self._step(1, "run"); self._msg(T("وافق على نافذة ويندوز (صلاحية المدير) ليبدأ التثبيت…"), 10)
             try:
                 if not netsys.run_elevated(ps1):
-                    return self._finished(None, "لم تتم الموافقة على صلاحية المدير — التثبيت يحتاجها مرة واحدة.")
+                    return self._finished(None, "لم تتم الموافقة على صلاحية المدير، التثبيت يحتاجها مرة واحدة.")
             except OSError as e:
                 return self._finished(None, str(e))
             self.timer.start(1500)
@@ -136,7 +136,7 @@ class InstallDialog(QDialog):
         conn_file, _ = _paths()
         if not self.migrate_after or self.repo is None:
             self._step(3, "ok"); self.busy = False; self.cancel.setEnabled(True); self.cancel.setText(T("متابعة"))
-            self.status.setText(T("تم تثبيت SQL Server ✓ — أكمل إنشاء قاعدة البيانات.")); self.go.hide(); self.accept_ok = True; return
+            self.status.setText(T("تم تثبيت SQL Server ✓، أكمل إنشاء قاعدة البيانات.")); self.go.hide(); self.accept_ok = True; return
         src, key = self.repo.db, self.key
 
         def work():
@@ -172,7 +172,7 @@ class PairDialog(QDialog):
         for x in (self.cp, self.sv):
             x.setEnabled(False); r2.addWidget(x)
         r2.addStretch(); c = QPushButton(T("إغلاق")); c.clicked.connect(self.accept); r2.addWidget(c); v.addLayout(r2)
-        w = QLabel(T("⚠️ الرمز يحمل مفتاح بياناتك: لا تشاركه إلا مع أجهزة شركتك، واحتفظ بالرقم السري منفصلاً عنه."))
+        w = QLabel(T("الرمز يحمل مفتاح بياناتك: لا تشاركه إلا مع أجهزة شركتك، واحتفظ بالرقم السري منفصلاً عنه."))
         w.setWordWrap(True); w.setStyleSheet("color:#B45309;font-size:11.5px"); v.addWidget(w)
 
     def make(self):
@@ -216,17 +216,17 @@ class JoinDialog(QDialog):
         self.local_pw = (_secrets.token_urlsafe(24) + "aA1!") if self.auto_pw else ""
         for w in (self.pin, self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
-        self.server.setPlaceholderText(T("اختياري — مثال 192.168.1.10,1433")); self.server.setLayoutDirection(Qt.LeftToRight)
+        self.server.setPlaceholderText(T("اختياري: مثال 192.168.1.10,1433")); self.server.setLayoutDirection(Qt.LeftToRight)
         for i, (lbl, w) in enumerate((("الرقم السري للربط", self.pin), ("كلمة سر هذا الجهاز", self.pw), ("تأكيد كلمة السر", self.pw2), ("عنوان السيرفر (يدوي)", self.server))):
             lb = QLabel(T(lbl)); g.addWidget(lb, i, 0); g.addWidget(w, i, 1)
             if w in (self.pw, self.pw2) and self.auto_pw:
                 lb.hide(); w.hide()
         v.addLayout(g)
         if self.auto_pw:
-            n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر» — كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
+            n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر»، كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
             n.setWordWrap(True); n.setStyleSheet("color:#047857;font-weight:700;font-size:11.5px"); v.addWidget(n)
         self.err = QLabel(""); self.err.setWordWrap(True); self.err.setStyleSheet("color:#B91C1C;font-weight:700"); v.addWidget(self.err)
-        self.test_btn = QPushButton("🔌 " + T("فحص الاتصال بالسيرفر")); self.test_btn.setMinimumHeight(38)
+        self.test_btn = QPushButton(T("فحص الاتصال بالسيرفر")); self.test_btn.setMinimumHeight(38)
         self.test_btn.setToolTip(T("يتأكد أن السيرفر يرد على الشبكة قبل الربط")); self.test_btn.clicked.connect(self.test_conn); v.addWidget(self.test_btn)
         r = QHBoxLayout(); self.ok = QPushButton(T("ربط الآن")); self.ok.setObjectName("primary"); self.ok.setMinimumHeight(42); self.ok.clicked.connect(self.go)
         c = QPushButton(T("إلغاء")); c.setMinimumHeight(42); c.clicked.connect(self.reject); r.addWidget(self.ok, 2); r.addWidget(c, 1); v.addLayout(r)
@@ -258,7 +258,7 @@ class JoinDialog(QDialog):
         self.test_btn.setEnabled(True)
         lines = [("✅ " if ok else "❌ ") + sv + "  —  " + T("متصل" if ok else "لا يرد") for sv, ok in res]
         if any(ok for _, ok in res):
-            self._show(T("السيرفر متاح — يمكنك الربط الآن.") + "\n" + "\n".join(lines), "#047857")
+            self._show(T("السيرفر متاح: يمكنك الربط الآن.") + "\n" + "\n".join(lines), "#047857")
         else:
             self._show(T("السيرفر لا يرد. تأكد أن جهاز السيرفر يعمل وعلى نفس الشبكة، وأن الجدار الناري يسمح بالمنفذ 1433، وأن العنوان صحيح.") + "\n" + "\n".join(lines), "#B91C1C")
 
@@ -302,7 +302,7 @@ class JoinDialog(QDialog):
             return
         ok = _vault.remember("dbpass", self.local_pw) if _vault.supported() else False
         if self.auto_pw and not ok:
-            say(self, T("تعذّر حفظ كلمة سر الجهاز تلقائياً. احتفظ بها — يطلبها البرنامج عند الفتح:") + "\n\n" + self.local_pw, True, "كلمة سر الجهاز")
+            say(self, T("تعذّر حفظ كلمة سر الجهاز تلقائياً. احتفظ بها، يطلبها البرنامج عند الفتح:") + "\n\n" + self.local_pw, True, "كلمة سر الجهاز")
 
     def _joined(self, res, err):
         if err:
@@ -317,12 +317,12 @@ class JoinDialog(QDialog):
 # ------------------------------------------------------------------ صفحة الشبكة والسيرفر
 class NetworkPage(Page):
     def __init__(self, repo, lc, win=None, version=""):
-        super().__init__(repo, lc, "الشبكة والسيرفر", "جهاز رئيسي عليه SQL Server وأجهزة فرعية على نفس الشبكة — كل جهاز حسب صلاحيات مستخدمه")
+        super().__init__(repo, lc, "الشبكة والسيرفر", "جهاز رئيسي عليه SQL Server وأجهزة فرعية على نفس الشبكة، كل جهاز حسب صلاحيات مستخدمه")
         self.win, self.version = win, version
         self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B45309);border:none;border-radius:22px}")
         self.h_role, self.h_on, self.h_srv = hero_stat(self, "دور هذا الجهاز", "—"), hero_stat(self, "أجهزة متصلة الآن", "0"), hero_stat(self, "قاعدة البيانات", "—")
         cards = QHBoxLayout(); cards.setSpacing(12); self.role_cards = {}
-        for key, (title, desc) in (("single", ("جهاز منفرد", "قاعدة محلية على هذا الجهاز فقط — الوضع الافتراضي")),
+        for key, (title, desc) in (("single", ("جهاز منفرد", "قاعدة محلية على هذا الجهاز فقط، الوضع الافتراضي")),
                                    ("main", ("الجهاز الرئيسي", "عليه SQL Server والقاعدة، ويقوم بالسحب التلقائي وتيليجرام وخادم الجوال والنسخ")),
                                    ("branch", ("جهاز فرعي", "يتصل بالرئيسي عبر الشبكة؛ كل الشاشات حسب صلاحية المستخدم، بلا أعمال آلية مكررة"))):
             p = uikit.panel(margins=(16, 14, 16, 14)); h = QHBoxLayout()
@@ -378,7 +378,7 @@ class NetworkPage(Page):
         elif r == "main":
             self._info("السيرفر: %s · قاعدة %s\nعناوين الربط: %s" % (cfg.get("server", ""), cfg.get("database", ""), "  ·  ".join(netsys.server_addresses(netsys.conf_port(_paths()[0])))), "#1D4ED8")
             self._btn("إنشاء رمز ربط لجهاز فرعي", self.pair, True)
-            self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag, tip="الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server")
+            self._btn("فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag, tip="الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server")
             self._btn("نشر التحديث للأجهزة الفرعية", self.publish, tip="يضع مثبّت نسختك الحالية في القاعدة فتتحدث كل الأجهزة الفرعية منه بدون إنترنت")
             self._upd_line()
             self._btn("اسم هذا الموقع / الفرع", self.site)
@@ -389,10 +389,10 @@ class NetworkPage(Page):
         else:
             self._info("مرتبط بالسيرفر: %s\nالجهاز الرئيسي: %s\nالأعمال الآلية (السحب التلقائي، تيليجرام، خادم الجوال، النسخ المجدول) يقوم بها الرئيسي فقط." % (cfg.get("server", ""), cfg.get("main", "")), "#047857")
             self._btn("فحص الاتصال بالسيرفر", self.check_conn, True)
-            self._btn("🔌 فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag)
+            self._btn("فحص الاتصال وسرعة الشبكة وقاعدة SQL", self._diag)
             info = netsys.branch_needs_update(self.repo.db, self.version) if self.repo.db.kind == "mssql" else None
             if info:
-                self._btn("⬆ تحديث من الجهاز الرئيسي إلى %s" % info["version"], lambda: self.update_from_main(info), True)
+                self._btn("تحديث من الجهاز الرئيسي إلى %s" % info["version"], lambda: self.update_from_main(info), True)
             self._btn("اسم هذا الموقع / الفرع", self.site)
             self._btn("تغيير عنوان السيرفر", self.change_server)
             self._btn("تثبيت تعريف ODBC 18 (أسرع وأكثر أماناً)", self.install_odbc)
@@ -418,12 +418,12 @@ class NetworkPage(Page):
         fill(self.t, data, ["#047857" if r["online"] else "#94A3B8" for r in rows])
         self.h_on.big.setText(str(sum(1 for r in rows if r["online"])))
         old = sorted({r["version"] for r in rows if r["online"] and r["version"] and r["version"] != self.version})
-        self.note.setText(T("⚠️ أجهزة تعمل بإصدار مختلف (%s) — حدّثها حتى تعمل كل الأجهزة بنفس النسخة.") % "، ".join(old) if old else T("كل الأجهزة المتصلة على نفس الإصدار ✓"))
+        self.note.setText(T("أجهزة تعمل بإصدار مختلف (%s)، حدّثها حتى تعمل كل الأجهزة بنفس النسخة.") % "، ".join(old) if old else T("كل الأجهزة المتصلة على نفس الإصدار ✓"))
 
     def _upd_line(self):
         from PySide6.QtWidgets import QCheckBox
         info = netsys.update_info(self.repo.db) if self.repo.db.kind == "mssql" else None
-        self._info(("التحديث المنشور للفروع: %s (%.0f ميغا) — %s" % (info["version"], float(info["size"] or 0) / 1048576, str(info["published"])[:16]))
+        self._info(("التحديث المنشور للفروع: %s (%.0f ميغا)، %s" % (info["version"], float(info["size"] or 0) / 1048576, str(info["published"])[:16]))
                    if info else "لم يُنشر تحديث للفروع بعد.", "#6D28D9")
         a = QCheckBox(T("نشر تلقائي عند تحديث هذا الجهاز")); a.setChecked(self.repo.setting("net_autopub", "1") == "1")
         a.toggled.connect(lambda x: self.repo.set_setting("net_autopub", "1" if x else "0")); self.act_box.addWidget(a)
@@ -441,8 +441,8 @@ class NetworkPage(Page):
         from .. import mobile
         on = self.repo.setting("mobile_enabled", "0") == "1"
         url = "https://%s:%d/dash" % (mobile.lan_ip(), int(self.repo.num_setting("mobile_port", 8787)))
-        self._info(("📱 لوحة المدير على الجوال: %s\nافتحها من جوال على نفس الشبكة وادخل بحساب البرنامج (صلاحية التقارير)." % url) if on else
-                   "📱 لوحة المدير على الجوال: فعّل «تطبيق الجوال» من صفحة الجوال أولاً، ثم افتح https://IP:8787/dash", "#0F766E")
+        self._info(("لوحة المدير على الجوال: %s\nافتحها من جوال على نفس الشبكة وادخل بحساب البرنامج (صلاحية التقارير)." % url) if on else
+                   "لوحة المدير على الجوال: فعّل «تطبيق الجوال» من صفحة الجوال أولاً، ثم افتح https://IP:8787/dash", "#0F766E")
 
     def site(self):
         from PySide6.QtWidgets import QInputDialog
@@ -455,12 +455,12 @@ class NetworkPage(Page):
             self.refresh()
 
     def remote_help(self):
-        say(self, T("ربط فرع في مدينة أخرى بالجهاز الرئيسي — طريقتان:\n\n"
+        say(self, T("ربط فرع في مدينة أخرى بالجهاز الرئيسي، طريقتان:\n\n"
                     "1) الأفضل والأكثر أماناً: شبكة VPN بين المقرين (مثل Tailscale أو ZeroTier أو VPN الراوتر). بعدها يحصل الجهاز الرئيسي على عنوان VPN "
-                    "(مثل 100.x.x.x) — اكتبه في «عنوان خارجي / VPN» عند إنشاء رمز الربط.\n\n"
+                    "(مثل 100.x.x.x): اكتبه في «عنوان خارجي / VPN» عند إنشاء رمز الربط.\n\n"
                     "2) عبر الإنترنت مباشرة: عنوان ثابت أو اسم DDNS للراوتر في المقر الرئيسي، مع تحويل المنفذ 1433 إلى الجهاز الرئيسي. "
                     "الاتصال مشفّر (TLS) وبحساب SQL خاص بالبرنامج، لكن يُفضّل VPN دائماً.\n\n"
-                    "الفرع يجرّب عناوين الشبكة المحلية أولاً ثم العناوين الخارجية تلقائياً. تأكد أن سرعة الإنترنت مناسبة — كل الشاشات تعمل على القاعدة المركزية."),
+                    "الفرع يجرّب عناوين الشبكة المحلية أولاً ثم العناوين الخارجية تلقائياً. تأكد أن سرعة الإنترنت مناسبة، كل الشاشات تعمل على القاعدة المركزية."),
             False, "فروع بعيدة")
 
     def publish(self):
@@ -469,13 +469,13 @@ class NetworkPage(Page):
             return
         from .. import selfupdate
         import hashlib, re as _re
-        if ask(self, T("جلب مثبّت نسختك الحالية (%s) من الإنترنت ونشره للأجهزة الفرعية؟\n(لا — لاختيار ملف مثبّت من جهازك)") % self.version):
+        if ask(self, T("جلب مثبّت نسختك الحالية (%s) من الإنترنت ونشره للأجهزة الفرعية؟\n(لا: لاختيار ملف مثبّت من جهازك)") % self.version):
             def work():
                 v = netsys.auto_publish(self.repo.db, "0.0.0", forced=self.repo.setting("net_forced", "0") == "1")
                 if not v:
                     latest = selfupdate.check("0")
                     if latest and selfupdate.is_newer(latest["version"], self.version):
-                        raise ValueError("النسخة على الإنترنت (%s) أحدث من هذا الجهاز — حدّث الجهاز الرئيسي أولاً ثم انشر." % latest["version"])
+                        raise ValueError("النسخة على الإنترنت (%s) أحدث من هذا الجهاز، حدّث الجهاز الرئيسي أولاً ثم انشر." % latest["version"])
                     raise ValueError(selfupdate.LAST_ERROR or "تعذّر جلب المثبّت من الإنترنت")
                 return v
         else:
@@ -501,7 +501,7 @@ class NetworkPage(Page):
                 if sig is None:
                     sig = netsys.find_signed(sha, [selfupdate.check_raw("0") or {}])
                 if sig is None:
-                    raise ValueError("هذا المثبّت غير موقّع بمفتاح البرنامج (لم أجد بصمته في ملف التحديث latest.json الموقّع). "
+                    raise ValueError("هذا المثبّت غير موقّع بمفتاح البرنامج (بصمة المثبّت غير موجودة في ملف التحديث latest.json الموقّع). "
                                      "انشره من الإنترنت، أو ضع ملف latest.json الرسمي بجانبه في نفس المجلد.")
                 netsys.publish_update(self.repo.db, p, sig["version"], sha, "", self.repo.setting("net_forced", "0") == "1",
                                       sig["slot"], sig.get("url", ""), sig.get("sig", ""))
@@ -511,7 +511,7 @@ class NetworkPage(Page):
             if err:
                 return say(self, "تعذّر النشر: %s" % str(err)[:300], True)
             self.log("نشر التحديث %s للأجهزة الفرعية" % v)
-            say(self, "✅ نُشرت النسخة %s — ستظهر رسالة التحديث على الأجهزة الفرعية خلال دقيقة." % v, False, "التحديث"); self.refresh()
+            say(self, "نُشرت النسخة %s، ستظهر رسالة التحديث على الأجهزة الفرعية خلال دقيقة." % v, False, "التحديث"); self.refresh()
         from .pages import run_bg
         run_bg(self, work, done)
 
@@ -527,7 +527,7 @@ class NetworkPage(Page):
             return say(self, "تثبيت SQL Server متاح على ويندوز فقط.", True)
         from .syscenter import require_owner_code                 # 100.15.0: التحويل لسيرفر بكود المالك فقط (تيليجرام/بريد)
         if not require_owner_code(self, self.repo):
-            self.log("إلغاء التحويل إلى سيرفر — بلا كود المالك"); return
+            self.log("إلغاء التحويل إلى سيرفر: بلا كود المالك"); return
         if not ask(self, "سيُنزَّل SQL Server Express (مجاني من مايكروسوفت: 2025، أو 2022 على Windows Server 2016؛ يحتاج إنترنت ونحو 300 ميغا) ويُثبَّت على هذا الجهاز، ثم تُنقل كل بياناتك إليه.\n"
                          "اجعل هذا الجهاز هو الذي يبقى شغّالاً طوال الدوام. متابعة؟"):
             return
@@ -583,7 +583,7 @@ class NetworkPage(Page):
 
     def check_port(self):
         ok = any(netsys.test_tcp(a.split(",")[0]) for a in netsys.server_addresses(netsys.conf_port(_paths()[0])) if "," in a)
-        say(self, "المنفذ 1433 مفتوح ويستقبل الاتصال ✓" if ok else "المنفذ 1433 لا يستقبل الاتصال — استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.", not ok)
+        say(self, "المنفذ 1433 مفتوح ويستقبل الاتصال ✓" if ok else "المنفذ 1433 لا يستقبل الاتصال، استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.", not ok)
 
     def check_conn(self):
         conn_file, _ = _paths(); sv = netsys.read_conf(conn_file).get("server", "")

@@ -256,6 +256,12 @@ for _k in list(STRINGS):                      # صيغة بلا الرموز/ا�
         _mv = _LEAD.match(STRINGS[_k])
         STRINGS.setdefault(_m.group(2), _mv.group(2) if _mv and _mv.group(2) else STRINGS[_k])
 
+try:                                          # 100.52.0: نصوص الواجهة الموحّدة (بلا رموز تعبيرية وبفصحى) تلاقي نفس ترجمتها القديمة
+    from . import langfix as _langfix
+    _langfix.extend(STRINGS)
+except Exception:                             # pragma: no cover
+    pass
+
 
 def _exact(s):
     v = STRINGS.get(s) or STRINGS.get(s.strip())
@@ -320,6 +326,14 @@ def _words(s):
         if head:
             return head + m.group(2) + _WORD_RE.sub(lambda x: STRINGS.get(x.group(1), x.group(1)), m.group(3))
     return s
+
+
+HEAD_EN = {"اليوم": "Day"}                       # عنوان عمود: «اليوم» = اسم اليوم، مش «Today»
+
+
+def th(s):
+    """ترجمة عنوان عمود جدول (نفس tr مع استثناءات معنى العنوان)."""
+    return HEAD_EN.get(s, s) if get_lang() == "en" and s in HEAD_EN else tr(s)
 
 
 def tr(s):
@@ -401,8 +415,8 @@ def install_auto(app):
         elif isinstance(w, QTableWidget):
             for j in range(w.columnCount()):
                 it = w.horizontalHeaderItem(j)
-                if it is not None and tr(it.text()) != it.text():
-                    it.setText(tr(it.text()))
+                if it is not None and th(it.text()) != it.text():
+                    it.setText(th(it.text()))
     from PySide6.QtCore import QTimer
 
     def paint_attrs(w):
@@ -465,4 +479,4 @@ def export_tr(title, headers, rows):
                 n = _one(v) or _words(v); _cache["\0" + v] = n
             return n
         return v
-    return tr(title), [tr(h) if isinstance(h, str) else h for h in headers], [tuple(cell(c) for c in r) for r in rows]
+    return tr(title), [th(h) if isinstance(h, str) else h for h in headers], [tuple(cell(c) for c in r) for r in rows]

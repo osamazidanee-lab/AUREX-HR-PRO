@@ -152,7 +152,7 @@ def decide_fix(repo, fid, approve, by=""):
     if approve:
         e = repo.employee(x["emp_id"])
         if not e:
-            raise ValueError("الموظف صاحب الطلب غير موجود (ربما حُذف أو خارج أقسامك) — لا يمكن اعتماده")
+            raise ValueError("الموظف صاحب الطلب غير موجود (ربما حُذف أو خارج أقسامك)، لا يمكن اعتماده")
         repo.add_punches(0, [(e["code"], "%s %s:00" % (x["day"], x["t"]), 0, 0)], "mobile-fix")
         repo.log_manual_punch(e["code"], "%s %s:00" % (x["day"], x["t"]), "", "تصحيح بصمة (طلب الموظف)", by)
     x["status"] = "approved" if approve else "rejected"; x["by"] = by
@@ -220,7 +220,7 @@ def decide_ask(repo, aid, approve, by="", reply=""):
         raise ValueError("الطلب غير موجود أو بُتّ فيه")
     x["status"] = "approved" if approve else "rejected"; x["by"] = by; x["reply"] = str(reply or "")[:200]
     _save(repo, "ask_list", items)
-    repo.audit(by or "system", "%s طلب للإدارة: %s — %s" % ("قبول" if approve else "رفض", x["name"], x["subject"]))
+    repo.audit(by or "system", "%s طلب للإدارة: %s، %s" % ("قبول" if approve else "رفض", x["name"], x["subject"]))
 
 
 # ------------------------------------------------------------ حدود الموقع

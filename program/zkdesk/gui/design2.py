@@ -564,7 +564,7 @@ class SearchPopup(QFrame):
             it = QListWidgetItem(); it.setData(Qt.UserRole, ("sec", key)); w = self._row(title, self.tr("شاشة بالبرنامج"), icon=ic or "report")
             it.setSizeHint(QSize(0, 54)); self.list.addItem(it); self.list.setItemWidget(it, w); n += 1
         if q and not n:
-            self.head.setText(self.tr("لا نتائج — اضغط Enter للبحث في كل الموظفين"))
+            self.head.setText(self.tr("لا نتائج: اضغط Enter للبحث في كل الموظفين"))
         else:
             self.head.setText((self.tr("النتائج (%d)") % n) if n else self.tr("اكتب اسم موظف أو رقمه أو اسم شاشة"))
         self.list.setFixedHeight(min(5, max(1, n)) * 56 if n else 4)

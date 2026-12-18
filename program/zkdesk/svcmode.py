@@ -64,7 +64,7 @@ def install_script(status_file, exe=None, args=None):
         "  $c = Get-Credential -UserName $u -Message 'AUREX HR PRO: اكتب كلمة سر حساب ويندوز هذا ليعمل البرنامج بعد إقلاع السيرفر بدون تسجيل دخول. يحفظها ويندوز فقط.'",
         "  if (-not $c) { S 'FAIL|أُلغيت نافذة كلمة السر'; exit }",
         "  $p = $c.GetNetworkCredential().Password",
-        "  if (-not $p) { S 'FAIL|حساب ويندوز بلا كلمة سر — ضع كلمة سر للحساب أولاً'; exit }",
+        "  if (-not $p) { S 'FAIL|حساب ويندوز بلا كلمة سر، ضع كلمة سر للحساب أولاً'; exit }",
         "  S '50|إنشاء مهمة التشغيل التلقائي'",
         "  $a = New-ScheduledTaskAction -Execute '%s' -Argument '%s' -WorkingDirectory '%s'" % (_ps(exe), _ps(args), _ps(os.path.dirname(exe))),
         "  $t = New-ScheduledTaskTrigger -AtStartup; $t.Delay = 'PT30S'",

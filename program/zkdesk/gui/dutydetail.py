@@ -149,9 +149,9 @@ class EmpDutyDialog(QDialog):
         c1.row("الوردية", T(sh) if sh == "راحة اليوم" else sh)
         f, l_ = info.get("first"), info.get("last")
         dev = lambda x: ("%s · %s" % (x["ts"], T(x["dev"]))) if x.get("dev") else x["ts"]     # noqa: E731
-        c1.row("أول بصمة", dev(f) if f else T("ما بصم اليوم"))
+        c1.row("أول بصمة", dev(f) if f else T("لم يبصم اليوم"))
         c1.row("آخر بصمة", dev(l_) if l_ else "—")
-        c1.row("ساعات لحد هلق", _hm(info.get("hours_sec")))
+        c1.row("ساعات حتى الآن", _hm(info.get("hours_sec")))
         late = info.get("late") or 0
         c1.row("تأخير اليوم", (T("%d د") % late) if late else T("لا يوجد"), amber if late else green)
         if info.get("punches"):
@@ -174,7 +174,7 @@ class EmpDutyDialog(QDialog):
         if all(info.get(k) is None for k in ("phone", "hire", "manager", "methods")):
             c2.row("ملاحظة", T("لا تملك صلاحية رؤية البيانات الشخصية"))
         # هالشهر
-        c3 = _Card("cal", "هالشهر"); m = info.get("month")
+        c3 = _Card("cal", "هذا الشهر"); m = info.get("month")
         if m is not None:
             c3.row("أيام الحضور", T("%d من %d") % (m["present"], m["work_days"]))
             c3.row("مرات التأخير", ("%d (%s)" % (m["late_days"], T("%d د") % m["late_min"])) if m["late_days"] else "0")

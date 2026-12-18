@@ -105,7 +105,7 @@ def sign(repo, eid, doc_id, sig_b64, typed_name, ip="", dev=""):
     d["hash"] = digest(d, sig_b64, name, ts, d["dev"])
     _save(repo, docs)
     try:
-        repo.audit("mobile:" + str(dev), "توقيع إلكتروني: %s — %s" % (name, d["title"]))
+        repo.audit("mobile:" + str(dev), "توقيع إلكتروني: %s، %s" % (name, d["title"]))
     except Exception:
         pass
     return {"ok": True, "signed_at": ts, "hash": d["hash"][:16]}

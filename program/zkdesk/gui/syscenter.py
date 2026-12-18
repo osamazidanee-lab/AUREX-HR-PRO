@@ -15,8 +15,8 @@ from ..i18n import T
 from . import theme
 from .pages import Page, ask, dialog_header, fit_window, icon_btn, rtl_form, run_bg, say
 
-STATUS_UI = {health.OK: ("✔ سليم", "#047857", "#DCFCE7"), health.WARN: ("⚠ تنبيه", "#B45309", "#FEF3C7"),
-             health.BAD: ("✖ مشكلة", "#BE123C", "#FFE4E6"), health.INFO: ("ℹ معلومة", "#334155", "#F1F5F9")}
+STATUS_UI = {health.OK: ("✓ سليم", "#047857", "#DCFCE7"), health.WARN: ("تنبيه", "#B45309", "#FEF3C7"),
+             health.BAD: ("مشكلة", "#BE123C", "#FFE4E6"), health.INFO: ("ℹ معلومة", "#334155", "#F1F5F9")}
 
 
 def _card(title="", sub=""):
@@ -70,7 +70,7 @@ class AppearancePanel(QWidget):
         # الوضع
         c, cv = _card("وضع العرض", "يدوي: أنت تختار نهاري أو ليلي. تلقائي: يتبدّل البرنامج وحده حسب الوقت أو حسب إعداد ويندوز.")
         self.modes = QButtonGroup(self); row = QHBoxLayout()
-        for key, text in (("light", "☀️ نهاري (يدوي)"), ("dark", "🌙 ليلي (يدوي)"), ("time", "🕒 تلقائي حسب الوقت"), ("system", "🖥 حسب ويندوز")):
+        for key, text in (("light", "نهاري (يدوي)"), ("dark", "ليلي (يدوي)"), ("time", "تلقائي حسب الوقت"), ("system", "حسب ويندوز")):
             rb = QRadioButton(T(text)); rb.setProperty("k", key); self.modes.addButton(rb); row.addWidget(rb)
         row.addStretch(); cv.addLayout(row)
         tr = QHBoxLayout(); self.nf, self.nt = QSpinBox(), QSpinBox()
@@ -179,7 +179,7 @@ class AlertsPanel(QWidget):
     def __init__(self, repo):
         super().__init__(); self.repo = repo
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0)
-        c, cv = _card("التنبيهات التلقائية", "البرنامج يفحص نفسه كل نصف ساعة بالخلفية، وأي مشكلة تظهر فوراً على زر 🩺 فحص النظام بالأعلى.")
+        c, cv = _card("التنبيهات التلقائية", "البرنامج يفحص نفسه كل نصف ساعة بالخلفية، وأي مشكلة تظهر فوراً على زر فحص النظام بالأعلى.")
         f = rtl_form(QFormLayout()); self.w = {}
         th = health.thresholds(lambda k, d="": repo.setting(k, d))
         for k, lbl, lo, hi, suf in (("alert_latency_ms", "نبّهني إذا بطؤ الاتصال بالقاعدة أكثر من", 50, 5000, " ms"),
@@ -201,11 +201,11 @@ class AlertsPanel(QWidget):
         from .empui import Toggle
         from PySide6.QtWidgets import QComboBox, QTimeEdit
         from PySide6.QtCore import QTime
-        n, nv = _card("🔔  " + T("إشعارات على الشاشة"), T("صوت مع كل إشعار، والجرس فوق بيضل يضوي لحد ما تضغط «شفته»."))
+        n, nv = _card(T("إشعارات على الشاشة"), T("صوت مع كل إشعار، ويبقى الجرس في الأعلى مضيئاً حتى تضغط «تمت المشاهدة»."))
         g = notify.cfg
         self.n_sound = Toggle(T("صوت الإشعار"), "#16A34A"); self.n_sound.setChecked(g(repo, "notif_sound") == "1")
-        self.n_glow = Toggle(T("الجرس بيضوي لحد ما أشوفه"), "#16A34A"); self.n_glow.setChecked(g(repo, "notif_glow") == "1")
-        self.n_tmr = Toggle(T("تذكير يومي: مين ما عنده دوام بكرة"), "#16A34A"); self.n_tmr.setChecked(g(repo, "notif_tmr") == "1")
+        self.n_glow = Toggle(T("يضيء الجرس حتى أطّلع عليه"), "#16A34A"); self.n_glow.setChecked(g(repo, "notif_glow") == "1")
+        self.n_tmr = Toggle(T("تذكير يومي: من ليس لديه دوام غداً"), "#16A34A"); self.n_tmr.setChecked(g(repo, "notif_tmr") == "1")
         self.n_at = QTimeEdit(QTime.fromString(g(repo, "notif_tmr_at"), "HH:mm")); self.n_at.setLayoutDirection(Qt.LeftToRight); self.n_at.setDisplayFormat("HH:mm")
         self.n_rep = QComboBox()
         for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نص ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
@@ -287,7 +287,7 @@ class SettingsCenter(QDialog):
 class HealthPage(Page):
     """فحص اتصال الشبكة والأجهزة، سرعة البرنامج وقاعدة البيانات، وإصلاح كل المشاكل."""
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "فحص النظام والصيانة", "الشبكة، أجهزة البصمة، سرعة البرنامج، وقاعدة البيانات — مع إصلاح تلقائي")
+        super().__init__(repo, lc, "فحص النظام والصيانة", "الشبكة، أجهزة البصمة، سرعة البرنامج، وقاعدة البيانات: مع إصلاح تلقائي")
         self.win, self.results, self._busy = win, [], False
         top = QHBoxLayout()
         sc, scv = _card(); sc.setFixedWidth(230)
@@ -352,7 +352,7 @@ class HealthPage(Page):
         sc = health.score(res); n = len(health.problems(res))
         col = "#047857" if sc >= 85 else ("#B45309" if sc >= 60 else "#BE123C")
         self.score.setText("%d%%" % sc); self.score.setStyleSheet("font-size:44px;font-weight:900;color:%s" % col)
-        self.score_t.setText(T("كل شيء سليم ✔") if not n else T("%d تنبيه — اضغط «إصلاح كل المشاكل»") % n)
+        self.score_t.setText(T("كل شيء سليم ✓") if not n else T("%d تنبيه، اضغط «إصلاح كل المشاكل»") % n)
 
     def fix_all(self):
         if not self.need("dbsettings") or self._busy:
@@ -364,7 +364,7 @@ class HealthPage(Page):
         def bk():
             from .. import backup
             if not backup.auto_backup(self.repo, int(self.repo.num_setting("backup_keep", 10))):
-                raise RuntimeError("لا توجد كلمة سر للنسخ الاحتياطي — خذ نسخة من «النسخ الاحتياطي»")
+                raise RuntimeError("لا توجد كلمة سر للنسخ الاحتياطي، خذ نسخة من «النسخ الاحتياطي»")
 
         def done(out, err):
             self._busy = False; self.prog.hide(); self.b_fix.setEnabled(True)
@@ -379,15 +379,15 @@ class HealthPage(Page):
         if not self.need("dbsettings"):
             return
         d = QDialog(self); d.setWindowTitle(T("أرشفة البصمات القديمة")); v = QVBoxLayout(d)
-        v.addWidget(dialog_header("أرشفة البصمات القديمة", "download", "", "", "تخفّف القاعدة وتسرّعها — البصمات تُنقل لجدول أرشيف ولا تُحذف"))
+        v.addWidget(dialog_header("أرشفة البصمات القديمة", "download", "", "", "تخفّف القاعدة وتسرّعها: البصمات تُنقل لجدول أرشيف ولا تُحذف"))
         de = QDateEdit(QDate.currentDate().addYears(-2)); de.setCalendarPopup(True); de.setDisplayFormat("yyyy-MM-dd")
         f = rtl_form(QFormLayout()); f.addRow(T("أرشف البصمات الأقدم من"), de)
         # 100.51.0: الأرشفة التلقائية من الصيانة الليلية (مرة بالشهر)
         auto = QSpinBox(); auto.setRange(0, 120); auto.setSuffix(T(" شهر")); auto.setSpecialValueText(T("متوقفة"))
         auto.setValue(health.archive_months(lambda k, dd="": self.repo.setting(k, dd)))
         f.addRow(T("الأرشفة التلقائية: البصمات الأقدم من"), auto); v.addLayout(f)
-        hint = QLabel(T("الأرشفة بتنقل البصمات لجدول الأرشيف ولا تحذفها، والكشوف والتقارير القديمة بتقرأ من الأرشيف تلقائياً. "
-                        "الأرشفة التلقائية بتشتغل مرة بالشهر مع الصيانة الليلية (أقل حد 13 شهر).")); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
+        hint = QLabel(T("الأرشفة تنقل البصمات إلى جدول الأرشيف ولا تحذفها، والكشوف والتقارير القديمة تقرأ من الأرشيف تلقائياً. "
+                        "تعمل الأرشفة التلقائية مرة في الشهر مع الصيانة الليلية (الحد الأدنى 13 شهراً).")); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
         r = QHBoxLayout(); sv = QPushButton(T("حفظ الإعداد فقط")); ok = QPushButton(T("أرشفة الآن")); ok.setObjectName("primary"); no = QPushButton(T("إلغاء"))
         r.addStretch(); r.addWidget(no); r.addWidget(sv); r.addWidget(ok); v.addLayout(r)
         no.clicked.connect(d.reject); ok.clicked.connect(d.accept); sv.clicked.connect(lambda: d.done(2))
@@ -418,7 +418,7 @@ class HealthPage(Page):
         from .. import perf
         d = QDialog(self); d.setWindowTitle(T("العمليات البطيئة")); v = QVBoxLayout(d)
         v.addWidget(dialog_header("العمليات البطيئة", "list", "", "",
-                                  "كل عملية أبطأ من الحد بتنسجّل هون (بلا أي بيانات موظفين) — عشان نعرف بالضبط شو نسرّع"))
+                                  "تُسجَّل هنا كل عملية أبطأ من الحد (دون أي بيانات موظفين) لمعرفة ما يحتاج إلى تسريع بدقة"))
         hint = QLabel(T("الحد: %d ms على الشاشة، %d ms بالخلفية، %d ms لفتح صفحة. آخر 7 أيام على هذا الجهاز.")
                       % (perf.GUI_MS, perf.BG_MS, perf.PAGE_MS)); hint.setObjectName("hint"); hint.setWordWrap(True); v.addWidget(hint)
         t = QTableWidget(0, 6); t.setHorizontalHeaderLabels([T("المكان"), T("العملية"), T("المرات"), T("المتوسط ms"), T("الأقصى ms"), T("آخر مرة")])
@@ -436,7 +436,7 @@ class HealthPage(Page):
                 for c, x in enumerate(vals):
                     it = QTableWidgetItem(x); it.setToolTip(x); t.setItem(i, c, it)
             if not rows:
-                t.insertRow(0); it = QTableWidgetItem(T("ولا عملية بطيئة آخر 7 أيام ✔")); t.setItem(0, 0, it); t.setSpan(0, 0, 1, 6)
+                t.insertRow(0); it = QTableWidgetItem(T("ولا عملية بطيئة آخر 7 أيام ✓")); t.setItem(0, 0, it); t.setSpan(0, 0, 1, 6)
         fill(perf.summary(7, 50))
         r = QHBoxLayout()
         clr = QPushButton(T("مسح السجل")); cls = QPushButton(T("إغلاق")); cls.setObjectName("primary")
@@ -471,7 +471,7 @@ class SqlServerPage(Page):
     """كل شيء عن SQL Server بشكل واضح: الحالة، الخادم، النسخة، الحجم وحدّه، الاتصالات، الأجهزة المتصلة.
     الإدارة (عدد الاتصالات، المهلات، الصيانة، تغيير الخادم) مقفلة بكود المالك فقط."""
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "SQL Server — قاعدة البيانات", "الحالة والمعلومات الكاملة · الإدارة بكود المالك فقط")
+        super().__init__(repo, lc, "SQL Server: قاعدة البيانات", "الحالة والمعلومات الكاملة · الإدارة بكود المالك فقط")
         self.win = win
         top = QHBoxLayout()
         st, stv = _card(); st.setFixedWidth(280)
@@ -499,7 +499,7 @@ class SqlServerPage(Page):
         self.clients.verticalHeader().hide(); self.clients.setEditTriggers(QTableWidget.NoEditTriggers); self.clients.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.clients.setMinimumHeight(150); ccv.addWidget(self.clients); self.v.addWidget(cc)
         # ---- المالك
-        oc, ocv = _card("🔐 إدارة SQL Server — خاصة بالمالك", "لا يمكن تغيير إعدادات SQL Server إلا بكود يصدره المالك من «مدير التراخيص» لهذا الجهاز بالذات، وصالح 48 ساعة.")
+        oc, ocv = _card("إدارة SQL Server: خاصة بالمالك", "لا يمكن تغيير إعدادات SQL Server إلا بكود يصدره المالك من «مدير التراخيص» لهذا الجهاز بالذات، وصالح 48 ساعة.")
         try:
             from zkapp import license as lic
             self.mid = lic.machine_id()
@@ -551,17 +551,17 @@ class SqlServerPage(Page):
 
     def _show(self, info, err):
         if err or not info:
-            self.state.setText(T("✖ غير متصل")); self.state.setStyleSheet("font-size:20px;font-weight:900;color:#BE123C")
+            self.state.setText(T("غير متصل")); self.state.setStyleSheet("font-size:20px;font-weight:900;color:#BE123C")
             self.state_s.setText(str(err)[:200] if err else ""); return
         sql = self.repo.db.kind == "mssql"
-        self.state.setText(T("✔ متصل بـ SQL Server") if sql else T("✔ قاعدة مدمجة (SQLite)"))
+        self.state.setText(T("✓ متصل بـ SQL Server") if sql else T("✓ قاعدة مدمجة (SQLite)"))
         self.state.setStyleSheet("font-size:20px;font-weight:900;color:#047857")
         self.state_s.setText(T("الاتصال مشفّر ومجمّع (عدة اتصالات متوازية)") if sql else T("للشبكة والأجهزة الفرعية ثبّت SQL Server من «الشبكة والسيرفر»"))
         cfg, _ = self._conf()
         size, lim = info["size_mb"], info["limit_mb"]
         if lim:
             pct = size / lim; self.bar.setValue(int(pct * 1000)); self.bar.setFormat("%.0f%%" % (pct * 100))
-            self.bar_t.setText(T("%s MB من %s MB — حد نسخة Express") % ("{:,.0f}".format(size), "{:,.0f}".format(lim)))
+            self.bar_t.setText(T("%s MB من %s MB، حد نسخة Express") % ("{:,.0f}".format(size), "{:,.0f}".format(lim)))
             col = "#16A34A" if pct < .65 else ("#D97706" if pct < .85 else "#DC2626")
         else:
             self.bar.setValue(0); self.bar.setFormat("%.1f MB" % size); self.bar_t.setText(T("بلا حد للحجم")); col = "#16A34A"
@@ -578,7 +578,7 @@ class SqlServerPage(Page):
         self.clients.setRowCount(len(cl))
         for i, c in enumerate(cl):
             for j, v in enumerate((c.get("host"), {"main": "رئيسي", "branch": "فرعي"}.get(c.get("role"), c.get("role") or ""), c.get("usr"), c.get("version"),
-                                   "🟢 متصل الآن" if c.get("online") else "⚪ آخر ظهور %s" % str(c.get("last_seen") or "")[:16])):
+                                   "متصل الآن" if c.get("online") else "آخر ظهور %s" % str(c.get("last_seen") or "")[:16])):
                 self.clients.setItem(i, j, QTableWidgetItem(T(str(v or ""))))
 
     # ---- كود المالك
@@ -587,14 +587,14 @@ class SqlServerPage(Page):
         self.gate.setVisible(until is None); self.admin.setVisible(until is not None)
         if until:
             cfg, _ = self._conf()
-            self.until.setText(T("✔ الإدارة مفتوحة بكود المالك حتى نهاية %s") % until.isoformat())
+            self.until.setText(T("✓ الإدارة مفتوحة بكود المالك حتى نهاية %s") % until.isoformat())
             self.pool.setValue(int(cfg.get("pool") or 6)); self.qto.setValue(int(cfg.get("timeout") or 20))
 
     def req_tg(self):
         from zkapp import license as lic
         bot = lic.telegram_bot()
         if not bot:
-            return say(self, "لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد.", True, "تيليجرام")
+            return say(self, "لم يُضبط بوت تيليجرام في هذه النسخة، استعمل البريد.", True, "تيليجرام")
         QDesktopServices.openUrl(QUrl("https://t.me/%s?start=sql%s" % (bot, self.mid.replace("-", ""))))
 
     def req_mail(self):
@@ -619,7 +619,7 @@ class SqlServerPage(Page):
 
     def _owner(self):
         if owner_until(self.repo) is None:
-            self._gate(); say(self, "انتهت صلاحية كود المالك — اطلب كوداً جديداً.", True, "SQL Server"); return False
+            self._gate(); say(self, "انتهت صلاحية كود المالك: اطلب كوداً جديداً.", True, "SQL Server"); return False
         return True
 
     def save_admin(self):
@@ -636,7 +636,7 @@ class SqlServerPage(Page):
 
     def test(self):
         def done(ms, err):
-            say(self, ("الاتصال سليم — %.1f ms" % ms) if not err else "فشل الاتصال: %s" % err, bool(err), "اختبار الاتصال")
+            say(self, ("الاتصال سليم: %.1f ms" % ms) if not err else "فشل الاتصال: %s" % err, bool(err), "اختبار الاتصال")
         run_bg(self, lambda: health.latency_ms(self.repo.db, 5), done)
 
     def maint(self):
@@ -748,7 +748,7 @@ class PrefsPanel(QWidget):
 class AppearancePage(Page):
     """المظهر والألوان + التنبيهات كصفحة ظاهرة بقائمة «الإعدادات العامة» (كانت فقط داخل زر ⚙)."""
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "المظهر والألوان", "يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة — يتطبّق فوراً")
+        super().__init__(repo, lc, "المظهر والألوان", "يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة، يتطبّق فوراً")
         self.win = win
         self.v.addWidget(PrefsPanel(win, repo)); self.v.addWidget(AppearancePanel(win, repo)); self.v.addWidget(AlertsPanel(repo)); self.v.addStretch()
 
@@ -782,9 +782,9 @@ class OwnerCodeDialog(QDialog):
     (يُطلب عبر تيليجرام أو البريد، صالح 48 ساعة). نفس كود [ZK-SQL] الذي يصدره «مدير التراخيص»."""
     def __init__(self, parent=None, repo=None, purpose="تحويل هذا الجهاز إلى سيرفر SQL Server"):
         super().__init__(parent); self.repo, self.until = repo, None
-        self.setWindowTitle(T("كود المالك — SQL Server")); self.setMinimumWidth(520); self.setLayoutDirection(Qt.RightToLeft)
+        self.setWindowTitle(T("كود المالك: SQL Server")); self.setMinimumWidth(520); self.setLayoutDirection(Qt.RightToLeft)
         v = QVBoxLayout(self); v.setSpacing(8)
-        t = QLabel(T("🔐 هذه العملية تحتاج كود المالك")); t.setStyleSheet("font-size:18px;font-weight:900"); v.addWidget(t)
+        t = QLabel(T("هذه العملية تحتاج كود المالك")); t.setStyleSheet("font-size:18px;font-weight:900"); v.addWidget(t)
         s = QLabel(T("%s لا يتم إلا بكود يصدره مالك البرنامج لهذا الجهاز بالذات. اطلبه عبر تيليجرام أو البريد، ثم الصقه هنا. الكود صالح 48 ساعة.") % T(purpose))
         s.setWordWrap(True); s.setObjectName("hint"); v.addWidget(s)
         try:
@@ -795,8 +795,8 @@ class OwnerCodeDialog(QDialog):
         mr = QHBoxLayout(); ml = QLabel(T("رقم هذا الجهاز:") + "  <b dir='ltr'>%s</b>" % self.mid); ml.setTextInteractionFlags(Qt.TextSelectableByMouse)
         mr.addWidget(ml); cp = QPushButton(T("نسخ")); cp.clicked.connect(lambda: QApplication.clipboard().setText(self.mid)); mr.addWidget(cp); mr.addStretch(); v.addLayout(mr)
         rr = QHBoxLayout()
-        b1 = QPushButton(T("✈  طلب الكود عبر تيليجرام")); b1.clicked.connect(self.req_tg); rr.addWidget(b1)
-        b2 = QPushButton(T("✉  طلب الكود بالبريد")); b2.clicked.connect(self.req_mail); rr.addWidget(b2); rr.addStretch(); v.addLayout(rr)
+        b1 = QPushButton(T("طلب الكود عبر تيليجرام")); b1.clicked.connect(self.req_tg); rr.addWidget(b1)
+        b2 = QPushButton(T("طلب الكود بالبريد")); b2.clicked.connect(self.req_mail); rr.addWidget(b2); rr.addStretch(); v.addLayout(rr)
         self.code = QPlainTextEdit(); self.code.setPlaceholderText(T("الصق كود المالك [ZK-SQL] أو الرسالة كاملة هنا")); self.code.setFixedHeight(84); v.addWidget(self.code)
         self.msg = QLabel(""); self.msg.setStyleSheet("color:#B91C1C;font-weight:700"); self.msg.setWordWrap(True); v.addWidget(self.msg)
         br = QHBoxLayout(); br.addStretch()
@@ -813,7 +813,7 @@ class OwnerCodeDialog(QDialog):
         from zkapp import license as lic
         bot = lic.telegram_bot()
         if not bot:
-            self.msg.setText(T("لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد.")); return
+            self.msg.setText(T("لم يُضبط بوت تيليجرام في هذه النسخة، استعمل البريد.")); return
         QDesktopServices.openUrl(QUrl("https://t.me/%s?start=sql%s" % (bot, self.mid.replace("-", ""))))
 
     def req_mail(self):

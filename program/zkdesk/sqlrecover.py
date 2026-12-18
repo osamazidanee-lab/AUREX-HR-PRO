@@ -99,7 +99,7 @@ def heal(q, x, database, progress=None, sleep=time.sleep, wait_recovery=300):
         st, ua = state()
     ok = st in OK_STATES and (ua in (None, "MULTI_USER"))
     if not ok:
-        log.append("القاعدة ما زالت %s — تحتاج استرجاع آخر نسخة احتياطية سليمة (لم يُحذف أي شيء)" % st)
+        log.append("القاعدة ما زالت %s، تحتاج استرجاع آخر نسخة احتياطية سليمة (لم يُحذف أي شيء)" % st)
     return ok, log
 
 

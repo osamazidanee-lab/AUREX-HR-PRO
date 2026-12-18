@@ -100,7 +100,7 @@ def test_face_enroll_unknown_when_device_has_no_count(monkeypatch):
 
 def test_action_of_text_whole_words():
     from zkdesk import perms
-    assert perms.action_of_text("🛠 إصلاح وتسريع (بدون حذف بيانات)") is None
+    assert perms.action_of_text("إصلاح وتسريع (بدون حذف بيانات)") is None
     assert perms.action_of_text("تجديد العقد") is None and perms.action_of_text("Renew") is None
     assert perms.action_of_text("Address") is None and perms.action_of_text("Important") is None
     assert perms.action_of_text("حذف المحدد") == "delete" and perms.action_of_text("موظف جديد") == "add"
@@ -132,6 +132,6 @@ def test_remember_me_stores_new_password_after_forced_change():
 
 def test_new_strings_translated():
     from zkdesk.i18n import T
-    for s in ("ما في محتوى للحفظ", "الجهاز هذا ما بيدعم هاي الطريقة.", "رقم الكارت أرقام فقط.",
-              "اضغط على أيقونة الطريقة جنب الموظف بالجدول", "ما عندك صلاحية اعتماد السلف — اطلبها من المدير."):
+    for s in ("لا يوجد محتوى للحفظ", "هذا الجهاز لا يدعم هذه الطريقة.", "رقم الكارت أرقام فقط.",
+              "اضغط على أيقونة الطريقة جنب الموظف بالجدول", "ليس لديك صلاحية اعتماد السلف، اطلبها من مدير النظام."):
         assert T(s, "en") != s

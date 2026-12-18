@@ -114,9 +114,9 @@ def test_english_composite_translation(monkeypatch):
     assert i18n.tr("يُعرض 24 من 24 موظف") == "Showing 24 of 24 employees"
     assert i18n.tr("السبت 12 ديسمبر 2026") == "Saturday 12 December 2026"
     assert i18n.tr("⚠ فحص النظام · 2") == "⚠ System check · 2" and i18n.T("✚ فحص النظام") == "✚ System check"
-    assert i18n.T("%d تنبيه — اضغط «إصلاح كل المشاكل»") % 3 == "3 alerts — click «Fix all problems»"
+    assert i18n.T("%d تنبيه، اضغط «إصلاح كل المشاكل»") % 3 == "3 alerts, click «Fix all problems»"
     assert i18n.tr("الموجودون الآن — داخل الدوام حالياً") == "Present now — On duty right now"
-    assert i18n.tr("☀️ نهاري (يدوي)") == "☀️ Day (manual)" and i18n.tr("خريطة حضور كانون الأول 2026") == "Attendance map December 2026"
+    assert i18n.tr("نهاري (يدوي)") == "Day (manual)" and i18n.tr("خريطة حضور كانون الأول 2026") == "Attendance map December 2026"
     assert "Manager dashboard on the phone</b>" in i18n.tr("📊 <b>لوحة المدير على الجوال</b> — حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً.")
     assert i18n.tr("أحمد محمود") == "أحمد محمود" and i18n.tr("AUREX 100") == "AUREX 100"          # البيانات لا تُمس
     assert i18n.T("لوحة الدوام المباشرة") == "Live attendance board" and i18n.T("من %g ساعات") % 8 == "of 8 hours"

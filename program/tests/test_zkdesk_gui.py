@@ -90,7 +90,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.save_device(None, "المدخل", "10.0.0.5"); dev.refresh()  # refresh() يحدّد أول جهاز تلقائياً (dev.selected_id)
     dev.on_test(); dev.on_collect(); dev.on_pull(); dev.on_time()
     assert "SN123" in repo.devices()[0]["serial"] and len(repo.employees()) == 2
-    assert "✅" in dev.log_box.toPlainText() and "❌" not in dev.log_box.toPlainText(), dev.log_box.toPlainText()
+    assert "✓ " in dev.log_box.toPlainText() and "✗ " not in dev.log_box.toPlainText(), dev.log_box.toPlainText()
     rp = w.page("reports"); rp.refresh(); assert rp.t.rowCount() == 2
     rp.e.setCurrentIndex(1); assert rp.t.rowCount() >= 28 and rp.t.columnCount() == 10
     # الموارد البشرية

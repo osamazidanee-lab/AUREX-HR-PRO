@@ -421,7 +421,7 @@ class RowActions(QFrame):
         t = page.t; super().__init__(t.viewport()); self.page, self.t, self.row = page, t, -1
         self.setObjectName("rowact"); self.setProperty("royal_fixed", True); self.setStyleSheet(self.QSS)
         h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4); self.btns = {}
-        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("exp", "📄", "تصدير ملف الموظف الكامل — PDF · طباعة · صورة", page.on_export_file),
+        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("exp", "📄", "تصدير ملف الموظف الكامل: PDF · طباعة · صورة", page.on_export_file),
                                  ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
             b = QPushButton(ic); b.setObjectName("ra_" + key); b.setFixedSize(28, 28); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip))
             b.clicked.connect(lambda _=False, f=fn: self._go(f)); h.addWidget(b); self.btns[key] = b
@@ -472,7 +472,7 @@ class EmployeesPage(Page):
     WIDTHS = ((0, 70), (2, 104), (3, 150), (4, 150), (5, 130), (6, 110), (7, 128), (8, 112), (9, 92), (10, 148))
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وحذف الموظفين — الهاتف والهوية والأجور مشفّرة")
+        super().__init__(repo, lc, "الموظفون", "إضافة وتعديل وحذف الموظفين: الهاتف والهوية والأجور مشفّرة")
         self._head.hide(); self.v.setSpacing(12)
         self._status = "active"
         self._pal, self._pdev, self._pmeth, self._devs, self._devf = {}, {}, {}, [], None
@@ -514,8 +514,8 @@ class EmployeesPage(Page):
         t = QLabel(T("الموظفون")); t.setStyleSheet("color:#FFFFFF;font-size:21px;font-weight:900;background:transparent"); tv.addWidget(t)
         from .homecards import ElideLabel
         # 100.39.1: جملة قصيرة بتساع على 1366 (الطويلة كانت تطلع «كل بيانات فر…»)، والكاملة بالتلميح
-        s = ElideLabel("🔒 " + T("البيانات الحساسة مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
-        s.setToolTip(T("كل بيانات فريقك بمكان واحد — الهاتف والهوية والأجور مشفّرة"))
+        s = ElideLabel(T("البيانات الحساسة مشفّرة")); s.setStyleSheet("color:rgba(255,255,255,210);font-size:12px;font-weight:600;background:transparent")
+        s.setToolTip(T("كل بيانات فريقك بمكان واحد، الهاتف والهوية والأجور مشفّرة"))
         sf = QFont(s.font()); sf.setPixelSize(12); sf.setBold(True); s.setMinimumWidth(QFontMetrics(sf).horizontalAdvance(s.text()) + 8)
         tv.addWidget(s); h.addLayout(tv, 1)
         self.stat = [StatTile("الكل", "emp", "#FFFFFF", lambda: self._set_status("all")),
@@ -548,7 +548,7 @@ class EmployeesPage(Page):
         card.setStyleSheet("QFrame#emptools{background:#FFFFFF;border:1px solid #DBE4F5;border-radius:14px}")
         v = QVBoxLayout(card); v.setContentsMargins(10, 6, 10, 6); v.setSpacing(0)
         r1 = QHBoxLayout(); r1.setSpacing(6)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎  بحث…"))
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث…"))
         self.q.setToolTip(T("ابحث بالاسم، رقم الموظف، رقم البصمة، الهاتف أو المسمى"))
         self.q.setClearButtonEnabled(True); self.q.setFixedHeight(34); self.q.setFixedWidth(230)
         self.q.setStyleSheet("QLineEdit{background:#F8FAFC;border:1px solid #D5DEF5;border-radius:10px;padding:0 10px;font-size:13px}QLineEdit:focus{border:2px solid #C99A2E;background:#FFFFFF}")
@@ -622,7 +622,7 @@ class EmployeesPage(Page):
         if fp.get("_known"):
             n = fp.get(str(e["code"]))
             if n is not None:
-                return ("👆 %d %s" % (n, T("بصمات · على الجهاز"))) if n else ("✕ " + T("بلا بصمة"))
+                return ("👆 %d %s" % (n, T("بصمات · على الجهاز"))) if n else (T("بلا بصمة"))
         return self._pmeth.get(e["code"], "—")
 
     def _set_status(self, k):
@@ -659,7 +659,7 @@ class EmployeesPage(Page):
         self.t.setColumnHidden(7, not show_ph); self.t.setColumnHidden(self.COL_SALARY, not show_sal)
         data = [(e["code"], e["name"], str(e.get("device_uid") or "") or "—", self._verify_text(e), self._dn.get(e["dept_id"], ""), e["job_title"],
                  self._sn.get(e["shift_id"], ""), fieldperms.show(lv, "phone", e["phone"]) if show_ph else "",
-                 ("—" if not show_sal else fieldperms.show(lv, "base_salary", ("%.2f/س" % e["hourly_rate"]) if e["salary_type"] == "hourly" else ("%.2f/ش" % e["base_salary"]), "—")),
+                 ("—" if not show_sal else fieldperms.show(lv, "base_salary", (T("%s بالساعة") % "{:,.2f}".format(e["hourly_rate"] or 0)) if e["salary_type"] == "hourly" else (T("%s شهرياً") % "{:,.2f}".format(e["base_salary"] or 0)), "—")),
                  "● نشط" if e["active"] else "● معطّل", "") for e in self.rows]
         self.t.blockSignals(True)
         fill(self.t, data, [None] * len(self.rows))
@@ -703,13 +703,26 @@ class EmployeesPage(Page):
             f = QFont(self.t.font()); f.setBold(True); f.setPixelSize(15)
             fm = QFontMetrics(f); self._name_w = max([fm.horizontalAdvance(e["name"]) for e in self.rows] or [0]) + 74
         hf = QFont(self.t.horizontalHeader().font()); hf.setBold(True); hfm = QFontMetrics(hf)
-        ws = []
+        cols, mins = [], []
         for j, w in self.WIDTHS:                       # 100.39.1: العمود ما بيصغر عن عنوانه («Fingerprint no» كان ينقصّ بالإنجليزي)
             it = self.t.horizontalHeaderItem(j)
-            w = max(w, hfm.horizontalAdvance(it.text()) + 28) if it is not None else w
-            self.t.setColumnWidth(j, w); ws.append(w)
-        left = self.t.viewport().width() - sum(ws) - 2
-        self.t.setColumnWidth(1, max(240, getattr(self, "_name_w", 0), left))
+            m = hfm.horizontalAdvance(it.text()) + 28 if it is not None else 60
+            cols.append([j, max(w, m, 150 if j == self.COL_SALARY else 0)]); mins.append(w if j == self.WIDTHS[-1][0] else max(m, 64, 150 if j == self.COL_SALARY else 0))   # أزرار الإجراءات ما بتصغر   # «2,750.00 شهرياً» كاملة
+        need = max(200, getattr(self, "_name_w", 0))
+        over = sum(c[1] for c in cols) + need + 2 - self.t.viewport().width()
+        if over > 0:                                   # شاشة ضيقة (1366): نصغّر الأعمدة الواسعة لحد عنوانها بدل شريط تمرير أفقي وعمود مقصوص
+            for _ in range(4):
+                room = [(i, c[1] - mins[i]) for i, c in enumerate(cols) if c[1] > mins[i]]
+                tot = sum(r for _, r in room)
+                if over <= 0 or not tot:
+                    break
+                cut = min(over, tot)
+                for i, r in room:
+                    d = min(r, int(round(cut * r / tot)) + 1); cols[i][1] -= d; over -= d
+        for j, w in cols:
+            self.t.setColumnWidth(j, w)
+        left = self.t.viewport().width() - sum(c[1] for c in cols) - 2
+        self.t.setColumnWidth(1, max(need, left))
 
     def resizeEvent(self, e):
         super().resizeEvent(e); self._fit_name()
@@ -909,7 +922,7 @@ class EmployeesPage(Page):
             hmap = {h.strip(): k for k, h in EMP_XLSX_FIELDS}
             cols = [hmap.get(h) for h in headers]
             if "code" not in cols:
-                return "لم يُعثر على عمود «رقم الموظف» بالملف — تأكد أن الملف بنفس صيغة «تصدير كامل Excel»."
+                return "لم يُعثر على عمود «رقم الموظف» بالملف، تأكد أن الملف بنفس صيغة «تصدير كامل Excel»."
             dept_ids = {d["name_ar"]: d["id"] for d in repo.departments()}
             shift_ids = {s["name"]: s["id"] for s in repo.shifts()}
             neg = []
@@ -946,7 +959,7 @@ class EmployeesPage(Page):
             new = [(c, d) for c, d in parsed.items() if c not in have]
             skipped = []
             if new and not can_add:
-                skipped = [T("%s: ما عندك صلاحية إضافة موظفين") % c for c, _d in new]; new = []
+                skipped = [T("%s: ليس لديك صلاحية إضافة موظفين") % c for c, _d in new]; new = []
             elif new and max_emp:
                 room = max(0, max_emp - len(have))          # نفس عدّ زر الإضافة (كل الموظفين)
                 skipped = ["%s: بلغت حد الموظفين في ترخيصك (%d)" % (c, max_emp) for c, _d in new[room:]]; new = new[:room]

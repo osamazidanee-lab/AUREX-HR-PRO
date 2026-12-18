@@ -39,7 +39,7 @@ class _Session:
 
     def __init__(self, dev):
         if requests is None:
-            raise RuntimeError("مكتبة requests غير مثبتة — أضفها من requirements.txt")
+            raise RuntimeError("مكتبة requests غير مثبتة: أضفها من requirements.txt")
         self.dev = dev
         self.base = _base(dev)
         self.s = requests.Session()
@@ -301,11 +301,11 @@ def _text(resp):
 def _err(ex):
     code = getattr(getattr(ex, "response", None), "status_code", None)
     if code == 401:
-        return "اسم المستخدم أو كلمة مرور ISAPI غلط — صحّحهم من «تعديل الجهاز»."
+        return "اسم المستخدم أو كلمة مرور ISAPI غلط، صحّحهم من «تعديل الجهاز»."
     if code in (403, 404, 501) or "notSupport" in str(ex):
-        return "الموديل هاد ما بيدعم هالعملية من البرنامج — اعملها من لوحة الجهاز."
+        return "هذا الطراز لا يدعم هذه العملية من البرنامج، نفّذها من لوحة الجهاز."
     if "timed out" in str(ex).lower() or "timeout" in str(ex).lower():
-        return "ما وصل شي من الجهاز خلال المهلة — تأكد إن الموظف وقف عند الجهاز."
+        return "ما وصل شي من الجهاز خلال المهلة، تأكد إن الموظف وقف عند الجهاز."
     return str(ex) or "خطأ غير معروف"
 
 
@@ -377,7 +377,7 @@ def _enroll_face(c, code, wait, sleep=None):
             break
         sleep(1)
     if not url:
-        return {"ok": False, "msg": "ما انلقط وجه خلال المهلة — خلّي الموظف يوقف قدّام الكاميرا بإضاءة منيحة."}
+        return {"ok": False, "msg": "ما انلقط وجه خلال المهلة، خلّي الموظف يوقف قدّام الكاميرا بإضاءة منيحة."}
     j = _json(c.post("/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json",
                      {"faceLibType": "blackFD", "FDID": "1", "FPID": code, "faceURL": url}))
     st = j.get("statusCode")

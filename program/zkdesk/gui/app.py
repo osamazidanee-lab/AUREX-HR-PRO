@@ -189,7 +189,7 @@ class UnlockDialog(QDialog):
             # السر هو الخيار الأنسب لمعظم المستخدمين. تبقى اختيارية ويقدر أي مستخدم يلغي تفعيلها متى شاء.
             self.remember_pw.setChecked(True)
             v.addWidget(self.remember_pw)
-            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("authwarn")
+            hint = QLabel("أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("authwarn")
             v.addWidget(hint)
             if not first:
                 saved = vault.recall("dbpass")
@@ -199,12 +199,12 @@ class UnlockDialog(QDialog):
         auth_buttons(v, "فتح" if not first else "إنشاء", self.accept, self.reject)
         if not first:
             # 100.17.0: نسيان كلمة سر قاعدة البيانات ← كود استرجاع من المالك (تيليجرام/بريد)
-            fb = QPushButton(T("🔑 نسيت كلمة سر قاعدة البيانات؟")); fb.setFlat(True); fb.setCursor(Qt.PointingHandCursor)
+            fb = QPushButton(T("نسيت كلمة سر قاعدة البيانات؟")); fb.setFlat(True); fb.setCursor(Qt.PointingHandCursor)
             fb.setStyleSheet("QPushButton{color:#6D28D9;font-weight:800;border:none;background:transparent;padding:6px}QPushButton:hover{color:#4C1D95;text-decoration:underline}")
             fb.clicked.connect(lambda: self.done(3)); v.addWidget(fb, 0, Qt.AlignCenter)
         if first:
             # جهاز فرعي جديد: لا ينشئ قاعدة، بل يتصل بقاعدة الجهاز الرئيسي برمز الربط (10.12.0)
-            jb = QPushButton(T("🔗 ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
+            jb = QPushButton(T("ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
         self.pw.setFocus()
 
 
@@ -242,7 +242,7 @@ class ActivateDialog(QDialog):
         self.code = QPlainTextEdit(); self.code.setObjectName("actcode"); self.code.setFixedHeight(70); self.code.setPlaceholderText(T("الصق كود التفعيل أو الرسالة كاملة هنا")); v.addWidget(self.code)
         v.addSpacing(6)
         ok = QPushButton(T("تفعيل")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True); ok.clicked.connect(self.go); v.addWidget(ok)
-        pb = QPushButton("📋 " + T("لصق من الحافظة")); pb.setObjectName("logincancel"); pb.setCursor(Qt.PointingHandCursor); pb.clicked.connect(self.paste); v.addWidget(pb, 0, Qt.AlignHCenter)
+        pb = QPushButton(T("لصق من الحافظة")); pb.setObjectName("logincancel"); pb.setCursor(Qt.PointingHandCursor); pb.clicked.connect(self.paste); v.addWidget(pb, 0, Qt.AlignHCenter)
         v.addStretch(1)
         self.brand.setToolTip(T("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
 
@@ -292,7 +292,7 @@ class BackupPwDialog(QDialog):
 
     def go(self):
         if len(self.a.text()) < backup.MIN_PW or self.a.text() != self.b.text():     # 100.30.1 (R3): 8 أحرف للجديدة
-            return msg(self, "خطأ", "كلمتا السر غير متطابقتين أو أقل من %d أحرف" % backup.MIN_PW, True)
+            return msg(self, "خطأ", T("كلمتا السر غير متطابقتين أو أقل من %d أحرف") % backup.MIN_PW, True)
         self.accept()
 
     def reject(self):                       # لا يمكن تجاوزها
@@ -314,7 +314,7 @@ class LoginDialog(QDialog):
             company = ""
         self.setStyleSheet(loginfx.QSS)
         # 100.29.0 — شكل C المعتمد: دائرة فقط؛ الدخول العادي بلا عنوان (الشعار والحقول فقط)، والعنوان يظهر للقفل وإنشاء المدير
-        v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else ""),
+        v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("البرنامج مقفل") if lock_user else ""),
                                 T("أنشئ حساب المدير الأول لإدارة البرنامج") if first else (T("أدخل كلمة السر للمتابعة") if lock_user else ""),
                                 _oz_pixmap(), company, VERSION_TAG)
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
@@ -338,7 +338,7 @@ class LoginDialog(QDialog):
             su, sp = vault.recall("login_user"), vault.recall("login_pass")
             self.remember.setChecked(bool(su))
             v.addWidget(self.remember)
-            self.remember.setToolTip(T("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."))   # 100.29.0: تلميح بدل سطر داخل الدائرة
+            self.remember.setToolTip(T("أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."))   # 100.29.0: تلميح بدل سطر داخل الدائرة
             if su and (not lock_user or lock_user == su):
                 if not lock_user:
                     self.u.setText(su)
@@ -352,7 +352,7 @@ class LoginDialog(QDialog):
             fg = QPushButton(T("نسيت كلمة السر؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
             v.addWidget(fg, 0, Qt.AlignHCenter)
         v.addStretch(1)
-        self.brand.setToolTip("🛡  " + T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
+        self.brand.setToolTip(T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
         (self.u if not self.u.text() else self.p).setFocus()
 
     def forgot(self):
@@ -446,7 +446,7 @@ def _forced_change(self, r, u):
     from PySide6.QtWidgets import QLineEdit as _LE
     from zkapp import security
     d = QDialog(self); d.setWindowTitle(T("كلمة سر جديدة")); d.setMinimumWidth(420); v = QVBoxLayout(d)
-    t = QLabel("🔑 " + T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
+    t = QLabel(T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
     p1, p2 = _LE(), _LE()
     for w_, ph in ((p1, "كلمة السر الجديدة"), (p2, "تأكيد كلمة السر")):
         w_.setEchoMode(_LE.Password); w_.setPlaceholderText(T(ph)); v.addWidget(w_)
@@ -457,7 +457,7 @@ def _forced_change(self, r, u):
         a, b = p1.text(), p2.text()
         bad = security.strong_enough(a, u) if a else T("اكتب كلمة السر")
         if not bad and a != b:
-            bad = T("كلمة السر والتأكيد مش متطابقين")
+            bad = T("كلمة السر والتأكيد غير متطابقين")
         if bad:
             return err.setText(T(bad))
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(a), r["id"]))
@@ -492,7 +492,7 @@ class ExitDialog(QDialog):
         info.setStyleSheet("background:%s;border:1px solid %s;color:%s" % (("#F0FDF4", "#BBF7D0", "#166534") if ok else ("#FFFBEB", "#FDE68A", "#92400E")))
         v.addWidget(info)
         h = QHBoxLayout(); h.setSpacing(8)
-        for name, label, val in (("exitclose", "⏻  " + T("إغلاق"), "close"), ("exitlogout", "🚪  " + T("تسجيل خروج فقط"), "logout"), ("exitcancel", T("إلغاء"), "cancel")):
+        for name, label, val in (("exitclose", "⏻  " + T("إغلاق"), "close"), ("exitlogout", T("تسجيل خروج فقط"), "logout"), ("exitcancel", T("إلغاء"), "cancel")):
             b = QPushButton(label); b.setObjectName(name); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, c=val: self._pick(c)); h.addWidget(b, 1)
             if val == "cancel":
                 b.setDefault(True)
@@ -504,7 +504,7 @@ class ExitDialog(QDialog):
         if getattr(win, "automation_off", False):
             return True, T("خدمة AUREX تعمل في الخلفية على هذا الجهاز، والسحب التلقائي من أجهزة البصمة وتيليجرام مستمرة.")
         if getattr(win, "net_role", "single") == "branch":
-            return True, T("هذا جهاز فرعي — الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.")
+            return True, T("هذا جهاز فرعي: الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.")
         return False, T("بعد الإغلاق يتوقف السحب التلقائي من أجهزة البصمة على هذا الجهاز حتى تفتح البرنامج مرة أخرى (يُحفظ كل شيء).")
 
     def _pick(self, c):
@@ -569,8 +569,8 @@ SECTIONS = {
     "letters": ("الخطابات", "print", "#2563EB", "#DBEAFE", "employees.salary", "تعريف راتب وخبرة"),
     "schedule": ("جدول الدوام", "cal", "#2563EB", "#DBEAFE", "shifts", "أسبوع كامل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#2563EB", "devices", "سحب وإرسال"),
-    "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
-    "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام — بث مباشر بلا تسجيل (مدير النظام)"),
+    "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط: بلا ارتباط بالدوام"),
+    "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام: بث مباشر بلا تسجيل (مدير النظام)"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#2563EB", "reports", "تأخير وغياب"),
     "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
@@ -582,7 +582,7 @@ SECTIONS = {
     "paycost": ("تكلفة الرواتب", "chart", "#1D4ED8", "#C9A227", "payroll", "كل شهر وكل قسم ونسبة الإضافي"),
     "users": ("المستخدمون", "shield", "#2563EB", "#2563EB", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
-    "changes": ("سجل التعديلات", "edit", "#B45309", "#0B1F3A", "audit", "مين غيّر إيش، إمتى، ومن أي جهاز — قبل وبعد"),
+    "changes": ("سجل التعديلات", "edit", "#B45309", "#0B1F3A", "audit", "من غيّر ماذا ومتى ومن أي جهاز: قبل وبعد"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
@@ -599,13 +599,13 @@ SECTIONS = {
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
     "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
-    "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
+    "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها: الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
     "secsrv": ("حماية السيرفر وتشغيله", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
     "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
-    "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف"),
-    "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام — 4 طبقات حماية"),
+    "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف"),
+    "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام، 4 طبقات حماية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
     "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
     "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
@@ -928,7 +928,7 @@ class MainWindow(QMainWindow):
         # 100.12.0: زر فحص النظام (يتلوّن ويعرض عدد التنبيهات) وزر الإعدادات لكل النظام
         self.health_btn = design2.HdrButton("pulse", "#16A34A"); self.health_btn.setObjectName("healthbtn")
         self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
-        self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
+        self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات: كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
         self.gear_btn.clicked.connect(self.open_settings)
         # 100.33.0: جرس الإشعارات — بيضوي وعليه العدد لحد ما تشوفها، وصوت، وتذكير «بكرة مين إجازة»
         self.bell_btn = design2.HdrButton("bell", "#B8901F", T("الإشعارات")); self.bell_btn.setObjectName("bellbtn")
@@ -1154,7 +1154,7 @@ class MainWindow(QMainWindow):
         from .. import uiprefs
         from . import customizer
         if not uiprefs.can_any(self.repo, self.user):
-            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+            return pages.say(self, "لم يسمح لك المدير بتخصيص الواجهة، يمكنك طلب ذلك منه.", True, "تخصيص الواجهة")
         if self.cur != "home":
             self.open("home")
         customizer.open_panel(self)
@@ -1402,7 +1402,7 @@ class MainWindow(QMainWindow):
             return self._acct_lock("حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.",
                                    "قفل الجلسة: الحساب موقوف أو محذوف")
         if not own and self._acct_val(row, "pass_hash") != self._acct_val(base, "pass_hash"):
-            return self._acct_lock("كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.", "قفل الجلسة: كلمة السر تغيّرت")
+            return self._acct_lock("تغيّرت كلمة سر حسابك من جهاز آخر، سجّل الدخول بكلمة السر الجديدة للمتابعة.", "قفل الجلسة: كلمة السر تغيّرت")
         changed = any(self._acct_val(row, k) != self._acct_val(base, k) for k in self.ACCT_KEYS)
         self._acct_base = row
         if changed:
@@ -1475,7 +1475,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         if getattr(self, "foot_msg", None) is not None:
-            self.foot_msg.setText("ℹ " + T("صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)"))
+            self.foot_msg.setText("ℹ " + T("حدّث مدير النظام صلاحياتك (تظهر الأقسام الجديدة في القائمة بعد تسجيل دخول جديد)"))
 
     def _limit(self, user):
         """100.41.0: حد المبلغ بدون اعتماد — الحد الشخصي للمستخدم، وإلا «حد الاعتماد» العام من النظام المالي."""
@@ -1678,7 +1678,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtGui import QKeySequence, QShortcut
         from PySide6.QtWidgets import QMenu
         from . import design2
-        lk = design2.HdrButton("lock", "#B8901F", T("قفل الشاشة — يرجع بكلمة سرك") + "  (Ctrl+L)"); lk.clicked.connect(self.lock_now)
+        lk = design2.HdrButton("lock", "#B8901F", T("قفل الشاشة: يرجع بكلمة سرك") + "  (Ctrl+L)"); lk.clicked.connect(self.lock_now)
         pw = design2.HdrButton("power", "#DC2626", T("إغلاق البرنامج")); pw.setObjectName("hdrpower"); pw.clicked.connect(self._exit_program)
         name = self.user.get("full_name") or self.user.get("username", "")
         role = {"admin": "مدير النظام", "hr": "موارد بشرية", "accountant": "محاسب", "viewer": "مشاهد"}.get(self.user.get("role"), "مستخدم")
@@ -1688,10 +1688,10 @@ class MainWindow(QMainWindow):
         m = QMenu(av); m.setLayoutDirection(QApplication.instance().layoutDirection())
         head = m.addAction("👤  %s" % name); head.setEnabled(False)
         m.addSeparator()
-        m.addAction("⚙  " + T("الإعدادات"), self.open_settings)
+        m.addAction(T("الإعدادات"), self.open_settings)
         m.addSeparator()
-        m.addAction("🔒  " + T("قفل الشاشة") + "\tCtrl+L", self.lock_now)
-        m.addAction("🚪  " + T("تسجيل الخروج") + "\tCtrl+Q", self.logout)
+        m.addAction(T("قفل الشاشة") + "\tCtrl+L", self.lock_now)
+        m.addAction(T("تسجيل الخروج") + "\tCtrl+Q", self.logout)
         m.addSeparator()
         m.addAction("⏻  " + T("إغلاق البرنامج"), self._exit_program)
         av.setMenu(m)
@@ -1760,7 +1760,7 @@ class MainWindow(QMainWindow):
     def _link_lost(self):
         self._paint_net(False)
         if getattr(self, "foot_msg", None) is not None:
-            self.foot_msg.setText("⚠ " + T("الاتصال بالسيرفر منقطع — يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"))
+            self.foot_msg.setText(T("الاتصال بالسيرفر منقطع: يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"))
             QTimer.singleShot(20000, lambda: self.foot_msg.setText("") if not self.repo.db.__dict__.get("_down_until") else None)
 
     def lock_now(self):
@@ -2135,7 +2135,7 @@ class MainWindow(QMainWindow):
             if err:
                 return pages.say(self, "❌ %s" % err, True, "السحب")
             bad = [n for n, ok, _m in (res or []) if not ok]
-            self.foot_msg.setText(("⚠ " + T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
+            self.foot_msg.setText((T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
             self.data_changed()
         pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
 
@@ -2272,10 +2272,10 @@ class MainWindow(QMainWindow):
         from .. import homeboards, uiprefs
         from . import homeedit
         if not uiprefs.can_any(self.repo, self.user):
-            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+            return pages.say(self, "لم يسمح لك المدير بتخصيص الواجهة، يمكنك طلب ذلك منه.", True, "تخصيص الواجهة")
         b = homeboards.active(self.boards)
         if b.get("locked") and not uiprefs.is_admin(self.user):
-            return pages.say(self, "هذه اللوحة جهّزها المدير لدورك — للعرض فقط.", True, "تعديل الشاشة")
+            return pages.say(self, "هذه اللوحة جهّزها المدير لدورك، للعرض فقط.", True, "تعديل الشاشة")
         if getattr(self, "_customizer", None) is not None:
             self._customizer.cancel()
         if self.cur != "home":
@@ -2291,7 +2291,7 @@ class MainWindow(QMainWindow):
             return
         b = homeboards.add_board(self.boards, nm.strip(), preset)
         if b is None:
-            return pages.say(self, T("الحد %d لوحات — احذف لوحة أولاً.") % homeboards.MAX_BOARDS, True, "لوحة جديدة")
+            return pages.say(self, T("الحد %d لوحات، احذف لوحة أولاً.") % homeboards.MAX_BOARDS, True, "لوحة جديدة")
         self.boards["active"] = b["id"]; homeboards.save(self.repo, self.user, self.boards)
         self.boards = homeboards.load(self.repo, self.user); self.switch_board(b["id"])
         if preset == "blank":
@@ -2306,7 +2306,7 @@ class MainWindow(QMainWindow):
 
     def delete_board(self, bid):
         from .. import homeboards
-        if not pages.ask(self, T("حذف هذه اللوحة؟ (الرئيسية ما بتتأثر)")):
+        if not pages.ask(self, T("حذف هذه اللوحة؟ (لا تتأثر الرئيسية)")):
             return
         homeboards.remove_board(self.boards, bid); homeboards.save(self.repo, self.user, self.boards); self.refresh_boards(rebuild=True)
 
@@ -2315,17 +2315,17 @@ class MainWindow(QMainWindow):
         from .. import homeboards, uiprefs
         from .homeedit import role_choices
         if not uiprefs.is_admin(self.user):
-            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام فقط.", True, "صلاحيات")
         roles = role_choices(); names = [T(t) for _k, t in roles]
-        nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور اللي بتظهر له اللوحة (للعرض فقط):"), names, 0, False)
+        nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور الذي تظهر له اللوحة (للعرض فقط):"), names, 0, False)
         if ok and nm in names and homeboards.set_role_board(self.repo, roles[names.index(nm)][0], homeboards.board(self.boards, bid)):
             self.repo.audit(self.user.get("username", ""), "نشر لوحة رئيسية مقفلة للدور %s: %s" % (roles[names.index(nm)][0], (homeboards.board(self.boards, bid) or {}).get("name", "")))
-            pages.say(self, T("تم النشر — بتظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
+            pages.say(self, T("تم النشر: تظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
 
     def unpublish_board(self, bid):
         from .. import homeboards, uiprefs
         if not uiprefs.is_admin(self.user):
-            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام فقط.", True, "صلاحيات")
         b = homeboards.board(self.boards, bid)
         if b and b.get("locked"):
             homeboards.drop_role_board(self.repo, b.get("role"), b["name"])
@@ -2554,8 +2554,8 @@ class MainWindow(QMainWindow):
         elif self.net_role != "single" and ms is not None:
             txt += "  ·  %s ms" % (("%.0f" % ms) if ms >= 10 else ("%.1f" % ms))
         self.netb.set_look(fg=col); self.netb.setAccessibleName(txt.strip())    # 100.29.0: أيقونة ملوّنة بالحالة (النص بالتلميح)
-        tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن — افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع — يعيد الاتصال تلقائياً"}
-        self.netb.setToolTip(txt.strip() + "\n" + (T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال")))
+        tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن: افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع: يعيد الاتصال تلقائياً"}
+        self.netb.setToolTip(txt.strip() + "\n" + (T("الشبكة والسيرفر: ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر: دور هذا الجهاز وحالة الاتصال")))
 
     def _run_ui_call(self, fn):
         """100.37.1: QTimer.singleShot من خيط threading عادي (بلا حلقة أحداث Qt) ما كان يشتغل أبداً — فطلب استرجاع
@@ -2620,7 +2620,7 @@ class MainWindow(QMainWindow):
                         from .. import netdisc
                         new = netdisc.rediscover(CONN_FILE, self.repo.master_key)       # 100.19.0: السيرفر غيّر عنوانه
                         if new and self.repo.db.retarget(new):
-                            self.repo.audit("network", "السيرفر غيّر عنوانه — الاتصال التلقائي بالعنوان الجديد %s" % new)
+                            self.repo.audit("network", "السيرفر غيّر عنوانه: الاتصال التلقائي بالعنوان الجديد %s" % new)
                             ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
                 if ok:
                     self._net_fails = 0
@@ -2788,7 +2788,7 @@ class MainWindow(QMainWindow):
                 lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
                 self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
             from .. import events
-            events.push(self.repo, "server", "الصيانة الليلية تمت ✔", " · ".join(lines))
+            events.push(self.repo, "server", "الصيانة الليلية تمت ✓", " · ".join(lines))
             if (self.repo.setting("maint_tg", "1") or "1") == "1":
                 from .. import tgreport
                 c = tgreport.conf(self.repo)
@@ -3006,7 +3006,7 @@ def run_service(app):
         protect.record_incident("منع تشغيل الخدمة: %s" % why); return 1
     key = dbsettings.silent_unlock(DBKEY_FILE)
     if key is None:
-        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا — افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
+        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
         return 2
     db = None
     while db is None:
@@ -3074,7 +3074,7 @@ def start_db(app):
                 sv, err = sqlsrv.detect_server(want)
                 if sv and not owner_gate():
                     # 100.15.2: وجود SQL Server على الجهاز لا يكفي — بلا كود المالك يعمل كجهاز منفرد (قاعدة محلية)
-                    msg(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
+                    msg(None, "AUREX HR PRO", "لم يُدخل كود المالك: سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
                         "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.", False)
                     sv = None
                 if sv:
@@ -3181,7 +3181,7 @@ def main():
                 netpage.InstallDialog(None, migrate=False).exec()
             bgmode.set_autostart(True)
         else:
-            QMessageBox.information(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
+            QMessageBox.information(None, "AUREX HR PRO", "لم يُدخل كود المالك: سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
                                     "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.")
     if ns.endswith("branch") and not os.path.exists(CONN_FILE):
         jd = netpage.JoinDialog()

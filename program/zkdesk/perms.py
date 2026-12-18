@@ -309,17 +309,17 @@ def limits_error(actor, new_granted, extra=None):
         else:
             leak = [s] if (can_section(g, s) if s in SECTION_BASE else True) and act_ok(g, s, a) else []
         if leak:
-            return _T("حسابك ممنوع من «%s» — ما بتقدر تعطيها لغيرك. خلّيها ممنوعة عنده كمان.") % _T(dict(ACTIONS).get(a, a))
+            return _T("حسابك ممنوع من «%s»، فلا يمكنك منحها لغيرك. اتركها ممنوعة لديه أيضاً.") % _T(dict(ACTIONS).get(a, a))
     sa = scope(actor)
     if sa is not None:
         sn = scope({"dept_scope": ex.get("dept_scope", "")})
         if sn is None or not sn <= sa:
-            return "نطاق الأقسام لازم يكون ضمن أقسامك أنت بس (ما بتقدر تعطي «كل الأقسام» أو قسم مش إلك)"
+            return "يجب أن يكون نطاق الأقسام ضمن أقسامك فقط (لا يمكنك منح «كل الأقسام» أو قسم ليس ضمن صلاحيتك)"
     lim = float((actor or {}).get("max_amount") or 0)
     if lim > 0:
         nl = float(ex.get("max_amount") or 0)
         if nl <= 0 or nl > lim:
-            return _T("حد المبالغ لازم يكون %g أو أقل (حدّك أنت) — «بلا حد» لمدير النظام بس") % lim
+            return _T("يجب أن يكون حد المبالغ %g أو أقل (حدّك أنت)، و«بلا حد» لمدير النظام فقط") % lim
     ha = _hours_set((actor or {}).get("login_hours"))
     if ha is not None:
         hn = _hours_set(ex.get("login_hours"))
@@ -331,7 +331,7 @@ def limits_error(actor, new_granted, extra=None):
                                 "perms_x": ",".join(sorted(x for x in g if str(x).startswith("-"))), "field_perms": ex.get("field_perms", "")})
     wide = fieldperms.wider(actor, new_lv)
     if wide:
-        return _T("ما بتقدر تعطي حقول أوضح من حقولك أنت: %s") % _T("، ").join(_T(fieldperms.LABEL[k]) for k in wide[:5])
+        return _T("لا يمكنك منح صلاحية على حقول أوسع من صلاحيتك: %s") % _T("، ").join(_T(fieldperms.LABEL[k]) for k in wide[:5])
     return ""
 
 

@@ -76,7 +76,7 @@ def state(lc, now=None):
     doc = _doc(lc); s = serial(lc)
     st = cc.state(doc, s) if doc and s else "active"
     if st == "frozen":
-        return "frozen", "النسخة موقوفة مؤقتاً من المالك — تواصل مع الدعم. البصمات مستمرة بالتسجيل وبياناتك محفوظة."
+        return "frozen", "النسخة موقوفة مؤقتاً من المالك، تواصل مع الدعم. البصمات مستمرة بالتسجيل وبياناتك محفوظة."
     if st == "revoked":
         return "revoked", "أُلغي ترخيص هذه النسخة من المالك."
     if doc and doc.get("enforce") and str(_g(lc, "ctl_ever", "")) == "1":
@@ -86,7 +86,7 @@ def state(lc, now=None):
         if days > grace:
             return "locked_offline", "لم يتمكن البرنامج من التحقق من الترخيص منذ %d يوم. اتصل بالإنترنت ثم اضغط «إعادة التحقق»، أو أدخل كود تفعيل جديد." % int(days)
         if days > 1:
-            return "grace", "بلا إنترنت منذ %d يوم — متبقٍ %d من %d أيام السماح" % (int(days), max(0, grace - int(days)), grace)
+            return "grace", "بلا إنترنت منذ %d يوم، متبقٍ %d من %d أيام السماح" % (int(days), max(0, grace - int(days)), grace)
     return "active", ""
 
 

@@ -80,7 +80,7 @@ class ShiftsPage(Page):
             mins = (_m(s["end_t"]) - _m(s["start_t"])) % 1440 or 1440
             night = " · تعبر منتصف الليل" if _m(s["end_t"]) <= _m(s["start_t"]) else ""
             dur = ("%d ساعات" % (mins // 60)) if mins % 60 == 0 else ("%d:%02d ساعة" % (mins // 60, mins % 60))     # 100.32.0: بدل 0.133333
-            warn = "  ⚠ أقل من ساعة — تأكد من الوقت" if mins < 60 else ""
+            warn = "  أقل من ساعة: تأكد من الوقت" if mins < 60 else ""
             sub = QLabel("‎%s – %s‎ · %s%s%s" % (s["start_t"], s["end_t"], dur, night, warn))
             sub.setStyleSheet("font-size:12px;color:%s" % ("#B91C1C;font-weight:800" if warn else "#475569")); info.addWidget(sub)
             top.addLayout(info); top.addStretch()
@@ -110,7 +110,7 @@ class ShiftsPage(Page):
                 g.addWidget(lbl, k // 8, k % 8)
             card.body.addLayout(g); self.right.addWidget(card)
         if not self.repo.patterns():
-            e_ = uikit.panel(margins=(14, 12, 14, 12)); l_ = QLabel("لا توجد أنظمة تناوب بعد — اضغط «+ نظام تناوب»."); l_.setStyleSheet("color:#64748B"); e_.body.addWidget(l_); self.right.addWidget(e_)
+            e_ = uikit.panel(margins=(14, 12, 14, 12)); l_ = QLabel("لا توجد أنظمة تناوب بعد، اضغط «+ نظام تناوب»."); l_.setStyleSheet("color:#64748B"); e_.body.addWidget(l_); self.right.addWidget(e_)
         hol = uikit.panel("العطل الرسمية القادمة", margins=(14, 12, 14, 12)); hol.title.setStyleSheet("font-size:15px;font-weight:900;color:#3730A3")
         today = date.today().isoformat(); up = [h for h in self.repo.holidays() if str(h["day"]) >= today][:6]
         for h in up:
@@ -159,7 +159,7 @@ class ShiftsPage(Page):
                 parts.append(_T("%d موظف (%s%s)") % (len(emps), "، ".join(emps[:3]), "…" if len(emps) > 3 else ""))
             if pats:
                 parts.append(_T("نظام التناوب: %s") % "، ".join(pats[:3]))
-            return say(self, _T("ما بينفع تحذف الوردية «%s» لأنها مستعملة عند: %s.") % (s["name"], _T(" و ").join(parts)) + "\n" + _T("انقلهم لوردية تانية أولاً."), True)
+            return say(self, _T("لا يمكن حذف الوردية «%s» لأنها مستخدمة لدى: %s.") % (s["name"], _T(" و ").join(parts)) + "\n" + _T("انقلهم إلى وردية أخرى أولاً."), True)
         if ask(self, _T("حذف الوردية «%s»؟") % s["name"]):
             try:
                 self.repo.delete_shift(s["id"])

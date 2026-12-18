@@ -176,8 +176,8 @@ def make_finance(win, repo, changed):
     first = finrules._first_open(repo)
     rows_a = [FinRow("money", "العملة", "الرمز والاسم والكسر للتفقيط", _pair(w.cur, w.cur_name, w.cur_sub), "currency ₪ شيكل دينار", True),
               FinRow("building", "عملة ملف البنك", "عملة التحويلات بملف الرواتب للبنك", w.bank_cur, "bank"),
-              FinRow("bars", "التقريب", "للصافي — الفرق سطر بالقسيمة", w.rnd, "rounding"),
-              FinRow("cal", "بداية السنة المالية", "القسيمة السنوية بتمشي عليها", w.fy, "fiscal"),
+              FinRow("bars", "التقريب", "للصافي: الفرق سطر بالقسيمة", w.rnd, "rounding"),
+              FinRow("cal", "بداية السنة المالية", "تُطبَّق عليها القسيمة السنوية", w.fy, "fiscal"),
               FinRow("sync", "دورة الرواتب", "افتراضي الموظف الجديد", _pair(w.cycle, w.payday), "payroll cycle")]
     # ---- الضريبة والضمان
     w.ins = _dspin(s["ins_pct"], 0, 50, 2, " %", 0.25); w.tax = _dspin(s["tax_pct"], 0, 60, 2, " %", 0.25)
@@ -186,15 +186,15 @@ def make_finance(win, repo, changed):
     lockpill.setStyleSheet("border-radius:10px;padding:3px 12px;font-weight:900;font-size:12px;background:%s;color:%s" % (("rgba(34,197,94,40)", "#86EFAC") if _dark() else ("#DCFCE7", "#15803D")))
     rows_b = [FinRow("shield", "الضمان الاجتماعي", "حصة الموظف من الأساسي والبدلات", w.ins, "insurance social security"),
               FinRow("report", "ضريبة الدخل", "نسبة من الدخل بعد الضمان", w.tax, "tax"),
-              FinRow("lock", "قفل النسب للأشهر المقفلة", T("أي تغيير بيسري من %s، والأشهر قبله بنسبها") % first + (T(" · %d تغيير محفوظ") % nh if nh else ""), lockpill, "lock closed month")]
+              FinRow("lock", "قفل النسب للأشهر المقفلة", T("أي تغيير يسري من %s، والأشهر السابقة تبقى بنسبها") % first + (T(" · %d تغيير محفوظ") % nh if nh else ""), lockpill, "lock closed month")]
     # ---- الإضافي والخصومات
     w.otw = _dspin(s["ot_weekday_default"], 1, 10, 2, "", 0.25, 80); w.oth = _dspin(s["ot_holiday_default"], 1, 10, 2, "", 0.25, 80)
     w.ot_appr = Switch(s["ot_approval"])
     w.late_on = Switch(s["late_on"])
     w.late_mult = _combo([("× 1", 1.0), ("× 1.5", 1.5), ("× 2", 2.0)], s["late_mult"], 80)
     w.late_free = QSpinBox(); w.late_free.setRange(0, 600); w.late_free.setSuffix(T(" د سماح بالشهر")); w.late_free.setValue(s["late_free"]); w.late_free.setMinimumWidth(150)
-    rows_c = [FinRow("timer", "سعر ساعة الإضافي", "معامل الأيام العادية / العطل — للورديات والموظفين الجداد", _pair("عادي", w.otw, "عطلة", w.oth), "overtime rate", True),
-              FinRow("check", "الإضافي بده اعتماد", "ما بينحسب بالراتب إلا بعد موافقة المدير", w.ot_appr, "overtime approval"),
+    rows_c = [FinRow("timer", "سعر ساعة الإضافي", "معامل الأيام العادية / العطل، للورديات والموظفين الجداد", _pair("عادي", w.otw, "عطلة", w.oth), "overtime rate", True),
+              FinRow("check", "الإضافي بده اعتماد", "لا يُحتسب في الراتب إلا بعد موافقة المدير", w.ot_appr, "overtime approval"),
               FinRow("late", "خصم التأخير", "للموظف الشهري: دقائق التأخير بعد السماح × أجر الدقيقة × المعامل", _pair(w.late_on, w.late_mult, w.late_free), "late deduction", True)]
     # ---- السلف والدفع والاعتماد
     w.methods = _Chips([(k, t) for k, t in finrules.PAY_METHODS], s["pay_methods"].split(","))
@@ -202,18 +202,18 @@ def make_finance(win, repo, changed):
     w.appr = _dspin(s["approve_limit"], 0, 10 ** 8, 2, "", 50, 120); w.appr.setSpecialValueText(T("بلا حد"))
     w.cc = QPlainTextEdit(s["cost_centers"]); w.cc.hide()
     w.cc_btn = sc._ghost(""); w.cc_btn.clicked.connect(lambda: _edit_cc(w)); _cc_label(w)
-    rows_d = [FinRow("wallet", "طرق الدفع", "اللي بتظهر بملف الموظف", w.methods, "payment method bank cash cheque wallet", True),
+    rows_d = [FinRow("wallet", "طرق الدفع", "التي تظهر في ملف الموظف", w.methods, "payment method bank cash cheque wallet", True),
               FinRow("chart", "أقصى قسط للسلفة", "نسبة من راتب الموظف الشهري", w.loan_pct, "loan installment"),
-              FinRow("crown", "حدود الاعتماد", "أقصى مبلغ سلفة/مكافأة بدون اعتماد المدير (حد المستخدم الخاص بيغلب)", w.appr, "approval limit amount"),
-              FinRow("grid", "مراكز التكلفة", "توزيع الرواتب على الأقسام والفروع — بتظهر اقتراحات بملف الموظف", w.cc_btn, "cost center")]
+              FinRow("crown", "حدود الاعتماد", "أقصى مبلغ سلفة/مكافأة دون اعتماد المدير (الحد الخاص بالمستخدم له الأولوية)", w.appr, "approval limit amount"),
+              FinRow("grid", "مراكز التكلفة", "توزيع الرواتب على الأقسام والفروع، وتظهر الاقتراحات في ملف الموظف", w.cc_btn, "cost center")]
     g = QGridLayout(); g.setSpacing(14)
-    _box(w, g, "العملة والتقريب", "بتسري على كل الرواتب والتقارير", "money", rows_a, (0, 0))
+    _box(w, g, "العملة والتقريب", "تسري على كل الرواتب والتقارير", "money", rows_a, (0, 0))
     _box(w, g, "الضريبة والضمان", "نسب محفوظة لكل شهر", "report", rows_b, (0, 1))
     _box(w, g, "الإضافي والخصومات", "", "timer", rows_c, (1, 0))
     _box(w, g, "السلف والدفع والاعتماد", "", "wallet", rows_d, (1, 1))
     g.setColumnStretch(0, 1); g.setColumnStretch(1, 1); v.addLayout(g)
     if not w.can_edit:
-        no = QLabel(T("للعرض فقط — تعديل النظام المالي بده صلاحية «قواعد الرواتب».")); no.setStyleSheet("color:#B45309;font-weight:800;background:transparent"); v.addWidget(no)
+        no = QLabel(T("للعرض فقط: تعديل النظام المالي بده صلاحية «قواعد الرواتب».")); no.setStyleSheet("color:#B45309;font-weight:800;background:transparent"); v.addWidget(no)
     v.addStretch()
     ctl = (w.cur, w.cur_name, w.cur_sub, w.bank_cur, w.rnd, w.fy, w.cycle, w.payday, w.ins, w.tax, w.otw, w.oth, w.ot_appr, w.late_on, w.late_mult,
            w.late_free, w.methods, w.loan_pct, w.appr, w.cc_btn)
@@ -369,7 +369,7 @@ def make_reports(win, repo, changed):
     bottom = QVBoxLayout(); bottom.setSpacing(12); right.addLayout(bottom)
     # مين بيشوف
     w.roles = _Chips(replayout.roles(), [], fixed=("admin",), cols=4)
-    w.role_rows = [FinRow("users", "مين بيشوف هالتقرير", "بلا اختيار = كل اللي عنده صلاحية الصفحة. مدير النظام دايماً.", None, "who sees roles permission")]
+    w.role_rows = [FinRow("users", "من يطّلع على هذا التقرير", "دون اختيار = كل من لديه صلاحية الصفحة. ومدير النظام دائماً.", None, "who sees roles permission")]
     rb = sc._card("repwho"); rv = QVBoxLayout(rb); rv.setContentsMargins(18, 10, 18, 12); rv.addWidget(w.role_rows[0]); rv.addWidget(w.roles)
     bottom.addWidget(rb, 3)
     # إرسال تلقائي
@@ -378,18 +378,18 @@ def make_reports(win, repo, changed):
     w.s_time = _combo([("%02d:%02d" % (h, m), "%02d:%02d" % (h, m)) for h in range(24) for m in (0, 30)], "10:00", 96)
     w.s_day = QSpinBox(); w.s_day.setRange(1, 28); w.s_day.setPrefix(T("يوم "))
     w.s_wday = _combo([(d, i) for i, d in enumerate(("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد"))], 6, 100)
-    note = T("PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح — ما في مرسِل بريد بالبرنامج.")
+    note = T("PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح: لا يوجد مرسِل بريد في البرنامج.")
     w.send_row = FinRow("timer", "إرسال تلقائي", note, w.s_on, "schedule telegram pdf email auto send")
     sb = sc._card("repsend"); sv = QVBoxLayout(sb); sv.setContentsMargins(18, 10, 18, 12); sv.addWidget(w.send_row)
     w.s_line = _pair(w.s_freq, w.s_wday, w.s_day, w.s_time); sv.addWidget(w.s_line)
     w.s_test = sc._ghost("إرسال الآن للتجربة"); w.s_test.setMinimumHeight(32); sv.addWidget(w.s_test)
-    w.s_na = QLabel(T("هالتقرير ما بيدعم الإرسال التلقائي — المدعوم: الحضور الشهري، كشف الرواتب، السلف."))
+    w.s_na = QLabel(T("هذا التقرير لا يدعم الإرسال التلقائي. المدعوم: الحضور الشهري، كشف الرواتب، السلف."))
     w.s_na.setWordWrap(True); w.s_na.setStyleSheet("color:%s;font-weight:700;background:transparent" % sc._muted()); sv.addWidget(w.s_na)
     bottom.addWidget(sb, 2)
     w._secs = []
     w._quiet = False
     if not w.can_edit:
-        no = QLabel(T("للعرض فقط — تعديل إعدادات التقارير لمدير النظام.")); no.setStyleSheet("color:#B45309;font-weight:800;background:transparent"); right.addWidget(no)
+        no = QLabel(T("للعرض فقط: تعديل إعدادات التقارير لمدير النظام.")); no.setStyleSheet("color:#B45309;font-weight:800;background:transparent"); right.addWidget(no)
         for x in (w.total, w.roles, w.s_on, w.s_freq, w.s_time, w.s_day, w.s_wday, w.s_test):
             x.setEnabled(False)
 

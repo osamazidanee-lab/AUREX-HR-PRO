@@ -61,7 +61,7 @@ def test_more_brands_and_templates():
 def test_validation_ip_with_port_and_onvif_without_link():
     from zkdesk import cameras as C
     r = _repo()
-    with pytest.raises(ValueError, match="بلا منفذ"):
+    with pytest.raises(ValueError, match="دون المنفذ"):
         C.save(r, ADMIN, {"name": "x", "ip": "192.168.1.5:8000"}, "p")
     with pytest.raises(ValueError, match="فحص الاتصال"):
         C.save(r, ADMIN, {"name": "x", "ip": "192.168.1.5", "brand": "onvif"}, "p")
@@ -306,6 +306,6 @@ def test_nightly_maintenance_event_in_english():
     from zkdesk import i18n
     for s in ("الصيانة الليلية: الفهارس الناقصة: أُنشئ 0 · الإحصائيات: محدّثة · سجل جودة الشبكة: حُذفت قياسات أقدم من 30 يوم (0) · المدة: 1 ثانية",
               "الصيانة الليلية: إعدادات الحماية والسرعة: 4 · ترتيب الفهارس: 2 · الإحصائيات: تعذّر · فحص السلامة الكامل: سليم ✔",
-              "الصيانة الليلية تمت ✔"):
+              "الصيانة الليلية تمت ✓"):
         en = i18n.T(s, "en")
         assert not re.search(r"[؀-ۿ]", en), en

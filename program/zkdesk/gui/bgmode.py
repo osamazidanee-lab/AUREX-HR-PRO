@@ -148,9 +148,9 @@ class Tray:
         from PySide6.QtGui import QAction
         self.win, self.shown_tip = win, False
         self.tray = QSystemTrayIcon(icon, win)
-        self.tray.setToolTip("AUREX HR PRO — السيرفر يعمل بالخلفية")
+        self.tray.setToolTip("AUREX HR PRO: السيرفر يعمل بالخلفية")
         m = QMenu()
-        a_open = QAction("🔓  فتح AUREX HR PRO", m); a_open.triggered.connect(win.show_from_tray); m.addAction(a_open)
+        a_open = QAction("فتح AUREX HR PRO", m); a_open.triggered.connect(win.show_from_tray); m.addAction(a_open)
         self.a_state = QAction("● السيرفر شغّال", m); self.a_state.setEnabled(False); m.addAction(self.a_state)
         m.addSeparator()
         a_quit = QAction("⏻  خروج نهائي (إيقاف السيرفر)", m); a_quit.triggered.connect(win.quit_for_real); m.addAction(a_quit)

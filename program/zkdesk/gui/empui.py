@@ -217,6 +217,6 @@ def header(title, sub, ic="emp"):
     tl = QVBoxLayout(); tl.setSpacing(0)
     t = QLabel(_T(title)); t.setObjectName("hdrtitle"); tl.addWidget(t)
     s = QLabel(sub); s.setObjectName("hdrsub"); tl.addWidget(s); h.addLayout(tl); h.addStretch()
-    b = QLabel("🔒 " + _T("البيانات الحساسة مشفّرة داخل قاعدة البيانات")); b.setObjectName("hdrbadge"); h.addWidget(b)
+    b = QLabel(_T("البيانات الحساسة مشفّرة داخل قاعدة البيانات")); b.setObjectName("hdrbadge"); h.addWidget(b)
     f.title_lbl, f.sub_lbl = t, s
     return f

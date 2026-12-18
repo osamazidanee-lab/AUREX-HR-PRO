@@ -127,7 +127,7 @@ def print_pdf(parent, path):
         return False
     name = pr.printerName()
     if any(b in name.lower() for b in BAD_PRINTERS):
-        pages.say(parent, T("الطابعة المختارة «%s» مش طابعة حقيقية — بتحفظ ملف بدل ما تطبع. اختار طابعتك من القائمة.") % name)
+        pages.say(parent, T("الطابعة المختارة «%s» ليست طابعة فعلية، فهي تحفظ ملفاً بدل الطباعة. اختر طابعتك من القائمة.") % name)
     else:
         QSettings("AUREX", "HRPRO").setValue("print/printer", name)
     imgs = pdf_pages(path, 2000)
@@ -181,12 +181,12 @@ class PreviewDialog(QDialog):
                           "QPushButton#pri{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none}"
                           "QPushButton#close{background:#B91C1C;color:#FFFFFF;border:none}")
         h = QHBoxLayout(top); h.setContentsMargins(16, 10, 16, 10); h.setSpacing(8)
-        tv = QVBoxLayout(); tv.setSpacing(0); tv.addWidget(QLabel("👁  " + T("معاينة قبل الطباعة")))
+        tv = QVBoxLayout(); tv.setSpacing(0); tv.addWidget(QLabel(T("معاينة قبل الطباعة")))
         sub = QLabel("%s · %s" % (self.title, T("%d صفحة") % len(self.imgs))); sub.setObjectName("sub"); tv.addWidget(sub); h.addLayout(tv); h.addStretch()
         self.zl = QLabel("100%"); self.zl.setStyleSheet("color:#FFFFFF;font-size:13px")
         acts = [("−", lambda: self.set_zoom(-.15), ""), (None, None, None), ("+", lambda: self.set_zoom(.15), ""),
-                ("⤢  " + T("ملء العرض"), self.fit_width, ""), ("🖨  " + T("طباعة"), self.do_print, "pri"), ("📄  PDF", self.do_pdf, ""),
-                ("🖼  " + T("صورة"), self.do_img, ""), ("📊  Excel", self.do_xlsx, ""), ("✕  " + T("إغلاق"), self.accept, "close")]
+                ("⤢  " + T("ملء العرض"), self.fit_width, ""), (T("طباعة"), self.do_print, "pri"), ("📄  PDF", self.do_pdf, ""),
+                (T("صورة"), self.do_img, ""), ("📊  Excel", self.do_xlsx, ""), (T("إغلاق"), self.accept, "close")]
         for text, fn, nm in acts:
             if text is None:
                 h.addWidget(self.zl); continue
@@ -194,7 +194,7 @@ class PreviewDialog(QDialog):
             if nm:
                 b.setObjectName(nm)
             if text == "📊  Excel" and not (bar and (bar.src.get("xlsx") or bar.src.get("gen"))):
-                b.setEnabled(False); b.setToolTip(T("هذا التقرير ما إله ملف Excel"))
+                b.setEnabled(False); b.setToolTip(T("هذا التقرير ليس له ملف Excel"))
             h.addWidget(b)
         v.addWidget(top)
         body = QHBoxLayout(); body.setContentsMargins(0, 0, 0, 0); body.setSpacing(0); v.addLayout(body, 1)
@@ -223,10 +223,10 @@ class PreviewDialog(QDialog):
                         "QPushButton[seg=\"1\"]{background:#FFFFFF;border:1.5px solid #D6DDEB;border-radius:11px;padding:8px;font-weight:900;color:#334155}"
                         "QPushButton[seg=\"1\"]:checked{background:#0B1430;color:#F3D98B;border-color:#0B1430}")
         v = QVBoxLayout(w); v.setContentsMargins(16, 16, 16, 16); v.setSpacing(10)
-        t = QLabel("⚙️  " + T("إعدادات الطباعة")); t.setStyleSheet("color:#8A6A1E;font-size:15px;font-weight:900"); v.addWidget(t)
+        t = QLabel(T("إعدادات الطباعة")); t.setStyleSheet("color:#8A6A1E;font-size:15px;font-weight:900"); v.addWidget(t)
         v.addWidget(QLabel(T("الطابعة")))
         self.printer = QComboBox(); names = [i.printerName() for i in QPrinterInfo.availablePrinters()]
-        self.printer.addItems(names or [T("(ما في طابعة)")])
+        self.printer.addItems(names or [T("(لا توجد طابعة)")])
         pr = QPrinter(); want = pick_printer(pr)
         if want in names:
             self.printer.setCurrentText(want)
@@ -256,7 +256,7 @@ class PreviewDialog(QDialog):
             sp.valueChanged.connect(lambda *_: self._count())
         self.g_col = seg("الألوان", (("color", "ملوّن"), ("gray", "أبيض وأسود")), "color")
         self.g_col.buttonToggled.connect(lambda *_: self.render())
-        tip = QLabel("💡 " + T("أي تغيير هون بيبان على الورقة قبل ما تطبع")); tip.setWordWrap(True)
+        tip = QLabel(T("أي تغيير هنا يظهر على الورقة قبل الطباعة")); tip.setWordWrap(True)
         tip.setStyleSheet("background:#F1F4FA;color:#64748B;border-radius:12px;padding:10px;font-weight:700;font-size:12px"); v.addStretch(); v.addWidget(tip)
         self.go_btn = QPushButton(); self.go_btn.setMinimumHeight(50); self.go_btn.setCursor(Qt.PointingHandCursor)
         self.go_btn.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none;border-radius:14px;font-size:16px;font-weight:900}")
@@ -266,9 +266,9 @@ class PreviewDialog(QDialog):
     def _pr_state(self, *_):
         n = self.printer.currentText().lower()
         if not n or n.startswith("("):
-            self.pr_state.setText("● " + T("ما في طابعة متصلة")); self.pr_state.setStyleSheet("color:#B91C1C;font-size:12px;font-weight:800")
+            self.pr_state.setText("● " + T("لا توجد طابعة متصلة")); self.pr_state.setStyleSheet("color:#B91C1C;font-size:12px;font-weight:800")
         elif any(b in n for b in BAD_PRINTERS):
-            self.pr_state.setText("⚠ " + T("هاي مش طابعة حقيقية — بتحفظ ملف")); self.pr_state.setStyleSheet("color:#B45309;font-size:12px;font-weight:800")
+            self.pr_state.setText(T("هذه ليست طابعة فعلية: تحفظ ملفاً")); self.pr_state.setStyleSheet("color:#B45309;font-size:12px;font-weight:800")
         else:
             self.pr_state.setText("● " + T("جاهزة")); self.pr_state.setStyleSheet("color:#16A34A;font-size:12px;font-weight:800")
 
@@ -284,7 +284,7 @@ class PreviewDialog(QDialog):
     def _count(self):
         if hasattr(self, "go_btn"):
             n = len(self._pages()) * self.copies.value()
-            self.go_btn.setText("🖨  " + T("اطبع الآن (%d صفحة)") % n)
+            self.go_btn.setText(T("اطبع الآن (%d صفحة)") % n)
 
     def _thumbs(self):
         from PySide6.QtWidgets import QFrame
@@ -306,7 +306,7 @@ class PreviewDialog(QDialog):
 
     def render(self):
         if not self.imgs:
-            self.host.setText(T("ما في محتوى للعرض")); self.page_lbl.setText("0 / 0"); return
+            self.host.setText(T("لا يوجد محتوى للعرض")); self.page_lbl.setText("0 / 0"); return
         img = self.imgs[self.cur]
         if getattr(self, "g_col", None) is not None and self.g_col.checkedButton().property("key") == "gray":
             img = img.convertToFormat(QImage.Format_Grayscale8)
@@ -341,7 +341,7 @@ class PreviewDialog(QDialog):
         from . import pages
         name = self.printer.currentText()
         if not name or name.startswith("("):
-            return pages.say(self, "ما في طابعة متصلة بالجهاز.", True)
+            return pages.say(self, "لا توجد طابعة متصلة بالجهاز.", True)
         pr = QPrinter(QPrinter.HighResolution); pr.setPrinterName(name); pr.setCopyCount(self.copies.value())
         pr.setPageOrientation(QPageLayout.Landscape if self.g_or.checkedButton().property("key") == "land" else QPageLayout.Portrait)
         pr.setPageSize(QPageSize({"A3": QPageSize.A3, "Letter": QPageSize.Letter}.get(self.paper.currentText(), QPageSize.A4)))
@@ -391,8 +391,8 @@ class ImageViewer(QDialog):
         sz = QLabel("%d×%d" % (self.img.width(), self.img.height())); sz.setObjectName("sz"); h.addWidget(sz); h.addStretch()
         self.zl = QLabel(); self.zl.setStyleSheet("color:#FFFFFF")
         for text, fn, nm in (("−", lambda: self.set_zoom(-.15), ""), (None, None, None), ("+", lambda: self.set_zoom(.15), ""),
-                             ("📋  " + T("نسخ"), self.copy, ""), ("🖨  " + T("طباعة"), self.print_, ""),
-                             ("💾  " + T("حفظ الصورة"), self.save, "pri"), ("✕", self.accept, "close")):
+                             (T("نسخ"), self.copy, ""), (T("طباعة"), self.print_, ""),
+                             (T("حفظ الصورة"), self.save, "pri"), ("✕", self.accept, "close")):
             if text is None:
                 h.addWidget(self.zl); continue
             b = QPushButton(text); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(fn)
@@ -417,7 +417,7 @@ class ImageViewer(QDialog):
 
     def render(self):
         if self.img.isNull():
-            self.lab.setText(T("ما في محتوى للعرض")); return
+            self.lab.setText(T("لا يوجد محتوى للعرض")); return
         self.lab.setPixmap(QPixmap.fromImage(self.img).scaledToWidth(max(100, int(self.img.width() * self.zoom)), Qt.SmoothTransformation))
         self.zl.setText("%d%%" % round(self.zoom * 100))
 
@@ -427,7 +427,7 @@ class ImageViewer(QDialog):
     def copy(self):
         from PySide6.QtWidgets import QApplication
         from . import pages
-        QApplication.clipboard().setImage(self.img); pages.say(self, "انسخت الصورة — الصقها بأي مكان (واتساب، إيميل، وورد).")
+        QApplication.clipboard().setImage(self.img); pages.say(self, "انسخت الصورة: الصقها بأي مكان (واتساب، إيميل، وورد).")
 
     def save(self):
         save_image(self, self.imgs)
@@ -454,7 +454,7 @@ def save_image(parent, imgs):
     from . import pages
     img = stitch(imgs)
     if img.isNull():
-        return pages.say(parent, "ما في محتوى للحفظ", True)
+        return pages.say(parent, "لا يوجد محتوى للحفظ", True)
     path, _ = QFileDialog.getSaveFileName(parent, T("حفظ صورة"), "report.png", "PNG (*.png);;JPEG (*.jpg)")
     if path:
         path = path if path.lower().endswith((".png", ".jpg", ".jpeg")) else path + ".png"
@@ -511,7 +511,7 @@ class ExportCtl:
         if not pdf:
             if key == "print" and self.src.get("print") is not None:
                 return self.src["print"].click()
-            return pages.say(w, "ما في بيانات بهذا التقرير الآن، أو التقرير ما بيدعم هاي الطريقة.", True)
+            return pages.say(w, "لا توجد بيانات في هذا التقرير الآن، أو أن التقرير لا يدعم هذه الطريقة.", True)
         try:
             if key == "view":
                 if pages.SYNC:
@@ -555,8 +555,8 @@ def make_bar(src, title="", like=None):
     ctl = ExportCtl(b, src, title); b._eb = ctl
     m = QMenu(b); m.setLayoutDirection(Qt.RightToLeft if T("طباعة") == "طباعة" else Qt.LeftToRight)
     has_pdf = bool(src.get("pdf") or src.get("gen") or src.get("xlsx") or src.get("print")); has_x = bool(src.get("xlsx") or src.get("gen"))
-    for label, key, ok in (("👁  " + T("معاينة قبل الطباعة"), "view", has_pdf), ("🖨  " + T("طباعة"), "print", has_pdf or src.get("print") is not None),
-                           (None, None, True), ("📄  " + T("حفظ PDF"), "pdf", has_pdf), ("📊  Excel", "xlsx", has_x), ("🖼  " + T("فتح كصورة"), "img", has_pdf)):
+    for label, key, ok in ((T("معاينة قبل الطباعة"), "view", has_pdf), (T("طباعة"), "print", has_pdf or src.get("print") is not None),
+                           (None, None, True), (T("حفظ PDF"), "pdf", has_pdf), ("📊  Excel", "xlsx", has_x), (T("فتح كصورة"), "img", has_pdf)):
         if label is None:
             m.addSeparator(); continue
         a = m.addAction(label, lambda k=key: ctl.run(k)); a.setEnabled(bool(ok))
@@ -577,8 +577,8 @@ def make_split(src, title="", like=None):
             "pdf": "QPushButton{background:#FEF2F2;color:#B91C1C;border:1.5px solid #FECACA}",
             "img": "QPushButton{background:#EFF6FF;color:#1D4ED8;border:1.5px solid #BFDBFE}",
             "xlsx": "QPushButton{background:#F0FDF4;color:#166534;border:1.5px solid #BBF7D0}"}
-    for key, label, ok in (("view", "👁  " + T("معاينة قبل الطباعة"), has_pdf), ("print", "🖨  " + T("طباعة"), has_pdf or src.get("print") is not None),
-                           ("pdf", "📄  PDF", has_pdf), ("img", "🖼  " + T("فتح كصورة"), has_pdf), ("xlsx", "📊  Excel", has_x)):
+    for key, label, ok in (("view", T("معاينة قبل الطباعة"), has_pdf), ("print", T("طباعة"), has_pdf or src.get("print") is not None),
+                           ("pdf", "📄  PDF", has_pdf), ("img", T("فتح كصورة"), has_pdf), ("xlsx", "📊  Excel", has_x)):
         b = QPushButton(label); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(40); b.setProperty("royal_fixed", True); b.setProperty("perm", "export")
         b.setStyleSheet(look[key].replace("}", ";border-radius:12px;padding:0 14px;font-weight:900}", 1)); b.setEnabled(bool(ok))
         b.clicked.connect(lambda _=False, k=key: ctl.run(k)); h.addWidget(b)
