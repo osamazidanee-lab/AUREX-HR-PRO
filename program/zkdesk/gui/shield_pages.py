@@ -21,7 +21,7 @@ NAVY, GOLD, GOLD2, IVORY = "#0B1530", "#C9A24A", "#E3C77F", "#FFFBF0"
 KIND_ICON = {"sig": "✍️", "replay": "🔁", "unsigned": "✉️", "pair": "🔢", "vcode": "🔑", "pin": "🔑", "app": "📵", "login": "🔒", "qr": "🔳",
              "flood": "🌊", "trap": "🪤", "scan": "📡", "manual": "⛔", "other": "⚠️", "port": "🚪", "unban": "🔓", "expire": "⌛", "link": "🔗",
              "policy": "🧱", "access": "🌐"}
-FILTERS = [("all", "الكل"), ("ban", "⛔ الحظر"), ("try", "⚠️ المحاولات"), ("port", "🚪 البورتات"), ("link", "🔗 التفعيل والربط"), ("policy", "🧱 جدار الأجهزة")]
+FILTERS = [("all", "الكل"), ("ban", "الحظر"), ("try", "المحاولات"), ("port", "البورتات"), ("link", "التفعيل والربط"), ("policy", "جدار الأجهزة")]
 
 
 # ------------------------------------------------------------------ أدوات مشتركة
@@ -75,7 +75,7 @@ class CodeBox(QFrame):
 
 def arrow():
     """سهم «الطريق» بين الطبقات: لليسار بالعربي ولليمين بالإنجليزي (الاتجاه ينقلب مع الواجهة)."""
-    return "➡" if get_lang() == "en" else "⬅"
+    return "→" if get_lang() == "en" else "←"
 
 
 def chip(text, fg="#1F7A55", bg="#E3F4EC"):
@@ -197,11 +197,11 @@ class _Base(Page):
 # ================================================================== جدار الحماية
 class ShieldPage(_Base):
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "جدار الحماية", "الفتح والإغلاق والحظر والسجل — من داخل البرنامج")
+        super().__init__(repo, lc, "جدار الحماية", "الفتح والإغلاق والحظر والسجل: من داخل البرنامج")
         self.win = win; self._head.hide(); self.v.setSpacing(10)
-        self.v.addWidget(glassui.banner("🛡 جدار حماية AUREX", "كل الفتح والإغلاق على جدار الحماية يتم من هنا — أي محاولة اختراق تُسجَّل مع سببها، ويُحظر العنوان بعد 3 محاولات", "shield"))
+        self.v.addWidget(glassui.banner("جدار حماية AUREX", "كل الفتح والإغلاق على جدار الحماية يتم من هنا، أي محاولة اختراق تُسجَّل مع سببها، ويُحظر العنوان بعد 3 محاولات", "shield"))
         tabs = QHBoxLayout(); self.tabbtn = []; grp = QButtonGroup(self)
-        for i, t in enumerate(("👁  نظرة عامة", "⚙️  الإعدادات المتقدمة", "📋  السجل والحظر", "🧱  جدار الأجهزة")):
+        for i, t in enumerate(("نظرة عامة", "الإعدادات المتقدمة", "السجل والحظر", "جدار الأجهزة")):
             b = QPushButton(T(t)); b.setCheckable(True); b.setObjectName("seg"); b.setMinimumHeight(40); grp.addButton(b)
             b.setStyleSheet("QPushButton{background:#fff;border:1px solid #E3D3A6;border-radius:12px;padding:6px 18px;font-weight:800;font-size:13.5px;color:%s}"
                             "QPushButton:checked{background:qlineargradient(x1:0,y1:0,x2:0,y2:1,stop:0 #F2DC9C,stop:1 %s);color:%s;border:none}" % (NAVY, GOLD, NAVY))
@@ -226,16 +226,16 @@ class ShieldPage(_Base):
         for w in (self.k_try, self.k_ban, self.k_port, self.k_dev):
             kr.addWidget(w, 1)
         top = QHBoxLayout(); top.setSpacing(12); bv.addLayout(top)
-        f, v = glassui.section("🌐 الجوالات من خارج الشركة", None, "التجهيز والبورتات والمايكروتك كلها في «ربط جوال المدير» ← ① الاتصال")
+        f, v = glassui.section("الجوالات من خارج الشركة", None, "التجهيز والبورتات والمايكروتك كلها في «ربط جوال المدير» ← ① الاتصال")
         f.setStyleSheet(f.styleSheet() + "QFrame#gsec{border:2px solid %s}" % GOLD)
         hh = QHBoxLayout(); self.ext_chip = chip("…"); hh.addWidget(self.ext_chip); hh.addStretch(); v.addLayout(hh)
         self.addr_l = QLabel(""); self.addr_l.setTextFormat(Qt.RichText); self.addr_l.setStyleSheet("font-size:15px"); v.addWidget(self.addr_l)
         bb = QHBoxLayout()
-        bb.addWidget(icon_btn("🌐 تجهيز الاتصال والبورتات", lambda: self.win.open("mgrlink") if self.win else None, "power", "", "", primary=True))
-        bb.addWidget(icon_btn("🔗 ربط جوال موظف", lambda: self.win.open("emplink") if self.win else None, "phone", "", "")); bb.addStretch(); v.addLayout(bb)
+        bb.addWidget(icon_btn("تجهيز الاتصال والبورتات", lambda: self.win.open("mgrlink") if self.win else None, "power", "", "", primary=True))
+        bb.addWidget(icon_btn("ربط جوال موظف", lambda: self.win.open("emplink") if self.win else None, "phone", "", "")); bb.addStretch(); v.addLayout(bb)
         top.addWidget(f, 1)
 
-        f2, v2 = glassui.section("🛡 طبقات الحماية — طريق الطلب من الجوال حتى السيرفر", None, "كل طبقة تحمي لوحدها، وأي فشل يُسجَّل")
+        f2, v2 = glassui.section("طبقات الحماية: طريق الطلب من الجوال حتى السيرفر", None, "كل طبقة تحمي لوحدها، وأي فشل يُسجَّل")
         fl = QHBoxLayout(); fl.setSpacing(4); self.layer_l = {}
         nodes = [("phone", "📱", "جوال الموظف / المدير", "مرتبط بموافقتك\nمفتاح خاص بكل جوال"), ("net", "🌐", "الإنترنت", "اتصال مشفّر TLS\nبصمة شهادة مثبّتة"),
                  ("mt", "📶", "المايكروتك", "قائمة حظر · فخ\nكشف الفحص · حد الاتصالات"), ("win", "🧱", "جدار ويندوز", "بورت البرنامج فقط مفتوح\nRDP · SMB · SQL مغلقة"),
@@ -254,38 +254,38 @@ class ShieldPage(_Base):
         v2.addLayout(fl); bv.addWidget(f2)
 
         bot = QHBoxLayout(); bot.setSpacing(12); bv.addLayout(bot)
-        f4, v4 = glassui.section("⚠️ آخر الأحداث", None)
+        f4, v4 = glassui.section("آخر الأحداث", None)
         self.recent = QListWidget(); self.recent.setStyleSheet("QListWidget{background:transparent;border:none}QListWidget::item{border-bottom:1px dashed #E5DFD0;padding:6px}")
         self.recent.setMinimumHeight(230); v4.addWidget(self.recent)
-        v4.addWidget(icon_btn("📋 كل السجل", lambda: self.go(2), "list", "", "")); bot.addWidget(f4, 1)
+        v4.addWidget(icon_btn("كل السجل", lambda: self.go(2), "list", "", "")); bot.addWidget(f4, 1)
 
     # ------------------------------------------------------------ الإعدادات المتقدمة
     def _settings(self, bv):
         r = self.repo
         row = QHBoxLayout(); row.setSpacing(12); bv.addLayout(row)
-        f, v = glassui.section("⛔ قاعدة الحظر التلقائي", None)
+        f, v = glassui.section("قاعدة الحظر التلقائي", None)
         h = QHBoxLayout(); h.addWidget(QLabel(T("احظر العنوان بعد")))
         self.s_max = QSpinBox(); self.s_max.setRange(1, 20); self.s_max.setStyleSheet("font-size:16px;font-weight:900"); h.addWidget(self.s_max)
         h.addWidget(QLabel(T("محاولات خاطئة خلال"))); self.s_win = QSpinBox(); self.s_win.setRange(1, 1440); self.s_win.setSuffix(T(" دقيقة")); h.addWidget(self.s_win); h.addStretch(); v.addLayout(h)
-        esc = QLabel(T("مدة الحظر تتصاعد تلقائياً إذا رجع نفس العنوان:  ① 24 ساعة  ⬅  ② 7 أيام  ⬅  ③ 30 يوماً  ⬅  ④ دائم"))
+        esc = QLabel(T("مدة الحظر تتصاعد تلقائياً إذا رجع نفس العنوان:  ① 24 ساعة  ←  ② 7 أيام  ←  ③ 30 يوماً  ←  ④ دائم"))
         esc.setStyleSheet("background:%s;border:1px solid #E3D3A6;border-radius:12px;padding:8px;font-weight:800" % IVORY); esc.setWordWrap(True); v.addWidget(esc)
-        self.t_on = toggle("🛡 تشغيل جدار حماية AUREX", "shield_on", r); self.t_lan = toggle("📶 لا تحظر أجهزة شبكة الشركة الداخلية أبداً", "shield_lan_safe", r)
-        self.t_win = toggle("🧱 أضف الحظر إلى جدار ويندوز", "shield_win", r); self.t_mt = toggle("📡 أرسل الحظر إلى المايكروتك (قبل أن يصل للسيرفر)", "shield_mt", r, "0")
-        self.t_note = toggle("✈️ أشعرني على تيليجرام وجوال المدير عند كل حظر", "shield_notify", r)
+        self.t_on = toggle("تشغيل جدار حماية AUREX", "shield_on", r); self.t_lan = toggle("لا تحظر أجهزة شبكة الشركة الداخلية أبداً", "shield_lan_safe", r)
+        self.t_win = toggle("أضف الحظر إلى جدار ويندوز", "shield_win", r); self.t_mt = toggle("أرسل الحظر إلى المايكروتك (قبل أن يصل للسيرفر)", "shield_mt", r, "0")
+        self.t_note = toggle("أشعرني على تيليجرام وجوال المدير عند كل حظر", "shield_notify", r)
         for w in (self.t_on, self.t_lan, self.t_win, self.t_mt, self.t_note):
             v.addWidget(w)
-        wl = QHBoxLayout(); wl.addWidget(QLabel(T("⭐ عناوين موثوقة لا تُحظر:"))); self.s_wl = QLineEdit(); self.s_wl.setLayoutDirection(Qt.LeftToRight)
+        wl = QHBoxLayout(); wl.addWidget(QLabel(T("عناوين موثوقة لا تُحظر:"))); self.s_wl = QLineEdit(); self.s_wl.setLayoutDirection(Qt.LeftToRight)
         self.s_wl.setPlaceholderText("37.8.0.0/16, 82.213.47.115"); wl.addWidget(self.s_wl, 1); v.addLayout(wl)
         row.addWidget(f, 1)
 
-        f2, v2 = glassui.section("🔑 كود التحقق عند ربط الجوال (8 أحرف)", None)
+        f2, v2 = glassui.section("كود التحقق عند ربط الجوال (8 أحرف)", None)
         info = QLabel(T("رمز QR وحده لا يكفي: بعد مسحه يطلب التطبيق كوداً من 8 أحرف يظهر على شاشة البرنامج ويُعطى للموظف شفهياً. "
                         "صالح لمرة واحدة، و3 أخطاء = يُلغى الكود ويُحظر العنوان."))
         info.setWordWrap(True); info.setObjectName("hint"); v2.addWidget(info)
-        self.t_vc = toggle("🔑 كود التحقق إلزامي للربط من خارج الشركة", "pair_vcode", r); self.t_vcl = toggle("📶 إلزامي أيضاً داخل الشركة", "pair_vcode_lan", r)
-        self.t_acc = toggle("🔒 جوال المدير: كلمة سر حسابه في البرنامج (طبقة ثالثة)", "mgr_pair_account", r)
-        self.t_one = toggle("📱 جوال واحد لكل موظف (الربط الجديد يلغي القديم)", "emp_one_phone", r)
-        self.t_idle = toggle("⏳ فصل جوال المدير إذا لم يُستخدم 30 يوماً", "mgr_idle_unlink", r, "0")
+        self.t_vc = toggle("كود التحقق إلزامي للربط من خارج الشركة", "pair_vcode", r); self.t_vcl = toggle("إلزامي أيضاً داخل الشركة", "pair_vcode_lan", r)
+        self.t_acc = toggle("جوال المدير: كلمة سر حسابه في البرنامج (طبقة ثالثة)", "mgr_pair_account", r)
+        self.t_one = toggle("جوال واحد لكل موظف (الربط الجديد يلغي القديم)", "emp_one_phone", r)
+        self.t_idle = toggle("فصل جوال المدير إذا لم يُستخدم 30 يوماً", "mgr_idle_unlink", r, "0")
         for w in (self.t_vc, self.t_vcl, self.t_acc, self.t_one, self.t_idle):
             v2.addWidget(w)
         h2 = QHBoxLayout(); h2.addWidget(QLabel(T("صلاحية كود جوال المدير:"))); self.s_mttl = QSpinBox(); self.s_mttl.setRange(1, 10); self.s_mttl.setSuffix(T(" دقائق")); h2.addWidget(self.s_mttl); h2.addStretch(); v2.addLayout(h2)
@@ -293,7 +293,7 @@ class ShieldPage(_Base):
         row.addWidget(f2, 1)
 
         row2 = QHBoxLayout(); row2.setSpacing(12); bv.addLayout(row2)
-        f3, v3 = glassui.section("🧱 جدار حماية ويندوز — يُدار من البرنامج", None, "يحتاج تشغيل البرنامج كمسؤول")
+        f3, v3 = glassui.section("جدار حماية ويندوز: يُدار من البرنامج", None, "يحتاج تشغيل البرنامج كمسؤول")
         self.win_t = make_tbl(["", "القاعدة", "البورت", "الحالة", "السبب"], [4]); self.win_t.setMinimumHeight(260); v3.addWidget(self.win_t)
         wb = QHBoxLayout()
         wb.addWidget(icon_btn("✓ تطبيق القواعد", self.win_apply, "check", "", "", perm="automation", primary=True))
@@ -301,32 +301,32 @@ class ShieldPage(_Base):
         wb.addStretch(); v3.addLayout(wb); self.win_msg = QLabel(""); self.win_msg.setWordWrap(True); v3.addWidget(self.win_msg)
         row2.addWidget(f3, 1)
 
-        f4, v4 = glassui.section("📡 المايكروتك", None, "الدخول والبورتات والتحويل في «ربط جوال المدير» ← ① الاتصال")
+        f4, v4 = glassui.section("المايكروتك", None, "الدخول والبورتات والتحويل في «ربط جوال المدير» ← ① الاتصال")
         self.mt_chip = chip("—", "#4B5563", "#EEF0F3"); v4.addWidget(self.mt_chip)
-        mb = QHBoxLayout(); mb.addWidget(icon_btn("⚙ إعدادات المايكروتك", lambda: self.win.open("mgrlink") if self.win else None, "settings", "", ""))
-        mb.addWidget(icon_btn("🔄 مزامنة الحظر", self.mt_sync, "refresh", "", "")); mb.addStretch(); v4.addLayout(mb)
+        mb = QHBoxLayout(); mb.addWidget(icon_btn("إعدادات المايكروتك", lambda: self.win.open("mgrlink") if self.win else None, "settings", "", ""))
+        mb.addWidget(icon_btn("مزامنة الحظر", self.mt_sync, "refresh", "", "")); mb.addStretch(); v4.addLayout(mb)
         self.mt_msg = QLabel(""); self.mt_msg.setWordWrap(True); v4.addWidget(self.mt_msg)
         row2.addWidget(f4, 1)
 
     # ------------------------------------------------------------ السجل والحظر
     def _logtab(self, bv):
         row = QHBoxLayout(); row.setSpacing(12); bv.addLayout(row)
-        f, v = glassui.section("📝 سجل الحماية — يكتبه البرنامج بنفسه", None)
+        f, v = glassui.section("سجل الحماية: يكتبه البرنامج بنفسه", None)
         fh = QHBoxLayout(); self.flt = QComboBox(); [self.flt.addItem(T(t), k) for k, t in FILTERS]; self.flt.currentIndexChanged.connect(self.fill_log)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎 بحث بالعنوان أو النص…")); self.q.textChanged.connect(self.fill_log)
-        fh.addWidget(self.flt); fh.addWidget(self.q, 1); fh.addWidget(icon_btn("⬇ تصدير", self.export_log, "download", "", "")); v.addLayout(fh)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالعنوان أو النص…")); self.q.textChanged.connect(self.fill_log)
+        fh.addWidget(self.flt); fh.addWidget(self.q, 1); fh.addWidget(icon_btn("تصدير", self.export_log, "download", "", "")); v.addLayout(fh)
         self.log_t = make_tbl(["", "الوقت", "العنوان", "ماذا حدث", "المحاولات", "الإجراء والسبب", "بواسطة"], [3, 5]); self.log_t.setMinimumHeight(520)
         self.log_t.itemSelectionChanged.connect(self.show_detail); v.addWidget(self.log_t)
         row.addWidget(f, 5)
         side = QVBoxLayout(); side.setSpacing(12)
-        f2, v2 = glassui.section("⛔ العناوين المحظورة الآن", None)
+        f2, v2 = glassui.section("العناوين المحظورة الآن", None)
         self.ban_t = make_tbl(["العنوان", "السبب", "المتبقي", "المرة"], [1]); self.ban_t.setMinimumHeight(250); v2.addWidget(self.ban_t)
-        b = QHBoxLayout(); b.addWidget(icon_btn("🔓 فك الحظر", self.unban, "lock", "", "", perm="automation")); b.addWidget(icon_btn("⛔ حظر عنوان يدوياً", self.manual_ban, "ban", "", "", perm="automation")); v2.addLayout(b)
+        b = QHBoxLayout(); b.addWidget(icon_btn("فك الحظر", self.unban, "lock", "", "", perm="automation")); b.addWidget(icon_btn("حظر عنوان يدوياً", self.manual_ban, "ban", "", "", perm="automation")); v2.addLayout(b)
         side.addWidget(f2)
-        f3, v3 = glassui.section("🗂 تفاصيل الحدث المختار", None)
+        f3, v3 = glassui.section("تفاصيل الحدث المختار", None)
         f3.setStyleSheet(f3.styleSheet() + "QFrame#gsec{background:%s;border:1px solid #E3C77F}" % IVORY)
         self.det = QLabel(T("اختر حدثاً من السجل")); self.det.setWordWrap(True); self.det.setTextFormat(Qt.RichText); self.det.setTextInteractionFlags(Qt.TextSelectableByMouse); v3.addWidget(self.det)
-        self.note = QLineEdit(); self.note.setPlaceholderText(T("📝 أضف ملاحظة على هذا الحدث…")); v3.addWidget(self.note)
+        self.note = QLineEdit(); self.note.setPlaceholderText(T("أضف ملاحظة على هذا الحدث…")); v3.addWidget(self.note)
         v3.addWidget(icon_btn("حفظ الملاحظة", self.save_note, "save", "", "", perm="automation"))
         side.addWidget(f3); side.addStretch()
         sw = QWidget(); sw.setLayout(side); row.addWidget(sw, 3)
@@ -334,45 +334,45 @@ class ShieldPage(_Base):
     # ------------------------------------------------------------ جدار الأجهزة
     def _devtab(self, bv):
         row = QHBoxLayout(); row.setSpacing(12); bv.addLayout(row)
-        f, v = glassui.section("📱 الأجهزة المرتبطة", None, "اضغط على جوال لفتح جداره")
+        f, v = glassui.section("الأجهزة المرتبطة", None, "اضغط على جوال لفتح جداره")
         self.dev_t = make_tbl(["الموظف", "الجهاز", "الحالة"], [0]); self.dev_t.setMinimumHeight(560); self.dev_t.itemSelectionChanged.connect(self.load_dev); v.addWidget(self.dev_t)
         row.addWidget(f, 2)
         right = QVBoxLayout(); right.setSpacing(12)
-        f1, v1 = glassui.section("🧱 جدار حماية الجهاز", None)
+        f1, v1 = glassui.section("جدار حماية الجهاز", None)
         f1.setStyleSheet(f1.styleSheet() + "QFrame#gsec{border:2px solid %s}" % GOLD)
         self.dev_head = QLabel(T("اختر جوالاً من القائمة")); self.dev_head.setTextFormat(Qt.RichText); self.dev_head.setWordWrap(True); v1.addWidget(self.dev_head)
         right.addWidget(f1)
         mid = QHBoxLayout(); mid.setSpacing(12)
-        f2, v2 = glassui.section("🚪 ما يُفتح له — حسب عمله فقط", None, "الباقي مغلق تلقائياً")
+        f2, v2 = glassui.section("ما يُفتح له: حسب عمله فقط", None, "الباقي مغلق تلقائياً")
         sg = QGridLayout(); self.svc = {}
         icons = {"errand": "🚶", "break": "☕", "leave": "🏖", "loan": "💵", "payslip": "💰", "month": "📅", "fix": "🛠", "swap": "🔄", "ask": "✉️", "offline": "📴", "team": "👥"}
         for i, (k, n) in enumerate(appctl.SERVICES):
             c = QCheckBox("%s  %s" % (icons.get(k, "•"), T(n))); sg.addWidget(c, i // 2, i % 2); self.svc[k] = c
-        fp = QLabel("👆  " + T("بصمة دخول وخروج — مفتوحة دائماً")); fp.setStyleSheet("font-weight:800;color:#1F7A55"); v2.addWidget(fp); v2.addLayout(sg)
+        fp = QLabel(T("بصمة دخول وخروج: مفتوحة دائماً")); fp.setStyleSheet("font-weight:800;color:#1F7A55"); v2.addWidget(fp); v2.addLayout(sg)
         tb = QHBoxLayout(); tb.addWidget(icon_btn("نفس صلاحيات الدور", lambda: self._svc_preset("role"), "list", "", "")); tb.addWidget(icon_btn("البصمة فقط (الأقل)", lambda: self._svc_preset("none"), "lock", "", "")); tb.addStretch(); v2.addLayout(tb)
         mid.addWidget(f2, 3)
         col = QVBoxLayout(); col.setSpacing(12)
-        f3, v3 = glassui.section("🕒 متى يُفتح له — وقت دوامه", None)
+        f3, v3 = glassui.section("متى يُفتح له: وقت دوامه", None)
         self.p_hours = QCheckBox(T("مفتوح وقت دوامه فقط (يتبع ورديته تلقائياً)")); v3.addWidget(self.p_hours)
         gh = QHBoxLayout(); gh.addWidget(QLabel(T("سماح قبل الدوام وبعده:"))); self.p_grace = QSpinBox(); self.p_grace.setRange(0, 240); self.p_grace.setSuffix(T(" دقيقة")); gh.addWidget(self.p_grace); gh.addStretch(); v3.addLayout(gh)
         self.p_shift = QLabel(""); self.p_shift.setObjectName("hint"); v3.addWidget(self.p_shift); col.addWidget(f3)
-        f4, v4 = glassui.section("📄 مدة العقد", None)
+        f4, v4 = glassui.section("مدة العقد", None)
         self.p_contract = QCheckBox(T("يُغلق تلقائياً عند انتهاء عقد الموظف")); v4.addWidget(self.p_contract)
         uh = QHBoxLayout(); uh.addWidget(QLabel(T("أو حتى تاريخ:"))); self.p_until = QLineEdit(); self.p_until.setPlaceholderText("2027-12-31"); self.p_until.setLayoutDirection(Qt.LeftToRight); uh.addWidget(self.p_until); v4.addLayout(uh)
         self.p_cinfo = QLabel(""); self.p_cinfo.setObjectName("hint"); v4.addWidget(self.p_cinfo); col.addWidget(f4)
-        f5, v5 = glassui.section("🌐 من أين يُسمح له", None)
-        self.p_lan = QCheckBox(T("📶 من داخل الشركة")); self.p_ext = QCheckBox(T("🌐 من خارج الشركة")); v5.addWidget(self.p_lan); v5.addWidget(self.p_ext); col.addWidget(f5)
+        f5, v5 = glassui.section("من أين يُسمح له", None)
+        self.p_lan = QCheckBox(T("من داخل الشركة")); self.p_ext = QCheckBox(T("من خارج الشركة")); v5.addWidget(self.p_lan); v5.addWidget(self.p_ext); col.addWidget(f5)
         cw = QWidget(); cw.setLayout(col); mid.addWidget(cw, 2)
         right.addLayout(mid)
         low = QHBoxLayout(); low.setSpacing(12)
-        f6, v6 = glassui.section("📝 سجل هذا الجهاز", None)
+        f6, v6 = glassui.section("سجل هذا الجهاز", None)
         self.dev_log = QListWidget(); self.dev_log.setMinimumHeight(150); self.dev_log.setStyleSheet("QListWidget{background:transparent;border:none}"); v6.addWidget(self.dev_log); low.addWidget(f6, 3)
         f7, v7 = glassui.section("⏻ إجراءات سريعة", None)
         ag = QGridLayout()
-        ag.addWidget(icon_btn("⏸ إيقاف مؤقت / تشغيل", self.dev_pause, "pending", "", "", perm="automation"), 0, 0)
-        ag.addWidget(icon_btn("🔗 كود ربط جديد", lambda: self.win.open("emplink") if self.win else None, "key", "", ""), 0, 1)
-        ag.addWidget(icon_btn("✂ فصل الجهاز", self.dev_unlink, "trash", "", "", perm="automation"), 1, 0)
-        bb = icon_btn("⛔ فصل وحظر", lambda: self.dev_unlink(ban=True), "ban", "", "", perm="automation"); bb.setStyleSheet("QPushButton{background:#C0362C;color:#fff;border-radius:12px;padding:8px;font-weight:800}"); ag.addWidget(bb, 1, 1)
+        ag.addWidget(icon_btn("إيقاف مؤقت / تشغيل", self.dev_pause, "pending", "", "", perm="automation"), 0, 0)
+        ag.addWidget(icon_btn("كود ربط جديد", lambda: self.win.open("emplink") if self.win else None, "key", "", ""), 0, 1)
+        ag.addWidget(icon_btn("فصل الجهاز", self.dev_unlink, "trash", "", "", perm="automation"), 1, 0)
+        bb = icon_btn("فصل وحظر", lambda: self.dev_unlink(ban=True), "ban", "", "", perm="automation"); bb.setStyleSheet("QPushButton{background:#C0362C;color:#fff;border-radius:12px;padding:8px;font-weight:800}"); ag.addWidget(bb, 1, 1)
         v7.addLayout(ag); v7.addWidget(icon_btn("✓ حفظ جدار هذا الجهاز", self.dev_save, "save", "", "", perm="automation", primary=True)); low.addWidget(f7, 2)
         right.addLayout(low)
         rw = QWidget(); rw.setLayout(right); row.addWidget(rw, 5)
@@ -386,7 +386,7 @@ class ShieldPage(_Base):
         for t in (self.t_mt, self.t_idle):
             t.setChecked(r.setting(t._key, "0") == "1")
         self.s_mttl.setValue(max(1, int(r.num_setting("mgr_code_ttl", 180) or 180) // 60))
-        set_chip(self.mt_chip, ("📶 " + r.setting("mt_host", "")) if r.setting("mt_host", "") else "غير مربوط", "ok" if r.setting("mt_host", "") else "gray")
+        set_chip(self.mt_chip, (r.setting("mt_host", "")) if r.setting("mt_host", "") else "غير مربوط", "ok" if r.setting("mt_host", "") else "gray")
         self.win_t.setRowCount(0) if not self.win_t.rowCount() else None
         if not self.win_t.rowCount():
             put_rows(self.win_t, [("🚪" if a == "allow" else "⛔", T(ar), port, "—", T(why)) for _, a, port, _, ar, why in SH.win_rules(int(r.num_setting("mobile_port", 8787)))])
@@ -399,13 +399,13 @@ class ShieldPage(_Base):
         on = r.setting("ext_on", "0") == "1"
         set_chip(self.ext_chip, "● مفعّل ويعمل من الخارج" if on else "○ داخل الشركة فقط", "ok" if on else "gray")
         lan = "%s:%d" % (__import__("zkdesk.mobile", fromlist=["x"]).lan_ip(), int(r.num_setting("mobile_port", 8787)))
-        ext = r.setting("mobile_external", "") or "—"
-        self.addr_l.setText("🌐 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span> &nbsp;<span style='color:%s'>%s</span>&nbsp; 🖥 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span>"
+        ext = r.setting("mobile_external", "") or T("لم يُحدَّد بعد")
+        self.addr_l.setText("<b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span> &nbsp;<span style='color:%s'>%s</span>&nbsp; <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span>"
                             % (T("عنوان الجوالات"), ext, GOLD, arrow(), T("السيرفر"), lan))
         self.k_try.set(stt["attempts"]); self.k_ban.set(stt["banned"])
         self.k_port.set(len(SH.DANGEROUS) if r.setting("shield_win_applied", "") else 0)
         st = self.state(); self.k_dev.set(sum(1 for d in list(st.devices().values()) + list(st.emp_devices().values()) if d.get("active")))
-        self.layer_l["phone"].setText("✓ " + T("موثوق")); self.layer_l["net"].setText("🔒 " + T("مشفّر"))
+        self.layer_l["phone"].setText("✓ " + T("موثوق")); self.layer_l["net"].setText(T("مشفّر"))
         self.layer_l["mt"].setText(("✓ " + T("متصل · يحظر")) if r.setting("shield_mt", "0") == "1" else T("غير مربوط (اختياري)"))
         self.layer_l["win"].setText(("✓ " + T("مطبّق") + " " + r.setting("shield_win_applied", "")[:16]) if r.setting("shield_win_applied", "") else T("غير مطبّق بعد"))
         self.layer_l["srv"].setText(("✓ " + T("يعمل")) if (self.srv() and self.srv().httpd) else T("متوقف على هذا الجهاز"))
@@ -436,7 +436,7 @@ class ShieldPage(_Base):
         if not self.need("automation"):
             return
         r = self.repo; sh = self.shield(); by = getattr(self.win, "user_name", "") or "المدير"
-        self.win_msg.setText(T("⏳ جارِ التطبيق…"))
+        self.win_msg.setText(T("جارِ التطبيق…"))
         run_bg(self, lambda: SH.win_apply(r, int(r.num_setting("mobile_port", 8787)), shield=sh, by=by),
                lambda res, err: (self.win_msg.setText(T("تعذّر: ") + str(err) if err else "<br>".join("%s %s %s" % ("✅" if ok else "❌", T(n), ("— " + m) if m else "") for n, ok, m in res)),
                                  self.win_check()))
@@ -456,7 +456,7 @@ class ShieldPage(_Base):
     def mt_sync(self):
         r = self.repo; sh = self.shield()
         run_bg(self, lambda: SH.mt_sync(sh, SH.MikroTik.from_repo(r)),
-               lambda n, err: (self.mt_msg.setText("❌ " + str(err) if err else T("🔄 تمت المزامنة — %d عنوان جديد من المايكروتك") % n), self.fill_log()))
+               lambda n, err: (self.mt_msg.setText(str(err) if err else T("تمت المزامنة: %d عنوان جديد من المايكروتك") % n), self.fill_log()))
 
     # ------------------------------------------------------------ السجل
     def _rows(self):
@@ -492,8 +492,8 @@ class ShieldPage(_Base):
         x = rows[i]; self._sel = i
         where = " ".join("<span style='background:#E3F4EC;color:#1F7A55;border-radius:8px;padding:2px 6px'>%s</span>" % w for w in x.get("where") or []) or "—"
         self.det.setText("<table cellpadding=3>" + "".join("<tr><td><b>%s</b></td><td>%s</td></tr>" % (T(a), b) for a, b in (
-            ("🌐 العنوان", "<span style='font-family:Consolas'>%s</span>" % (x["ip"] or "—")), ("⚠️ النوع", "%s %s" % (KIND_ICON.get(x["kind"], ""), x["what"])),
-            ("🕒 الوقت", x["t"]), ("🔢 المحاولات", x["n"] or "—"), ("⛔ الإجراء", x["action"]), ("📌 السبب", x["reason"]), ("🧱 أين طُبّق", where), ("👤 بواسطة", x["by"]))) + "</table>")
+            ("العنوان", "<span style='font-family:Consolas'>%s</span>" % (x["ip"] or "—")), ("النوع", "%s %s" % (KIND_ICON.get(x["kind"], ""), x["what"])),
+            ("الوقت", x["t"]), ("المحاولات", x["n"] or "—"), ("الإجراء", x["action"]), ("السبب", x["reason"]), ("أين طُبّق", where), ("بواسطة", x["by"]))) + "</table>")
         self.note.setText(x.get("note", ""))
 
     def save_note(self):
@@ -538,7 +538,7 @@ class ShieldPage(_Base):
             if not d.get("active"):
                 continue
             e = self.repo.employee(d.get("emp_id"))
-            st = "⏸ متوقف" if d.get("paused") else ("🔴 انتهى العقد" if "انتهت" in mobile.device_policy_block(self.repo, {**d, "paused": False, "pol": {**mobile.device_pol(d), "hours": False, "lan": True, "ext": True}}, "127.0.0.1") else "🟢 مفعّل")
+            st = "متوقف" if d.get("paused") else ("انتهى العقد" if "انتهت" in mobile.device_policy_block(self.repo, {**d, "paused": False, "pol": {**mobile.device_pol(d), "hours": False, "lan": True, "ext": True}}, "127.0.0.1") else "مفعّل")
             rows.append(("%s — %s" % (e["code"] if e else "؟", d["name"]), d.get("dev") or "—", st)); ids.append(did)
         cur = sel_data(self.dev_t); put_rows(self.dev_t, rows, ids)
         if cur in ids:
@@ -617,9 +617,9 @@ class ShieldPage(_Base):
 # ================================================================== ربط جوال الموظف
 class EmpLinkPage(_Base):
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "ربط جوال الموظف", "تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف")
+        super().__init__(repo, lc, "ربط جوال الموظف", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف")
         self.win = win; self._head.hide(); self.v.setSpacing(10); self.token = None; self.exp = 0; self.eid = None; self.known = set()
-        self.v.addWidget(glassui.banner("📱 ربط جوال الموظف", "شاشة كاملة لكل الموظفين: من مربوط ومن لا — الربط بالرمز + كود 8 أحرف، وما يُفتح لكل جوال", "phone"))
+        self.v.addWidget(glassui.banner("ربط جوال الموظف", "شاشة كاملة لكل الموظفين: من مربوط ومن لا، الربط بالرمز + كود 8 أحرف، وما يُفتح لكل جوال", "phone"))
         kr = QHBoxLayout()
         self.k_on = glassui.Stat("phone", "جوال مربوط", "#1F7A55"); self.k_no = glassui.Stat("emp", "موظف بدون جوال", "#4B5563")
         self.k_pause = glassui.Stat("pending", "متوقف مؤقتاً", "#2F5FA8"); self.k_rej = glassui.Stat("ban", "محاولة ربط مرفوضة اليوم", "#C0362C")
@@ -628,73 +628,73 @@ class EmpLinkPage(_Base):
         self.v.addLayout(kr)
         body = QHBoxLayout(); body.setSpacing(12)
         # ---- قائمة الموظفين
-        f, v = glassui.section("👥 الموظفون", None)
+        f, v = glassui.section("الموظفون", None)
         # 100.37.1: البحث يفلتر قائمة الموظفين المحمّلة بالذاكرة بعد توقّف قصير بالكتابة (كان يحمّل ويفك تشفير كل الموظفين
         # ويقرأ سجل الجدار مع كل حرف)
         self._emps = None
         self._deb = QTimer(self); self._deb.setSingleShot(True); self._deb.setInterval(200); self._deb.timeout.connect(self.fill)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔎 ابحث بالاسم أو الرقم…")); self.q.textChanged.connect(self._deb.start); v.addWidget(self.q)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث بالاسم أو الرقم…")); self.q.textChanged.connect(self._deb.start); v.addWidget(self.q)
         self.flt = QComboBox(); [self.flt.addItem(T(t), k) for k, t in (("all", "الكل"), ("on", "مربوط"), ("no", "بدون جوال"), ("pause", "متوقف"))]; self.flt.currentIndexChanged.connect(self.fill); v.addWidget(self.flt)
         self.lst = QListWidget(); self.lst.setMinimumWidth(300); self.lst.currentItemChanged.connect(self.pick)
         self.lst.setStyleSheet("QListWidget{background:transparent;border:none}QListWidget::item{background:#fff;border:1px solid #E5DFD0;border-radius:12px;padding:8px;margin:3px}"
                                "QListWidget::item:selected{background:%s;border:2px solid %s;color:%s}" % (IVORY, GOLD, NAVY))
         v.addWidget(self.lst, 1); body.addWidget(f, 3)
         # ---- الربط
-        c, cv = glassui.section("🔗 ربط الجوال", None)
+        c, cv = glassui.section("ربط الجوال", None)
         c.setStyleSheet(c.styleSheet() + "QFrame#gsec{border:2px solid %s}" % GOLD)
         hh = QHBoxLayout(); self.who = QLabel(T("اختر موظفاً من القائمة")); self.who.setTextFormat(Qt.RichText); self.who.setWordWrap(True); hh.addWidget(self.who, 1)
         self.timer_chip = chip("—", "#7D5C0E", "#FBF1D6"); hh.addWidget(self.timer_chip); cv.addLayout(hh)
         self.steps = stepper([("اختيار الموظف", "من القائمة"), ("ما يُفتح له", "الخدمات ووقت الدوام"), ("الرمز + الكود", "على جواله الآن"), ("مربوط", "يظهر هنا تلقائياً")]); cv.addWidget(self.steps)
         self.lan_l = QLabel(""); self.lan_l.setTextFormat(Qt.RichText); self.lan_l.setWordWrap(True)
         self.lan_l.setStyleSheet("background:#F2FAF6;border:1px solid #CDEBDC;border-radius:12px;padding:6px 10px;color:#1F5F45;font-weight:700"); cv.addWidget(self.lan_l)
-        gb = QHBoxLayout(); gb.addWidget(icon_btn("🔳 إنشاء الرمز والكود", self.make, "key", "", "", perm="automation", primary=True))
-        gb.addWidget(icon_btn("🔄 كود جديد", self.make, "refresh", "", "", perm="automation")); self.hide_b = icon_btn("👁 إخفاء الكود", lambda: self.code.toggle(), "lock", "", ""); gb.addWidget(self.hide_b)
-        gb.addWidget(icon_btn("🖨 حفظ الرمز فقط (صورة)", self.save_qr, "print", "", "")); gb.addStretch(); cv.addLayout(gb)
+        gb = QHBoxLayout(); gb.addWidget(icon_btn("إنشاء الرمز والكود", self.make, "key", "", "", perm="automation", primary=True))
+        gb.addWidget(icon_btn("كود جديد", self.make, "refresh", "", "", perm="automation")); self.hide_b = icon_btn("إخفاء الكود", lambda: self.code.toggle(), "lock", "", ""); gb.addWidget(self.hide_b)
+        gb.addWidget(icon_btn("حفظ الرمز فقط (صورة)", self.save_qr, "print", "", "")); gb.addStretch(); cv.addLayout(gb)
         qrw = QHBoxLayout(); qrw.setSpacing(18)
         qcol = QVBoxLayout(); ql = chip("① امسح بتطبيق الموظف", "#2F5FA8", "#E4EEFB"); qcol.addWidget(ql, 0, Qt.AlignCenter)
         self.qr = QLabel(); self.qr.setFixedSize(220, 220); self.qr.setAlignment(Qt.AlignCenter); self.qr.setStyleSheet("background:#fff;border:2px solid %s;border-radius:18px" % GOLD2); qcol.addWidget(self.qr)
         qrw.addLayout(qcol)
-        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق (8 أحرف) — أعطه للموظف شفهياً", "#7D5C0E", "#FBF1D6"), 0, Qt.AlignCenter)
+        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق (8 أحرف)، أعطه للموظف شفهياً", "#7D5C0E", "#FBF1D6"), 0, Qt.AlignCenter)
         self.code = CodeBox(); ccol.addWidget(self.code)
-        for ic, t in (("🗣", "أعطِ الكود للموظف شفهياً أو بالهاتف — لا تصوّره مع الرمز"), ("1️⃣", "يُستخدم مرة واحدة لهذا الموظف فقط"),
+        for ic, t in (("🗣", "أعطِ الكود للموظف شفهياً أو بالهاتف، لا تصوّره مع الرمز"), ("1️⃣", "يُستخدم مرة واحدة لهذا الموظف فقط"),
                       ("⛔", "3 أخطاء = يُلغى الكود ويُحظر العنوان ويُسجَّل السبب"), ("⏱", "صالح 10 دقائق فقط ثم ينتهي تلقائياً")):
             w, _ = row_item(ic, t); ccol.addWidget(w)
         qrw.addLayout(ccol, 1); cv.addLayout(qrw)
         low = QHBoxLayout(); low.setSpacing(10)
-        s1, sv = glassui.section("🚪 ما سيُفتح له", None)
+        s1, sv = glassui.section("ما سيُفتح له", None)
         self.svc_l = QLabel(""); self.svc_l.setWordWrap(True); self.svc_l.setTextFormat(Qt.RichText); sv.addWidget(self.svc_l)
         sv.addWidget(icon_btn("تعديل (جدار الجهاز)", lambda: self.win.open("shield") if self.win else None, "edit", "", "")); low.addWidget(s1, 1)
-        s2, s2v = glassui.section("🔔 حالة الطلب", None)
+        s2, s2v = glassui.section("حالة الطلب", None)
         s2.setStyleSheet(s2.styleSheet() + "QFrame#gsec{background:%s;border:1px solid #E3C77F}" % IVORY)
         self.state_l = QLabel(T("أنشئ الرمز والكود لهذا الموظف")); self.state_l.setWordWrap(True); self.state_l.setTextFormat(Qt.RichText); s2v.addWidget(self.state_l)
-        s2v.addWidget(icon_btn("✖ إلغاء الطلب", self.cancel, "ban", "", "", perm="automation")); low.addWidget(s2, 1)
+        s2v.addWidget(icon_btn("إلغاء الطلب", self.cancel, "ban", "", "", perm="automation")); low.addWidget(s2, 1)
         cv.addLayout(low)
         self.mydevs = make_tbl(["جوالات هذا الموظف", "الجهاز", "آخر ظهور", "الحالة"], [0, 1]); self.mydevs.setMaximumHeight(130); cv.addWidget(self.mydevs)
-        db = QHBoxLayout(); db.addWidget(icon_btn("✂ فصل الجوال المحدد", self.unlink, "trash", "", "", perm="automation")); db.addStretch(); cv.addLayout(db)
+        db = QHBoxLayout(); db.addWidget(icon_btn("فصل الجوال المحدد", self.unlink, "trash", "", "", perm="automation")); db.addStretch(); cv.addLayout(db)
         body.addWidget(c, 7)
         # ---- يسار
         side = QVBoxLayout(); side.setSpacing(12)
-        a, av = glassui.section("📲 تطبيق الموظف", None)
+        a, av = glassui.section("تطبيق الموظف", None)
         for ic, t in (("🔳", "① يمسح الرمز"), ("🔑", "② يكتب كود الـ8 أحرف"), ("✅", "③ يُربط فوراً بعد الكود الصحيح"), ("🔒", "④ يضع رمز قفل للتطبيق")):
             w, _ = row_item(ic, t); av.addWidget(w)
         side.addWidget(a)
-        b, bv2 = glassui.section("📋 قوالب الصلاحيات", None)
+        b, bv2 = glassui.section("قوالب الصلاحيات", None)
         for k, ic, t, sub in (("none", "👆", "البصمة فقط", "الأقل"), ("employee", "👤", "موظف عادي", "حسب دور الموظف"), ("supervisor", "⭐", "مشرف قسم", "+ فريقي"), ("admin", "🏢", "إداري", "كل الخدمات")):
             btn = QPushButton("%s  %s  —  %s" % (ic, T(t), T(sub))); btn.setStyleSheet("text-align:right;padding:8px;border:1px solid #E5DFD0;border-radius:10px;background:#fff;font-weight:700")
             btn.clicked.connect(lambda _=False, kk=k: self.template(kk)); bv2.addWidget(btn)
         side.addWidget(b)
-        p, pv = glassui.section("🛡 حماية الربط", None)
-        self.t_vc = toggle("🔑 كود 8 أحرف إلزامي", "pair_vcode", repo); self.t_one = toggle("📱 جوال واحد لكل موظف", "emp_one_phone", repo); self.t_ban = toggle("⛔ 3 أخطاء = حظر", "shield_on", repo)
+        p, pv = glassui.section("حماية الربط", None)
+        self.t_vc = toggle("كود 8 أحرف إلزامي", "pair_vcode", repo); self.t_one = toggle("جوال واحد لكل موظف", "emp_one_phone", repo); self.t_ban = toggle("3 أخطاء = حظر", "shield_on", repo)
         for t in (self.t_vc, self.t_one, self.t_ban):
             t.toggled.connect(lambda val, tt=t: self.repo.set_setting(tt._key, "1" if val else "0")); pv.addWidget(t)
         side.addWidget(p); side.addStretch()
         sw = QWidget(); sw.setLayout(side); body.addWidget(sw, 3)
-        self._tabs(("🔗  ① ربط الجوال", "🌐  ② الشبكة والموقع GPS"), (body, self._netgps))
+        self._tabs(("① ربط الجوال", "② الشبكة والموقع GPS"), (body, self._netgps))
         self.tm = theme.vis_timer(self, 1000, self.tick)      # 100.37.1: العدّاد والصفحة ظاهرة بس (فتح الصفحة ينادي refresh)
 
     def refresh(self):
         from .. import mobile
-        self.lan_l.setText("📶 " + (T("الربط من داخل الشركة فقط — الرمز يحمل العنوان الداخلي %s") % mobile.lan_ip() if netlink.emp_lan_only(self.repo)
+        self.lan_l.setText((T("الربط من داخل الشركة فقط، الرمز يحمل العنوان الداخلي %s") % mobile.lan_ip() if netlink.emp_lan_only(self.repo)
                                     else T("الربط من داخل الشركة ومن خارجها (اختيار المدير)")))
         self._emps = None; self.fill(); self.tick(); self._netgps_refresh()
 
@@ -717,7 +717,7 @@ class EmpLinkPage(_Base):
         cur = self.eid; self.lst.blockSignals(True); self.lst.clear(); on = no = pause = 0
         for e in self._emp_list():
             ds = by.get(e["id"], []); paused = any(d.get("paused") for _, d in ds)
-            st = "⏸ متوقف" if paused else ("🟢 مربوط" if ds else "⚪ بدون جوال")
+            st = "متوقف" if paused else ("مربوط" if ds else "بدون جوال")
             on += bool(ds) and not paused; no += not ds; pause += paused
             if k == "on" and not ds or k == "no" and ds or k == "pause" and not paused:
                 continue
@@ -748,7 +748,7 @@ class EmpLinkPage(_Base):
 
     def fill_mine(self):
         ds = self._status().get(self.eid, [])
-        put_rows(self.mydevs, [(d["name"], d.get("dev") or "—", seen_rtt(d), "⏸ متوقف" if d.get("paused") else "🟢") for did, d in ds], [did for did, _ in ds])
+        put_rows(self.mydevs, [(d["name"], d.get("dev") or "—", seen_rtt(d), "متوقف" if d.get("paused") else "🟢") for did, d in ds], [did for did, _ in ds])
 
     def _mode(self):
         return "lan" if netlink.emp_lan_only(self.repo) else "auto"
@@ -773,7 +773,7 @@ class EmpLinkPage(_Base):
         if pm:
             self.qr.setPixmap(pm.scaled(208, 208, Qt.KeepAspectRatio, Qt.SmoothTransformation))
         self.code.set(v if s.state.emp_qr[self.token].get("v") and self.repo.setting("pair_vcode", "1") == "1" else "")
-        self.steps.set(3); self.state_l.setText("🔳 %s<br>🔑 %s" % (T("الرمز جاهز — بانتظار مسح الموظف"), T("بانتظار إدخال الكود…")))
+        self.steps.set(3); self.state_l.setText("🔳 %s<br>🔑 %s" % (T("الرمز جاهز: بانتظار مسح الموظف"), T("بانتظار إدخال الكود…")))
         e = self.repo.employee(self.eid)
         self.shield().log("link", "", "إنشاء رمز + كود ربط لجوال %s" % e["name_ar"], "أُنشئ", "صالح 10 دقائق لمرة واحدة (%s)" % {"auto": "داخلي ثم خارجي", "lan": "داخل الشركة فقط"}[mode],
                           by=getattr(self.win, "user_name", "") or "المدير")
@@ -789,10 +789,10 @@ class EmpLinkPage(_Base):
                 self.steps.set(5); set_chip(self.timer_chip, "✓ مربوط", "ok")
                 self.state_l.setText("✅ <b>%s</b><br>%s · %s" % (T("رُبط الجوال بنجاح"), new[0].get("dev", ""), new[0].get("ip", "")))
             else:
-                set_chip(self.timer_chip, "انتهى", "bad"); self.state_l.setText("⌛ " + T("انتهى الرمز أو أُلغي — أنشئ رمزاً جديداً"))
+                set_chip(self.timer_chip, "انتهى", "bad"); self.state_l.setText("⌛ " + T("انتهى الرمز أو أُلغي: أنشئ رمزاً جديداً"))
             self.token = None; self.code.set(""); self.qr.clear(); self.fill(); self.fill_mine(); return
         bad = s.state.emp_qr[self.token].get("bad", 0)
-        set_chip(self.timer_chip, "⏱ الكود ينتهي بعد %02d:%02d" % (left // 60, left % 60), "warn")
+        set_chip(self.timer_chip, "الكود ينتهي بعد %02d:%02d" % (left // 60, left % 60), "warn")
         if bad:
             self.state_l.setText("🔳 %s<br>⚠️ <b style='color:#C0362C'>%s</b>" % (T("مسح الرمز"), T("كود خاطئ %d من 3") % bad))
 
@@ -830,46 +830,46 @@ class EmpLinkPage(_Base):
     def _netgps(self, bv):
         r = self.repo
         row = QHBoxLayout(); row.setSpacing(12); bv.addLayout(row)
-        f, v = glassui.section("📶 الشبكة المسموحة", None, "الربط والبصمة من شبكة الشركة فقط — إلا الأجهزة المستثناة")
+        f, v = glassui.section("الشبكة المسموحة", None, "الربط والبصمة من شبكة الشركة فقط، إلا الأجهزة المستثناة")
         f.setStyleSheet(f.styleSheet() + "QFrame#gsec{border:2px solid #1F7A55}")
-        mh = QHBoxLayout(); self.net_lan = QRadioButton(T("📶 تطبيق الموظف يعمل فقط من داخل شبكة الشركة (الافتراضي)")); self.net_all = QRadioButton(T("🌐 داخل + خارج لكل الموظفين (غير موصى به)"))
+        mh = QHBoxLayout(); self.net_lan = QRadioButton(T("تطبيق الموظف يعمل فقط من داخل شبكة الشركة (الافتراضي)")); self.net_all = QRadioButton(T("داخل + خارج لكل الموظفين (غير موصى به)"))
         for rb in (self.net_lan, self.net_all):
             rb.setStyleSheet("font-weight:800"); mh.addWidget(rb)
         mh.addStretch(); v.addLayout(mh)
         self.net_info = QLabel(""); self.net_info.setTextFormat(Qt.RichText); self.net_info.setWordWrap(True); v.addWidget(self.net_info)
         w, _ = row_item("⛔", "محاولة ربط أو بصمة من خارج الشبكة ← رفض + تسجيل في جدار الحماية"); v.addWidget(w)
         # 100.30.2: ملاحظة + شبكات إضافية للشركة (فروع/VLAN بعناوين غير مألوفة)
-        note = QLabel(T("ℹ️ جوالات المدير لا تتأثر بهذا الخيار. كل محاولة من خارج الشبكة تُرفض قبل أي تحقق وتُسجَّل في سجل جدار الحماية (مرة كل 10 دقائق لكل عنوان) — بلا حظر تلقائي، فالموظف في بيته ليس مهاجماً. شبكة مزوّد الإنترنت 100.64.x.x لا تُعدّ شبكة الشركة."))
+        note = QLabel(T("ℹ جوالات المدير لا تتأثر بهذا الخيار. كل محاولة من خارج الشبكة تُرفض قبل أي تحقق وتُسجَّل في سجل جدار الحماية (مرة كل 10 دقائق لكل عنوان)، بلا حظر تلقائي، فالموظف في بيته ليس مهاجماً. شبكة مزوّد الإنترنت 100.64.x.x لا تُعدّ شبكة الشركة."))
         note.setObjectName("hint"); note.setWordWrap(True); v.addWidget(note)
-        nx = QHBoxLayout(); nx.addWidget(QLabel(T("🧩 شبكات إضافية للشركة (اختياري):")))
+        nx = QHBoxLayout(); nx.addWidget(QLabel(T("شبكات إضافية للشركة (اختياري):")))
         self.net_extra = QLineEdit(); self.net_extra.setLayoutDirection(Qt.LeftToRight); self.net_extra.setPlaceholderText("10.20.0.0/16, 172.31.5.0/24")
         nx.addWidget(self.net_extra, 1); v.addLayout(nx)
-        v.addWidget(QLabel("<b>%s</b>" % T("🌐 استثناء: أجهزة مسموح لها من الخارج")))
+        v.addWidget(QLabel("<b>%s</b>" % T("استثناء: أجهزة مسموح لها من الخارج")))
         self.xt = make_tbl(["الموظف", "الجهاز", "مسموح حتى"], [0, 1]); self.xt.setMinimumHeight(200); v.addWidget(self.xt)
         xb = QHBoxLayout(); xb.addWidget(icon_btn("+ إضافة جهاز للاستثناء", self.add_exc, "new", "", "", perm="automation"))
         xb.addWidget(icon_btn("إلغاء الاستثناء", self.del_exc, "trash", "", "", perm="automation")); xb.addStretch(); v.addLayout(xb)
         sv = QHBoxLayout(); sv.addWidget(icon_btn("✓ حفظ الشبكة", self.save_net, "save", "", "", perm="automation", primary=True)); sv.addStretch(); v.addLayout(sv)
         row.addWidget(f, 1)
 
-        g, gv = glassui.section("📍 الموقع GPS في تطبيق الموظفين", None, "بقرار مدير النظام — الموقع يؤخذ لحظة البصمة فقط، بلا تتبع")
+        g, gv = glassui.section("الموقع GPS في تطبيق الموظفين", None, "بقرار مدير النظام: الموقع يؤخذ لحظة البصمة فقط، بلا تتبع")
         g.setStyleSheet(g.styleSheet() + "QFrame#gsec{border:2px solid %s}" % GOLD)
         gh = QHBoxLayout(); self.gps = {}
-        for k, t in (("off", "⛔ معطّل"), ("warn", "📍 تسجيل فقط (يُحفظ مع البصمة)"), ("block", "🎯 إلزامي ضمن النطاق")):
+        for k, t in (("off", "معطّل"), ("warn", "تسجيل فقط (يُحفظ مع البصمة)"), ("block", "إلزامي ضمن النطاق")):
             rb = QRadioButton(T(t)); rb.setStyleSheet("font-weight:800"); gh.addWidget(rb); self.gps[k] = rb
         gh.addStretch(); gv.addLayout(gh)
         gg = QGridLayout(); gg.setHorizontalSpacing(8)
         self.g_lat = QLineEdit(); self.g_lon = QLineEdit(); self.g_rad = QSpinBox(); self.g_rad.setRange(20, 20000); self.g_rad.setSuffix(T(" م")); self.g_rad.setSingleStep(10)
         for w_ in (self.g_lat, self.g_lon):
             w_.setLayoutDirection(Qt.LeftToRight); w_.setPlaceholderText("31.50412")
-        gg.addWidget(QLabel(T("📍 خط العرض")), 0, 0); gg.addWidget(self.g_lat, 0, 1); gg.addWidget(QLabel(T("📍 خط الطول")), 0, 2); gg.addWidget(self.g_lon, 0, 3)
-        gg.addWidget(QLabel(T("⭕ نصف القطر")), 1, 0); gg.addWidget(self.g_rad, 1, 1)
-        gg.addWidget(icon_btn("📋 لصق من خرائط جوجل", self.paste_geo, "list", "", ""), 1, 2, 1, 2); gv.addLayout(gg)
+        gg.addWidget(QLabel(T("خط العرض")), 0, 0); gg.addWidget(self.g_lat, 0, 1); gg.addWidget(QLabel(T("خط الطول")), 0, 2); gg.addWidget(self.g_lon, 0, 3)
+        gg.addWidget(QLabel(T("نصف القطر")), 1, 0); gg.addWidget(self.g_rad, 1, 1)
+        gg.addWidget(icon_btn("لصق من خرائط جوجل", self.paste_geo, "list", "", ""), 1, 2, 1, 2); gv.addLayout(gg)
         hint = QLabel(T("من خرائط جوجل: اضغط مطوّلاً على مكان الشركة ← انسخ الإحداثيات ← «لصق». للفروع المستقلة نطاق خاص من «الفروع المستقلة»."))
         hint.setObjectName("hint"); hint.setWordWrap(True); gv.addWidget(hint)
-        eh = QHBoxLayout(); self.ex_l = QLabel(""); eh.addWidget(QLabel(T("👥 موظفون مستثنون من الـ GPS:"))); eh.addWidget(self.ex_l, 1)
+        eh = QHBoxLayout(); self.ex_l = QLabel(""); eh.addWidget(QLabel(T("موظفون مستثنون من الـ GPS:"))); eh.addWidget(self.ex_l, 1)
         eh.addWidget(icon_btn("اختيار", self.pick_exempt, "emp", "", "", perm="automation")); gv.addLayout(eh)
-        self.t_fake = toggle("⚠️ رفض الموقع الوهمي (Fake GPS)", "geo_nofake", r); gv.addWidget(self.t_fake)
-        fx = QLabel("👁 " + T("الموقع وقت البصمة فقط — بلا تتبع مستمر (ثابت)")); fx.setStyleSheet("color:#1F7A55;font-weight:700"); gv.addWidget(fx)
+        self.t_fake = toggle("رفض الموقع الوهمي (Fake GPS)", "geo_nofake", r); gv.addWidget(self.t_fake)
+        fx = QLabel(T("الموقع وقت البصمة فقط: بلا تتبع مستمر (ثابت)")); fx.setStyleSheet("color:#1F7A55;font-weight:700"); gv.addWidget(fx)
         sg = QHBoxLayout(); sg.addWidget(icon_btn("✓ حفظ إعدادات الموقع", self.save_gps, "save", "", "", perm="automation", primary=True)); sg.addStretch(); gv.addLayout(sg)
         row.addWidget(g, 1)
 
@@ -910,7 +910,7 @@ class EmpLinkPage(_Base):
         it, ok = QInputDialog.getItem(self, T("إضافة جهاز للاستثناء"), T("الجوال:"), items, 0, False)
         if not ok:
             return
-        until, ok = QInputDialog.getText(self, T("مدة السماح"), T("مسموح حتى تاريخ (2027-12-31) — اتركه فارغاً = دائم:"))
+        until, ok = QInputDialog.getText(self, T("مدة السماح"), T("مسموح حتى تاريخ (2027-12-31)، اتركه فارغاً = دائم:"))
         if not ok:
             return
         until = until.strip()
@@ -970,37 +970,37 @@ class EmpLinkPage(_Base):
 # ================================================================== ربط جوال المدير
 class MgrLinkPage(_Base):
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "ربط جوال المدير", "تطبيق المدير — من خارج النظام بأعلى درجة حماية")
+        super().__init__(repo, lc, "ربط جوال المدير", "تطبيق المدير: من خارج النظام بأعلى درجة حماية")
         self.win = win; self._head.hide(); self.v.setSpacing(10); self.exp = 0
-        self.v.addWidget(glassui.banner("🛡 ربط جوال المدير — كل شيء من شاشة واحدة", "① تجهيز الاتصال: البورتات والمايكروتك والتحديث التلقائي والفحص  ·  ② الرمز والكود والطلبات والجوالات", "shield"))
+        self.v.addWidget(glassui.banner("ربط جوال المدير: كل شيء من شاشة واحدة", "① تجهيز الاتصال: البورتات والمايكروتك والتحديث التلقائي والفحص  ·  ② الرمز والكود والطلبات والجوالات", "shield"))
         body = QHBoxLayout(); body.setSpacing(12)
-        c, cv = glassui.section("🔗 ربط جوال لمستخدم", None)
+        c, cv = glassui.section("ربط جوال لمستخدم", None)
         c.setStyleSheet(c.styleSheet() + "QFrame#gsec{border:2px solid %s}" % NAVY)
-        uh = QHBoxLayout(); uh.addWidget(QLabel(T("👤 حساب المستخدم:"))); self.user = QComboBox(); self.user.currentIndexChanged.connect(self._user_info); uh.addWidget(self.user, 1)
+        uh = QHBoxLayout(); uh.addWidget(QLabel(T("حساب المستخدم:"))); self.user = QComboBox(); self.user.currentIndexChanged.connect(self._user_info); uh.addWidget(self.user, 1)
         self.role_chip = chip("—", GOLD2, NAVY); uh.addWidget(self.role_chip); self.timer_chip = chip("—", "#7D5C0E", "#FBF1D6"); uh.addWidget(self.timer_chip); cv.addLayout(uh)
         self.steps = stepper([("الرمز" if get_lang() != "en" else "QR code", "يمسحه بتطبيق المدير"), ("كود 8 أحرف", "صالح 3 دقائق"), ("كلمة سر الحساب", "على الجوال"), ("موافقة المالك", "هنا")]); cv.addWidget(self.steps)
         mode = QHBoxLayout(); self.modes = {}
-        for k, t in (("auto", "🔄 تلقائي"), ("lan", "📶 داخل الشركة"), ("ext", "🌐 من الخارج")):
+        for k, t in (("auto", "تلقائي"), ("lan", "داخل الشركة"), ("ext", "من الخارج")):
             rb = QRadioButton(T(t)); mode.addWidget(rb); self.modes[k] = rb
         self.modes["auto"].setChecked(True); mode.addStretch()
-        mode.addWidget(icon_btn("🔳 إنشاء الرمز والكود", self.make, "key", "", "", perm="automation", primary=True)); mode.addWidget(icon_btn("👁 إخفاء الكود", lambda: self.code.toggle(), "lock", "", "")); cv.addLayout(mode)
+        mode.addWidget(icon_btn("إنشاء الرمز والكود", self.make, "key", "", "", perm="automation", primary=True)); mode.addWidget(icon_btn("إخفاء الكود", lambda: self.code.toggle(), "lock", "", "")); cv.addLayout(mode)
         qrw = QHBoxLayout(); qrw.setSpacing(18)
         qcol = QVBoxLayout(); qcol.addWidget(chip("① امسح بتطبيق المدير", GOLD2, NAVY), 0, Qt.AlignCenter)
         self.qr = QLabel(); self.qr.setFixedSize(220, 220); self.qr.setAlignment(Qt.AlignCenter); self.qr.setStyleSheet("background:#fff;border:2px solid %s;border-radius:18px" % NAVY); qcol.addWidget(self.qr); qrw.addLayout(qcol)
-        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق — للمدير فقط", "#7D5C0E", "#FBF1D6"), 0, Qt.AlignCenter)
+        ccol = QVBoxLayout(); ccol.addWidget(chip("② كود التحقق: للمدير فقط", "#7D5C0E", "#FBF1D6"), 0, Qt.AlignCenter)
         self.code = CodeBox(); ccol.addWidget(self.code)
         for ic, t in (("🔒", "بعد الكود يُطلب اسم المستخدم وكلمة سر حسابه في البرنامج على الجوال"), ("👆", "ثم قفل التطبيق برمز وبالبصمة أو الوجه"),
                       ("⛔", "أي خطأ في الكود أو كلمة السر 3 مرات = حظر + إشعار فوري")):
             w, _ = row_item(ic, t); ccol.addWidget(w)
         qrw.addLayout(ccol, 1); cv.addLayout(qrw)
-        pf, pv = glassui.section("🔔 طلبات ربط بانتظار موافقتك", None)
+        pf, pv = glassui.section("طلبات ربط بانتظار موافقتك", None)
         pf.setStyleSheet(pf.styleSheet() + "QFrame#gsec{background:%s;border:1px solid #E3C77F}" % IVORY)
         self.pend = make_tbl(["الجوال", "الحساب", "العنوان", "الجهاز"], [0, 3]); self.pend.setMaximumHeight(140); pv.addWidget(self.pend)
         pb = QHBoxLayout()
         ok = icon_btn("✓ موافقة وربط", lambda: self.decide(True), "check", "", "", perm="automation", primary=True); pb.addWidget(ok)
-        no = icon_btn("✖ رفض وحظر", lambda: self.decide(False, ban=True), "ban", "", "", perm="automation"); no.setStyleSheet("QPushButton{background:#C0362C;color:#fff;border-radius:12px;padding:8px 14px;font-weight:800}"); pb.addWidget(no)
+        no = icon_btn("رفض وحظر", lambda: self.decide(False, ban=True), "ban", "", "", perm="automation"); no.setStyleSheet("QPushButton{background:#C0362C;color:#fff;border-radius:12px;padding:8px 14px;font-weight:800}"); pb.addWidget(no)
         pb.addWidget(icon_btn("رفض فقط", lambda: self.decide(False), "ban", "", "", perm="automation")); pb.addStretch(); pv.addLayout(pb); cv.addWidget(pf)
-        sh, shv = glassui.section("🚪 ما يظهر في جوال هذا المدير", None, "تُختار قبل الموافقة")
+        sh, shv = glassui.section("ما يظهر في جوال هذا المدير", None, "تُختار قبل الموافقة")
         g = QGridLayout(); self.perm = {}
         from .. import mobile
         icons = {"live": "📊", "employees": "👥", "requests": "🔔", "reports": "📈", "payroll": "💰", "announce": "📣", "limits": "⏱", "server": "🖥", "security": "🛡", "devices": "👆", "punch": "✍️", "backup": "💾"}
@@ -1009,30 +1009,30 @@ class MgrLinkPage(_Base):
         shv.addLayout(g); cv.addWidget(sh)
         body.addWidget(c, 6)
         side = QVBoxLayout(); side.setSpacing(12)
-        lf, lv = glassui.section("🛡 الطبقات الأربع لجوال المدير", None)
+        lf, lv = glassui.section("الطبقات الأربع لجوال المدير", None)
         self.layer = []
         for ic, t, sub in (("🔳", "1. رمز QR", "عنوان السيرفر + بصمة الشهادة"), ("🔑", "2. كود 8 أحرف", "مرة واحدة · صلاحية قصيرة"),
                            ("🔒", "3. كلمة سر حساب المدير", "نفس حسابه في البرنامج"), ("✅", "4. موافقة المالك", "من هذه الشاشة")):
             w, _ = row_item(ic, t, sub); st = chip("—", "#4B5563", "#EEF0F3"); w.layout().addWidget(st); lv.addWidget(w); self.layer.append(st)
         side.addWidget(lf)
-        df, dv = glassui.section("📱 جوالات المدراء المرتبطة", None)
+        df, dv = glassui.section("جوالات المدراء المرتبطة", None)
         self.devs = make_tbl(["الجوال", "الحساب", "طريقة الربط", "آخر ظهور"], [0, 2]); self.devs.setMinimumHeight(220); dv.addWidget(self.devs)
-        db = QHBoxLayout(); db.addWidget(icon_btn("🔐 الصلاحيات", self.edit_perms, "lock", "", "", perm="automation")); db.addWidget(icon_btn("🔑 كود استرجاع", self.reset_code, "key", "", "", perm="automation"))
-        db.addWidget(icon_btn("✂ فصل", self.unlink, "trash", "", "", perm="automation")); dv.addLayout(db); side.addWidget(df)
-        xf, xv = glassui.section("🔒 حماية إضافية للمدير", None)
-        self.t_acc = toggle("🔒 كلمة سر الحساب إلزامية", "mgr_pair_account", repo); self.t_vc = toggle("🔑 كود 8 أحرف إلزامي", "pair_vcode", repo)
-        self.t_idle = toggle("⏳ فصل إذا لم يُستخدم 30 يوماً", "mgr_idle_unlink", repo, "0")
+        db = QHBoxLayout(); db.addWidget(icon_btn("الصلاحيات", self.edit_perms, "lock", "", "", perm="automation")); db.addWidget(icon_btn("كود استرجاع", self.reset_code, "key", "", "", perm="automation"))
+        db.addWidget(icon_btn("فصل", self.unlink, "trash", "", "", perm="automation")); dv.addLayout(db); side.addWidget(df)
+        xf, xv = glassui.section("حماية إضافية للمدير", None)
+        self.t_acc = toggle("كلمة سر الحساب إلزامية", "mgr_pair_account", repo); self.t_vc = toggle("كود 8 أحرف إلزامي", "pair_vcode", repo)
+        self.t_idle = toggle("فصل إذا لم يُستخدم 30 يوماً", "mgr_idle_unlink", repo, "0")
         for t in (self.t_acc, self.t_vc, self.t_idle):
             t.toggled.connect(lambda val, tt=t: self.repo.set_setting(tt._key, "1" if val else "0")); xv.addWidget(t)
-        nl = QLabel("🔔 " + T("إشعار فوري عند الدخول من عنوان جديد — مفعّل دائماً")); nl.setStyleSheet("color:#1F7A55;font-weight:700"); xv.addWidget(nl)
+        nl = QLabel(T("إشعار فوري عند الدخول من عنوان جديد، مفعّل دائماً")); nl.setStyleSheet("color:#1F7A55;font-weight:700"); xv.addWidget(nl)
         side.addWidget(xf); side.addStretch()
         sw = QWidget(); sw.setLayout(side); body.addWidget(sw, 4)
-        self._tabs(("🌐  ① الاتصال والبورتات", "🔗  ② الربط والجوالات"), (self._conn, body))
+        self._tabs(("① الاتصال والبورتات", "② الربط والجوالات"), (self._conn, body))
         # 100.37.1: كل ثانية بس والصفحة ظاهرة (كان يعيد بناء جدولي الطلبات والجوالات كل ثانية حتى والصفحة مسكّرة)
         self.tm = theme.vis_timer(self, 1000, self.tick)
 
     def refresh(self):
-        cur = self.user.currentData(); self.user.blockSignals(True); self.user.clear(); self.user.addItem(T("— أي حساب (يكتبه المدير على الجوال) —"), "")
+        cur = self.user.currentData(); self.user.blockSignals(True); self.user.clear(); self.user.addItem(T("أي حساب (يكتبه المدير على الجوال)"), "")
         for u in self.repo.db.q("SELECT username, full_name, role FROM users WHERE active=1 ORDER BY full_name"):
             u = dict(u); self.user.addItem("%s — %s" % (u.get("full_name") or u["username"], u["username"]), u["username"])
         if cur and self.user.findData(cur) >= 0:
@@ -1061,7 +1061,7 @@ class MgrLinkPage(_Base):
             return
         mode = self._mode()
         if mode == "ext" and self.repo.setting("mobile_public", "0") != "1":
-            return say(self, "الوصول الخارجي مغلق — جهّزه من التبويب «① الاتصال والبورتات».", True, "ربط جوال المدير")
+            return say(self, "الوصول الخارجي مغلق: جهّزه من التبويب «① الاتصال والبورتات».", True, "ربط جوال المدير")
         try:
             s.qr_payload("00000000", mode)
         except ValueError as ex:
@@ -1078,13 +1078,13 @@ class MgrLinkPage(_Base):
     def tick(self):
         s = self.srv(); st = s.state if s else self.state()
         if s and st.code and self.exp:
-            left = int(self.exp - st.now()); set_chip(self.timer_chip, "⏱ ينتهي بعد %02d:%02d" % (max(0, left) // 60, max(0, left) % 60), "warn")
+            left = int(self.exp - st.now()); set_chip(self.timer_chip, "ينتهي بعد %02d:%02d" % (max(0, left) // 60, max(0, left) % 60), "warn")
             set_chip(self.layer[0], "✓", "ok"); set_chip(self.layer[1], ("خطأ %d من 3" % st.vbad) if st.vbad else "الآن", "bad" if st.vbad else "warn")
         else:
             set_chip(self.timer_chip, "—", "gray")
         pend = st.pending_list() if s else []
         psel = sel_data(self.pend)
-        put_rows(self.pend, [("📱 " + p["name"], p.get("user_name") or p.get("user") or "—", p["ip"], p.get("dev", "")) for p in pend], [p["pair_id"] for p in pend])
+        put_rows(self.pend, [(p["name"], p.get("user_name") or p.get("user") or "—", p["ip"], p.get("dev", "")) for p in pend], [p["pair_id"] for p in pend])
         ids_p = [p["pair_id"] for p in pend]
         if psel in ids_p:
             self.pend.selectRow(ids_p.index(psel))
@@ -1096,7 +1096,7 @@ class MgrLinkPage(_Base):
         devs = st.devices(); rows, ids = [], []
         for did, d in devs.items():
             if d.get("active"):
-                rows.append(("📱 " + d["name"], d.get("user_name") or d.get("user") or "—", d.get("how", "QR + كود"), seen_rtt(d))); ids.append(did)
+                rows.append((d["name"], d.get("user_name") or d.get("user") or "—", d.get("how", "QR + كود"), seen_rtt(d))); ids.append(did)
         cur = sel_data(self.devs); put_rows(self.devs, rows, ids)
         if cur in ids:
             self.devs.selectRow(ids.index(cur))
@@ -1120,7 +1120,7 @@ class MgrLinkPage(_Base):
         p = s.state.pending.get(pid, {})
         self._pair_defaults(s.state, pid)
         if not s.state.decide(pid, ok, [k for k, c in self.perm.items() if c.isChecked()] if ok else None):     # 100.30.1: تُحفظ مع الربط نفسه
-            self.tick(); return say(self, "انتهت مهلة طلب الربط (3 دقائق) — اطلب من الجوال المحاولة من جديد.", False)     # 100.37.1
+            self.tick(); return say(self, "انتهت مهلة طلب الربط (3 دقائق)، اطلب من الجوال المحاولة من جديد.", False)     # 100.37.1
         by = getattr(self.win, "user_name", "") or "المالك"
         if ok:
             self._pd_for = None
@@ -1165,15 +1165,15 @@ class MgrLinkPage(_Base):
         row = QHBoxLayout(); row.setSpacing(12); bv.addLayout(row)
         left = QVBoxLayout(); left.setSpacing(12); right = QVBoxLayout(); right.setSpacing(12)
         # ---- البورتات
-        f, v = glassui.section("🔌 البورتات — غيّرها من هنا", None, "عند الحفظ تنتقل لجدار ويندوز والمايكروتك والخادم تلقائياً")
+        f, v = glassui.section("البورتات: غيّرها من هنا", None, "عند الحفظ تنتقل لجدار ويندوز والمايكروتك والخادم تلقائياً")
         f.setStyleSheet(f.styleSheet() + "QFrame#gsec{border:2px solid %s}" % GOLD)
         g = QGridLayout(); g.setHorizontalSpacing(8)
         self.p_int = QSpinBox(); self.p_int.setRange(1024, 65535); self.p_ext = QSpinBox(); self.p_ext.setRange(1024, 65535)
         for w in (self.p_int, self.p_ext):
             w.setStyleSheet("font-size:16px;font-weight:900;padding:4px"); w.setMinimumWidth(110)
-        g.addWidget(QLabel(T("🖥 بورت البرنامج (داخلي)")), 0, 0); g.addWidget(self.p_int, 0, 1)
+        g.addWidget(QLabel(T("بورت البرنامج (داخلي)")), 0, 0); g.addWidget(self.p_int, 0, 1)
         g.addWidget(icon_btn("بورت عشوائي آمن", lambda: self.p_int.setValue(netlink.random_port((self.p_ext.value(),))), "refresh", "", ""), 0, 2)
-        g.addWidget(QLabel(T("🌐 البورت الخارجي")), 1, 0); g.addWidget(self.p_ext, 1, 1)
+        g.addWidget(QLabel(T("البورت الخارجي")), 1, 0); g.addWidget(self.p_ext, 1, 1)
         g.addWidget(icon_btn("توليد", lambda: self.p_ext.setValue(netlink.random_port((self.p_int.value(),))), "refresh", "", ""), 1, 2); g.setColumnStretch(3, 1)
         v.addLayout(g)
         info = QLabel(T("عند الحفظ يتم تلقائياً: ① نقل قاعدة جدار ويندوز للبورت الجديد وإغلاق القديم ② تحديث تحويل البورت في المايكروتك "
@@ -1182,9 +1182,9 @@ class MgrLinkPage(_Base):
         sb = QHBoxLayout(); sb.addWidget(icon_btn("✓ حفظ وتطبيق على كل شيء", self.save_ports, "check", "", "", perm="automation", primary=True)); sb.addStretch(); v.addLayout(sb)
         left.addWidget(f)
         # ---- طريقة الاتصال + المايكروتك
-        f2, v2 = glassui.section("📶 طريقة الاتصال والمايكروتك", None, "RouterOS 7 · خدمة www-ssl")
+        f2, v2 = glassui.section("طريقة الاتصال والمايكروتك", None, "RouterOS 7 · خدمة www-ssl")
         mh = QHBoxLayout(); self.cmode = {}
-        for k, t in (("mt", "📡 عبر المايكروتك"), ("manual", "✋ فتحت البورت بنفسي"), ("upnp", "🔄 راوتر عادي (UPnP)"), ("lan", "📶 داخل الشركة فقط")):
+        for k, t in (("mt", "عبر المايكروتك"), ("manual", "فتحت المنفذ يدوياً"), ("upnp", "راوتر عادي (UPnP)"), ("lan", "داخل الشركة فقط")):
             rb = QRadioButton(T(t)); rb.setStyleSheet("font-weight:800"); mh.addWidget(rb); self.cmode[k] = rb
         mh.addStretch(); self.mt_chip = chip("—", "#4B5563", "#EEF0F3"); mh.addWidget(self.mt_chip); v2.addLayout(mh)
         g2 = QGridLayout(); g2.setHorizontalSpacing(8)
@@ -1192,42 +1192,42 @@ class MgrLinkPage(_Base):
         self.mt_pass.setEchoMode(QLineEdit.Password); self.mt_pass.setPlaceholderText(T("اتركها فارغة للإبقاء على المحفوظة"))
         for w in (self.mt_host, self.mt_user, self.mt_pass):
             w.setLayoutDirection(Qt.LeftToRight)
-        for i, (lab, w) in enumerate((("📶 العنوان", self.mt_host), ("🔌 بورت الـ API", self.mt_api), ("👤 المستخدم", self.mt_user), ("🔑 كلمة السر", self.mt_pass))):
+        for i, (lab, w) in enumerate((("العنوان", self.mt_host), ("بورت الـ API", self.mt_api), ("المستخدم", self.mt_user), ("كلمة السر", self.mt_pass))):
             g2.addWidget(QLabel(T(lab)), i // 2, (i % 2) * 2); g2.addWidget(w, i // 2, (i % 2) * 2 + 1)
         v2.addLayout(g2)
         b2 = QHBoxLayout()
-        b2.addWidget(icon_btn("🔍 اكتشاف المايكروتك", self.mt_discover, "refresh", "", "")); b2.addWidget(icon_btn("🔌 اختبار الدخول", self.mt_test, "check", "", ""))
-        b2.addWidget(icon_btn("📋 نسخ الأوامر", self.mt_copy, "list", "", ""))
-        b2.addWidget(icon_btn("🔐 إعادة ضبط تثبيت الشهادة", self.mt_reset_pin, "refresh", "", "", perm="automation")); b2.addStretch(); v2.addLayout(b2)
+        b2.addWidget(icon_btn("اكتشاف المايكروتك", self.mt_discover, "refresh", "", "")); b2.addWidget(icon_btn("اختبار الدخول", self.mt_test, "check", "", ""))
+        b2.addWidget(icon_btn("نسخ الأوامر", self.mt_copy, "list", "", ""))
+        b2.addWidget(icon_btn("إعادة ضبط تثبيت الشهادة", self.mt_reset_pin, "refresh", "", "", perm="automation")); b2.addStretch(); v2.addLayout(b2)
         # 100.30.1: كلمة السر محلية على هذا الجهاز فقط، وبصمة شهادة الراوتر مثبّتة بعد أول دخول ناجح
         self.mt_pin_lbl = QLabel(""); self.mt_pin_lbl.setWordWrap(True); self.mt_pin_lbl.setStyleSheet("color:#5F6577;font-size:11px"); v2.addWidget(self.mt_pin_lbl)
-        go = icon_btn("⚡ تطبيق طريقة الاتصال المختارة", self.apply_mode, "power", "", "", perm="automation", primary=True)
+        go = icon_btn("تطبيق طريقة الاتصال المختارة", self.apply_mode, "power", "", "", perm="automation", primary=True)
         go.setMinimumHeight(44); v2.addWidget(go)
-        v2.addWidget(QLabel("<b>%s</b>" % T("🔁 التحديث التلقائي")))
-        self.t_ipw = toggle("🌐 متابعة الـ IP الخارجي كل 5 دقائق، وعند تغيّره يتحدث كل شيء", "nl_ipwatch", r)
-        self.t_heal = toggle("🛠 إصلاح ذاتي: إذا انحذفت قاعدة من المايكروتك يرجعها البرنامج", "nl_heal", r)
-        self.t_nnote = toggle("🔔 إشعار للمدير عند أي تغيير أو فشل", "nl_notify", r)
+        v2.addWidget(QLabel("<b>%s</b>" % T("التحديث التلقائي")))
+        self.t_ipw = toggle("متابعة الـ IP الخارجي كل 5 دقائق، وعند تغيّره يتحدث كل شيء", "nl_ipwatch", r)
+        self.t_heal = toggle("إصلاح ذاتي: إذا حُذفت قاعدة من المايكروتك يعيدها البرنامج", "nl_heal", r)
+        self.t_nnote = toggle("إشعار للمدير عند أي تغيير أو فشل", "nl_notify", r)
         for t in (self.t_ipw, self.t_heal, self.t_nnote):
             t.toggled.connect(lambda val, tt=t: self.repo.set_setting(tt._key, "1" if val else "0")); v2.addWidget(t)
         pn = QLabel("✓ " + T("عند تغيير البورت ← تتحدث قاعدة التحويل والحماية في المايكروتك دائماً")); pn.setStyleSheet("color:#1F7A55;font-weight:700"); v2.addWidget(pn)
         self.conn_msg = QLabel(""); self.conn_msg.setWordWrap(True); self.conn_msg.setTextFormat(Qt.RichText); v2.addWidget(self.conn_msg)
         left.addWidget(f2); left.addStretch()
         # ---- الحالة الآن
-        f3, v3 = glassui.section("🌐 الحالة الآن", None)
+        f3, v3 = glassui.section("الحالة الآن", None)
         kr = QHBoxLayout(); kr.setSpacing(8)
         self.s_ip, self.s_pt, self.s_last = QLabel(), QLabel(), QLabel()
         for w in (self.s_ip, self.s_pt, self.s_last):
             w.setTextFormat(Qt.RichText); w.setStyleSheet("background:#F7F4EC;border-radius:12px;padding:8px 10px"); kr.addWidget(w, 1)
         v3.addLayout(kr)
-        v3.addWidget(QLabel("<b>%s</b>" % T("📝 سجل التحديث التلقائي")))
+        v3.addWidget(QLabel("<b>%s</b>" % T("سجل التحديث التلقائي")))
         self.nlog = QListWidget(); self.nlog.setMinimumHeight(150); self.nlog.setStyleSheet("QListWidget{background:transparent;border:none}QListWidget::item{border-bottom:1px dashed #E5DFD0;padding:5px}")
         v3.addWidget(self.nlog); right.addWidget(f3)
         # ---- الفحص الشامل
-        f4, v4 = glassui.section("✅ فحص شامل — يتأكد البرنامج من كل خطوة", None)
+        f4, v4 = glassui.section("فحص شامل: يتأكد البرنامج من كل خطوة", None)
         self.chk = QListWidget(); self.chk.setMinimumHeight(260); self.chk.setWordWrap(True)
         self.chk.setStyleSheet("QListWidget{background:transparent;border:none}QListWidget::item{border-bottom:1px dashed #E5DFD0;padding:6px}"); v4.addWidget(self.chk)
         cb = QHBoxLayout(); cb.addWidget(icon_btn("فحص الآن", self.run_check, "refresh", "", ""))
-        cb.addWidget(icon_btn("⚡ إصلاح كل المشاكل تلقائياً", self.run_fix, "power", "", "", perm="automation", primary=True)); cb.addStretch(); v4.addLayout(cb)
+        cb.addWidget(icon_btn("إصلاح كل المشاكل تلقائياً", self.run_fix, "power", "", "", perm="automation", primary=True)); cb.addStretch(); v4.addLayout(cb)
         right.addWidget(f4); right.addStretch()
         lw = QWidget(); lw.setLayout(left); rw = QWidget(); rw.setLayout(right); row.addWidget(lw, 1); row.addWidget(rw, 1)
 
@@ -1240,7 +1240,7 @@ class MgrLinkPage(_Base):
         self.cmode[mode].setChecked(True)
         for t, d in ((self.t_ipw, "1"), (self.t_heal, "1"), (self.t_nnote, "1")):
             t.blockSignals(True); t.setChecked(r.setting(t._key, d) == "1"); t.blockSignals(False)
-        set_chip(self.mt_chip, ("📶 " + r.setting("mt_host", "")) if netlink.mt_on(r) else "المايكروتك غير مربوط", "ok" if netlink.mt_on(r) else "gray")
+        set_chip(self.mt_chip, (r.setting("mt_host", "")) if netlink.mt_on(r) else "المايكروتك غير مربوط", "ok" if netlink.mt_on(r) else "gray")
         self._pin_refresh()
         self._conn_status()
         if not getattr(self, "_checked", False) and self.srv():
@@ -1263,13 +1263,13 @@ class MgrLinkPage(_Base):
 
     def _pin_refresh(self):
         pin = SH.mt_pin_info()
-        self.mt_pin_lbl.setText(T("🔐 شهادة الراوتر المثبّتة: %s:%s — %s") % (pin.get("host", ""), pin.get("port", ""), SH.fp_text(pin.get("fp", ""))[:47] + "…")
-                                if pin else T("🔐 لم تُثبَّت شهادة الراوتر بعد — تُثبَّت تلقائياً عند أول دخول ناجح. كلمة السر محفوظة على هذا الجهاز فقط."))
+        self.mt_pin_lbl.setText(T("شهادة الراوتر المثبّتة: %s:%s، %s") % (pin.get("host", ""), pin.get("port", ""), SH.fp_text(pin.get("fp", ""))[:47] + "…")
+                                if pin else T("لم تُثبَّت شهادة الراوتر بعد، تُثبَّت تلقائياً عند أول دخول ناجح. كلمة السر محفوظة على هذا الجهاز فقط."))
 
     def mt_reset_pin(self):
         pin = SH.mt_pin_info()
         if not pin:
-            return say(self, "لا توجد شهادة مثبّتة — ستُثبَّت عند أول دخول ناجح.", False, "المايكروتك")
+            return say(self, "لا توجد شهادة مثبّتة: ستُثبَّت عند أول دخول ناجح.", False, "المايكروتك")
         if not ask(self, "إعادة ضبط تثبيت شهادة الراوتر؟\nافعل هذا فقط إن غيّرت الراوتر أو عنوانه أو شهادته بنفسك.\n"
                          "الاتصال التالي سيثق بالشهادة التي يقدّمها الراوتر وقتها."):
             return
@@ -1296,14 +1296,14 @@ class MgrLinkPage(_Base):
             return say(self, "البورتات لم تتغير.", False, "البورتات")
         if not ask(self, "تغيير البورتات إلى: داخلي %d ، خارجي %d ؟\nسيُنقل جدار ويندوز والمايكروتك ويُعاد تشغيل الخادم. الجوالات المرتبطة من داخل الشركة تحتاج رمزاً جديداً." % (a, b)):
             return
-        r = self.repo; sh = self.shield(); by = self._by(); self.conn_msg.setText(T("⏳ جارِ التطبيق على كل شيء…"))
+        r = self.repo; sh = self.shield(); by = self._by(); self.conn_msg.setText(T("جارِ التطبيق على كل شيء…"))
 
         def work():
             return netlink.set_ports(r, a, b, shield=sh, by=by)
 
         def done(res, err):
             if err:
-                self.conn_msg.setText("❌ " + T(str(err))); return
+                self.conn_msg.setText(T(str(err))); return
             err2 = self._restart()
             res.append(("إعادة تشغيل الخادم", not err2, err2 or "يعمل على %d" % a))
             self._show(res, "تغيير البورتات"); self.log("تغيير بورتات الجوال: %d / %d" % (a, b)); self._conn_refresh()
@@ -1312,7 +1312,7 @@ class MgrLinkPage(_Base):
     def mt_discover(self):
         from .. import mobile
         lan = mobile.lan_ip(); gw = ".".join(lan.split(".")[:3]) + ".1"
-        self.conn_msg.setText(T("⏳ جارِ البحث عن المايكروتك على %s …") % gw)
+        self.conn_msg.setText(T("جارِ البحث عن المايكروتك على %s …") % gw)
 
         def work():
             for cand in [gw] + [".".join(lan.split(".")[:3]) + ".254"]:
@@ -1326,18 +1326,18 @@ class MgrLinkPage(_Base):
 
         def done(h, err):
             if h:
-                self.mt_host.setText(h); self.conn_msg.setText("✅ " + T("وُجد راوتر يرد على %s:%d — اكتب المستخدم وكلمة السر واضغط «اختبار الدخول»") % (h, self.mt_api.value()))
+                self.mt_host.setText(h); self.conn_msg.setText(T("وُجد راوتر يرد على %s:%d، اكتب المستخدم وكلمة السر واضغط «اختبار الدخول»") % (h, self.mt_api.value()))
             else:
-                self.conn_msg.setText("❌ " + T("لم يُعثر على المايكروتك — تأكد أن خدمة www-ssl مفعّلة (IP ← Services) واكتب العنوان يدوياً"))
+                self.conn_msg.setText(T("لم يُعثر على المايكروتك: تأكد أن خدمة www-ssl مفعّلة (IP ← Services) واكتب العنوان يدوياً"))
         run_bg(self, work, done)
 
     def mt_test(self):
-        self._save_mt(); r = self.repo; self.conn_msg.setText(T("⏳ جارِ الدخول…"))
+        self._save_mt(); r = self.repo; self.conn_msg.setText(T("جارِ الدخول…"))
 
         def done(res, err):
             if err:
-                set_chip(self.mt_chip, "فشل الدخول", "bad"); self.conn_msg.setText("❌ " + T(str(err))); return
-            set_chip(self.mt_chip, "🔌 متصل · RouterOS %s" % res["version"], "ok"); self.conn_msg.setText("✅ %s · %s · %s" % (T("الدخول ناجح"), res.get("board", ""), res.get("uptime", "")))
+                set_chip(self.mt_chip, "فشل الدخول", "bad"); self.conn_msg.setText(T(str(err))); return
+            set_chip(self.mt_chip, "متصل · RouterOS %s" % res["version"], "ok"); self.conn_msg.setText("✅ %s · %s · %s" % (T("الدخول ناجح"), res.get("board", ""), res.get("uptime", "")))
             self._pin_refresh()
         run_bg(self, lambda: SH.MikroTik.from_repo(r).test(), done)
 
@@ -1348,7 +1348,7 @@ class MgrLinkPage(_Base):
         txt = SH.mt_script(netlink._lan_net(r, lan), r.setting("mt_server", "") or lan, self.p_int.value(), self.p_ext.value(), None, True)
         QGuiApplication.clipboard().setText(txt)
         d = QDialog(self); d.setWindowTitle(T("أوامر المايكروتك")); d.resize(820, 560); vv = QVBoxLayout(d)
-        vv.addWidget(QLabel(T("نُسخت للحافظة ✔ — الصقها في Winbox ← New Terminal:")))
+        vv.addWidget(QLabel(T("نُسخت للحافظة ✓، الصقها في Winbox ← New Terminal:")))
         te = QPlainTextEdit(txt); te.setReadOnly(True); te.setLayoutDirection(Qt.LeftToRight); te.setStyleSheet("font-family:Consolas;font-size:12px"); vv.addWidget(te)
         bb = QDialogButtonBox(QDialogButtonBox.Close); bb.rejected.connect(d.reject); vv.addWidget(bb); d.exec()
 
@@ -1359,7 +1359,7 @@ class MgrLinkPage(_Base):
         mode = next(k for k, rb in self.cmode.items() if rb.isChecked())
         if mode == "lan" and not ask(self, "إغلاق الوصول من خارج الشركة؟\nجوالات داخل الشركة تبقى تعمل."):
             return
-        self.conn_msg.setText(T("⏳ جارِ التطبيق…"))
+        self.conn_msg.setText(T("جارِ التطبيق…"))
 
         def work():
             if mode == "mt":
@@ -1388,13 +1388,13 @@ class MgrLinkPage(_Base):
                     out.append(("حذف التحويل من المايكروتك", True, ""))
                 except ValueError as e:
                     out.append(("حذف التحويل من المايكروتك", False, str(e)[:120]))
-            sh.log("access", "", "إغلاق الوصول الخارجي", "أُغلق", "داخل الشركة فقط — بقرار المدير", by=by)
+            sh.log("access", "", "إغلاق الوصول الخارجي", "أُغلق", "داخل الشركة فقط: بقرار المدير", by=by)
             netlink.log(r, True, "داخل الشركة فقط: أُغلق الوصول الخارجي")
             return out
 
         def done(res, err):
             if err:
-                self.conn_msg.setText("❌ " + T(str(err))); return
+                self.conn_msg.setText(T(str(err))); return
             err2 = self._restart()
             if err2:
                 res.append(("خادم الجوال", False, err2))
@@ -1403,12 +1403,12 @@ class MgrLinkPage(_Base):
         run_bg(self, work, done)
 
     def run_check(self):
-        r = self.repo; s = self.srv(); self.chk.clear(); self.chk.addItem(T("⏳ جارِ الفحص…"))
+        r = self.repo; s = self.srv(); self.chk.clear(); self.chk.addItem(T("جارِ الفحص…"))
 
         def done(rows, err):
             self.chk.clear()
             if err:
-                self.chk.addItem("❌ " + str(err)); return
+                self.chk.addItem(str(err)); return
             for x in rows:
                 ic = {True: "✅", False: "❌", None: "➖"}[x["ok"]]
                 txt = "%s  %s%s" % (ic, T(x["title"]), ("   ·  " + x["detail"]) if x["detail"] else "")
@@ -1424,12 +1424,12 @@ class MgrLinkPage(_Base):
     def run_fix(self):
         if not self.need("automation"):
             return
-        r = self.repo; sh = self.shield(); by = self._by(); self.conn_msg.setText(T("⏳ جارِ الإصلاح…"))
+        r = self.repo; sh = self.shield(); by = self._by(); self.conn_msg.setText(T("جارِ الإصلاح…"))
         r.set_setting("mobile_enabled", "1"); err = self._restart()
 
         def done(res, e2):
             if e2:
-                self.conn_msg.setText("❌ " + T(str(e2))); return
+                self.conn_msg.setText(T(str(e2))); return
             res.insert(0, ("خادم الجوال", not err, err or "يعمل"))
             self._show(res, "إصلاح تلقائي"); self.run_check()
         run_bg(self, lambda: netlink.fix_all(r, shield=sh, by=by), done)

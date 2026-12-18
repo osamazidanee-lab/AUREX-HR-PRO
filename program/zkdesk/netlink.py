@@ -11,7 +11,7 @@ from datetime import datetime
 from . import extaccess, netsys, shield as SH
 
 LOG_KEY, LOG_MAX = "netlink_log", 60
-LAN_ONLY_MSG = "التطبيق يعمل من داخل الشركة فقط وعلى شبكتها — اتصل بشبكة الـWi-Fi الخاصة بالعمل وحاول مجدداً"
+LAN_ONLY_MSG = "التطبيق يعمل من داخل الشركة فقط وعلى شبكتها، اتصل بشبكة الـWi-Fi الخاصة بالعمل وحاول مجدداً"
 GPS_MODES = (("off", "معطّل"), ("warn", "تسجيل فقط"), ("block", "إلزامي ضمن النطاق"))
 
 
@@ -177,7 +177,7 @@ def watch(repo, shield=None, public=None, mt_factory=None, notify=None):
             mt = _mt(repo, mt_factory); fwd, hp = mt_nat_ok(repo, mt)
             if not (fwd and hp):
                 res = mt_apply(repo, mt); ok = all(x[1] for x in res)
-                txt = "قاعدة %s انحذفت أو تغيّرت على المايكروتك ← %s" % ("تحويل البورت" if not fwd else "الـ hairpin", "أُعيدت تلقائياً" if ok else "تعذّرت الإعادة")
+                txt = "قاعدة %s حُذفت أو تغيّرت على المايكروتك ← %s" % ("تحويل البورت" if not fwd else "الـ hairpin", "أُعيدت تلقائياً" if ok else "تعذّرت الإعادة")
                 log(repo, None if ok else False, txt); (out["healed"] if ok else out["failed"]).append(txt)
                 if notify:
                     notify("المايكروتك", txt)
@@ -202,17 +202,17 @@ def check(repo, server=None, runner=None, mt_factory=None, reach=None, admin=Non
     add = lambda k, ok, title, detail="", fix="": rows.append({"k": k, "ok": ok, "title": title, "detail": detail, "fix": fix})
     adm = is_admin() if admin is None else admin
     add("admin", adm if adm is not None else None, "البرنامج يعمل كمسؤول", "Administrator" if adm else "",
-        "" if adm else "أغلق البرنامج وافتحه من جديد — يطلب صلاحية المسؤول تلقائياً")
+        "" if adm else "أغلق البرنامج وافتحه من جديد، يطلب صلاحية المسؤول تلقائياً")
     running = bool(server and server.httpd)
     add("server", running, "خادم الجوال يعمل", "%s:%d" % (mobile.lan_ip(), int_port(repo)) if running else "",
-        "" if running else "اضغط «إصلاح كل المشاكل» لتشغيله (أو قد يكون البورت مستعملاً — غيّره)")
+        "" if running else "اضغط «إصلاح كل المشاكل» لتشغيله (أو قد يكون البورت مستعملاً، غيّره)")
     if netsys.is_windows() or runner:
         try:
             st = SH.win_status(int_port(repo), runner=runner)
             mob = next((x for x in st if "الجوال" in x[0] or x[1] == str(int_port(repo))), None)
             ok = bool(mob and "مفتوح" in mob[2])
             add("win", ok, "جدار ويندوز: بورت البرنامج مفتوح والخطِر مغلق", "البورت %d" % int_port(repo) if ok else "",
-                "" if ok else "اضغط «إصلاح كل المشاكل» — يطبّق قواعد ويندوز (يحتاج مسؤول)")
+                "" if ok else "اضغط «إصلاح كل المشاكل»: يطبّق قواعد ويندوز (يحتاج مسؤول)")
         except Exception as e:
             add("win", False, "جدار ويندوز", str(e)[:100], "شغّل البرنامج كمسؤول ثم أعد الفحص")
     else:
@@ -223,15 +223,15 @@ def check(repo, server=None, runner=None, mt_factory=None, reach=None, admin=Non
             mt = _mt(repo, mt_factory); info = mt.test()
             add("mt", True, "دخول المايكروتك ناجح", "RouterOS %s · %s" % (info.get("version", ""), info.get("board", "")))
             fwd, hp = mt_nat_ok(repo, mt)
-            add("nat", fwd, "تحويل البورت %d ← %d موجود" % (ext_port(repo), int_port(repo)), "", "" if fwd else "اضغط «إصلاح كل المشاكل» — يضيف التحويل وقواعد الحماية")
+            add("nat", fwd, "تحويل البورت %d ← %d موجود" % (ext_port(repo), int_port(repo)), "", "" if fwd else "اضغط «إصلاح كل المشاكل»: يضيف التحويل وقواعد الحماية")
             add("hairpin", hp, "الجوال داخل الشركة يصل بالعنوان الخارجي (Hairpin)", "", "" if hp else "اضغط «إصلاح كل المشاكل»")
         except ValueError as e:
             add("mt", False, "الدخول على المايكروتك", str(e)[:120], "تأكد من العنوان والمستخدم وكلمة السر، وأن خدمة www-ssl مفعّلة على المايكروتك")
             add("nat", None, "تحويل البورت", "يحتاج دخول المايكروتك"); add("hairpin", None, "الـ Hairpin", "يحتاج دخول المايكروتك")
     else:
-        add("mt", None, "المايكروتك", "غير مربوط — اكتب بياناته واضغط «دخول المايكروتك وفتح البورت»")
+        add("mt", None, "المايكروتك", "غير مربوط: اكتب بياناته واضغط «دخول المايكروتك وفتح البورت»")
         add("nat", None, "تحويل البورت", "على الراوتر (UPnP أو يدوي)" if ext else "الوصول الخارجي غير مفعّل")
-        add("hairpin", None, "الـ Hairpin", "الرمز يحمل العنوان الداخلي أولاً — لا يحتاجه الجوال داخل الشركة")
+        add("hairpin", None, "الـ Hairpin", "الرمز يحمل العنوان الداخلي أولاً، لا يحتاجه الجوال داخل الشركة")
     addr = repo.setting("mobile_external", "")
     if ext and addr:
         try:
@@ -239,9 +239,9 @@ def check(repo, server=None, runner=None, mt_factory=None, reach=None, admin=Non
         except Exception:
             ok, ms = False, None
         add("net", ok, "الوصول من الإنترنت", ("%s · %sms" % (addr, ms)) if ok else addr,
-            "" if ok else "بعض الراوترات لا تسمح بالفحص من داخل الشبكة — جرّب من بيانات الجوال. إن كان المايكروتك ليس عنوان الإنترنت فهناك راوتر قبله: افتح البورت عليه أيضاً")
+            "" if ok else "بعض الراوترات لا تسمح بالفحص من داخل الشبكة، جرّب من بيانات الجوال. إن كان المايكروتك ليس عنوان الإنترنت فهناك راوتر قبله: افتح البورت عليه أيضاً")
     else:
-        add("net", None, "الوصول من الإنترنت", "الوصول الخارجي غير مفعّل — داخل الشركة فقط")
+        add("net", None, "الوصول من الإنترنت", "الوصول الخارجي غير مفعّل: داخل الشركة فقط")
     repo.set_setting("nl_last_check", _now())
     return rows
 
@@ -286,7 +286,7 @@ def connect_mikrotik(repo, shield=None, by="المدير", restart=None, runner=
         repo.set_setting("nl_last_ip", rep["public"])
     log(repo, all(o for _, o, _ in out), "دخول المايكروتك وفتح البورت %d ← %d وتطبيق الحماية" % (ext_port(repo), int_port(repo)))
     if shield:
-        shield.log("port", "", "تحويل %d ⬅ %d وقواعد الحماية على المايكروتك" % (ext_port(repo), int_port(repo)), "فُتح" if ok else "جزئياً",
+        shield.log("port", "", "تحويل %d ← %d وقواعد الحماية على المايكروتك" % (ext_port(repo), int_port(repo)), "فُتح" if ok else "جزئياً",
                    "من شاشة ربط جوال المدير", by=by, where=["المايكروتك"])
     return out
 
@@ -320,7 +320,7 @@ def ext_exception_block(d, now=None):
     if until:
         try:
             if (now or datetime.now()).date() > datetime.strptime(until, "%Y-%m-%d").date():
-                return "انتهى السماح لهذا الجوال من خارج الشركة (%s) — اتصل بشبكة الشركة" % until
+                return "انتهى السماح لهذا الجوال من خارج الشركة (%s)، اتصل بشبكة الشركة" % until
         except ValueError:
             pass
     return ""

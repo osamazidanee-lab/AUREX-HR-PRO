@@ -127,13 +127,13 @@ def redeem(db, username, code, new_password, now=None):
     now = now or datetime.now(); u = _user(db, username)
     d = _clean(_load(db), now); r = d.get(u["username"]) if u else None
     if not u or not u["active"] or not r or not r.get("hash"):
-        _save(db, d); raise ValueError("لا يوجد كود استرجاع صالح لهذا المستخدم — اطلب كوداً جديداً من مدير النظام")
+        _save(db, d); raise ValueError("لا يوجد كود استرجاع صالح لهذا المستخدم، اطلب كوداً جديداً من مدير النظام")
     given = "".join(str(code or "").split()).replace("-", "")
     if not hmac.compare_digest(_hash(u["username"], given, r.get("salt", ""), r.get("kdf", "")), r["hash"]):
         r["bad"] = int(r.get("bad") or 0) + 1
         if r["bad"] >= MAX_BAD:
             d.pop(u["username"]); _save(db, d); _audit(db, u["username"], "إلغاء كود الاسترجاع بعد %d محاولات خاطئة" % MAX_BAD, now)
-            raise ValueError("محاولات كثيرة خاطئة — أُلغي الكود. اطلب كوداً جديداً من مدير النظام")
+            raise ValueError("محاولات كثيرة خاطئة: أُلغي الكود. اطلب كوداً جديداً من مدير النظام")
         _save(db, d); raise ValueError("الكود غير صحيح (المحاولة %d من %d)" % (r["bad"], MAX_BAD))
     _set_password(db, u, new_password, now, "كود من %s" % (r.get("by") or "المدير"))        # كلمة ضعيفة ترفع خطأ ويبقى الكود
     d.pop(u["username"], None); _save(db, d)
@@ -153,7 +153,7 @@ def owner_reset(db, username, new_password, now=None):
     if not u or not u["active"]:
         raise ValueError("المستخدم غير موجود أو معطّل")
     if not (u["role"] == "admin" or u["perms"] == "*"):
-        raise ValueError("كود المالك يُستعمل لحساب مدير النظام فقط — باقي المستخدمين يصدر لهم المدير كوداً")
+        raise ValueError("كود المالك يُستعمل لحساب مدير النظام فقط، باقي المستخدمين يصدر لهم المدير كوداً")
     _set_password(db, u, new_password, now, "كود المالك")
     return True
 
@@ -169,7 +169,7 @@ def owner_account(db, username, new_password, now=None):
     u = _user(db, name)
     if u:
         if not u["active"] or not (u["role"] == "admin" or u["perms"] == "*"):
-            raise ValueError("هذا الاسم مستخدم لحساب غير مدير — اختر اسماً جديداً")
+            raise ValueError("هذا الاسم مستخدم لحساب غير مدير، اختر اسماً جديداً")
         _set_password(db, u, new_password, now, "كود المالك")
         return "reset", name
     bad = security.strong_enough(new_password, name)
@@ -190,7 +190,15 @@ USED_KEY = "owner_codes_used"
 def _code_fp(text):
     from zkapp import licformat as lf
     core = lf.clean_code(lf.extract_code(str(text or ""), lf.TAG_SQL))
-    return hashlib.sha256(("aurex-owner|" + core).encode()).hexdigest() if core else ""
+    if not core:
+        return ""
+    # 100.51.1: البصمة من البايتات بعد فك base32 لا من النص — آخر حرف فيه بت زائد يتجاهله فك الترميز، فكان تغييره
+    # يعطي نصاً مختلفاً بنفس التوقيع الصالح ويتخطى قيد «مرة واحدة».
+    try:
+        raw = lf.b32d(core)
+    except Exception:
+        raw = core.encode()
+    return hashlib.sha256(b"aurex-owner|" + raw).hexdigest()
 
 
 def _used(db):

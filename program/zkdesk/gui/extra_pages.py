@@ -17,7 +17,9 @@ def _date(d=None):
 
 
 def _emp_combo(repo):
-    c = QComboBox()
+    # 100.51.1: PickCombo — الموظف المكتوب هو اللي بينحسب/بيتطبع/بيتعتمد (كانت كتابة «سارة» تعتمد مخالصة أحمد وتوقفه)
+    from .hr_pages import PickCombo
+    c = PickCombo()
     for e in repo.emp_brief():                   # 100.39.1: قائمة خفيفة (بلا فك تشفير 123 عمود)
         c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
     c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
@@ -38,7 +40,7 @@ class EndOfServicePage(Page):
     CHECKS = ("تسليم العهدة والأدوات", "تسليم بطاقة الدخول", "تسوية السلف والذمم", "تسليم ملفات العمل", "إغلاق الحسابات والصلاحيات")
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "المخالصة ونهاية الخدمة", "حساب تقديري حسب قانون العمل الفلسطيني رقم 7 لسنة 2000 (المادتان 42 و45) — راجع المحاسب أو المحامي قبل الصرف")
+        super().__init__(repo, lc, "المخالصة ونهاية الخدمة", "حساب تقديري حسب قانون العمل الفلسطيني رقم 7 لسنة 2000 (المادتان 42 و45)، راجع المحاسب أو المحامي قبل الصرف")
         self.h_years = pages.hero_stat(self, "سنوات الخدمة", "—"); self.h_eos = pages.hero_stat(self, "مكافأة نهاية الخدمة", "—")
         self.h_net = pages.hero_stat(self, "صافي المخالصة", "—")
         scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setFrameShape(QFrame.NoFrame)
@@ -92,7 +94,7 @@ class EndOfServicePage(Page):
         self.c = [card("—", t, "#2563EB") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
         for c in self.c:
             c.hide()
-        self.emp.currentIndexChanged.connect(self.load_emp)
+        self.emp.currentIndexChanged.connect(self.load_emp); self.emp.lineEdit().editingFinished.connect(self.load_emp)
         for sig in (self.hire.dateChanged, self.reason.currentIndexChanged):
             sig.connect(self.calc)
         self.end.dateChanged.connect(self._end_changed)          # 100.39.1: باقي السلفة بيتبع شهر آخر يوم عمل
@@ -139,6 +141,14 @@ class EndOfServicePage(Page):
 
     def load_emp(self, *_):
         e = self._cur_emp()
+        new_id = e["id"] if e else None
+        if new_id != getattr(self, "_loaded_id", None):
+            # 100.51.1: موظف جديد = مخالصة جديدة — المبالغ اليدوية ومربعات إخلاء الطرف كانت تنتقل من الموظف السابق
+            for w in (self.salary_days, self.leave_days, self.other_due, self.custody, self.other_ded):
+                w.blockSignals(True); w.setValue(0); w.blockSignals(False)
+            for c in self.checks:
+                c.setChecked(False)
+            self._loaded_id = new_id
         if e:
             d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
             self.hire.setDate(d if d.isValid() else QDate.currentDate())
@@ -206,7 +216,7 @@ class EndOfServicePage(Page):
                  ("سلف متبقية", "", "%.2f" % r.get("loans", 0)), ("عهدة غير مسلّمة", "", "%.2f" % r.get("custody", 0)), ("استقطاعات أخرى", "", "%.2f" % r.get("other_ded", 0)),
                  ("الإجمالي", "%.2f" % r.get("due", 0), "%.2f" % r.get("ded", 0))]
         body += pdf.table(["البند", "استحقاق", "استقطاع"], items, True) + pdf.highlight("صافي المخالصة", "%.2f" % r.get("net", 0))
-        body += pdf.table(["بند إخلاء الطرف", "الحالة"], [(c.text(), "✔ تم" if c.isChecked() else "—") for c in self.checks])
+        body += pdf.table(["بند إخلاء الطرف", "الحالة"], [(c.text(), "✓ تم" if c.isChecked() else "—") for c in self.checks])
         body += ("<p style='margin-top:10px'>أُقرّ أنا الموقّع أدناه باستلامي كامل مستحقاتي المذكورة أعلاه، وأنه لم يعد لي أي حق أو مطالبة تجاه الشركة "
                  "عن فترة عملي لديها.</p>")
         body += pdf.signatures(["المحاسب", "المدير العام", "توقيع الموظف"])
@@ -217,7 +227,11 @@ class EndOfServicePage(Page):
             return say(self, "تأكد من التواريخ أولاً", True)
         if not pages.doc_ok(self, ("base_salary", "loans", "net_pay")):     # 100.41.0: نموذج المخالصة مستند كامل
             return
-        e = self._cur_emp() or {"code": "x"}
+        e = self._cur_emp()
+        if not e:                                                # 100.51.1: كان يطبع نموذج فاضي بلا موظف
+            return say(self, "اختر الموظف أولاً", True)
+        if e["id"] != getattr(self, "_loaded_id", None):
+            self.load_emp(); return say(self, "تغيّر الموظف: راجع أرقام المخالصة قبل الطباعة.", True)
         path, _ = QFileDialog.getSaveFileName(self, "نموذج المخالصة", "settlement_%s.pdf" % e["code"], "PDF (*.pdf)")
         if path:
             from . import pdf
@@ -227,10 +241,12 @@ class EndOfServicePage(Page):
         e = self._cur_emp()
         if not e or not self.res:
             return say(self, "اختر الموظف وتأكد من التواريخ أولاً", True)
+        if e["id"] != getattr(self, "_loaded_id", None):        # 100.51.1: الأرقام المعروضة لموظف تاني
+            self.load_emp(); return say(self, "تغيّر الموظف: راجع أرقام المخالصة قبل الاعتماد.", True)
         if not self.need("employees.edit"):
             return
         left = [c.text() for c in self.checks if not c.isChecked()]
-        warn = ("\n⚠️ بنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)) if left else ""
+        warn = ("\nبنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)) if left else ""
         net_t = FP.agg(pages.page_levels(self), ("base_salary", "loans", "net_pay"), "%.2f" % self.res["net"], FP.MASKED)
         if not ask(self, "اعتماد مخالصة «%s» بصافي %s؟\nسيتم: إيقاف الموظف، حذفه من أجهزة البصمة، وفكّ ربط هاتفه بتطبيق الموظفين.%s" % (e["name"], net_t, warn)):
             return
@@ -253,9 +269,9 @@ class EndOfServicePage(Page):
             return out
 
         def done(res, err):
-            lines = ["✅ اعتُمدت المخالصة وأُوقف الموظف.", "📱 فُكّ ربط %d جهاز هاتف." % phones]
+            lines = ["اعتُمدت المخالصة وأُوقف الموظف.", "فُكّ ربط %d جهاز هاتف." % phones]
             for name, n, ex in (res or []):
-                lines.append(("🖐 حُذف من «%s»" % name) if not ex else "⚠️ تعذّر الحذف من «%s»: %s" % (name, ex))
+                lines.append(("حُذف من «%s»" % name) if not ex else "تعذّر الحذف من «%s»: %s" % (name, ex))
             if err:
                 lines.append("⚠️ %s" % err)
             say(self, "\n".join(lines))
@@ -485,7 +501,7 @@ class ChartsPage(Page):
             score = 0.7 * cur["att"] + 0.3 * max(0, 100 - late_pen)
             ps = 0.7 * prv["att"] + 0.3 * max(0, 100 - (100.0 * prv["late_days"] / prv["present"] if prv["present"] else 0))
             self.gauge.set(score)
-            self.g_txt.setText(T("%s — %s من الشهر الماضي بـ %d نقاط\nيُحسب من الحضور والتأخير والغياب معاً") % (T(an.grade(score)), T("أعلى" if score >= ps else "أقل"), abs(round(score - ps))))
+            self.g_txt.setText(T("%s، %s من الشهر الماضي بـ %d نقاط\nيُحسب من الحضور والتأخير والغياب معاً") % (T(an.grade(score)), T("أعلى" if score >= ps else "أقل"), abs(round(score - ps))))
         pages.run_bg(self, work, done)
 
     def on_pdf(self):
@@ -506,12 +522,12 @@ def _reload_emps(combo, repo):
 # ------------------------------------------------------------------ ملفات الموظفين
 class FilesPage(Page):
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "ملفات الموظفين", "عقود وهويات وشهادات — تُحفظ مشفّرة داخل قاعدة البيانات (حتى 5 ميجابايت للملف)")
+        super().__init__(repo, lc, "ملفات الموظفين", "عقود وهويات وشهادات: تُحفظ مشفّرة داخل قاعدة البيانات (حتى 5 ميجابايت للملف)")
         row = QHBoxLayout()
         row.addWidget(action_tile("إضافة ملف", self.on_add, "upload", perm="employees.edit", primary=True))
         row.addWidget(action_tile("حفظ نسخة", self.on_save, "download", perm="export"))
         row.addWidget(action_tile("حذف", self.on_del, "trash", perm="employees.edit")); row.addStretch(); self.v.addLayout(row)
-        self.emp = _emp_combo(repo); self.emp.currentIndexChanged.connect(self.show_files); self.v.addWidget(self.emp)
+        self.emp = _emp_combo(repo); self.emp.currentIndexChanged.connect(self.show_files); self.emp.lineEdit().editingFinished.connect(self.show_files); self.v.addWidget(self.emp)
         self.t = make_table(["الملف", "الحجم (ك.ب)", "تاريخ الإضافة"]); self.v.addWidget(self.t, 1); self.rows = []; self.show_files()
 
     def refresh(self):
@@ -565,7 +581,7 @@ class LettersPage(Page):
     NEEDS = {"salary": ("base_salary",)}                          # 100.41.0: الحقول اللي الخطاب ما بيطلع بلاها
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "الخطابات", "تعريف راتب، شهادة خبرة، إفادة عمل — معاينة ثم PDF أو طباعة")
+        super().__init__(repo, lc, "الخطابات", "تعريف راتب، شهادة خبرة، إفادة عمل: معاينة ثم PDF أو طباعة")
         row = QHBoxLayout()
         row.addWidget(action_tile("حفظ PDF", self.pdf, "download", perm="export", primary=True))
         row.addWidget(action_tile("طباعة", self.print_, "print", perm="export")); row.addStretch(); self.v.addLayout(row)
@@ -578,6 +594,7 @@ class LettersPage(Page):
         # 100.37.1: الكتابة بخانة «الجهة» تعيد بناء الخطاب بعد توقّف قصير (مرة وحدة) بدل كل حرف
         self._deb = QTimer(self); self._deb.setSingleShot(True); self._deb.setInterval(250); self._deb.timeout.connect(self.build)
         self.emp.currentIndexChanged.connect(self.build); self.kind.currentIndexChanged.connect(self.build); self.to.textChanged.connect(self._deb.start)
+        self.emp.lineEdit().editingFinished.connect(self.build)
         self.build()
 
     def refresh(self):
@@ -613,8 +630,7 @@ class LettersPage(Page):
 
     def _flush(self):
         """100.37.1: لو في كتابة بخانة الجهة لسا ما انبنت — نبني الخطاب فوراً قبل الحفظ/الطباعة."""
-        if self._deb.isActive():
-            self._deb.stop(); self.build()
+        self._deb.stop(); self.build()          # 100.51.1: دايماً — الموظف المكتوب ممكن يكون تغيّر بلا اختيار من القائمة
 
     def pdf(self):
         self._flush()
@@ -695,7 +711,7 @@ class SchedulePage(Page):
         filt = uikit.panel(); top = QHBoxLayout(); top.setSpacing(8)
         self.legend = QHBoxLayout(); self.legend.setSpacing(6); top.addLayout(self.legend); top.addStretch()
         top.addWidget(QLabel("أسبوع تاريخ")); top.addWidget(self.day)
-        top.addWidget(pages.btn("🖨 طباعة", lambda: pages.print_table(self, "جدول الدوام", self.head, self.data), perm="export"))
+        top.addWidget(pages.btn("طباعة", lambda: pages.print_table(self, "جدول الدوام", self.head, self.data), perm="export"))
         top.addWidget(pages.btn("📊 Excel", lambda: pages.export_xlsx(self, "جدول الدوام", self.head, self.data, "schedule"), perm="export"))
         filt.body.addLayout(top); self.v.addWidget(filt); self.head, self.data = [], []
         tp = uikit.panel(margins=(10, 10, 10, 10))

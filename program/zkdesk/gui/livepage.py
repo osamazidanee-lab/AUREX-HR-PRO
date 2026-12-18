@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
                                QScrollArea, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import liveboard as L
-from ..i18n import T
+from ..i18n import T, th
 from . import fonts, pages, theme
 from .deptduty import DeptBoard
 from .pages import Page, run_bg
@@ -42,7 +42,7 @@ def badges(i, cur="₪"):
     if i["month_over"]:
         out.append((T("تجاوز ساعات الشهر"), RED, "#FFFFFF"))
     if i["forgot"]:
-        out.append((T("ما بصم خروج؟"), ORANGE, "#FFFFFF"))
+        out.append((T("لم يبصم خروجاً؟"), ORANGE, "#FFFFFF"))
     if i["day_done"] and i["state"] == "in":
         out.append((T("أكمل ساعات اليوم"), AMBER, "#FFFFFF"))
     if i["month_warn"]:
@@ -264,14 +264,14 @@ class DetailDialog(QDialog):
             T("دوام اليوم"), L.fmt_hms(L.live_seconds(item), False), T("ساعات الفترة"), item["hours"], item["limit"], T("س"), T("أيام الدوام"), item["days"], item["work_days"]))
         v.addWidget(info)
         if item["month_over"]:
-            w = QLabel("🔴 " + T("تجاوز ساعات الشهر") + " — " + T("زيادة") + " %g %s" % (item["over_hours"], T("س")) + (" · %s %s" % ("{:,.2f}".format(item["over_cost"]), T("تكلفة تقديرية")) if item["over_cost"] else ""))
+            w = QLabel(T("تجاوز ساعات الشهر") + " — " + T("زيادة") + " %g %s" % (item["over_hours"], T("س")) + (" · %s %s" % ("{:,.2f}".format(item["over_cost"]), T("تكلفة تقديرية")) if item["over_cost"] else ""))
             w.setStyleSheet("color:#BE123C;font-weight:800"); v.addWidget(w)
         from .. import attendance as A
         from datetime import date
         today = date.today()
         res = A.month_all(repo, today.strftime("%Y-%m"), item["id"], today=today)
         rows = [r for r in (res[0]["rows"] if res else []) if r["date"] <= today.isoformat()]
-        tb = QTableWidget(len(rows), 6); tb.setHorizontalHeaderLabels([T(x) for x in ("التاريخ", "اليوم", "دخول", "خروج", "الساعات", "الحالة")])
+        tb = QTableWidget(len(rows), 6); tb.setHorizontalHeaderLabels([th(x) for x in ("التاريخ", "اليوم", "دخول", "خروج", "الساعات", "الحالة")])
         for n, r in enumerate(reversed(rows)):
             for j, val in enumerate((r["date"], T(r["day"]), r["first"], r["last"] if r["last"] != r["first"] else "", ("%g" % r["hours"]) if r["hours"] else "", T(r["status"]))):
                 tb.setItem(n, j, QTableWidgetItem(str(val)))
@@ -346,7 +346,7 @@ class LivePage(Page):
             self.period.addItem(T(t), kk)
         self.period.setToolTip(T("الفترة"))
         self.bydept = QCheckBox(T("حسب القسم")); self.bydept.setToolTip(T("تجميع حسب القسم"))
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث بالاسم أو الرقم…")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(170); self.q.setMinimumWidth(110)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث بالاسم أو الرقم…")); self.q.setClearButtonEnabled(True); self.q.setMaximumWidth(230); self.q.setMinimumWidth(190)
         for w in (self.dept, self.sort):
             w.currentIndexChanged.connect(lambda *_: self.apply())
         self.period.currentIndexChanged.connect(lambda *_: self.reload())
@@ -354,7 +354,7 @@ class LivePage(Page):
         for w in (self.dept, self.sort, self.period):
             w.setMinimumHeight(32); w.setMinimumWidth(0); w.setMaximumWidth(150); w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); w.setMinimumContentsLength(7); tr.addWidget(w)
         tr.addWidget(self.bydept); tr.addStretch(); tr.addWidget(self.q)
-        wb = QPushButton(T("🖥 عرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr.addWidget(wb)
+        wb = QPushButton(T("عرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr.addWidget(wb)
         for text, kind in (("PDF", "pdf"), ("Excel", "xlsx")):
             b = QPushButton(text); b.clicked.connect(lambda _=False, kk=kind: self.export(kk)); tr.addWidget(b)
         self.v.addLayout(tr)

@@ -160,9 +160,9 @@ def test_settings_center_sections_overview_and_safe_import():
     qa, r, w = _win()
     try:
         b = setcenter.SettingsBody(w, r)
-        assert b.keys[0] == "overview" and {"customize", "region", "attendance", "print", "network"} <= set(b.keys)
+        assert b.keys[0] == "overview" and {"customize", "region", "company", "print", "prefs"} <= set(b.keys)
         assert b.nav.count() == len(setcenter.SECTIONS) == b.stack.count()
-        assert [row.new.isVisibleTo(row) for row in b.rows][1] and not b.rows[0].new.isVisibleTo(b.rows[0])
+        assert not any(row.new.isVisibleTo(row) for row in b.rows)          # 100.53.0: بلا شارات «جديد» (شكل رسمي)
         qa.processEvents(); assert "SQLite" in b.k_db.val.text() and b.k_ver.val.text()
         # مفاتيح «الأكثر استخداماً» مربوطة بالإعداد الأصلي نفسه (مصدر واحد) وتُظهر شريط الحفظ
         from zkdesk.gui.empui import Switch

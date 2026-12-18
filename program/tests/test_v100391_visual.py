@@ -183,7 +183,7 @@ def test_settings_center_and_menus_contrast():
 # ------------------------------------------------------------------ أزرار وأيقونات
 def test_icon_buttons_have_gap_and_no_duplicate_emoji():
     from zkdesk.gui import pages
-    b = pages.icon_btn("🔳 إنشاء الرمز والكود", lambda: None, "key", "", "")
+    b = pages.icon_btn("إنشاء الرمز والكود", lambda: None, "key", "", "")
     assert not b.text().startswith("🔳") and b.text().strip()
     assert b.iconSize().width() == b.iconSize().height() + 6                # هامش 3px على جنبي الأيقونة
     assert pages.icon_btn("→ الأحدث", lambda: None, "refresh", "", "").text().startswith("→")   # الأسهم إلها معنى
@@ -236,7 +236,7 @@ def test_page_head_alignment_and_no_stretch():
     from PySide6.QtWidgets import QSizePolicy
     prev = QApplication.layoutDirection(); QApplication.setLayoutDirection(Qt.RightToLeft)
     try:
-        h = pages.head("SQL Server — قاعدة البيانات", "الحالة")
+        h = pages.head("SQL Server: قاعدة البيانات", "الحالة")
         t = h.findChild(QLabel, "pagetitle")
         assert t.alignment() & Qt.AlignAbsolute and t.alignment() & Qt.AlignRight   # عنوان بيبدأ بإنجليزي ما بينزاح لليسار
         assert h.sizePolicy().verticalPolicy() == QSizePolicy.Maximum              # اللافتة ما بتتمطّط

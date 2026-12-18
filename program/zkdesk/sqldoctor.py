@@ -98,16 +98,16 @@ def check(db, deep=False, checkdb_fn=None, service_fn=None):
     # --- سلامة البيانات
     st = o.get("state_desc") or "?"
     out.append(_it("state", G_SAFE, "حالة القاعدة", OK if st == "ONLINE" else BAD,
-                   "تعمل طبيعياً (ONLINE)" if st == "ONLINE" else "الحالة: %s — تحتاج تدخّل/استرجاع نسخة" % st))
+                   "تعمل طبيعياً (ONLINE)" if st == "ONLINE" else "الحالة: %s، تحتاج تدخّل/استرجاع نسخة" % st))
     ua = o.get("user_access_desc") or "MULTI_USER"
     if ua != "MULTI_USER":
-        out.append(_it("access", G_SAFE, "وضع الاستخدام", BAD, "القاعدة على وضع %s — الأجهزة الأخرى لا تستطيع الدخول" % ua, "multi"))
+        out.append(_it("access", G_SAFE, "وضع الاستخدام", BAD, "القاعدة على وضع %s، الأجهزة الأخرى لا تستطيع الدخول" % ua, "multi"))
     ok, msg = (checkdb_fn or checkdb)(db, deep)
     if ok is None:
         out.append(_it("checkdb", G_SAFE, "سلامة ملفات القاعدة (CHECKDB)", INFO, msg))
     else:
         out.append(_it("checkdb", G_SAFE, "سلامة ملفات القاعدة (CHECKDB)", OK if ok else BAD,
-                       ("لا يوجد أي تلف — فحص %s" % ("كامل" if deep else "سريع")) if ok else "يوجد تلف: " + msg, "" if ok else "repair"))
+                       ("لا يوجد أي تلف: فحص %s" % ("كامل" if deep else "سريع")) if ok else "يوجد تلف: " + msg, "" if ok else "repair"))
     sp = _one(db, "SELECT COUNT(*) AS n FROM msdb.dbo.suspect_pages WHERE database_id=DB_ID()")
     if sp is not None:
         n = int(sp["n"] or 0)
@@ -118,22 +118,22 @@ def check(db, deep=False, checkdb_fn=None, service_fn=None):
                    "مفعّل" if pv == "CHECKSUM" else "غير مفعّل (%s)" % (pv or "?"), "" if pv == "CHECKSUM" else "options"))
     trt = int(o.get("trt") or 0)
     out.append(_it("recovery_time", G_SPEED, "سرعة الرجوع بعد إطفاء السيرفر فجأة", OK if 0 < trt <= 60 else WARN,
-                   "استرداد خلال %d ثانية تقريباً" % trt if 0 < trt <= 60 else "غير مضبوط — قد يطول تشغيل القاعدة بعد انقطاع الكهرباء", "" if 0 < trt <= 60 else "options"))
+                   "استرداد خلال %d ثانية تقريباً" % trt if 0 < trt <= 60 else "غير مضبوط: قد يطول تشغيل القاعدة بعد انقطاع الكهرباء", "" if 0 < trt <= 60 else "options"))
     rc = int(o.get("rcsi") or 0)
     out.append(_it("rcsi", G_SPEED, "قراءة بلا انتظار مع مستخدمين كثيرين", OK if rc else WARN,
-                   "مفعّلة — الشاشات لا تنتظر بعضها" if rc else "غير مفعّلة — مع مستخدمين كثيرين تنتظر الشاشات بعضها (بطء)", "" if rc else "options"))
+                   "مفعّلة: الشاشات لا تنتظر بعضها" if rc else "غير مفعّلة: مع مستخدمين كثيرين تنتظر الشاشات بعضها (بطء)", "" if rc else "options"))
     if int(o.get("ac") or 0):
-        out.append(_it("autoclose", G_SPEED, "الإغلاق التلقائي للقاعدة", BAD, "مفعّل — يسبب بطء كبير مع كل اتصال", "options"))
+        out.append(_it("autoclose", G_SPEED, "الإغلاق التلقائي للقاعدة", BAD, "مفعّل: يسبب بطء كبير مع كل اتصال", "options"))
     if int(o.get("ash") or 0):
-        out.append(_it("autoshrink", G_SPEED, "التصغير التلقائي", WARN, "مفعّل — يسبب تجزئة وبطء", "options"))
+        out.append(_it("autoshrink", G_SPEED, "التصغير التلقائي", WARN, "مفعّل: يسبب تجزئة وبطء", "options"))
     asy = int(o.get("asy") or 0)
     out.append(_it("stats_async", G_SPEED, "تحديث الإحصائيات بالخلفية", OK if asy else WARN,
-                   "مفعّل" if asy else "غير مفعّل — بعض الاستعلامات تنتظر تحديث الإحصائيات", "" if asy else "options"))
+                   "مفعّل" if asy else "غير مفعّل: بعض الاستعلامات تنتظر تحديث الإحصائيات", "" if asy else "options"))
     if service_fn:
         stt, run_ = service_fn()
         if stt is not None:
             out.append(_it("service", G_SPEED, "خدمة SQL Server تعمل مع تشغيل ويندوز", OK if stt == "auto" else BAD,
-                           "تلقائي ✔ (ترجع تشتغل بعد انقطاع الكهرباء)" if stt == "auto" else "لا تبدأ تلقائياً — بعد انقطاع الكهرباء تبقى القاعدة متوقفة", "" if stt == "auto" else "service"))
+                           "تلقائي ✓ (ترجع تشتغل بعد انقطاع الكهرباء)" if stt == "auto" else "لا تبدأ تلقائياً: بعد انقطاع الكهرباء تبقى القاعدة متوقفة", "" if stt == "auto" else "service"))
     blk = _one(db, "SELECT COUNT(*) AS n FROM sys.dm_exec_requests WHERE blocking_session_id<>0")
     if blk is not None:
         n = int(blk["n"] or 0)
@@ -153,7 +153,7 @@ def check(db, deep=False, checkdb_fn=None, service_fn=None):
         big = float(lg["mb"] or 0) > max(1024.0, size * 1.5)
         stuck = lrw == "LOG_BACKUP"
         out.append(_it("log", G_SPACE, "ملف السجل (LOG)", WARN if (big or stuck) else OK,
-                       "%.0f MB، مستخدم %.0f%%%s" % (float(lg["mb"] or 0), float(lg["pct"] or 0), " — يتضخّم بلا فائدة" if (big or stuck) else ""),
+                       "%.0f MB، مستخدم %.0f%%%s" % (float(lg["mb"] or 0), float(lg["pct"] or 0), " يتضخّم بلا فائدة" if (big or stuck) else ""),
                        "log" if (big or stuck) else ""))
     dk = _one(db, "SELECT TOP 1 CAST(vs.available_bytes/1073741824.0 AS FLOAT) AS free_gb, CAST(vs.total_bytes/1073741824.0 AS FLOAT) AS total_gb, vs.volume_mount_point AS drv "
                   "FROM sys.database_files f CROSS APPLY sys.dm_os_volume_stats(DB_ID(), f.file_id) vs ORDER BY vs.available_bytes")
@@ -276,7 +276,7 @@ def repair(db, keys, backup_fn=None, ex=None):
         try:
             backup_fn(); out.append(("نسخة احتياطية قبل الإصلاح", "تمت"))
         except Exception as e:
-            return [("نسخة احتياطية قبل الإصلاح", "تعذّرت — لم يُنفَّذ أي إصلاح: %s" % str(e)[:120])]
+            return [("نسخة احتياطية قبل الإصلاح", "تعذّرت، لم يُنفَّذ أي إصلاح: %s" % str(e)[:120])]
     if "multi" in keys:
         try:
             (ex or (lambda s: admin_exec(db, s)))("ALTER DATABASE CURRENT SET MULTI_USER"); out.append(("إرجاع الاستخدام لكل الأجهزة", "تم"))
@@ -284,7 +284,7 @@ def repair(db, keys, backup_fn=None, ex=None):
             out.append(("إرجاع الاستخدام لكل الأجهزة", "تعذّر: %s" % str(e)[:100]))
     if "repair" in keys and db.kind == "mssql":
         ok, msg = repair_rebuild(db, ex)
-        out.append(("إصلاح تلف الملفات (بدون فقدان بيانات)", "تم ✔ القاعدة سليمة" if ok else "التلف أعمق من الإصلاح الآمن — استرجع آخر نسخة احتياطية سليمة (لم يُحذف شيء)"))
+        out.append(("إصلاح تلف الملفات (بدون فقدان بيانات)", "تم ✓ القاعدة سليمة" if ok else "التلف أعمق من الإصلاح الآمن، استرجع آخر نسخة احتياطية سليمة (لم يُحذف شيء)"))
     if "options" in keys and db.kind == "mssql":
         n, fail = apply_options(db, ex)
         out.append(("الحماية من انقطاع الكهرباء والسرعة", "طُبّق %d إعداد%s" % (n, ("، تعذّر: " + "؛ ".join(fail)) if fail else "")))
@@ -306,7 +306,7 @@ def repair(db, keys, backup_fn=None, ex=None):
         out.append(("تحديث الإحصائيات", "تم" if ok else "تعذّر"))
     if "service" in keys:
         try:
-            out.append(("تشغيل SQL تلقائياً مع ويندوز", "تم — وافق على نافذة ويندوز" if fix_service() else "أُلغيت الموافقة"))
+            out.append(("تشغيل SQL تلقائياً مع ويندوز", "تم: وافق على نافذة ويندوز" if fix_service() else "أُلغيت الموافقة"))
         except Exception as e:
             out.append(("تشغيل SQL تلقائياً مع ويندوز", "تعذّر: %s" % str(e)[:100]))
     return out

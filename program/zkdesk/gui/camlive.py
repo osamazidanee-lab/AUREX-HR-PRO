@@ -330,7 +330,7 @@ class LiveWindow(QWidget):
         self.live = QLabel("● " + T("مباشر")); self.live.setObjectName("clive"); h.addWidget(self.live); h.addStretch()
         self.b_full = QPushButton(); self.b_full.setObjectName("cwin"); self.b_full.setIcon(_icon("expand")); self.b_full.setToolTip(T("ملء الشاشة"))
         self.b_min = QPushButton(); self.b_min.setObjectName("cwin"); self.b_min.setIcon(_icon("minus")); self.b_min.setToolTip(T("تصغير"))
-        self.b_close = QPushButton(); self.b_close.setObjectName("cclose"); self.b_close.setIcon(_icon("x", "#FCA5A5")); self.b_close.setToolTip(T("إغلاق — بيوقف البث فوراً"))
+        self.b_close = QPushButton(); self.b_close.setObjectName("cclose"); self.b_close.setIcon(_icon("x", "#FCA5A5")); self.b_close.setToolTip(T("إغلاق: يوقف البث فوراً"))
         for b in (self.b_full, self.b_min, self.b_close):
             b.setCursor(Qt.PointingHandCursor); b.setIconSize(QSize(18, 18)); h.addWidget(b)
         self.b_full.clicked.connect(self.toggle_full); self.b_min.clicked.connect(self.showMinimized); self.b_close.clicked.connect(self.close)
@@ -345,12 +345,12 @@ class LiveWindow(QWidget):
         self.view = CamView(); v.addWidget(self.view, 1)
         # ---- الشريط السفلي
         fb = QHBoxLayout(); fb.setSpacing(8)
-        ok = QLabel("● " + T("ما في تسجيل ولا حفظ")); ok.setObjectName("chipok"); fb.addWidget(ok)
+        ok = QLabel("● " + T("دون تسجيل أو حفظ")); ok.setObjectName("chipok"); fb.addWidget(ok)
         self.res = QLabel(""); self.res.setObjectName("chip"); fb.addWidget(self.res)
-        st = QLabel(T("بيوقف البث أول ما تسكّر")); st.setObjectName("chip"); fb.addWidget(st)
+        st = QLabel(T("يتوقف البث فور الإغلاق")); st.setObjectName("chip"); fb.addWidget(st)
         fb.addStretch()
         self.shot_btn = QPushButton(T("تصوير")); self.shot_btn.setObjectName("cshot"); self.shot_btn.setIcon(_icon("shot", NAVY)); self.shot_btn.setCursor(Qt.PointingHandCursor)
-        self.shot_btn.setToolTip(T("بيحفظ الصورة الحالية على سطح المكتب — هاد الشي الوحيد اللي بينحفظ")); self.shot_btn.clicked.connect(self.screenshot)
+        self.shot_btn.setToolTip(T("يحفظ الصورة الحالية على سطح المكتب، وهي الشيء الوحيد الذي يُحفظ")); self.shot_btn.clicked.connect(self.screenshot)
         fb.addWidget(self.shot_btn)
         ql = QLabel(T("الجودة")); ql.setStyleSheet("color:#94A3B8;font-weight:700"); fb.addWidget(ql)
         qb = QFrame(); qb.setObjectName("cqbox"); qh = QHBoxLayout(qb); qh.setContentsMargins(2, 2, 2, 2); qh.setSpacing(0); self.qbtn = {}
@@ -409,7 +409,7 @@ class LiveWindow(QWidget):
         self.stop()
         c = self.cam()
         if c is None:
-            self.view.clear(T("ما في كاميرات مفعّلة لهالقسم")); return
+            self.view.clear(T("لا توجد كاميرات مفعّلة لهذا القسم")); return
         self._stopped_idle = False
         if c["id"] not in self._logged:                                  # سجل التدقيق: مين فتح أي كاميرا وإمتى
             self._logged.add(c["id"])
@@ -440,7 +440,7 @@ class LiveWindow(QWidget):
         self.stop()
         if not C.snapshot_url(c):
             self.mode = ""
-            self.view.clear(T("تعذّر تشغيل البث") + ((" — " + C.redact(why)) if why else "") + "\n" + T("ولهالكاميرا ما في مسار صورة (snapshot) بديل."))
+            self.view.clear(T("تعذّر تشغيل البث") + ((" — " + C.redact(why)) if why else "") + "\n" + T("ولا يوجد لهذه الكاميرا مسار صورة (snapshot) بديل."))
             return
         self.mode = "snapshot"; self.src = SnapshotSource(c, self._pw.get(c["id"], ""), self)
         self.src.frame.connect(self._frame); self.src.failed.connect(lambda m: self.view.clear(T("تعذّر جلب الصورة") + " — " + C.redact(m)) if self.view.img is None else None)
@@ -453,7 +453,7 @@ class LiveWindow(QWidget):
             c = self.cam()
             if c is not None:
                 C.mark_bad_auth(c, self._pw.get(c["id"], ""))
-            self.stop(); self.view.clear(T("اسم المستخدم أو كلمة السر غلط — صلّحهم من صفحة الكاميرات.")); return
+            self.stop(); self.view.clear(T("اسم المستخدم أو كلمة السر غلط، صلّحهم من صفحة الكاميرات.")); return
         self._fallback(why)
 
     def _frame(self, img):
@@ -522,7 +522,7 @@ class LiveWindow(QWidget):
         """الإطار الحالي → PNG على سطح المكتب + إشعار صغير فيه «فتح المجلد». بالسجل: اسم الملف بس."""
         c = self.cam(); img = self.view.img
         if c is None or img is None or img.isNull():
-            return self._toast(T("ما في صورة لسا — استنى لحتى تبيّن الصورة"), "")
+            return self._toast(T("لا توجد صورة بعد: انتظر حتى تظهر الصورة"), "")
         try:
             path = save_shot(img, self.dept.get("name", ""), c["name"])
         except Exception:
@@ -560,7 +560,7 @@ def load_dept(repo, user, dept_id):
     """(بخيط خلفي) كاميرات القسم المسموحة + كلمات سرها (بالذاكرة بس). بيرفض من طبقة البيانات لمين ما إله صلاحية."""
     cams = C.visible(repo, user, dept_id)
     if not cams:
-        raise C.CameraDenied("ما في كاميرات مفعّلة لهالقسم أو ما عندك صلاحية")
+        raise C.CameraDenied("لا توجد كاميرات مفعّلة لهذا القسم أو ليس لديك صلاحية")
     C.probe(cams)
     return cams, {c["id"]: C.secret(repo, user, c["id"]) for c in cams}
 
@@ -575,19 +575,19 @@ def open_dept(win, repo, user, dept, done=None):
                 done(w)
             return w
     if len(OPEN) >= C.MAX_VIEWS:
-        pages.say(win, T("في %d نوافذ كاميرات مفتوحة — سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).") % C.MAX_VIEWS, True, T("الكاميرات"))
+        pages.say(win, T("في %d نوافذ كاميرات مفتوحة، سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).") % C.MAX_VIEWS, True, T("الكاميرات"))
         if done:
             done(None)
         return None
 
     def ready(res, err):
         if err or not res:
-            pages.say(win, T(str(err)) if err else T("ما في كاميرات"), True, T("الكاميرات"))
+            pages.say(win, T(str(err)) if err else T("لا توجد كاميرات"), True, T("الكاميرات"))
             if done:
                 done(None)
             return
         if len(OPEN) >= C.MAX_VIEWS:
-            pages.say(win, T("في %d نوافذ كاميرات مفتوحة — سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).") % C.MAX_VIEWS, True, T("الكاميرات"))
+            pages.say(win, T("في %d نوافذ كاميرات مفتوحة، سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).") % C.MAX_VIEWS, True, T("الكاميرات"))
             if done:
                 done(None)
             return

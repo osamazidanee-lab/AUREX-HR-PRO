@@ -29,7 +29,7 @@ def employee_card(repo, emp_id, month, today=None):
     contract = e["base_salary"] if e.get("salary_type") == "monthly" else e["hourly_rate"]
     return {"name": e["name"], "code": e["code"], "month": month, "type": e.get("salary_type", "hourly"),
             "days_worked": s["present"], "work_days": s["work_days"], "absent": s["absent"], "late_days": s["late_days"], "leave_days": s["leave_days"],
-            "hours": s["hours"], "contract": contract, "base_due": round(p["gross"] - p["deduct"], 2), "allow": p["allow"],
+            "hours": s["hours"], "contract": contract, "base_due": round(p["gross"] - p["deduct"] - p.get("late_ded", 0), 2), "allow": p["allow"],
             "ot_hours": round(s["ot"] + x["ot_hours"], 2), "ot_hours_auto": s["ot"], "ot_hours_manual": x["ot_hours"], "ot_pay": round(p["ot_pay"] + p["ot_manual"], 2),
             "loans_new_count": len(new), "loans_new_amount": round(sum(l["amount"] for l in new), 2),
             "loan_installment": round(sum(a for a, _, _ in st), 2), "loan_remaining": round(sum(c for _, _, c in st), 2),
@@ -71,13 +71,41 @@ def _days_rows(repo, d_from, d_to, today):
     return acc
 
 
-def daily_report(repo, day=None, company=""):
+def _overdue(repo, day, now=None):
+    """100.51.1: دالة (موظف، صف اليوم) ← True إن كان «لم يبصم بعد» وقد فات بداية ورديته + السماح — يُعدّ غائباً بتقارير اليوم.
+    كانت تقارير تيليجرام لليوم الحالي لا تعدّ أي غائب أبداً (كل من لم يبصم = «لم يبصم بعد»)."""
+    now = now or datetime.now()
+    if day != now.date():
+        return lambda emp, row: False
+    shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x.get("active", 1)), None)
+    pats = {x["id"]: x for x in repo.patterns()}
+    mins = now.hour * 60 + now.minute
+
+    def f(emp, row):
+        if row.get("kind") != "pending":
+            return False
+        try:
+            sh = A.resolver(emp, shifts, pats, dflt)(day)
+        except Exception:
+            sh = None
+        if not sh:
+            return False
+        sh = {**A.DEFAULT_SHIFT, **{k: v for k, v in sh.items() if v is not None}}
+        return mins >= A._m(sh["start_t"]) + int(sh.get("grace_min") or 0)   # الوردية الليلية: بدايتها مساءً، فما بتنعدّ قبلها
+    return f
+
+
+def daily_report(repo, day=None, company="", now=None):
     """جدول اليوم: الموظف | دخول | خروج | الحالة (HTML جاهز لتيليجرام)."""
     day = day or date.today()
-    acc = _days_rows(repo, day, day, day)
+    acc = _days_rows(repo, day, day, day); due = _overdue(repo, day, now)
     rows, cnt = [], {"present": 0, "late": 0, "absent": 0, "other": 0}
     for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
         r = drs[0]
+        if due(emp, r):
+            r = dict(r, kind="absent", status="غياب (لم يبصم)")
+        elif r["kind"] == "incomplete" and r["first"] and day == (now or datetime.now()).date():
+            r = dict(r, kind="late" if r.get("late") else "present", status="داخل الآن")   # بصمة دخول اليوم = حاضر
         if r["kind"] in ("off", "offwork") and not r["first"]:
             continue
         rows.append((emp["name"], r["first"] or "-", r["last"] if r["last"] != r["first"] else "-", r["status"]))
@@ -105,14 +133,14 @@ def weekly_report(repo, end=None, company=""):
     return head + "<pre>" + _esc(body) + "</pre>\n" + "Σ أيام دوام: %d   غياب: %d   تأخير: %d د   إضافي: %.2f س" % tuple(tot)
 
 
-def now_report(repo, day=None, company="", absent_only=False):
+def now_report(repo, day=None, company="", absent_only=False, now=None):
     """الآن: عدد الموجودين (بصموا دخولاً) والغائبين مع الأسماء."""
     day = day or date.today()
-    acc = _days_rows(repo, day, day, day)
+    acc = _days_rows(repo, day, day, day); due = _overdue(repo, day, now)
     inside, left, absent, late = [], [], [], []
     for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
         r = drs[0]
-        if r["kind"] == "absent":
+        if r["kind"] == "absent" or due(emp, r):
             absent.append(emp["name"])
         elif r["first"]:
             (inside if r["last"] == r["first"] else left).append(emp["name"])
@@ -158,7 +186,7 @@ def monthly_payroll_report(repo, month=None, company="", lv=None):
     keep = [c for c in cols if not c[1] or FP.visible(lv, c[1])]
     rows, net = [], 0.0
     for r in sorted(A.month_all(repo, month), key=lambda x: x["emp"]["code"]):
-        p = r["pay"]; ded = round(p["deduct"] + p["other_deduct"] + p["ins"] + p["tax"], 2)
+        p = r["pay"]; ded = round(p["deduct"] + p.get("late_ded", 0) + p["other_deduct"] + p["ins"] + p["tax"], 2)   # 100.51.1: + خصم التأخير
         vals = {None: r["emp"]["name"], "base_salary": p["gross"], "deductions": ded, "loans": p["loan"] or "-", "net_pay": p["net"]}
         rows.append(tuple(FP.show(lv, c[1], vals[c[1]], "-") if c[1] else vals[None] for c in keep))
         net += p["net"]

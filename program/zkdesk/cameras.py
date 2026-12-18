@@ -63,12 +63,12 @@ BRANDS = {
     "xmeye": {"label": "XMeye / NetSurveillance (DVR صيني)", "rtsp_port": 554, "http_port": 80,
               "paths": {"std": ("rtsp://{ip}:{port}/user={user}&password={pass}&channel={ch}&stream={s}.sdp?real_stream", {"sub": "1", "main": "0"})},
               "path": "std", "snap": "", "info": ""},
-    "onvif": {"label": "ONVIF (تلقائي — أي كاميرا)", "rtsp_port": 554, "http_port": 80,
+    "onvif": {"label": "ONVIF (تلقائي: أي كاميرا)", "rtsp_port": 554, "http_port": 80,
               "paths": {"auto": ("", {"sub": "", "main": ""})}, "path": "auto", "snap": "", "info": ""},
     "generic": {"label": "Generic RTSP/ONVIF", "rtsp_port": 554, "http_port": 80,
                 "paths": {"custom": ("", {"sub": "", "main": ""})}, "path": "custom", "snap": "", "info": ""},
 }
-PATH_LABELS = {"std": "المسار القياسي", "chid": "chID=القناة&streamType (أجهزة NVR والأقدم)", "profile": "‏/profile2 (خفيفة) و‎/profile1 (عالية) — الكاميرات الحالية",
+PATH_LABELS = {"std": "المسار القياسي", "chid": "chID=القناة&streamType (أجهزة NVR والأقدم)", "profile": "‏/profile2 (خفيفة) و‎/profile1 (عالية)، الكاميرات الحالية",
                "custom": "رابط تكتبه بإيدك", "auto": "من الكاميرا نفسها (ONVIF) وقت «فحص الاتصال»"}
 BRAND_LABELS = {k: v["label"] for k, v in BRANDS.items()}
 
@@ -107,16 +107,16 @@ def in_scope(user, cam):
 
 def _need_admin(user):
     if not is_admin(user):
-        raise CameraDenied("إدارة الكاميرات لمدير النظام بس")
+        raise CameraDenied("إدارة الكاميرات لمدير النظام فقط")
 
 
 def _need_view(repo, user, cam=None):
     if not can_view(user):
-        raise CameraDenied("ما عندك صلاحية مشاهدة الكاميرات")
+        raise CameraDenied("ليس لديك صلاحية مشاهدة الكاميرات")
     if not enabled(repo) and not is_admin(user):
         raise CameraDenied("الكاميرات مطفية من الإعدادات")
     if cam is not None and not in_scope(user, cam):
-        raise CameraDenied("هالكاميرا خارج أقسامك")
+        raise CameraDenied("هذه الكاميرا خارج أقسامك")
 
 
 # ------------------------------------------------------------------ الإعداد العام
@@ -258,7 +258,7 @@ def get(repo, user, cid):
     if not is_admin(user):
         _need_view(repo, user, c)
         if not c["enabled"]:
-            raise CameraDenied("هالكاميرا مطفية")
+            raise CameraDenied("هذه الكاميرا غير مفعّلة")
     return c
 
 
@@ -266,7 +266,7 @@ def secret(repo, user, cid):
     """كلمة سر الكاميرا (مفكوكة) — بس لمين بيحق له يشوفها، وبالذاكرة بس (للبث نفسه)."""
     c = get(repo, user, cid)
     if c is None:
-        raise CameraDenied("الكاميرا مش موجودة")
+        raise CameraDenied("الكاميرا غير موجودة")
     r = repo.db.one("SELECT pass_enc FROM cameras WHERE id=?", (int(cid),))
     try:
         return repo.f.dec(ENC_FIELD, (r or {}).get("pass_enc") or "")
@@ -282,9 +282,9 @@ def _clean(data, testing=False):
     if not name or not ip:
         raise ValueError("اسم الكاميرا وعنوانها (IP) مطلوبين")
     if not re.match(r"^[A-Za-z0-9.\-:\[\]_]+$", ip):
-        raise ValueError("عنوان IP مش صحيح")
+        raise ValueError("عنوان IP غير صحيح")
     if ip.count(":") == 1:                                       # 192.168.1.5:8000 — المنفذ إله خانة لحاله
-        raise ValueError("اكتب العنوان بلا منفذ — المنفذ إله خانة لحاله")
+        raise ValueError("اكتب العنوان دون المنفذ، فللمنفذ خانة مستقلة")
     b = norm_brand(d.get("brand")); bb = BRANDS[b]
     path = str(d.get("path") or bb["path"])
     if path not in bb["paths"]:
@@ -294,9 +294,9 @@ def _clean(data, testing=False):
         try:
             v = int(d.get(k) or dflt)
         except (TypeError, ValueError):
-            raise ValueError("رقم المنفذ مش صحيح")
+            raise ValueError("رقم المنفذ غير صحيح")
         if not 1 <= v <= 65535:
-            raise ValueError("رقم المنفذ مش صحيح")
+            raise ValueError("رقم المنفذ غير صحيح")
         return v
     try:
         ch = int(d.get("channel") or 1)
@@ -331,7 +331,7 @@ def save(repo, user, data, password=None):
     if cid:
         old = repo.db.one("SELECT id FROM cameras WHERE id=?", (int(cid),))
         if not old:
-            raise ValueError("الكاميرا مش موجودة")
+            raise ValueError("الكاميرا غير موجودة")
         keys = list(d)
         repo.db.x("UPDATE cameras SET %s WHERE id=?" % ",".join("%s=?" % k for k in keys), tuple(d[k] for k in keys) + (int(cid),))
         repo.audit(who, "تعديل كاميرا: %s · %s%s" % (d["name"], d["ip"], " · تغيير كلمة السر" if password is not None else ""))
@@ -506,7 +506,7 @@ def auth_blocked(cam, password):
         return int(left) + 1
 
 
-AUTH_HELD = "اسم المستخدم أو كلمة السر انرفضوا قبل شوي — صلّحهم (أو استنى %d دقيقة) حتى ما تنقفل الكاميرا"
+AUTH_HELD = "رُفض اسم المستخدم أو كلمة السر قبل قليل. صحّحهما (أو انتظر %d دقيقة) حتى لا تُقفل الكاميرا"
 
 
 def auth_failed(msg):
@@ -520,7 +520,7 @@ def fetch_snapshot(cam, password, timeout=4.0):
     401 = توقف فوراً بلا إعادة. Hikvision NVR: لو المسار القياسي ما عطى صورة بنجرّب StreamingProxy مرة."""
     url = snapshot_url(cam)
     if not url:
-        return None, "ما في مسار صورة (snapshot) لهالكاميرا"
+        return None, "لا يوجد مسار صورة (snapshot) لهذه الكاميرا"
     if auth_blocked(cam, password):
         return None, AUTH_ERR
     tries = [url]

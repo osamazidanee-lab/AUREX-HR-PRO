@@ -22,11 +22,11 @@ class ForgotDialog(QDialog):
         self.setWindowTitle(T("استرجاع كلمة السر")); self.setMinimumWidth(470); self.setLayoutDirection(Qt.RightToLeft)
         from PySide6.QtWidgets import QTabWidget, QWidget
         outer = QVBoxLayout(self); outer.setSpacing(8)
-        t = QLabel("🔑 " + T("نسيت كلمة السر؟")); t.setStyleSheet("font-size:18px;font-weight:900"); outer.addWidget(t)
+        t = QLabel(T("نسيت كلمة السر؟")); t.setStyleSheet("font-size:18px;font-weight:900"); outer.addWidget(t)
         self.tabs = QTabWidget(); outer.addWidget(self.tabs)                 # 100.17.3: تبويبان — النافذة تتسع لشاشات 768
         pu = QWidget(); v = QVBoxLayout(pu); v.setSpacing(8); v.setContentsMargins(10, 10, 10, 10)
-        self.tabs.addTab(pu, T("موظف — كود من المدير"))
-        h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير» — يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 8 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة السر الجديدة هنا."))
+        self.tabs.addTab(pu, T("موظف: كود من المدير"))
+        h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير»، يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 8 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة السر الجديدة هنا."))
         h.setWordWrap(True); h.setObjectName("hint"); v.addWidget(h)
         self.u = QLineEdit(username); self.u.setPlaceholderText(T("اسم المستخدم")); v.addWidget(self.u)
         b1 = QPushButton(T("إرسال الطلب للمدير")); b1.setObjectName("primary"); b1.clicked.connect(self.ask); v.addWidget(b1)
@@ -44,14 +44,14 @@ class ForgotDialog(QDialog):
         from PySide6.QtWidgets import QFrame, QPlainTextEdit
         box = QFrame(); box.setObjectName("ownbox"); box.setStyleSheet("QFrame#ownbox{background:#F5F3FF;border:1.5px solid #C4B5FD;border-radius:14px}QLabel{background:transparent}")
         bv = QVBoxLayout(box); bv.setContentsMargins(14, 10, 14, 12); bv.setSpacing(6)
-        ot = QLabel("👑 " + T("الاسترجاع عبر مالك البرنامج فقط — كود جديد عبر تيليجرام أو البريد")); ot.setStyleSheet("font-weight:900;color:#4C1D95;font-size:13px"); ot.setWordWrap(True); bv.addWidget(ot)
+        ot = QLabel(T("الاسترجاع عبر مالك البرنامج فقط، كود جديد عبر تيليجرام أو البريد")); ot.setStyleSheet("font-weight:900;color:#4C1D95;font-size:13px"); ot.setWordWrap(True); bv.addWidget(ot)
         def step(n, text):
             l = QLabel("%s  %s" % (n, T(text))); l.setStyleSheet("font-weight:800;color:#5B21B6;font-size:12px"); l.setWordWrap(True); bv.addWidget(l)
-        step("①", "اطلب كوداً جديداً من «برنامج التفعيل» — بدون أي شيء قبله:")
+        step("①", "اطلب كوداً جديداً من «برنامج التفعيل»، بدون أي شيء قبله:")
         rr = QHBoxLayout()
-        btg = QPushButton("✈  " + T("أرسل لي الكود عبر تيليجرام")); btg.setStyleSheet("QPushButton{background:#E0F2FE;color:#0369A1;border:1px solid #7DD3FC;border-radius:10px;font-weight:800;padding:8px 10px}")
+        btg = QPushButton(T("أرسل لي الكود عبر تيليجرام")); btg.setStyleSheet("QPushButton{background:#E0F2FE;color:#0369A1;border:1px solid #7DD3FC;border-radius:10px;font-weight:800;padding:8px 10px}")
         btg.clicked.connect(self.req_tg); rr.addWidget(btg)
-        bml = QPushButton("✉  " + T("أرسل لي الكود بالبريد")); bml.setStyleSheet("QPushButton{background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:10px;font-weight:800;padding:8px 10px}")
+        bml = QPushButton(T("أرسل لي الكود بالبريد")); bml.setStyleSheet("QPushButton{background:#FEE2E2;color:#B91C1C;border:1px solid #FCA5A5;border-radius:10px;font-weight:800;padding:8px 10px}")
         bml.clicked.connect(self.req_mail); rr.addWidget(bml); bv.addLayout(rr)
         step("②", "الصق رسالة الكود التي وصلتك:")
         self.ocode = QPlainTextEdit(); self.ocode.setPlaceholderText(T("الصق هنا رسالة الكود [ZK-SQL] التي وصلتك")); self.ocode.setFixedHeight(54); bv.addWidget(self.ocode)
@@ -65,7 +65,7 @@ class ForgotDialog(QDialog):
         self.omsg = QLabel(""); self.omsg.setWordWrap(True); self.omsg.setStyleSheet("font-weight:700"); bv.addWidget(self.omsg)
         oc = QPushButton(T("تأكيد الكود وإنشاء الحساب الجديد")); oc.setObjectName("primary"); oc.setMinimumHeight(40); oc.clicked.connect(self.owner_confirm); bv.addWidget(oc)
         po = QWidget(); vo = QVBoxLayout(po); vo.setContentsMargins(6, 8, 6, 6); vo.addWidget(box); vo.addStretch()
-        self.tabs.addTab(po, "👑 " + T("المدير / المالك — تيليجرام أو بريد"))
+        self.tabs.addTab(po, T("المدير / المالك: تيليجرام أو بريد"))
         # 100.17.4 (طلب المالك): لا «إرسال الطلب للمدير» ولا كود 6 أرقام — الاسترجاع فقط عبر مالك البرنامج بكود جديد
         # من «برنامج التفعيل» (تيليجرام أو البريد) للتأكد من عدم اختراق البرنامج. حقول المسار القديم تبقى مخفية للتوافق.
         self.tabs.removeTab(0); self.tabs.tabBar().hide(); pu.setParent(self); pu.hide()
@@ -136,9 +136,9 @@ class ForgotDialog(QDialog):
         from zkapp import license as lic
         bot = lic.telegram_bot()
         if not bot:
-            return self._osay("لم يُضبط بوت تيليجرام في هذه النسخة — استعمل البريد.")
+            return self._osay("لم يُضبط بوت تيليجرام في هذه النسخة، استعمل البريد.")
         QDesktopServices.openUrl(QUrl("https://t.me/%s?start=sql%s" % (bot, self._mid().replace("-", ""))))
-        self._osay("فُتح تيليجرام — اضغط «Start/ابدأ» في محادثة البوت. يصلك الكود هناك؛ الصقه في ② ثم أكمل ③.", True)
+        self._osay("فُتح تيليجرام: اضغط «Start/ابدأ» في محادثة البوت. يصلك الكود هناك؛ الصقه في ② ثم أكمل ③.", True)
 
     def req_mail(self):
         from PySide6.QtCore import QUrl
@@ -146,10 +146,10 @@ class ForgotDialog(QDialog):
         from zkapp import license as lic, licformat as lf
         to = lic.owner_email()
         if not to:
-            return self._osay("لم يُضبط بريد المالك في هذه النسخة — استعمل تيليجرام.")
+            return self._osay("لم يُضبط بريد المالك في هذه النسخة، استعمل تيليجرام.")
         body = "طلب كود المالك - استرجاع حساب مدير النظام - SQL Server\n[ZK-SQL-REQ]\nرقم الجهاز: %s\nالجهاز: %s" % (self._mid(), _pc())
         QDesktopServices.openUrl(QUrl(lf.mailto(to, "طلب كود المالك SQL Server - استرجاع حساب مدير النظام - AUREX HR PRO", body)))
-        self._osay("فُتح برنامج البريد — أرسل الرسالة كما هي، ويصلك الرد بالكود على بريدك؛ الصقه في ② ثم أكمل ③.", True)
+        self._osay("فُتح برنامج البريد: أرسل الرسالة كما هي، ويصلك الرد بالكود على بريدك؛ الصقه في ② ثم أكمل ③.", True)
 
     def owner_confirm(self):
         """يتحقق من كود [ZK-SQL] لهذا الجهاز ثم ينشئ حساب المدير الجديد (أو يغيّر كلمة سر مدير بنفس الاسم)."""
@@ -169,7 +169,7 @@ class ForgotDialog(QDialog):
                 pass
             return self._osay(m)
         if pwreset.owner_code_used(self.db, text):                 # 100.29.2: كود المالك للاسترجاع مرة واحدة فقط
-            return self._osay("هذا الكود استُعمل من قبل على هذا الجهاز — اطلب كوداً جديداً من المالك لاسترجاع الحساب")
+            return self._osay("هذا الكود استُعمل من قبل على هذا الجهاز، اطلب كوداً جديداً من المالك لاسترجاع الحساب")
         self._owner_apply(f[1], f[0])
         if self.done_user:
             pwreset.mark_owner_code(self.db, text)
@@ -185,7 +185,7 @@ class ForgotDialog(QDialog):
             return
         text = getattr(d, "verified", "") or d.code.toPlainText().strip()
         if text and pwreset.owner_code_used(self.db, text):        # 100.29.2: كود المالك للاسترجاع مرة واحدة فقط
-            return self._osay("هذا الكود استُعمل من قبل على هذا الجهاز — اطلب كوداً جديداً من المالك لاسترجاع الحساب")
+            return self._osay("هذا الكود استُعمل من قبل على هذا الجهاز، اطلب كوداً جديداً من المالك لاسترجاع الحساب")
         self._owner_apply(pw)
         if self.done_user and text:
             pwreset.mark_owner_code(self.db, text)

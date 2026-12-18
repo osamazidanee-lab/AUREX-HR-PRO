@@ -47,7 +47,7 @@ def test_events_timeline_and_mobile_label():
     mobile.do_checkin(repo, eid, {"t": stamp(5)})
     ev = mobile.emp_day(repo, repo.employee(eid))["events"]
     assert [e["k"] for e in ev] == ["in", "out"] and all(e["off"] for e in ev)
-    assert repo_mod.mobile_label("mobile") == "📱 جوال"
+    assert repo_mod.mobile_label("mobile") == "جوال"
     assert "دون اتصال" in repo_mod.mobile_label("mobile-offline")
     assert repo_mod.mobile_label("sync") == "" and repo_mod.mobile_label(None) == ""
 
@@ -57,7 +57,7 @@ def test_punch_log_marks_mobile():
     mobile.do_checkin(repo, eid, {})
     day = datetime.now().strftime("%Y-%m-%d")
     log = repo.punch_log(day + " 00:00:00", day + " 23:59:59")
-    assert log and log[0]["device"].startswith("📱") and log[0]["source"] == "mobile"
+    assert log and log[0]["device"].startswith("جوال") and log[0]["source"] == "mobile"
 
 
 def test_one_in_and_one_out_per_day():

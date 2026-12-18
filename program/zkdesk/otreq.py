@@ -13,7 +13,7 @@ STATUS_AR = {"pending": "بانتظار الاعتماد", "approved": "معتم
 MAX_HOURS = 16.0                   # أقصى ساعات إضافي بطلب واحد ليوم واحد
 BACK_DAYS = 45                     # أقدم يوم بينطلب عليه إضافي
 AHEAD_DAYS = 31                    # أبعد يوم قدّام بينطلب عليه إضافي (اعتماد مسبق)
-OFF_MSG = "الإضافي عندكم بينحسب تلقائياً من البصمات، وما بيحتاج طلب"
+OFF_MSG = "يُحتسب الإضافي لديكم تلقائياً من البصمات دون طلب"
 
 
 AUDIT_ON, AUDIT_OFF = "تفعيل اعتماد الإضافي قبل احتسابه بالراتب", "إيقاف اعتماد الإضافي قبل احتسابه بالراتب"
@@ -129,7 +129,7 @@ def add(repo, emp, day, hours, note="", src="phone", today=None):
         raise ValueError("اليوم لازم يكون خلال آخر %d يوم أو الشهر الجاي" % BACK_DAYS)
     repo.guard_open_month(d.isoformat()[:7], "طلب إضافي")
     if repo.db.one("SELECT id FROM ot_requests WHERE emp_id=? AND day=? AND status='pending'", (emp["id"], d.isoformat())):
-        raise ValueError("عندك طلب إضافي لهاليوم بانتظار الرد")
+        raise ValueError("لديك طلب إضافي لهذا اليوم بانتظار الرد")
     rid = repo.db.insert("ot_requests", {"emp_id": emp["id"], "day": d.isoformat(), "hours": h, "note": str(note or "")[:200].strip(),
                                          "status": "pending", "src": str(src)[:12], "created": datetime.now().strftime("%Y-%m-%d %H:%M"),
                                          "decided_by": "", "decided": ""})

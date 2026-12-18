@@ -1,64 +1,153 @@
-"""دليل الاستخدام داخل البرنامج: مواضيع بشرح خطوة بخطوة."""
+"""دليل الاستخدام داخل البرنامج (100.53.0): مواضيع مرتبة حسب قوائم البرنامج، بالعربية والإنجليزية."""
+from ..i18n import get_lang
+
 TOPICS = [
- ("الجديد في 10.2", """<h2>الجديد في 10.2</h2><ul>
-<li><b>ترقيم الصفوف:</b> كل جدول يعرض عموداً بأرقام 1، 2، 3… للترتيب. الرقم الوظيفي يبقى كما هو في جهاز البصمة، والموظف الجديد يأخذ الرقم التالي تلقائياً.</li>
-<li><b>التحديد:</b> زر «تحديد» في كل صفحة: تحديد الكل، إلغاء التحديد، عكس التحديد. أو اضغط Ctrl/Shift لاختيار واحد أو أكثر يدوياً. الطباعة وPDF وExcel تُخرج المحدد فقط.</li>
-<li><b>شكل التقارير:</b> من الإعدادات ← «شكل التقارير»: خمسة تصاميم جاهزة (ملكي، زمرّدي، أونيكس، كلاسيكي، رسمي) أو «مخصّص» بألوانك وخطك وتذييلك وشعارك، مع معاينة حيّة تُطبَّق على كل التقارير والقسائم والعقود.</li>
-<li><b>اتصل بنا:</b> الدعم الفني على +972599044322 أو osama.zidan@outlook.com، مع أزرار نسخ واتصال وواتساب وبريد.</li>
-<li><b>اللغة الإنجليزية:</b> الواجهة تُترجم بالكامل عند اختيار English من الإعدادات.</li></ul>"""),
+ ("ما الجديد في 100.53", """<h2>ما الجديد في الإصدار 100.53</h2><ul>
+<li><b>ترتيب جديد للقوائم:</b> كل قسم في البرنامج يحمل صفحاته وإعداداته: الموظفون، الحضور، الرواتب، الأجهزة، النظام. ولا توجد صفحة مكررة في مكانين.</li>
+<li><b>إعدادات كل قسم داخل قسمه:</b> «الحضور ‹ إعدادات الحضور»، «الرواتب ‹ إعدادات الرواتب»، «الأجهزة ‹ إعدادات الأجهزة». أما «الإعدادات» في الأعلى فتضم إعدادات البرنامج العامة فقط.</li>
+<li><b>صفحات مجمّعة بتبويبات:</b> مثل «النظام ‹ النسخ وقاعدة البيانات» (النسخ الاحتياطي، إعدادات القاعدة، SQL Server) و«النظام ‹ المساعدة والدعم».</li>
+<li><b>زر أداء الجهاز:</b> أيقونة صغيرة في الشريط العلوي تعرض الذاكرة والمعالج وسرعة البرنامج والشبكة عند الضغط عليها.</li>
+<li><b>المداومون الآن:</b> الأسماء واضحة في كل طرق العرض، وشريط تمرير ذهبي ظاهر يمكن سحبه بالماوس.</li>
+<li><b>بصمة واحدة في يوم الراحة:</b> لا تُحسب يوم عمل، وتظهر في التقرير «يوم راحة: بصمة واحدة».</li></ul>"""),
  ("البداية السريعة", """<h2>البداية السريعة</h2><ol>
-<li><b>أول تشغيل:</b> ضع <b>كلمة سر قاعدة البيانات</b> (تُطلب عند كل فتح للبرنامج، ولا يمكن استرجاعها إن نُسيت، فاحفظها).</li>
-<li><b>التفعيل:</b> انسخ رقم الجهاز وأرسله للمالك (زر تيليجرام)، ثم الصق الكود الذي يصلك واضغط «لصق من الحافظة» ثم «تفعيل». الكود يعمل مرة واحدة فقط.</li>
-<li><b>حساب المدير وكلمة سر النسخ الاحتياطي:</b> أنشئ حساب المدير، ثم اختر كلمة سر للنسخ الاحتياطي (تُحفظ وتُستعمل في كل نسخة).</li>
-<li>أضف <b>الأقسام</b> ثم <b>الورديات</b> ثم <b>الموظفين</b>، وأضف <b>جهاز البصمة</b> واسحب منه الموظفين والبصمات.</li>
-<li>راجع <b>تقارير الحضور</b> ثم <b>كشف الرواتب</b> واطبع القسائم.</li></ol>"""),
- ("الموظفون", """<h2>الموظفون</h2><p>ملف كامل لكل موظف: الاسم، القسم، الوردية أو نظام التناوب، تاريخ التعيين، نوع الراتب (بالساعة أو شهري)، البدلات، وسعر الساعة الإضافية المستقل.</p>
-<ul><li><b>رقم الموظف</b> يجب أن يطابق رقمه في جهاز البصمة.</li><li>الأجور مشفّرة داخل القاعدة وتظهر فقط لمن لديه صلاحية «الأجور».</li><li>يمكن سحب الموظفين من الجهاز مباشرة بدل إدخالهم يدوياً.</li></ul>"""),
- ("الورديات والتناوب", """<h2>الورديات والتناوب</h2><p><b>وردية ثابتة:</b> وقت بداية ونهاية، سماح تأخير، استراحة، معامل الإضافي، وأيام العطلة الأسبوعية.</p>
-<p><b>نظام التناوب:</b> مثل 3 أيام مسائي ثم 3 أيام صباحي ثم راحة. أنشئ «نمطاً» من أيام متتالية (وردية أو راحة)، واربط الموظف به وحدد تاريخ بدء الدورة. البرنامج يحسب وردية كل يوم تلقائياً.</p><p>العطل الرسمية تُسجَّل من «العطل» وتُحتسب مدفوعة.</p>"""),
- ("الإجازات والسلف والمكافآت", """<h2>الموارد البشرية</h2><ul><li><b>الإجازات:</b> سنوية، مرضية، بدون راتب… بنظام طلب واعتماد، مع رصيد سنوي لكل موظف.</li>
-<li><b>السلف:</b> مبلغ وقسط شهري يُخصم تلقائياً من الراتب حتى السداد.</li><li><b>مكافآت وإضافي:</b> ساعات إضافية يدوية بسعر مستقل، مكافآت، وخصومات.</li></ul>"""),
- ("أجهزة البصمة", """<h2>أجهزة البصمة (ZKTeco)</h2><ol><li>أضف الجهاز: الاسم، عنوان IP، المنفذ (4370 افتراضياً).</li><li>«اختبار الاتصال» للتأكد.</li>
-<li>«سحب البصمات» لجلب الحركات (لا تتكرر السجلات).</li><li>«سحب المستخدمين» لإضافة الموظفين، و«إرسال» لدفعهم للجهاز، و«ضبط الوقت» لمزامنة ساعة الجهاز.</li></ol>"""),
- ("التقارير والرواتب", """<h2>التقارير والرواتب</h2><p><b>الحضور والتقارير:</b> يومي وشهري لكل موظف: حضور، تأخير، خروج مبكر، غياب، إضافي، وبصمات ناقصة. يمكنك إضافة بصمة يدوية.</p>
-<p><b>كشف الرواتب:</b> يحسب الراتب الأساسي والإضافي والبدلات والمكافآت والخصومات وأقساط السلف والتأمين والضريبة. صدّر Excel أو PDF واطبع قسيمة لكل موظف. اضبط التأمين والضريبة من «قواعد الرواتب».</p>"""),
- ("المستخدمون والصلاحيات", """<h2>المستخدمون والصلاحيات</h2><p>أنشئ مستخدمين بأدوار جاهزة (مدير، موارد بشرية، محاسب، مشرف، مشاهدة) أو <b>مخصّص</b> بتحديد كل صلاحية بالتفصيل. الأزرار التي لا يملك صلاحيتها تظهر معطّلة. لا يمكن حذف آخر مدير. كل عملية مهمة تُسجَّل في <b>سجل التدقيق</b>.</p>"""),
- ("النسخ الاحتياطي والاسترجاع", """<h2>النسخ الاحتياطي</h2><ul><li>كل النسخ <b>مشفّرة بكلمة سر</b> وضعتها أول تسجيل دخول.</li><li>زر <b>💾 نسخة</b> في الشريط العلوي لأي قسم: نسخة لهذا القسم فقط أو لكل البرنامج، وكذلك الاسترجاع.</li>
-<li>من قسم «النسخ الاحتياطي»: نسخة كاملة الآن، استرجاع، نسخ تلقائي عند الإغلاق (آخر 10 نسخ)، وتغيير كلمة السر.</li>
-<li>الاسترجاع يحتاج كلمة سر النسخة، ويستبدل بيانات القسم المختار. النسخة تعمل حتى على جهاز جديد بعد تفعيله.</li></ul><p><b>مهم:</b> احتفظ بنسخة على فلاش أو سحابة خارج الجهاز.</p>"""),
- ("التفعيل وإعادة التثبيت", """<h2>التفعيل</h2><p>كود التفعيل واحد، مرتبط برقم هذا الجهاز، ويعمل <b>مرة واحدة</b>. إن حذفت البرنامج وثبّته من جديد يطلب كوداً جديداً من المالك (والكود القديم لا يعمل). بياناتك تبقى محفوظة وتفتح بنفس كلمة سر قاعدة البيانات.</p>"""),
- ("الأمان والحماية", """<h2>الأمان</h2><ul><li>قاعدة البيانات SQL Server بحساب خاص وكلمة سر عشوائية، والبيانات الحساسة مشفّرة AES-256.</li><li>القفل بعد 5 محاولات دخول خاطئة، وقفل تلقائي عند عدم النشاط (يُضبط من «النسخ الاحتياطي والإعدادات»).</li><li>حماية ضد تغيير تاريخ الجهاز للتحايل على الترخيص.</li></ul>"""),
- ("فهرس الحضور والبحث", """<h2>فهرس الحضور والبحث</h2><ol>
-<li>اختر النطاق: <b>موظف واحد</b> (اكتب اسمه أو رقمه فيظهر هو فقط)، أو <b>مجموعة</b> (علّم الموظفين المطلوبين من القائمة الجانبية)، أو <b>كل الموظفين</b>.</li>
-<li>حدّد الفترة (من/إلى) أو اضغط اليوم / الأسبوع / الشهر.</li>
-<li>اختر نوع التقرير: <b>ملخص</b>، <b>يوم بيوم</b>، <b>مصفوفة الساعات</b>، أو <b>سجل البصمات</b>.</li>
-<li>من أيقونات الأعلى: <b>طباعة</b> أو <b>PDF</b> أو <b>Excel</b>؛ يُخرج بالضبط ما تراه على الشاشة.</li></ol>"""),
- ("بطاقة الموظف والشاشة الرئيسية", """<h2>بطاقة الموظف</h2><p>من قائمة الموظفين اضغط «بطاقة الموظف»: أيام الدوام، الغياب والتأخير، ساعات العمل، السلف، الأجر الإضافي، الراتب الأساسي، وصافي راتب الشهر، مع أيقونات للدوام اليومي وسلفة جديدة.</p>
-<h2>الشاشة الرئيسية</h2><p>الأرقام العلوية (النشطون، حضروا، متأخرون، لم يبصموا، في إجازة، <b>غادروا الدوام</b>) كلها قابلة للضغط لعرض أسماء الموظفين. وتظهر أيضاً طلبات الإجازة والسلف من الجوال والمناسبات القريبة.</p>"""),
- ("الرواتب: القسائم والتصدير", """<h2>الرواتب</h2><ul><li>تظهر شاشة «جارٍ تحميل البيانات» عند فتح الكشف أو تغيير الشهر؛ انتظر ثوانٍ ولا تضغط أكثر من مرة.</li>
-<li><b>أيقونات الأعلى:</b> طباعة، PDF، Excel لكشف الشهر.</li>
-<li><b>القسيمة الشهرية</b> و<b>القسيمة الأسبوعية</b> لموظف أو لكل الموظفين بصيغة PDF بألوان خفيفة وشعار الشركة.</li>
-<li><b>المقارنة الشهرية</b> بين شهرين، و<b>واتساب</b> لإرسال ملخص.</li>
-<li>راجع الأرقام قبل الدفع: لا يوجد إقفال تلقائي للشهر بعد.</li></ul>"""),
- ("ربط الجوال", """<h2>ربط الجوال</h2><p>الجوال واللابتوب على نفس شبكة الواي فاي (شبكة ويندوز «خاصة»)، ثم فعّل «تفعيل الربط مع الجوال» واضغط «حفظ وتطبيق».</p>
-<ul><li><b>ربط جوال المدير:</b> «إنشاء كود ربط للمدير» ثم أدخله في تطبيق المدير ووافق على الطلب من البرنامج.</li>
-<li><b>ربط جوال الموظفين:</b> اختر الموظف واضغط «توليد QR» ليمسحه، أو «إظهار QR» لصفحة الويب التي يدخل منها برقمه ورمزه.</li>
-<li>من الجوال: طلب إجازة وطلب سلفة، وتظهر عندك للموافقة.</li>
-<li>تطبيقا الأندرويد الحاليان نسخة تجريبية.</li></ul>"""),
- ("شجرة التربيط", """<h2>شجرة التربيط</h2><p>شاشة من نصفين: <b>الوضع الحالي</b> (قاعدة البيانات، الترخيص، أجهزة البصمة، ربط الجوال، تيليجرام، نسخة البرنامج) بحالة ملوّنة: أخضر يعمل، أحمر خلل. و<b>التفصيل</b>: اضغط أي جزء لتعرف ما يفعله.</p>
-<p>«فحص الاتصال الآن» يعيد الفحص، و«إصلاح ملفات النظام» يعالج الملفات الناقصة.</p>"""),
- ("تحديث البرنامج والوضع الليلي", """<h2>التحديث</h2><p>عند تشغيل البرنامج، إن وُجدت نسخة أحدث تظهر نافذة وسط الشاشة: <b>تحديث البرنامج الآن</b> أو <b>تحديث لاحقاً</b>. تُؤخذ نسخة احتياطية تلقائياً قبل التحديث وتبقى بياناتك كما هي. ويمكنك دائماً الفحص يدوياً من «التحديث».</p>
-<h2>الوضع الليلي</h2><p>زر 🌙 أعلى الشاشة يبدّل بين النهاري والليلي، ويُحفظ اختيارك.</p>"""),
- ("الورديات والعطل وأيام الراحة", """<h2>الورديات</h2><p>من «الورديات والتناوب» أنشئ وردية (صباحي/مسائي/ليلي) بالنماذج الجاهزة، واختر الساعة بالأسهم أو بالكتابة. الوردية الليلية التي تعبر منتصف الليل (مثل 10م–6ص) مدعومة: بصمة الصباح تُنسب ليوم الوردية.</p>
-<p>لكل موظف تحدّد وردية ثابتة أو <b>نظام تناوب</b> (مثل 3 أيام صباحي ثم مسائي ثم راحة) من نافذة الموظف.</p>
-<h2>أيام الراحة لكل موظف</h2><p>من نافذة الموظف ← «الدوام والعمل» اختر أيام راحته حسب طبيعة عمله؛ تتقدّم على عطلة الوردية.</p>
-<h2>العطل الرسمية</h2><p>«العطل الرسمية» تحمّل العطل الفلسطينية (الأعياد الهجرية بحساب تقريبي ±يوم فعدّلها يدوياً إن لزم). خيار «التحديث التلقائي من الإنترنت» يضيف الناقص فقط ولا يمسّ ما أدخلته.</p>"""),
- ("تقرير الموظف والصورة والتلوين", """<h2>تقرير الموظف</h2><p>انقر مرتين على موظف في «الحضور والتقارير» أو «فهرس الحضور»، أو انقر اسمه في «كشف الرواتب»: يفتح تقريره من تاريخ إلى تاريخ (تختاره) مع راتب الشهر، ويمكنك تعديل بياناته وإضافة بصمة يدوية من الصفحة نفسها.</p>
-<h2>التحديد والبحث</h2><p>ابحث بالاسم أو الرقم، حدّد صفاً أو عدة صفوف (Ctrl/Shift) أو اختر قسماً، ثم اطبع أو صدّر المحدد فقط.</p>
-<h2>التلوين</h2><p><b>أخضر:</b> دخول وخروج يدويان — <b>أصفر:</b> خروج يدوي — <b>أحمر:</b> بصمة يدوية وحيدة. وعند وجود أكثر من جهاز بصمة يظهر لكل جهاز لون خاص في سجل البصمات.</p>
-<h2>صورة بدل PDF</h2><p>بجانب كل زر PDF زر «صورة»: عرض الصورة أو حفظها PNG.</p>"""),
- ("عقد العمل وبيانات الموظف", """<h2>عقد العمل</h2><p>أيقونة «عقد العمل» بجانب «تقييم الأداء»: اختر الموظف ونوع العقد، ويُولَّد نص يبدأ باسم الشركة وبياناتها ثم بيانات الموظف والبنود (المسمى، المدة، الدوام، الأجر، الإجازات، السرية، الإنهاء) وتعدّله كما تشاء، ثم طباعة أو PDF أو صورة.</p>
-<h2>نافذة الموظف</h2><p>شريط جانبي بأيقونات ومؤشر اكتمال الملف، وحقول جديدة: الجنس، فصيلة الدم، طبيعة العمل، مكان العمل، نهاية التجربة، رقم التأمين.</p>"""),
- ("اختصارات وأسئلة شائعة", """<h2>أسئلة شائعة</h2><p><b>نسيت كلمة سر قاعدة البيانات؟</b> لا يمكن فتح البيانات بدونها، لكن يمكنك البدء من جديد واسترجاع نسخة احتياطية.</p>
-<p><b>الكود يقول «استُعمل من قبل»؟</b> اطلب كوداً جديداً من المالك.</p><p><b>الساعة في أعلى الشاشة</b> تعرض وقت الجهاز؛ تأكد أنه صحيح لأن حسابات الحضور تعتمد عليه.</p><p><b>تواصل:</b> Osama Zidan — IT &amp; Communication Technology</p>"""),
+<li><b>أول تشغيل:</b> اختر كلمة سر قاعدة البيانات واحفظها في مكان آمن؛ تُطلب عند كل فتح ولا يمكن استرجاعها إن نُسيت.</li>
+<li><b>التفعيل:</b> انسخ رقم الجهاز وأرسله للمالك، ثم الصق كود التفعيل واضغط «تفعيل». الكود يعمل مرة واحدة.</li>
+<li><b>حساب المدير:</b> أنشئ حساب المدير ثم كلمة سر النسخ الاحتياطي.</li>
+<li><b>البيانات الأساسية:</b> «الموظفون ‹ الأقسام»، ثم «الحضور ‹ الورديات والتناوب»، ثم «الموظفون ‹ الموظفون».</li>
+<li><b>جهاز البصمة:</b> «الأجهزة ‹ أجهزة البصمة»: أضف الجهاز واسحب منه الموظفين والبصمات.</li>
+<li><b>المراجعة:</b> «الحضور ‹ الحضور والتقارير» ثم «الرواتب ‹ كشف الرواتب».</li></ol>"""),
+ ("الشاشة الرئيسية والقوائم", """<h2>القوائم</h2><p>الشريط الكحلي في الأعلى فيه أقسام البرنامج. اضغط أي قسم لتظهر صفحاته، أو اكتب في مربع البحث داخل القائمة للوصول لأي صفحة. وداخل القائمة ينقلك الاختصار Alt مع رقم القسم إلى قسم آخر.</p>
+<h2>الشريط العلوي</h2><p>البحث، الإشعارات، فحص النظام، أداء الجهاز، قاعدة البيانات، الشبكة، الوضع الليلي، تبديل اللغة، الإعدادات، القفل، والخروج.</p>
+<h2>المداومون الآن</h2><ul>
+<li><b>حسب الأقسام:</b> كل الأقسام ظاهرة؛ مرّر بعجلة الماوس أو اسحب الشريط الذهبي على الطرف. زر «كل الأقسام» ينقلك لقسم معيّن.</li>
+<li><b>كل الموظفين:</b> بطاقات تتقلّب تلقائياً. الأزرار في الأسفل: السابق، إيقاف مؤقت، التالي، وبطاقات صغيرة أو كبيرة.</li>
+<li><b>الحالات:</b> الموجودون الآن، غادروا، تأخروا، لم يبصموا، إجازة.</li>
+<li>اضغط أي موظف لفتح بطاقته. طريقة العرض (الأقسام، الصفوف، المربعات، الجدول، الوجوه) تُختار من «الإعدادات ‹ الشاشة الرئيسية».</li></ul>"""),
+ ("الموظفون", """<h2>الموظفون</h2><ul>
+<li><b>الموظفون:</b> ملف لكل موظف: البيانات الشخصية، القسم، الوردية أو نظام التناوب، أيام الراحة، الراتب والبدلات.</li>
+<li><b>رقم الموظف</b> يجب أن يطابق رقمه في جهاز البصمة. يمكن سحب الموظفين من الجهاز بدل إدخالهم يدوياً.</li>
+<li><b>الأقسام، ملفات الموظفين، العقود والتوقيع الإلكتروني، الخطابات، الإنذارات، العُهد، تقييم الأداء</b> كلها ضمن قائمة «الموظفون».</li>
+<li><b>لوحة الدوام المباشرة:</b> شاشة كاملة لمتابعة الحضور لحظة بلحظة، تصلح للعرض على شاشة كبيرة.</li>
+<li>الأجور مشفّرة داخل قاعدة البيانات، ولا تظهر إلا لمن لديه صلاحية «الأجور».</li></ul>"""),
+ ("الحضور والورديات", """<h2>الورديات</h2><p>من «الحضور ‹ الورديات والتناوب»: وقت البداية والنهاية، دقائق السماح، الاستراحة، معامل الإضافي، وأيام العطلة الأسبوعية لكل وردية. الوردية الليلية التي تعبر منتصف الليل مدعومة.</p>
+<p><b>نظام التناوب:</b> أيام متتالية من الورديات والراحة (مثل 6 أيام عمل ثم يوم راحة) يرتبط بها الموظف مع تاريخ بدء الدورة.</p>
+<h2>أيام الراحة</h2><p>يوم راحة الموظف يُؤخذ من ورديته، أو من ملفه إن حُدّدت له أيام راحة خاصة، أو من نظام التناوب. البصمة الواحدة في يوم الراحة لا تُحسب يوم عمل؛ أما الدخول والخروج معاً فيُحسبان عملاً في يوم راحة.</p>
+<h2>التقارير</h2><ul><li><b>الحضور والتقارير:</b> ملخص شهري لكل الموظفين أو تفصيل يومي لموظف، مع الطباعة والتصدير، وإضافة بصمة يدوية.</li>
+<li><b>فهرس الحضور</b> (تبويب في نفس الصفحة): بحث بنطاق تواريخ لموظف أو مجموعة، بأنواع: ملخص، يوم بيوم، مصفوفة الساعات، سجل البصمات.</li>
+<li>التلوين: أخضر دخول وخروج يدويان، أصفر خروج يدوي، أحمر بصمة يدوية وحيدة.</li></ul>
+<h2>إعدادات الحضور</h2><p>«الحضور ‹ إعدادات الحضور»: رصيد الإجازة السنوية وطريقة احتسابها (أيام عمل أو أيام تقويم).</p>"""),
+ ("الإجازات والإضافي والانضباط", """<h2>الإجازات</h2><p>من «الحضور ‹ الإجازات»: طلبات الإجازة واعتمادها والأرصدة. الطلبات من تطبيق الجوال تظهر هنا للموافقة.</p>
+<h2>اعتماد الإضافي</h2><p>ساعات الإضافي المحسوبة من البصمات تُعتمد أو تُرفض قبل دخولها في الراتب.</p>
+<h2>الانضباط ومتابعة الموظفين</h2><p>«الانضباط الشهري» يلخّص التأخير والغياب لكل موظف، و«متابعة الموظفين» يعرض من يحتاج متابعة، و«كشف التلاعب» ينبّه للبصمات المشبوهة.</p>"""),
+ ("الرواتب", """<h2>كشف الرواتب</h2><ul>
+<li>اختر الشهر فيُحسب الأساسي والإضافي والبدلات والمكافآت والخصومات وأقساط السلف والتأمين والضريبة.</li>
+<li>الطباعة وPDF وExcel، والقسيمة الشهرية لموظف أو للجميع.</li>
+<li>اضغط اسم الموظف لفتح تقريره من تاريخ إلى تاريخ.</li></ul>
+<h2>صفحات الرواتب</h2><p>إقفال رواتب الشهر، كشف حساب الموظفين، الزيادات والترقيات، السلف والقروض، مكافآت وإضافي، المخالصة ونهاية الخدمة، وتكلفة الرواتب.</p>
+<h2>إعدادات الرواتب</h2><p>«الرواتب ‹ إعدادات الرواتب»: العملة والتقريب، الضريبة والضمان، سعر الإضافي وخصم التأخير، حدود السلف وحدود الاعتماد. التعديل يحتاج صلاحية «إعدادات الرواتب والإجازات».</p>
+<p><b>مهم:</b> راجع الكشف ثم أقفل الشهر من «إقفال رواتب الشهر»؛ الشهر المقفل لا يتغيّر بتعديل لاحق.</p>"""),
+ ("الأجهزة والجوال", """<h2>أجهزة البصمة</h2><ol><li>«الأجهزة ‹ أجهزة البصمة»: أضف الجهاز بالاسم وعنوان IP والمنفذ (4370 افتراضياً).</li>
+<li>«اختبار الاتصال» للتأكد، ثم «سحب البصمات» (لا تتكرر السجلات) و«سحب المستخدمين».</li>
+<li>«ضبط الوقت» يزامن ساعة الجهاز مع الكمبيوتر.</li></ol>
+<h2>إعدادات الأجهزة</h2><p>«الأجهزة ‹ إعدادات الأجهزة»: السحب التلقائي وضبط الساعة، تقارير تيليجرام وتنبيهات الانقطاع، وإعدادات تطبيق الموظفين.</p>
+<h2>ربط الجوال</h2><p>الجوال والكمبيوتر على نفس الشبكة. من «الأجهزة ‹ ربط الجوال»: كود ربط لتطبيق المدير، ورمز QR لكل موظف. من الجوال يُرسل الموظف طلبات الإجازة والسلف فتظهر للموافقة.</p>
+<p>بوابات الدخول والكاميرات والتعاميم والإشعارات موجودة في نفس القائمة.</p>"""),
+ ("النظام والنسخ الاحتياطي", """<h2>المستخدمون والصلاحيات</h2><p>«النظام ‹ المستخدمون»: أدوار جاهزة (مدير، موارد بشرية، محاسب، مشرف، مشاهدة) أو دور مخصّص بصلاحيات مفصّلة. الأزرار غير المسموحة تظهر معطّلة.</p>
+<h2>النسخ وقاعدة البيانات</h2><ul><li>«النظام ‹ النسخ وقاعدة البيانات»: نسخة كاملة الآن، استرجاع، ومجلد النسخ. كل النسخ مشفّرة بكلمة سر.</li>
+<li>النسخ التلقائي والقفل عند عدم النشاط من «الإعدادات ‹ التشغيل والقفل».</li>
+<li>احتفظ بنسخة خارج الجهاز (فلاش أو سحابة).</li></ul>
+<h2>السجلات</h2><p>«النظام ‹ السجلات»: سجل التدقيق وسجل التعديلات في صفحة واحدة.</p>
+<h2>الشبكة والحماية</h2><p>«النظام ‹ الشبكة والسيرفر» و«النظام ‹ الحماية والبورتات» للتشغيل على أكثر من جهاز.</p>"""),
+ ("الإعدادات العامة", """<h2>الإعدادات</h2><p>زر «الإعدادات» في الأعلى يفتح إعدادات البرنامج العامة في صفحة واحدة، مع قائمة جانبية:</p><ul>
+<li><b>عام:</b> نظرة عامة، تخصيص الواجهة، الشاشة الرئيسية، المظهر والألوان، اللغة والمنطقة، الإشعارات والأصوات.</li>
+<li><b>الشركة والتقارير:</b> الشركة والهوية (الاسم والشعار والعنوان)، الطباعة وشكل التقارير، التقارير.</li>
+<li><b>البرنامج:</b> التشغيل والقفل، عن البرنامج.</li></ul>
+<p>زر أداء الجهاز يُخفى أو يظهر من «الإعدادات ‹ نظرة عامة». ابحث عن أي إعداد من مربع البحث أعلى الصفحة.</p>"""),
+ ("الترخيص والتحديث", """<h2>التفعيل</h2><p>كود التفعيل مرتبط برقم هذا الجهاز ويعمل مرة واحدة. عند إعادة التثبيت يُطلب كود جديد من المالك، وتبقى البيانات محفوظة وتفتح بنفس كلمة سر قاعدة البيانات.</p>
+<h2>التحديث</h2><p>عند توفر نسخة أحدث تظهر نافذة: «تحديث البرنامج الآن» أو «لاحقاً». تُؤخذ نسخة احتياطية تلقائياً قبل التحديث. ويمكن الفحص يدوياً من «النظام ‹ التحديث».</p>
+<h2>فحص النظام والصيانة</h2><p>«النظام ‹ فحص النظام والصيانة»: حالة قاعدة البيانات والأجهزة والاتصال، والعمليات البطيئة، والأرشفة.</p>"""),
+ ("أسئلة شائعة والدعم", """<h2>أسئلة شائعة</h2>
+<p><b>نسيت كلمة سر قاعدة البيانات؟</b> لا يمكن فتح البيانات بدونها، لكن يمكن البدء من جديد واسترجاع نسخة احتياطية.</p>
+<p><b>كود التفعيل يقول «استُعمل من قبل»؟</b> اطلب كوداً جديداً من المالك.</p>
+<p><b>ساعة البرنامج غير صحيحة؟</b> البرنامج يعتمد على ساعة الكمبيوتر في حسابات الحضور، فتأكد من ضبطها.</p>
+<p><b>لا أجد صفحة؟</b> اضغط زر البحث في الأعلى واكتب اسمها.</p>
+<h2>الدعم</h2><p>من «النظام ‹ المساعدة والدعم»: مركز المساعدة، الدعم الفني، واتصل بنا.</p>"""),
 ]
+
+TOPICS_EN = [
+ ("What's new in 100.53", """<h2>What's new in version 100.53</h2><ul>
+<li><b>New menu layout:</b> each module holds its own pages and settings: Employees, Attendance, Payroll, Devices, System. No page appears in two places.</li>
+<li><b>Module settings inside each module:</b> «Attendance › Attendance settings», «Payroll › Payroll settings», «Devices › Device settings». The «Settings» button at the top holds general program settings only.</li>
+<li><b>Related pages grouped with tabs:</b> for example «System › Backup &amp; database» (backup, database settings, SQL Server) and «System › Help &amp; support».</li>
+<li><b>Device performance button:</b> a small icon in the top bar that shows memory, CPU, program speed and network when clicked.</li>
+<li><b>On duty now:</b> names are readable in every view mode, with a visible gold scrollbar you can drag.</li>
+<li><b>Single punch on a rest day:</b> not counted as a work day; the report shows «Rest day: single punch».</li></ul>"""),
+ ("Quick start", """<h2>Quick start</h2><ol>
+<li><b>First run:</b> choose a database password and keep it safe; it is asked at every start and cannot be recovered.</li>
+<li><b>Activation:</b> copy the device ID and send it to the owner, then paste the activation code and press «Activate». The code works once.</li>
+<li><b>Admin account:</b> create the admin account, then the backup password.</li>
+<li><b>Basic data:</b> «Employees › Departments», then «Attendance › Shifts &amp; rotation», then «Employees › Employees».</li>
+<li><b>Fingerprint device:</b> «Devices › Fingerprint devices»: add the device and pull employees and punches.</li>
+<li><b>Review:</b> «Attendance › Attendance &amp; reports», then «Payroll › Payroll».</li></ol>"""),
+ ("Home screen and menus", """<h2>Menus</h2><p>The navy bar at the top lists the program modules. Click a module to see its pages, or type in the search box inside the menu. Inside the menu, Alt with a module number moves to that module.</p>
+<h2>Top bar</h2><p>Search, notifications, system check, device performance, database, network, dark mode, language, settings, lock, and exit.</p>
+<h2>On duty now</h2><ul>
+<li><b>By department:</b> all departments are shown; scroll with the mouse wheel or drag the gold scrollbar. «All departments» jumps to a department.</li>
+<li><b>All employees:</b> cards that flip automatically. Bottom buttons: previous, pause, next, and small or large cards.</li>
+<li><b>States:</b> present now, left, late, not punched, on leave.</li>
+<li>Click an employee to open their card. The view mode is chosen from «Settings › Home screen».</li></ul>"""),
+ ("Employees", """<h2>Employees</h2><ul>
+<li><b>Employees:</b> one file per employee: personal data, department, shift or rotation, rest days, salary and allowances.</li>
+<li>The <b>employee number</b> must match the number on the fingerprint device. Employees can be pulled from the device.</li>
+<li><b>Departments, employee files, contracts &amp; e-signature, letters, warnings, custody, reviews</b> are all in the «Employees» menu.</li>
+<li><b>Live attendance board:</b> a full-screen live view for a large display.</li>
+<li>Wages are encrypted in the database and shown only to users with the wages permission.</li></ul>"""),
+ ("Attendance and shifts", """<h2>Shifts</h2><p>In «Attendance › Shifts &amp; rotation»: start and end time, grace minutes, break, overtime factor, and weekly days off for each shift. Night shifts across midnight are supported.</p>
+<p><b>Rotation:</b> a sequence of shift and rest days (for example 6 work days then 1 rest day) linked to the employee with a cycle start date.</p>
+<h2>Rest days</h2><p>An employee's rest day comes from the shift, from the employee file if special rest days are set, or from the rotation. A single punch on a rest day is not counted as a work day; an in and out punch counts as work on a rest day.</p>
+<h2>Reports</h2><ul><li><b>Attendance &amp; reports:</b> monthly summary for all employees or a daily detail for one, with print and export, and manual punch entry.</li>
+<li><b>Attendance index</b> (a tab on the same page): search by date range for one employee or a group: summary, day by day, hours matrix, punch log.</li>
+<li>Colors: green manual in and out, yellow manual out, red single manual punch.</li></ul>
+<h2>Attendance settings</h2><p>«Attendance › Attendance settings»: annual leave balance and how it is counted (work days or calendar days).</p>"""),
+ ("Leave, overtime and discipline", """<h2>Leaves</h2><p>«Attendance › Leaves»: leave requests, approval and balances. Requests from the mobile app appear here for approval.</p>
+<h2>Overtime approval</h2><p>Overtime hours calculated from punches are approved or rejected before they enter payroll.</p>
+<h2>Discipline and follow-up</h2><p>«Monthly discipline» summarizes lateness and absence per employee, «Employee follow-up» shows who needs attention, and «Tamper detection» flags suspicious punches.</p>"""),
+ ("Payroll", """<h2>Payroll</h2><ul>
+<li>Choose the month to calculate base pay, overtime, allowances, bonuses, deductions, loan installments, insurance and tax.</li>
+<li>Print, PDF and Excel, and the monthly payslip for one employee or all.</li>
+<li>Click an employee name to open their report for any date range.</li></ul>
+<h2>Payroll pages</h2><p>Close the month's payroll, employee statements, raises and promotions, loans &amp; advances, bonuses &amp; overtime, final settlement &amp; end of service, and payroll cost.</p>
+<h2>Payroll settings</h2><p>«Payroll › Payroll settings»: currency and rounding, tax and social security, overtime rate and late deduction, loan limits and approval limits. Editing needs the «Payroll &amp; leave settings» permission.</p>
+<p><b>Important:</b> review the payroll, then close the month from «Close the month's payroll»; a closed month does not change with later edits.</p>"""),
+ ("Devices and mobile", """<h2>Fingerprint devices</h2><ol><li>«Devices › Fingerprint devices»: add the device with name, IP address and port (4370 by default).</li>
+<li>«Test connection», then «Pull punches» (no duplicates) and «Pull users».</li>
+<li>«Set time» syncs the device clock with the computer.</li></ol>
+<h2>Device settings</h2><p>«Devices › Device settings»: automatic pull and clock sync, Telegram reports and outage alerts, and employee app settings.</p>
+<h2>Mobile link</h2><p>The phone and computer must be on the same network. In «Devices › Mobile link»: a link code for the manager app and a QR code for each employee. Employees send leave and loan requests from the phone for approval.</p>
+<p>Entry gates, cameras, and notices &amp; notifications are in the same menu.</p>"""),
+ ("System and backup", """<h2>Users and permissions</h2><p>«System › Users»: ready roles (admin, HR, accountant, supervisor, viewer) or a custom role with detailed permissions. Buttons without permission appear disabled.</p>
+<h2>Backup and database</h2><ul><li>«System › Backup &amp; database»: full backup now, restore, and the backup folder. All backups are password encrypted.</li>
+<li>Automatic backup and idle lock are in «Settings › Startup &amp; lock».</li>
+<li>Keep a copy outside the computer (USB drive or cloud).</li></ul>
+<h2>Logs</h2><p>«System › Logs»: the audit log and the change log on one page.</p>
+<h2>Network and protection</h2><p>«System › Network &amp; server» and «System › Protection &amp; ports» for running on more than one computer.</p>"""),
+ ("General settings", """<h2>Settings</h2><p>The «Settings» button at the top opens the general program settings on one page, with a side list:</p><ul>
+<li><b>General:</b> overview, customize interface, home screen, appearance and colors, language and region, notifications and sounds.</li>
+<li><b>Company and reports:</b> company &amp; identity (name, logo, address), printing &amp; report design, reports.</li>
+<li><b>Program:</b> startup &amp; lock, about.</li></ul>
+<p>The device performance button is shown or hidden from «Settings › Overview». Search for any setting from the box at the top of the page.</p>"""),
+ ("License and updates", """<h2>Activation</h2><p>The activation code is tied to this computer's device ID and works once. After reinstalling, a new code is needed from the owner; your data stays and opens with the same database password.</p>
+<h2>Updates</h2><p>When a newer version is available a window appears: «Update the app now» or «Later». A backup is taken automatically before updating. You can also check manually from «System › Update».</p>
+<h2>System check and maintenance</h2><p>«System › System check &amp; maintenance»: database, device and connection status, slow operations, and archiving.</p>"""),
+ ("FAQ and support", """<h2>Frequently asked questions</h2>
+<p><b>Forgot the database password?</b> The data cannot be opened without it, but you can start again and restore a backup.</p>
+<p><b>Activation code says «already used»?</b> Ask the owner for a new code.</p>
+<p><b>Wrong time in the program?</b> Attendance uses the computer clock, so make sure it is correct.</p>
+<p><b>Can't find a page?</b> Press the search button at the top and type its name.</p>
+<h2>Support</h2><p>From «System › Help &amp; support»: help center, technical support, and contact us.</p>"""),
+]
+
+
+def topics():
+    """المواضيع بلغة الواجهة الحالية."""
+    return TOPICS_EN if get_lang() == "en" else TOPICS

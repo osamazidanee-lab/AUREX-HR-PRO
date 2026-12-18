@@ -25,7 +25,7 @@ class ImageView(QDialog):
     """معاينة الصورة قبل الحفظ."""
     def __init__(self, parent, title, img, name):
         super().__init__(parent); self.img, self.name = img, name
-        self.setWindowTitle(T("صورة — ") + T(title)); pages.fit_window(self, 900, 700, margin=40, min_w=0, min_h=0)
+        self.setWindowTitle(T("صورة: ") + T(title)); pages.fit_window(self, 900, 700, margin=40, min_w=0, min_h=0)
         v = QVBoxLayout(self); sc = QScrollArea(); sc.setWidgetResizable(True); lab = QLabel(); lab.setAlignment(Qt.AlignCenter)
         pm = QPixmap.fromImage(img).scaledToWidth(1100, Qt.SmoothTransformation); lab.setPixmap(pm); sc.setWidget(lab); v.addWidget(sc, 1)
         r = QHBoxLayout(); r.addWidget(pages.btn("حفظ الصورة", self.save)); r.addStretch(); r.addWidget(pages.btn("إغلاق", self.accept)); v.addLayout(r)
@@ -118,7 +118,7 @@ def _trigger(pdf_btn, mode):
     finally:
         if pages.IMAGE_MODE[0]:
             pages.IMAGE_MODE[0] = None
-            pages.say(pdf_btn, "هذا التقرير لا يدعم الصورة بعد — استعمل PDF.")
+            pages.say(pdf_btn, "هذا التقرير لا يدعم الصورة بعد، استعمل PDF.")
 
 
 # ------------------------------------------------------------------ الدوام
@@ -128,7 +128,7 @@ SHIFT_PRESETS = (("صباحي", "08:00", "16:00"), ("مسائي", "16:00", "00:0
 def shift_info(start, end):
     a, b = A._m(start), A._m(end)
     mins = (b - a) % 1440 or 1440
-    return "%d ساعة و%d دقيقة%s" % (mins // 60, mins % 60, " — وردية ليلية (تعبر منتصف الليل)" if b <= a else "")
+    return "%d ساعة و%d دقيقة%s" % (mins // 60, mins % 60, " وردية ليلية (تعبر منتصف الليل)" if b <= a else "")
 
 
 # ------------------------------------------------------------------ تقرير الموظف الكامل
@@ -188,7 +188,7 @@ class EmployeeReportDialog(QDialog):
             self.cards.setText(T("المدى الأقصى سنة")); return
         res = attreport.build(self.repo, "detail", [self.emp["id"]], a, b); self.data = res
         tot = res["totals"]
-        self.cards.setText(T("حضور %g — غياب %g — تأخير %g يوم — ساعات %g — إضافي %g") % (tot["present"], tot["absent"], tot["late_days"], round(tot["hours"], 1), round(tot["ot"], 1)))
+        self.cards.setText(T("حضور %g، غياب %g، تأخير %g يوم، ساعات %g، إضافي %g") % (tot["present"], tot["absent"], tot["late_days"], round(tot["hours"], 1), round(tot["ot"], 1)))
         self.t.setColumnCount(len(res["headers"])); self.t.setHorizontalHeaderLabels([T(h) for h in res["headers"]])
         col = {**pages.STATUS_COL, **attreport.MAN_COL}
         pages.fill(self.t, res["rows"], [col.get(k) for k in res["kinds"]])
@@ -212,7 +212,7 @@ class EmployeeReportDialog(QDialog):
         if not self.data or not self.data["rows"]:
             pages.say(self, "لا توجد بيانات.", True); return None
         a, b = self.range()
-        return "%s (%s) — حضور من %s إلى %s" % (self.emp["name"], self.emp["code"], a, b), self.data["headers"], self.data["rows"]
+        return "%s (%s)، حضور من %s إلى %s" % (self.emp["name"], self.emp["code"], a, b), self.data["headers"], self.data["rows"]
 
     def print_(self):
         if not self._out():
@@ -369,18 +369,18 @@ def contract_text(repo, emp, kind, start, end, salary):
     probation = "\nتخضع الأشهر الأولى من العقد (بما لا يتجاوز ثلاثة أشهر) لفترة تجربة يحق خلالها لأي طرف إنهاء العقد وفق القانون." if kind == "تحت التجربة" else ""
     return ("عقد عمل (%s)\n\nأُبرم هذا العقد بين كل من:\n\n"
             "الطرف الأول (صاحب العمل): %s%s%s\n\n"
-            "الطرف الثاني (الموظف): %s — رقم الهوية: %s — العنوان: %s — الهاتف: %s\n\n"
+            "الطرف الثاني (الموظف): %s، رقم الهوية: %s، العنوان: %s، الهاتف: %s\n\n"
             "وقد اتفق الطرفان وهما بكامل أهليتهما على ما يلي:\n\n"
-            "المادة 1 — المسمى الوظيفي: يعمل الطرف الثاني لدى الطرف الأول بوظيفة (%s) في (%s)، ويلتزم بأداء المهام المنوطة به بأمانة وإتقان.\n\n"
-            "المادة 2 — مدة العقد: %s.%s\n\n"
-            "المادة 3 — ساعات العمل والراحة: ساعات الدوام %s، وأيام الراحة الأسبوعية: %s، والعطل الرسمية وفق الرزنامة المعتمدة في فلسطين.\n\n"
-            "المادة 4 — الأجر: يتقاضى الطرف الثاني أجراً شهرياً قدره (%s) يُدفع في نهاية كل شهر، ويخضع للاستقطاعات القانونية (تأمين/ضريبة) إن وجدت، وتُحتسب ساعات العمل الإضافي وفق سياسة الشركة والقانون.\n\n"
-            "المادة 5 — الإجازات: يستحق الطرف الثاني الإجازات السنوية والمرضية والطارئة وفق أحكام قانون العمل الفلسطيني النافذ.\n\n"
-            "المادة 6 — السرية: يلتزم الطرف الثاني بالحفاظ على سرية معلومات الطرف الأول وعملائه خلال العقد وبعد انتهائه.\n\n"
-            "المادة 7 — إنهاء العقد: يجوز إنهاء العقد وفق أحكام القانون، مع الإشعار المسبق وتسوية المستحقات المالية.\n\n"
-            "المادة 8 — القانون الواجب التطبيق: يخضع هذا العقد لقانون العمل الفلسطيني، وفي غير ما ورد فيه يُرجع إلى القانون.\n\n"
+            "المادة 1، المسمى الوظيفي: يعمل الطرف الثاني لدى الطرف الأول بوظيفة (%s) في (%s)، ويلتزم بأداء المهام المنوطة به بأمانة وإتقان.\n\n"
+            "المادة 2، مدة العقد: %s.%s\n\n"
+            "المادة 3، ساعات العمل والراحة: ساعات الدوام %s، وأيام الراحة الأسبوعية: %s، والعطل الرسمية وفق الرزنامة المعتمدة في فلسطين.\n\n"
+            "المادة 4، الأجر: يتقاضى الطرف الثاني أجراً شهرياً قدره (%s) يُدفع في نهاية كل شهر، ويخضع للاستقطاعات القانونية (تأمين/ضريبة) إن وجدت، وتُحتسب ساعات العمل الإضافي وفق سياسة الشركة والقانون.\n\n"
+            "المادة 5، الإجازات: يستحق الطرف الثاني الإجازات السنوية والمرضية والطارئة وفق أحكام قانون العمل الفلسطيني النافذ.\n\n"
+            "المادة 6، السرية: يلتزم الطرف الثاني بالحفاظ على سرية معلومات الطرف الأول وعملائه خلال العقد وبعد انتهائه.\n\n"
+            "المادة 7، إنهاء العقد: يجوز إنهاء العقد وفق أحكام القانون، مع الإشعار المسبق وتسوية المستحقات المالية.\n\n"
+            "المادة 8، القانون الواجب التطبيق: يخضع هذا العقد لقانون العمل الفلسطيني، وفي غير ما ورد فيه يُرجع إلى القانون.\n\n"
             "حُرِّر هذا العقد من نسختين بيد كل طرف نسخة منه.\n"
-            % (kind, c["name"] or "............", ("  — العنوان: " + c["address"]) if c["address"] else "", ("  — الهاتف: " + c["phone"]) if c["phone"] else "",
+            % (kind, c["name"] or "............", (" العنوان: " + c["address"]) if c["address"] else "", (" الهاتف: " + c["phone"]) if c["phone"] else "",
                emp["name"], emp.get("national_id") or "............", emp.get("address") or "............", emp.get("phone") or "............",
                emp.get("job_title") or "............", emp.get("work_location") or c["name"] or "مقر الشركة", dur, probation, hours, rest, ("%.2f" % salary) if salary else "............"))
 
@@ -393,7 +393,7 @@ def contract_html(c, text):
     from . import pdf
     body = "".join("<p style='font-size:11pt;line-height:150%%'>%s</p>" % _html.escape(p).replace("\n", "<br>") for p in text.split("\n\n"))
     sig = pdf.signatures(["الطرف الأول", "الطرف الثاني"]) if hasattr(pdf, "signatures") else ""
-    return pdf.page("عقد عمل — %s" % c.get("name", ""), body + sig)
+    return pdf.page("عقد عمل: %s" % c.get("name", ""), body + sig)
 
 
 class ContractDialog(QDialog):
@@ -408,7 +408,12 @@ class ContractDialog(QDialog):
         self.d1, self.d2 = QLineEdit(self.rec.get("start_d") or date.today().isoformat()), QLineEdit(self.rec.get("end_d", ""))
         for w in (self.d1, self.d2):
             w.setPlaceholderText("YYYY-MM-DD")
-        self.sal = QDoubleSpinBox(); self.sal.setMaximum(10 ** 7); self.sal.setDecimals(2); self.sal.setValue(float(self.rec.get("salary") or 0))
+        from .. import fieldperms as FP
+        lv = FP.of(repo); self.sal_view, self.sal_edit = FP.can_view(lv, "base_salary"), FP.can_edit(lv, "base_salary")   # 100.51.1: الراتب حسب صلاحية الحقل
+        self.sal = QDoubleSpinBox(); self.sal.setMaximum(10 ** 7); self.sal.setDecimals(2); self.sal.setValue(float(self.rec.get("salary") or 0) if self.sal_view else 0)
+        self.sal.setEnabled(self.sal_edit)
+        if not self.sal_view:
+            self.sal.setSpecialValueText("••••")
         self.status = QComboBox(); [self.status.addItem(t, k) for k, t in (("active", "ساري"), ("ended", "منتهٍ"), ("draft", "مسودة"))]
         self.status.setCurrentIndex(max(self.status.findData(self.rec.get("status", "active")), 0))
         for lab, w in (("الموظف", self.emp), ("رقم العقد", self.no), ("نوع العقد", self.kind), ("تاريخ البداية", self.d1), ("تاريخ النهاية (فارغ = غير محدد)", self.d2), ("الأجر الشهري", self.sal), ("الحالة", self.status)):
@@ -424,13 +429,13 @@ class ContractDialog(QDialog):
 
     def _fill_salary(self):
         e = self._emp()
-        if e and not self.rec.get("salary"):
+        if e and not self.rec.get("salary") and self.sal_view:
             self.sal.setValue(float(e.get("base_salary") or 0))
 
     def gen(self):
         e = self._emp()
         if e:
-            self.body.setPlainText(contract_text(self.repo, e, self.kind.currentText(), self.d1.text().strip(), self.d2.text().strip(), self.sal.value()))
+            self.body.setPlainText(contract_text(self.repo, e, self.kind.currentText(), self.d1.text().strip(), self.d2.text().strip(), self.sal.value() if self.sal_view else 0))
 
     def save(self):
         for w in (self.d1, self.d2):
@@ -442,8 +447,14 @@ class ContractDialog(QDialog):
                     return pages.say(self, "التاريخ يجب أن يكون بصيغة YYYY-MM-DD", True)
         if not self.emp.currentData():
             return pages.say(self, "اختر موظفاً", True)
+        if self.d2.text().strip() and self.d2.text().strip() < self.d1.text().strip():
+            return pages.say(self, "تاريخ نهاية العقد قبل تاريخ بدايته", True)        # 100.51.1
+        if self.sal_edit:
+            sal = self.sal.value()
+        else:                                                                        # بدون صلاحية تعديل الراتب: المحفوظ أو راتب الملف كما هو
+            sal = float(self.rec.get("salary") or ((self._emp() or {}).get("base_salary") or 0))
         self.repo.save_contract(self.rec.get("id"), emp_id=self.emp.currentData(), no=self.no.text().strip(), kind=self.kind.currentText(), start_d=self.d1.text().strip(),
-                                end_d=self.d2.text().strip(), salary=self.sal.value(), body=self.body.toPlainText(), status=self.status.currentData())
+                                end_d=self.d2.text().strip(), salary=sal, body=self.body.toPlainText(), status=self.status.currentData())
         self.accept()
 
 
@@ -451,8 +462,8 @@ class ContractsPage(pages.Page):
     HEAD = ["رقم العقد", "الموظف", "النوع", "البداية", "النهاية", "الحالة"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "عقد العمل", "عقود الموظفين: تبدأ باسم الشركة وبياناتها وتُملأ من ملف الموظف — طباعة وPDF وصورة")
-        r = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 ابحث باسم الموظف أو رقمه أو رقم العقد ...")); pages.debounce(self.q, self.refresh, 300); r.addWidget(self.q, 1)
+        super().__init__(repo, lc, "عقد العمل", "عقود الموظفين: تبدأ باسم الشركة وبياناتها وتُملأ من ملف الموظف، طباعة وPDF وصورة")
+        r = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث باسم الموظف أو رقمه أو رقم العقد ...")); pages.debounce(self.q, self.refresh, 300); r.addWidget(self.q, 1)
         for text, fn, ic, perm in (("عقد جديد", self.add, "new", "employees.edit"), ("تعديل", self.edit, "emp", "employees.edit"), ("حذف", self.rm, "ban", "employees.edit"),
                                    ("طباعة", self.print_, "print", "export"), ("PDF", self.pdf, "download", "export")):
             r.addWidget(pages.icon_btn(text, fn, ic, "", "", perm=perm))
@@ -521,8 +532,8 @@ class EmployeePickerDialog(QDialog):
         from PySide6.QtWidgets import QListWidget, QListWidgetItem, QLineEdit
         v = QVBoxLayout(self)
         self.repo = repo
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 بحث بالاسم أو الرقم")); v.addWidget(self.q)
-        grow = QHBoxLayout(); self.grp = QComboBox(); self.grp.addItem(T("— مجموعاتي المحفوظة —"), None)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); v.addWidget(self.q)
+        grow = QHBoxLayout(); self.grp = QComboBox(); self.grp.addItem(T("مجموعاتي المحفوظة"), None)
         for nm in self._groups():
             self.grp.addItem(nm, nm)
         self.grp.activated.connect(self._load_group); grow.addWidget(self.grp, 1)
@@ -614,14 +625,14 @@ def pick_employees(parent, repo, chosen=()):
 def add_multi_button(dialog, emp_combo, layout, button_before=None):
     """يضيف زر «تطبيق على عدة موظفين / الكل» لأي نافذة فيها قائمة موظف؛ النتيجة بـ dialog.multi."""
     dialog.multi = []
-    b = QPushButton(T("👥 تطبيق على عدة موظفين / الكل"))
+    b = QPushButton(T("تطبيق على عدة موظفين / الكل"))
 
     def pick():
         ids = pick_employees(dialog, dialog.repo, dialog.multi or [emp_combo.currentData()])
         if ids is None:
             return
         dialog.multi = ids; emp_combo.setEnabled(not ids)
-        b.setText(T("👥 تطبيق على %d موظف (اضغط للتغيير)") % len(ids) if ids else T("👥 تطبيق على عدة موظفين / الكل"))
+        b.setText(T("تطبيق على %d موظف (اضغط للتغيير)") % len(ids) if ids else T("تطبيق على عدة موظفين / الكل"))
     b.clicked.connect(pick); layout.addWidget(b)
     return b
 

@@ -35,7 +35,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.add_user("admin", "مدير", "Str0ng-Passw0rd!x", "admin", "*")
     admin = {"id": 1, "username": "admin", "full_name": "مدير", "role": "admin", "perms": "*"}
     w = gui.MainWindow(repo, FakeLic(), admin)
-    assert len(w.pages) == 64 and w.can("payroll")  # + الكاميرات (100.42.0)  # + سجل التعديلات (100.41.0)  # − ربط الجوال القديم والجوال من خارج الشركة (100.25.0)  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
+    assert len(w.pages) == 66 and w.can("payroll")  # + إعدادات الحضور وإعدادات الأجهزة (100.53.0)  # + الكاميرات (100.42.0)  # + سجل التعديلات (100.41.0)  # − ربط الجوال القديم والجوال من خارج الشركة (100.25.0)  # + جدار الحماية وربط جوال الموظف وربط جوال المدير (100.24.0)  # + SQL Server وفحص النظام (100.12.0)  # 24 + تسعة أقسام + تحكم تطبيق الموظفين (10.9.0) + الشبكة والسيرفر (10.12.0) + كشف التلاعب (100.10.1) + فحص الشبكة والفروع المستقلة (100.18.0)
     assert not w.can_sec("netdiag") and not w.can_sec("secsrv") and w.can_sec("units")       # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
     avail = (w.screen() or QApplication.primaryScreen()).availableGeometry()
     assert w.size().width() <= avail.width() and w.size().height() <= avail.height()
@@ -90,7 +90,7 @@ def test_main_window_and_pages(tmp_path, monkeypatch):
     repo.save_device(None, "المدخل", "10.0.0.5"); dev.refresh()  # refresh() يحدّد أول جهاز تلقائياً (dev.selected_id)
     dev.on_test(); dev.on_collect(); dev.on_pull(); dev.on_time()
     assert "SN123" in repo.devices()[0]["serial"] and len(repo.employees()) == 2
-    assert "✅" in dev.log_box.toPlainText() and "❌" not in dev.log_box.toPlainText(), dev.log_box.toPlainText()
+    assert "✓ " in dev.log_box.toPlainText() and "✗ " not in dev.log_box.toPlainText(), dev.log_box.toPlainText()
     rp = w.page("reports"); rp.refresh(); assert rp.t.rowCount() == 2
     rp.e.setCurrentIndex(1); assert rp.t.rowCount() >= 28 and rp.t.columnCount() == 10
     # الموارد البشرية

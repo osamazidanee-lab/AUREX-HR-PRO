@@ -8,18 +8,18 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QDialog, QDialogButtonBo
 from zkapp import license as lic, licformat as lf, security
 from .. import auditchain, backup, crypto, dbpass, dbsettings, netdiag, netsys, schema, sqlsrv, vault
 from .. import i18n
-from ..i18n import T
+from ..i18n import T, Ts
 from ..licensing import Licensing
 from ..repo import Repo
 from .. import perms, fieldperms
 from . import cloud_ui, guard_pages, netdiag_page, secsrv_page, shield_pages, smart_pages, units_page
-from . import paypages, campage
+from . import paypages, campage, modset
 from . import appctl_page, changespage, otpages, bgmode, homecards, livepage, attsearch, bcast, brandfx, emppage, fonts, netpage, shiftspage, tamperpage, extra_pages as xp, hr_pages as hr, hrplus, settingsplus, more, pages, pdf, sys_pages, syscenter, theme, updateprompt
 from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.51.0"
+VERSION = "100.53.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -189,7 +189,7 @@ class UnlockDialog(QDialog):
             # السر هو الخيار الأنسب لمعظم المستخدمين. تبقى اختيارية ويقدر أي مستخدم يلغي تفعيلها متى شاء.
             self.remember_pw.setChecked(True)
             v.addWidget(self.remember_pw)
-            hint = QLabel("⚠️ أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("authwarn")
+            hint = QLabel("أي شخص يدخل حساب ويندوز الحالي سيفتح البرنامج تلقائياً بلا كلمة سر."); hint.setWordWrap(True); hint.setObjectName("authwarn")
             v.addWidget(hint)
             if not first:
                 saved = vault.recall("dbpass")
@@ -199,12 +199,12 @@ class UnlockDialog(QDialog):
         auth_buttons(v, "فتح" if not first else "إنشاء", self.accept, self.reject)
         if not first:
             # 100.17.0: نسيان كلمة سر قاعدة البيانات ← كود استرجاع من المالك (تيليجرام/بريد)
-            fb = QPushButton(T("🔑 نسيت كلمة سر قاعدة البيانات؟")); fb.setFlat(True); fb.setCursor(Qt.PointingHandCursor)
+            fb = QPushButton(T("نسيت كلمة سر قاعدة البيانات؟")); fb.setFlat(True); fb.setCursor(Qt.PointingHandCursor)
             fb.setStyleSheet("QPushButton{color:#6D28D9;font-weight:800;border:none;background:transparent;padding:6px}QPushButton:hover{color:#4C1D95;text-decoration:underline}")
             fb.clicked.connect(lambda: self.done(3)); v.addWidget(fb, 0, Qt.AlignCenter)
         if first:
             # جهاز فرعي جديد: لا ينشئ قاعدة، بل يتصل بقاعدة الجهاز الرئيسي برمز الربط (10.12.0)
-            jb = QPushButton(T("🔗 ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
+            jb = QPushButton(T("ربط بسيرفر الشبكة (جهاز فرعي)")); jb.setMinimumHeight(40); jb.clicked.connect(lambda: self.done(2)); v.addWidget(jb)
         self.pw.setFocus()
 
 
@@ -242,7 +242,7 @@ class ActivateDialog(QDialog):
         self.code = QPlainTextEdit(); self.code.setObjectName("actcode"); self.code.setFixedHeight(70); self.code.setPlaceholderText(T("الصق كود التفعيل أو الرسالة كاملة هنا")); v.addWidget(self.code)
         v.addSpacing(6)
         ok = QPushButton(T("تفعيل")); ok.setObjectName("loginbtn"); ok.setCursor(Qt.PointingHandCursor); ok.setDefault(True); ok.clicked.connect(self.go); v.addWidget(ok)
-        pb = QPushButton("📋 " + T("لصق من الحافظة")); pb.setObjectName("logincancel"); pb.setCursor(Qt.PointingHandCursor); pb.clicked.connect(self.paste); v.addWidget(pb, 0, Qt.AlignHCenter)
+        pb = QPushButton(T("لصق من الحافظة")); pb.setObjectName("logincancel"); pb.setCursor(Qt.PointingHandCursor); pb.clicked.connect(self.paste); v.addWidget(pb, 0, Qt.AlignHCenter)
         v.addStretch(1)
         self.brand.setToolTip(T("1) اطلب الكود من المالك عبر تيليجرام أو البريد.   2) انسخ الرسالة التي تصلك.   3) اضغط «لصق من الحافظة» ثم «تفعيل»."))
 
@@ -292,7 +292,7 @@ class BackupPwDialog(QDialog):
 
     def go(self):
         if len(self.a.text()) < backup.MIN_PW or self.a.text() != self.b.text():     # 100.30.1 (R3): 8 أحرف للجديدة
-            return msg(self, "خطأ", "كلمتا السر غير متطابقتين أو أقل من %d أحرف" % backup.MIN_PW, True)
+            return msg(self, "خطأ", T("كلمتا السر غير متطابقتين أو أقل من %d أحرف") % backup.MIN_PW, True)
         self.accept()
 
     def reject(self):                       # لا يمكن تجاوزها
@@ -314,7 +314,7 @@ class LoginDialog(QDialog):
             company = ""
         self.setStyleSheet(loginfx.QSS)
         # 100.29.0 — شكل C المعتمد: دائرة فقط؛ الدخول العادي بلا عنوان (الشعار والحقول فقط)، والعنوان يظهر للقفل وإنشاء المدير
-        v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("🔒 البرنامج مقفل") if lock_user else ""),
+        v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("البرنامج مقفل") if lock_user else ""),
                                 T("أنشئ حساب المدير الأول لإدارة البرنامج") if first else (T("أدخل كلمة السر للمتابعة") if lock_user else ""),
                                 _oz_pixmap(), company, VERSION_TAG)
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
@@ -338,7 +338,7 @@ class LoginDialog(QDialog):
             su, sp = vault.recall("login_user"), vault.recall("login_pass")
             self.remember.setChecked(bool(su))
             v.addWidget(self.remember)
-            self.remember.setToolTip(T("⚠️ أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."))   # 100.29.0: تلميح بدل سطر داخل الدائرة
+            self.remember.setToolTip(T("أي شخص يدخل حساب ويندوز الحالي سيدخل بهذا الحساب تلقائياً."))   # 100.29.0: تلميح بدل سطر داخل الدائرة
             if su and (not lock_user or lock_user == su):
                 if not lock_user:
                     self.u.setText(su)
@@ -352,7 +352,7 @@ class LoginDialog(QDialog):
             fg = QPushButton(T("نسيت كلمة السر؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
             v.addWidget(fg, 0, Qt.AlignHCenter)
         v.addStretch(1)
-        self.brand.setToolTip("🛡  " + T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
+        self.brand.setToolTip(T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
         (self.u if not self.u.text() else self.p).setFocus()
 
     def forgot(self):
@@ -446,7 +446,7 @@ def _forced_change(self, r, u):
     from PySide6.QtWidgets import QLineEdit as _LE
     from zkapp import security
     d = QDialog(self); d.setWindowTitle(T("كلمة سر جديدة")); d.setMinimumWidth(420); v = QVBoxLayout(d)
-    t = QLabel("🔑 " + T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
+    t = QLabel(T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
     p1, p2 = _LE(), _LE()
     for w_, ph in ((p1, "كلمة السر الجديدة"), (p2, "تأكيد كلمة السر")):
         w_.setEchoMode(_LE.Password); w_.setPlaceholderText(T(ph)); v.addWidget(w_)
@@ -457,7 +457,7 @@ def _forced_change(self, r, u):
         a, b = p1.text(), p2.text()
         bad = security.strong_enough(a, u) if a else T("اكتب كلمة السر")
         if not bad and a != b:
-            bad = T("كلمة السر والتأكيد مش متطابقين")
+            bad = T("كلمة السر والتأكيد غير متطابقين")
         if bad:
             return err.setText(T(bad))
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(a), r["id"]))
@@ -492,7 +492,7 @@ class ExitDialog(QDialog):
         info.setStyleSheet("background:%s;border:1px solid %s;color:%s" % (("#F0FDF4", "#BBF7D0", "#166534") if ok else ("#FFFBEB", "#FDE68A", "#92400E")))
         v.addWidget(info)
         h = QHBoxLayout(); h.setSpacing(8)
-        for name, label, val in (("exitclose", "⏻  " + T("إغلاق"), "close"), ("exitlogout", "🚪  " + T("تسجيل خروج فقط"), "logout"), ("exitcancel", T("إلغاء"), "cancel")):
+        for name, label, val in (("exitclose", "⏻  " + T("إغلاق"), "close"), ("exitlogout", T("تسجيل خروج فقط"), "logout"), ("exitcancel", T("إلغاء"), "cancel")):
             b = QPushButton(label); b.setObjectName(name); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(lambda _=False, c=val: self._pick(c)); h.addWidget(b, 1)
             if val == "cancel":
                 b.setDefault(True)
@@ -504,7 +504,7 @@ class ExitDialog(QDialog):
         if getattr(win, "automation_off", False):
             return True, T("خدمة AUREX تعمل في الخلفية على هذا الجهاز، والسحب التلقائي من أجهزة البصمة وتيليجرام مستمرة.")
         if getattr(win, "net_role", "single") == "branch":
-            return True, T("هذا جهاز فرعي — الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.")
+            return True, T("هذا جهاز فرعي: الخادم الرئيسي وقاعدة البيانات يبقيان يعملان كالمعتاد.")
         return False, T("بعد الإغلاق يتوقف السحب التلقائي من أجهزة البصمة على هذا الجهاز حتى تفتح البرنامج مرة أخرى (يُحفظ كل شيء).")
 
     def _pick(self, c):
@@ -538,12 +538,16 @@ class LicensePage(pages.Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الترخيص", "معلومات ترخيص هذا الجهاز")
         i = lc.info or {}
-        feats = "، ".join(dict(lf.FEATURES).get(k, k) for k in i.get("features", [])) or "—"
+        from ..i18n import get_lang
+        feats = (", " if get_lang() == "en" else "، ").join(T(dict(lf.FEATURES).get(k, k)) for k in i.get("features", [])) or "—"
         mx = lc.limits()
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
-                   "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>رقم الكود (تسلسلي)</td><td><b>%s</b></td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
-                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
+        rows = [("رقم الجهاز", "<b>%s</b>" % lic.machine_id()), ("المرخّص له", "<b>%s</b>" % i.get("name", "")),
+                ("الانتهاء", i.get("exp") or T("دائم")), ("الميزات", feats),
+                ("حد الموظفين / الأجهزة", "%s / %s" % (mx[0] or T("بلا حد"), mx[1] or T("بلا حد"))),
+                ("رقم الكود (تسلسلي)", "<b>%s</b>" % i.get("serial", "")),
+                ("بصمة مفتاح البرنامج", "<b>%s</b>" % (lf.pub_key_id(lic._pub()) if lic._pub() else "—"))]
+        w = QLabel("<table cellpadding='6'>%s</table>" % "".join("<tr><td>%s</td><td>%s</td></tr>" % (T(a), b) for a, b in rows))   # 100.53.0: مترجمة
         w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
@@ -569,24 +573,26 @@ SECTIONS = {
     "letters": ("الخطابات", "print", "#2563EB", "#DBEAFE", "employees.salary", "تعريف راتب وخبرة"),
     "schedule": ("جدول الدوام", "cal", "#2563EB", "#DBEAFE", "shifts", "أسبوع كامل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#2563EB", "devices", "سحب وإرسال"),
-    "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط — بلا ارتباط بالدوام"),
-    "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام — بث مباشر بلا تسجيل (مدير النظام)"),
+    "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط: بلا ارتباط بالدوام"),
+    "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام: بث مباشر بلا تسجيل (مدير النظام)"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#2563EB", "reports", "تأخير وغياب"),
     "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
     "followup": ("متابعة الموظفين", "leave", "#dc2626", "#f59e0b", "reports", "غياب/تأخير متكرر وانتهاء وثائق قريب"),
     "payroll": ("كشف الرواتب", "money", "#10b981", "#22d3ee", "payroll", "قسائم وتصدير"),
-    "rules": ("قواعد الرواتب", "settings", "#55636F", "#2563EB", "payroll.rules", "تأمين وضريبة ورصيد"),
+    "rules": ("إعدادات الرواتب", "settings", "#55636F", "#2563EB", "payroll.rules", "العملة، الضريبة والضمان، الإضافي، السلف والاعتماد"),
+    "attset": ("إعدادات الحضور", "settings", "#0F766E", "#2563EB", "leaves", "رصيد الإجازة السنوية وطريقة احتسابها"),
+    "devset": ("إعدادات الأجهزة", "settings", "#0ea5e9", "#22c55e", "automation", "السحب التلقائي، ضبط الساعة، تيليجرام، تطبيق الموظفين"),
     "ledger": ("كشف حساب الموظفين", "list", "#0F766E", "#C9A227", "payroll", "مدين ودائن والرصيد له أو عليه، مع Excel"),
     "raises": ("الزيادات والترقيات", "chart", "#059669", "#C9A227", "employees.salary", "زيادة بنسبة أو مبلغ من تاريخ معيّن"),
     "payclose": ("إقفال رواتب الشهر", "check", "#B8892B", "#0B1F3A", "payroll", "مراجعة ← اعتماد ← دفع ← إقفال"),
     "paycost": ("تكلفة الرواتب", "chart", "#1D4ED8", "#C9A227", "payroll", "كل شهر وكل قسم ونسبة الإضافي"),
     "users": ("المستخدمون", "shield", "#2563EB", "#2563EB", "users", "الصلاحيات"),
     "audit": ("سجل التدقيق", "list", "#0ea5e9", "#2563EB", "audit", "من فعل ماذا"),
-    "changes": ("سجل التعديلات", "edit", "#B45309", "#0B1F3A", "audit", "مين غيّر إيش، إمتى، ومن أي جهاز — قبل وبعد"),
+    "changes": ("سجل التعديلات", "edit", "#B45309", "#0B1F3A", "audit", "من غيّر ماذا ومتى ومن أي جهاز: قبل وبعد"),
     "license": ("الترخيص", "key", "#f59e0b", "#2563EB", "license", "معلومات الجهاز"),
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
-    "auto": ("تقارير آلية", "telegram", "#0ea5e9", "#22c55e", "automation", "تيليجرام وسحب تلقائي"),
+    "auto": ("السحب التلقائي وتيليجرام", "telegram", "#0ea5e9", "#22c55e", "automation", "السحب، ضبط الساعة، التقارير والتنبيهات"),
     "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة السر، النسخ والاسترجاع"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
     "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
@@ -597,29 +603,55 @@ SECTIONS = {
     "overtime": ("اعتماد الإضافي", "shift", "#0F766E", "#15803D", "adjust", "طلبات الإضافي واعتماده قبل ما ينحسب بالراتب"),
     "discipline": ("الانضباط الشهري", "chart", "#1D4ED8", "#7C3AED", "reports", "درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
-    "settings": ("مركز الإعدادات", "settings", "#0F172A", "#B45309", "backup", "كل إعدادات البرنامج بمكان واحد"),
+    "settings": ("الإعدادات", "settings", "#0F172A", "#B45309", "backup", "إعدادات البرنامج العامة: الشركة، المظهر، اللغة، الإشعارات، الطباعة"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
-    "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها — الإدارة بكود المالك"),
+    "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها: الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
     "secsrv": ("حماية السيرفر وتشغيله", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
     "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
-    "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور — رمز QR + كود تحقق من 8 أحرف"),
-    "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام — 4 طبقات حماية"),
+    "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف"),
+    "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام، 4 طبقات حماية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
-    "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
-    "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
+    "roster": ("توزيع الورديات تلقائياً", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
+    "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "يجيب عن أسئلة الدوام والموظفين بالعربي"),
     "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
     "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
-GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
-          ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
-          ("💰 الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "cameras", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
-          ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+# 100.53.0: كل شي بمكانه وبلا تكرار — كل قسم فيه صفحاته وآخرها «إعدادات القسم»، و«الإعدادات» للبرنامج العام بس.
+GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files", "contracts", "letters", "warnings", "custody", "reviews")),
+          ("الحضور", ("reports", "shifts", "schedule", "roster", "leaves", "overtime", "discipline", "followup", "tamper", "charts", "attset")),
+          ("الرواتب", ("payroll", "payclose", "ledger", "raises", "loans", "adjust", "eos", "paycost", "rules")),
+          ("الأجهزة", ("devices", "doors", "cameras", "emplink", "bcast", "devset")),
+          ("النظام", ("users", "audit", "backup", "network", "shield", "units", "license", "update", "health", "guide")),
+          ("الإعدادات", ("settings",))]
+# صفحات متقاربة صارت صفحة وحدة بتبويبات فوق (القائمة بتعرض أولها باسم العائلة)
+FAMILIES = {"contracts": ("contracts", "esign"), "reports": ("reports", "attsearch"), "charts": ("charts", "predict", "ask"),
+            "emplink": ("emplink", "mgrlink"), "audit": ("audit", "changes"), "backup": ("backup", "dbsettings", "sqlserver"),
+            "network": ("network", "netdiag", "status"), "shield": ("shield", "ports", "secsrv"), "guide": ("guide", "help", "support", "contactus")}
+FAMILY_TITLES = {"contracts": "العقود والتوقيع الإلكتروني", "reports": "الحضور والتقارير", "charts": "الرسوم والتحليلات", "emplink": "ربط الجوال",
+                 "audit": "السجلات", "backup": "النسخ وقاعدة البيانات", "network": "الشبكة والسيرفر", "shield": "الحماية والبورتات",
+                 "guide": "المساعدة والدعم"}
+FAMILY_OF = {m: lead for lead, ms in FAMILIES.items() for m in ms}
+# صفحات صارت قسماً داخل صفحة إعدادات: فتحها بيفتح مكانها الوحيد
+REDIRECT = {"appearance": ("settings", "appearance"), "company": ("settings", "company"), "reportdesign": ("settings", "print"),
+            "auto": ("devset", "auto"), "appctl": ("devset", "appctl")}
+
+
+def _menu_keys(keys):
+    """مفاتيح المجموعة مع صفحات عائلاتها والصفحات اللي صارت جوّا إعداداتها (لجدول الصلاحيات)."""
+    out = []
+    for k in keys:
+        out.extend(FAMILIES.get(k, (k,)))
+        out.extend(r for r, (host, _s) in REDIRECT.items() if host == k)
+    return tuple(dict.fromkeys(out))
+
+
+# 100.52.0: «الإعدادات» تبويب مباشر يفتح مركز الإعدادات (صفحة واحدة بكل البرنامج) بدل قائمة منسدلة؛
+# باقي صفحاتها (المظهر، الشركة، تصميم التقارير…) أقسام وروابط داخل المركز نفسه.
+DIRECT_GROUPS = {"الإعدادات": "settings"}
 
 
 NAV_ICONS = ("users", "clockin", "wallet", "net", "shield", "settings")      # 100.29.0: أيقونة كل مجموعة بالشريط العائم (بنفس ترتيب GROUPS)
@@ -634,7 +666,7 @@ def _plain(name):
 # 100.16.0: صلاحية ظهور لكل قسم. 100.42.0: «الكاميرات» لمدير النظام بس — ما إلها مربع ظهور يتعطى لحدا (can_sec بيفحصها)
 ADMIN_ONLY_SECTIONS = ("cameras",)
 perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items() if k not in ADMIN_ONLY_SECTIONS})
-perms.MENU_GROUPS = [(g, tuple(k for k in keys if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
+perms.MENU_GROUPS = [(g, tuple(k for k in _menu_keys(keys) if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
 
 
 class _NavTab(QToolButton):
@@ -859,7 +891,9 @@ class MainWindow(QMainWindow):
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
                    "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),
-                   "rules": lambda: hr.RulesPage(repo, lc), "users": lambda: hr.UsersPage(repo, lc),
+                   "rules": lambda: modset.ModuleSettingsPage(repo, lc, self, "payroll"), "users": lambda: hr.UsersPage(repo, lc),
+                   "attset": lambda: modset.ModuleSettingsPage(repo, lc, self, "attendance"),
+                   "devset": lambda: modset.ModuleSettingsPage(repo, lc, self, "devices"),
                    "audit": lambda: hr.AuditPage(repo, lc), "changes": lambda: changespage.ChangesPage(repo, lc), "license": lambda: LicensePage(repo, lc), "backup": lambda: sys_pages.BackupPage(repo, lc, self), "dbsettings": lambda: sys_pages.DbSettingsPage(repo, lc, self),
                    "guide": lambda: sys_pages.GuidePage(repo, lc), "auto": lambda: sys_pages.AutoPage(repo, lc), "appctl": lambda: appctl_page.AppControlPage(repo, lc, self), "bcast": lambda: bcast.BroadcastPage(repo, lc, self),
                    "update": lambda: sys_pages.UpdatePage(repo, lc, self, VERSION), "help": lambda: sys_pages.HelpPage(repo, lc),
@@ -879,7 +913,7 @@ class MainWindow(QMainWindow):
                    "overtime": lambda: otpages.OvertimePage(repo, lc), "discipline": lambda: otpages.DisciplinePage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
-        self.nav_menu_btns = []
+        self.nav_menu_btns = []; self.factory = factory
         for gname, keys in GROUPS:
             visible = []
             for key in keys:
@@ -887,15 +921,17 @@ class MainWindow(QMainWindow):
                 # 100.10.2: الصفحة تُبنى عند أول فتح لها فقط (كانت تُبنى كل الـ 40 عند الدخول) — مكانها محجوز بعنصر فارغ.
                 self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
                 if self.can_sec(key):
-                    visible.append((key, title, ic, c1, c2))
+                    visible.append((key, FAMILY_TITLES.get(key, title), ic, c1, c2))
             if not visible:
                 continue
             gi = len(self.nav_tabs)
-            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(T(gname)).replace("&", "&&") + "  ▾"); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            direct = DIRECT_GROUPS.get(gname) if any(k == DIRECT_GROUPS.get(gname) for k, *_x in visible) else None
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(Ts(gname)).replace("&", "&&") + ("" if direct else "  ▾")); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab.setProperty("direct_key", direct or "")
             tab.setIcon(design2.nav_icon(NAV_ICONS[min(len(NAV_ICONS) - 1, len(self.nav_tabs))])); tab.setIconSize(QSize(30, 30)); tab.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)   # 100.28.0: «&&» حتى لا يظهر «&» خطاً سفلياً (اختصار) بالإنجليزي
             tab.clicked.connect(lambda _=False, i=gi: self._drop_group(i)); tabs.addWidget(tab)
             holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder); holder.hide()   # صف الأيقونات القديم: مخفي دائماً
-            self.nav_tabs.append((tab, holder)); self.nav_items.append((T(gname), visible))
+            self.nav_tabs.append((tab, holder)); self.nav_items.append((Ts(gname), visible))
             for key, title, ic, c1, c2 in visible:
                 self.nav_group_of[key] = gi
                 btn = QToolButton(); btn.setObjectName("navmenubtn"); btn.setText(T(title))
@@ -903,6 +939,13 @@ class MainWindow(QMainWindow):
                 btn.setToolButtonStyle(Qt.ToolButtonTextUnderIcon); btn.setFixedSize(104, 66); btn.setToolTip(T(title)); btn.setCursor(Qt.PointingHandCursor)
                 btn.clicked.connect(lambda _=False, k=key: self.open(k)); btn.setProperty("sec_key", key)
                 nv.addWidget(btn); self.nav_menu_btns.append(btn)
+        for key in SECTIONS:                                          # 100.53.0: صفحات العائلات والصفحات المدمجة: مسجّلة بلا زر بالقائمة
+            if key not in self.index and key in factory:
+                self.pages.register(key, factory[key]); self.index[key] = self.stack.addWidget(QWidget())
+        for key in SECTIONS:
+            lead = FAMILY_OF.get(key) or REDIRECT.get(key, (None,))[0]
+            if key not in self.nav_group_of and lead in self.nav_group_of:
+                self.nav_group_of[key] = self.nav_group_of[lead]
         self._show_group(-1)
         from PySide6.QtGui import QKeySequence as _KS, QShortcut as _SC
         for i in range(min(9, len(self.nav_tabs))):                  # 100.35.0: Alt+رقم بيفتح قائمة المجموعة
@@ -923,7 +966,14 @@ class MainWindow(QMainWindow):
         # 100.12.0: زر فحص النظام (يتلوّن ويعرض عدد التنبيهات) وزر الإعدادات لكل النظام
         self.health_btn = design2.HdrButton("pulse", "#16A34A"); self.health_btn.setObjectName("healthbtn")
         self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
-        self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات — كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
+        self.gear_btn = design2.HdrButton("settings", "#1B2A5E", T("الإعدادات: كل إعدادات البرنامج بمكان واحد")); self.gear_btn.setObjectName("gearbtn")
+        # 100.52.1: أداء الجهاز (الذاكرة، المعالج، سرعة البرنامج، الشبكة) زر صغير بالأعلى بيفتح نافذة خفيفة، مش شريط دايم
+        from . import sysbar as _sysbar
+        self.perf_btn = design2.HdrButton("speed", "#0F766E", T("أداء الجهاز: الذاكرة والمعالج وسرعة البرنامج والشبكة")); self.perf_btn.setObjectName("perfbtn")
+        self.sysbar_pop = _sysbar.SysPopup(self); self.sysbar = self.sysbar_pop.bar
+        self.perf_btn.clicked.connect(lambda: self.sysbar_pop.show_under(self.perf_btn))
+        from .. import uiprefs as _up
+        self.perf_btn.setVisible(_up.sysbar_on(self.repo, self.user))
         self.gear_btn.clicked.connect(self.open_settings)
         # 100.33.0: جرس الإشعارات — بيضوي وعليه العدد لحد ما تشوفها، وصوت، وتذكير «بكرة مين إجازة»
         self.bell_btn = design2.HdrButton("bell", "#B8901F", T("الإشعارات")); self.bell_btn.setObjectName("bellbtn")
@@ -932,7 +982,7 @@ class MainWindow(QMainWindow):
         self.clock_slot = QWidget(); self.clock_slot.setFixedSize(self.clock.sizeHint()); bl.addWidget(self.clock_slot); bl.addStretch()
         self.clock.setParent(self.bar); self._clock_center = _CenterClock(self.bar, self.clock, self.clock_slot, bl)
         grp = QFrame(); grp.setObjectName("hdrgroup"); gl = QHBoxLayout(grp); gl.setContentsMargins(5, 5, 5, 5); gl.setSpacing(5)
-        for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
+        for b in (self.gsearch_btn, self.bell_btn, self.health_btn, self.perf_btn, self.netb, self.bk_btn, self.theme_btn, self.lang_btn, self.gear_btn, lk, pw):
             gl.addWidget(b)
         from . import notify
         self.bell_glow = notify.GlowBell(self.bell_btn)
@@ -1026,7 +1076,15 @@ class MainWindow(QMainWindow):
                 old, sc = sc, self._scrollable(w)
                 self.stack.insertWidget(i, sc); self.stack.removeWidget(old); old.deleteLater()
         w.setAutoFillBackground(False)
+        if getattr(w, "FILL", False):                       # 100.52.0: صفحة بتمريرها الداخلي (مركز الإعدادات): بلا شريط تمرير ثاني برّا
+            sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)
         theme.restyle_tree(w)
+        self._wire(key, w)
+        return w
+
+    def _wire(self, key, w):
+        """صلاحيات الصفحة واسم المستخدم وشارة أيقونتها (لصفحة بالمكدّس أو صفحة مدمجة جوّا الإعدادات)."""
+        title, ic, c1, c2, perm, sub = SECTIONS[key]
         # 100.32.0: فوق صلاحية القسم، المدير يقدر يمنع عملية بعينها داخله (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)
         w.can = (lambda k, _s=key: k == "guide" or (perms.page_can(self.granted, _s, k) and perms.act_ok(self.granted, _s, perms.action_of(k))))
         # 100.35.3: منع «اعتماد» على القسم الأب (مثلاً الرواتب) بيسري كمان على صفحاته الفرعية (إقفال الشهر، كشف الحساب)
@@ -1037,6 +1095,22 @@ class MainWindow(QMainWindow):
         # شارة أيقونة برأس كل صفحة (مطابق لمخطط GenericList.dc.html المعتمد)
         if hasattr(w, "set_icon"):
             w.set_icon(ic, c1, c2)
+
+    def embed_page(self, key):
+        """100.53.0: يبني صفحة البرنامج كقسم داخل صفحة إعدادات (مكانها الوحيد) بنفس صلاحياتها، بلا رأسها الملوّن."""
+        make = getattr(self, "factory", {}).get(key)
+        if make is None or not self.can_sec(key):
+            return None
+        old = pages._HOST[0]; pages._HOST[0] = None
+        try:
+            with theme.bulk():
+                w = make()
+        finally:
+            pages._HOST[0] = old
+        w.setAutoFillBackground(False); theme.restyle_tree(w); self._wire(key, w)
+        head = getattr(w, "_head", None)
+        if head is not None:
+            head.hide()
         return w
 
     @staticmethod
@@ -1063,6 +1137,9 @@ class MainWindow(QMainWindow):
         """الضغط على اسم مجموعة: تنزل تحته لوحة أيقونات أقسامها؛ التبويب يبقى مضاءً لمجموعة القسم المفتوح."""
         cur = self.nav_group_of.get(self.cur, -1)
         self._show_group(cur)
+        direct = self.nav_tabs[gi][0].property("direct_key")
+        if direct:                                                 # 100.52.0: «الإعدادات» يفتح المركز مباشرة
+            return self.open_settings()
         name, items = self.nav_items[gi]
         if not items:
             return
@@ -1126,6 +1203,9 @@ class MainWindow(QMainWindow):
             hb.apply_prefs(p, self)
         for key, tile in getattr(self, "status_tiles", {}).items():
             tile.setVisible(bool(p.get("dock", {}).get(key, True)))
+        pb = getattr(self, "perf_btn", None)
+        if pb is not None:
+            pb.setVisible(uiprefs.sysbar_on(self.repo, self.user))
         self._fit_home()
         return p
 
@@ -1141,7 +1221,7 @@ class MainWindow(QMainWindow):
         from .. import uiprefs
         from . import customizer
         if not uiprefs.can_any(self.repo, self.user):
-            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+            return pages.say(self, "لم يسمح لك المدير بتخصيص الواجهة، يمكنك طلب ذلك منه.", True, "تخصيص الواجهة")
         if self.cur != "home":
             self.open("home")
         customizer.open_panel(self)
@@ -1153,6 +1233,14 @@ class MainWindow(QMainWindow):
             return pages.say(self, "هذه الصلاحيات يحدّدها المدير فقط.", True, "صلاحيات")
         customizer.UiPermDialog(self).exec()
 
+    def open_in(self, host, section):
+        """يفتح صفحة إعدادات على قسم معيّن («الإعدادات» العامة أو إعدادات قسم)."""
+        self._open(host)
+        w = self.pages.get(host)
+        body = getattr(w, "body", None)
+        if body is not None and section in getattr(body, "keys", ()):
+            body.nav.setCurrentRow(body.keys.index(section))
+
     def settings_go(self, key):
         """انتقال من مركز الإعدادات: قسم عادي، أو تخصيص الواجهة، أو صلاحيات التخصيص."""
         if key == "__customize__":
@@ -1162,6 +1250,17 @@ class MainWindow(QMainWindow):
         self.open(key)
 
     def open_settings(self, start="overview"):
+        """100.52.0: كل الإعدادات بمكان واحد — صفحة «الإعدادات» داخل البرنامج (زر ⚙ وتبويب الإعدادات وقائمة الحساب).
+        النافذة المنفصلة تبقى فقط لمستخدم ما إلو صلاحية الصفحة."""
+        if "settings" in self.index and self.can_sec("settings"):
+            self.open("settings")
+            try:
+                body = self.page("settings").body
+                if start in body.keys and body.keys[body.stack.currentIndex()] != start:
+                    body.nav.setCurrentRow(body.keys.index(start))
+            except (KeyError, AttributeError, RuntimeError):
+                pass
+            return
         syscenter.SettingsCenter(self, self.repo, start).exec()
 
     def _drop_hidden_pages(self):
@@ -1375,10 +1474,10 @@ class MainWindow(QMainWindow):
         if base is None or getattr(self, "_locked", False):
             return
         if row is None or not int(row.get("active") or 0):
-            return self._acct_lock("حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.",
+            return self._acct_lock("أوقف مدير النظام حسابك أو حذفه، فأُقفل البرنامج. راجع مدير النظام.",
                                    "قفل الجلسة: الحساب موقوف أو محذوف")
         if not own and self._acct_val(row, "pass_hash") != self._acct_val(base, "pass_hash"):
-            return self._acct_lock("كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.", "قفل الجلسة: كلمة السر تغيّرت")
+            return self._acct_lock("تغيّرت كلمة سر حسابك من جهاز آخر، سجّل الدخول بكلمة السر الجديدة للمتابعة.", "قفل الجلسة: كلمة السر تغيّرت")
         changed = any(self._acct_val(row, k) != self._acct_val(base, k) for k in self.ACCT_KEYS)
         self._acct_base = row
         if changed:
@@ -1451,7 +1550,7 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
         if getattr(self, "foot_msg", None) is not None:
-            self.foot_msg.setText("ℹ " + T("صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)"))
+            self.foot_msg.setText("ℹ " + T("حدّث مدير النظام صلاحياتك (تظهر الأقسام الجديدة في القائمة بعد تسجيل دخول جديد)"))
 
     def _limit(self, user):
         """100.41.0: حد المبلغ بدون اعتماد — الحد الشخصي للمستخدم، وإلا «حد الاعتماد» العام من النظام المالي."""
@@ -1654,7 +1753,7 @@ class MainWindow(QMainWindow):
         from PySide6.QtGui import QKeySequence, QShortcut
         from PySide6.QtWidgets import QMenu
         from . import design2
-        lk = design2.HdrButton("lock", "#B8901F", T("قفل الشاشة — يرجع بكلمة سرك") + "  (Ctrl+L)"); lk.clicked.connect(self.lock_now)
+        lk = design2.HdrButton("lock", "#B8901F", T("قفل الشاشة: يرجع بكلمة سرك") + "  (Ctrl+L)"); lk.clicked.connect(self.lock_now)
         pw = design2.HdrButton("power", "#DC2626", T("إغلاق البرنامج")); pw.setObjectName("hdrpower"); pw.clicked.connect(self._exit_program)
         name = self.user.get("full_name") or self.user.get("username", "")
         role = {"admin": "مدير النظام", "hr": "موارد بشرية", "accountant": "محاسب", "viewer": "مشاهد"}.get(self.user.get("role"), "مستخدم")
@@ -1664,10 +1763,10 @@ class MainWindow(QMainWindow):
         m = QMenu(av); m.setLayoutDirection(QApplication.instance().layoutDirection())
         head = m.addAction("👤  %s" % name); head.setEnabled(False)
         m.addSeparator()
-        m.addAction("⚙  " + T("الإعدادات"), self.open_settings)
+        m.addAction(T("الإعدادات"), self.open_settings)
         m.addSeparator()
-        m.addAction("🔒  " + T("قفل الشاشة") + "\tCtrl+L", self.lock_now)
-        m.addAction("🚪  " + T("تسجيل الخروج") + "\tCtrl+Q", self.logout)
+        m.addAction(T("قفل الشاشة") + "\tCtrl+L", self.lock_now)
+        m.addAction(T("تسجيل الخروج") + "\tCtrl+Q", self.logout)
         m.addSeparator()
         m.addAction("⏻  " + T("إغلاق البرنامج"), self._exit_program)
         av.setMenu(m)
@@ -1736,7 +1835,7 @@ class MainWindow(QMainWindow):
     def _link_lost(self):
         self._paint_net(False)
         if getattr(self, "foot_msg", None) is not None:
-            self.foot_msg.setText("⚠ " + T("الاتصال بالسيرفر منقطع — يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"))
+            self.foot_msg.setText(T("الاتصال بالسيرفر منقطع: يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"))
             QTimer.singleShot(20000, lambda: self.foot_msg.setText("") if not self.repo.db.__dict__.get("_down_until") else None)
 
     def lock_now(self):
@@ -1895,7 +1994,7 @@ class MainWindow(QMainWindow):
             DockItem.LIGHT = True                                     # 100.50.1: شريط الأرقام بالرمادي الفضي، بالنص وأنحف
             self.dock = StatusDock()
             for key, title, hint, ic, col in self.STATUS:
-                tile = DockItem(key, T(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
+                tile = DockItem(key, i18n.Ts(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
                 self.dock.add(tile); self.status_tiles[key] = tile
             self.dock.separator()
             for key, text, ic, col, fn in ((("live", "الدوام المباشر", "shift", "#059669", lambda: self.open("liveboard")),) if self.can_sec("liveboard") else ()) + (
@@ -2106,7 +2205,7 @@ class MainWindow(QMainWindow):
             if err:
                 return pages.say(self, "❌ %s" % err, True, "السحب")
             bad = [n for n, ok, _m in (res or []) if not ok]
-            self.foot_msg.setText(("⚠ " + T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
+            self.foot_msg.setText((T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
             self.data_changed()
         pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
 
@@ -2243,10 +2342,10 @@ class MainWindow(QMainWindow):
         from .. import homeboards, uiprefs
         from . import homeedit
         if not uiprefs.can_any(self.repo, self.user):
-            return pages.say(self, "المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.", True, "تخصيص الواجهة")
+            return pages.say(self, "لم يسمح لك المدير بتخصيص الواجهة، يمكنك طلب ذلك منه.", True, "تخصيص الواجهة")
         b = homeboards.active(self.boards)
         if b.get("locked") and not uiprefs.is_admin(self.user):
-            return pages.say(self, "هذه اللوحة جهّزها المدير لدورك — للعرض فقط.", True, "تعديل الشاشة")
+            return pages.say(self, "هذه اللوحة جهّزها المدير لدورك، للعرض فقط.", True, "تعديل الشاشة")
         if getattr(self, "_customizer", None) is not None:
             self._customizer.cancel()
         if self.cur != "home":
@@ -2262,7 +2361,7 @@ class MainWindow(QMainWindow):
             return
         b = homeboards.add_board(self.boards, nm.strip(), preset)
         if b is None:
-            return pages.say(self, T("الحد %d لوحات — احذف لوحة أولاً.") % homeboards.MAX_BOARDS, True, "لوحة جديدة")
+            return pages.say(self, T("الحد %d لوحات، احذف لوحة أولاً.") % homeboards.MAX_BOARDS, True, "لوحة جديدة")
         self.boards["active"] = b["id"]; homeboards.save(self.repo, self.user, self.boards)
         self.boards = homeboards.load(self.repo, self.user); self.switch_board(b["id"])
         if preset == "blank":
@@ -2277,7 +2376,7 @@ class MainWindow(QMainWindow):
 
     def delete_board(self, bid):
         from .. import homeboards
-        if not pages.ask(self, T("حذف هذه اللوحة؟ (الرئيسية ما بتتأثر)")):
+        if not pages.ask(self, T("حذف هذه اللوحة؟ (لا تتأثر الرئيسية)")):
             return
         homeboards.remove_board(self.boards, bid); homeboards.save(self.repo, self.user, self.boards); self.refresh_boards(rebuild=True)
 
@@ -2286,17 +2385,17 @@ class MainWindow(QMainWindow):
         from .. import homeboards, uiprefs
         from .homeedit import role_choices
         if not uiprefs.is_admin(self.user):
-            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام فقط.", True, "صلاحيات")
         roles = role_choices(); names = [T(t) for _k, t in roles]
-        nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور اللي بتظهر له اللوحة (للعرض فقط):"), names, 0, False)
+        nm, ok = QInputDialog.getItem(self, T("نشر لوحة مقفلة"), T("الدور الذي تظهر له اللوحة (للعرض فقط):"), names, 0, False)
         if ok and nm in names and homeboards.set_role_board(self.repo, roles[names.index(nm)][0], homeboards.board(self.boards, bid)):
             self.repo.audit(self.user.get("username", ""), "نشر لوحة رئيسية مقفلة للدور %s: %s" % (roles[names.index(nm)][0], (homeboards.board(self.boards, bid) or {}).get("name", "")))
-            pages.say(self, T("تم النشر — بتظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
+            pages.say(self, T("تم النشر: تظهر لكل مستخدمي الدور مقفلة."), False, "نشر لوحة مقفلة")
 
     def unpublish_board(self, bid):
         from .. import homeboards, uiprefs
         if not uiprefs.is_admin(self.user):
-            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام بس.", True, "صلاحيات")
+            return pages.say(self, "نشر اللوحات المقفلة لمدير النظام فقط.", True, "صلاحيات")
         b = homeboards.board(self.boards, bid)
         if b and b.get("locked"):
             homeboards.drop_role_board(self.repo, b.get("role"), b["name"])
@@ -2389,7 +2488,7 @@ class MainWindow(QMainWindow):
     def _loan_requests(self):
         def changed():
             self._refresh_alerts(); self.pages["loans"].refresh()
-        more.loan_requests_dialog(self, self.repo, self.user["username"], changed, lambda: perms.act_ok(self.granted, "loans", "approve")).exec()
+        more.loan_requests_dialog(self, self.repo, self.user["username"], changed, lambda: perms.act_ok(self.granted, "loans", "approve"), self.max_amount).exec()
 
     def _daily_pdf(self):
         if not self.can("export"):
@@ -2419,6 +2518,9 @@ class MainWindow(QMainWindow):
     def _open(self, key):
         if key != "home" and getattr(self, "_cloud_locked", False):
             return self.apply_cloud_state()
+        host = REDIRECT.get(key)
+        if host and host[0] in self.index and self.can_sec(host[0]) and self.can_sec(key):
+            return self.open_in(host[0], host[1])                # 100.53.0: الصفحة صارت قسماً داخل صفحة إعدادات
         if key != "home" and not self.can_sec(key):
             return pages.say(self, "ليس لديك صلاحية لهذا القسم.", True, "صلاحيات")
         prev = getattr(self, "cur", "home")
@@ -2448,8 +2550,10 @@ class MainWindow(QMainWindow):
         w = self.pages.get(key) or self.stack.currentWidget()
         if key != "home" and isinstance(w, pages.Page):
             try:
-                from . import backnav
+                from . import backnav, familytabs
                 backnav.attach(self, w, T(SECTIONS[key][0]))
+                if key in FAMILY_OF:
+                    familytabs.attach(self, w, key, FAMILIES[FAMILY_OF[key]])
             except Exception:
                 import logging
                 logging.getLogger(__name__).exception("back button attach failed")
@@ -2525,8 +2629,8 @@ class MainWindow(QMainWindow):
         elif self.net_role != "single" and ms is not None:
             txt += "  ·  %s ms" % (("%.0f" % ms) if ms >= 10 else ("%.1f" % ms))
         self.netb.set_look(fg=col); self.netb.setAccessibleName(txt.strip())    # 100.29.0: أيقونة ملوّنة بالحالة (النص بالتلميح)
-        tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن — افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع — يعيد الاتصال تلقائياً"}
-        self.netb.setToolTip(txt.strip() + "\n" + (T("الشبكة والسيرفر — ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر — دور هذا الجهاز وحالة الاتصال")))
+        tips = {"ok": "الاتصال بالسيرفر ممتاز", "slow": "الشبكة بطيئة الآن: افتح «فحص الشبكة وقاعدة SQL»", "down": "الاتصال بالسيرفر منقطع: يعيد الاتصال تلقائياً"}
+        self.netb.setToolTip(txt.strip() + "\n" + (T("الشبكة والسيرفر: ") + T(tips.get(lvl, "")) if self.net_role != "single" else T("الشبكة والسيرفر: دور هذا الجهاز وحالة الاتصال")))
 
     def _run_ui_call(self, fn):
         """100.37.1: QTimer.singleShot من خيط threading عادي (بلا حلقة أحداث Qt) ما كان يشتغل أبداً — فطلب استرجاع
@@ -2591,7 +2695,7 @@ class MainWindow(QMainWindow):
                         from .. import netdisc
                         new = netdisc.rediscover(CONN_FILE, self.repo.master_key)       # 100.19.0: السيرفر غيّر عنوانه
                         if new and self.repo.db.retarget(new):
-                            self.repo.audit("network", "السيرفر غيّر عنوانه — الاتصال التلقائي بالعنوان الجديد %s" % new)
+                            self.repo.audit("network", "السيرفر غيّر عنوانه: الاتصال التلقائي بالعنوان الجديد %s" % new)
                             ok = netsys.heartbeat(self.repo.db, self.net_role, self.user.get("username", ""), VERSION, site=netsys.site_name(CONN_FILE))
                 if ok:
                     self._net_fails = 0
@@ -2759,7 +2863,7 @@ class MainWindow(QMainWindow):
                 lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
                 self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
             from .. import events
-            events.push(self.repo, "server", "الصيانة الليلية تمت ✔", " · ".join(lines))
+            events.push(self.repo, "server", "الصيانة الليلية تمت ✓", " · ".join(lines))
             if (self.repo.setting("maint_tg", "1") or "1") == "1":
                 from .. import tgreport
                 c = tgreport.conf(self.repo)
@@ -2977,7 +3081,7 @@ def run_service(app):
         protect.record_incident("منع تشغيل الخدمة: %s" % why); return 1
     key = dbsettings.silent_unlock(DBKEY_FILE)
     if key is None:
-        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا — افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
+        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
         return 2
     db = None
     while db is None:
@@ -3045,7 +3149,7 @@ def start_db(app):
                 sv, err = sqlsrv.detect_server(want)
                 if sv and not owner_gate():
                     # 100.15.2: وجود SQL Server على الجهاز لا يكفي — بلا كود المالك يعمل كجهاز منفرد (قاعدة محلية)
-                    msg(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
+                    msg(None, "AUREX HR PRO", "لم يُدخل كود المالك: سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
                         "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.", False)
                     sv = None
                 if sv:
@@ -3152,7 +3256,7 @@ def main():
                 netpage.InstallDialog(None, migrate=False).exec()
             bgmode.set_autostart(True)
         else:
-            QMessageBox.information(None, "AUREX HR PRO", "لم يُدخل كود المالك — سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
+            QMessageBox.information(None, "AUREX HR PRO", "لم يُدخل كود المالك: سيعمل البرنامج كجهاز منفرد (قاعدة محلية).\n"
                                     "يمكنك التحويل لسيرفر لاحقاً من «الشبكة» بعد الحصول على الكود.")
     if ns.endswith("branch") and not os.path.exists(CONN_FILE):
         jd = netpage.JoinDialog()

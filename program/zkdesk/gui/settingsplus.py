@@ -50,7 +50,7 @@ class ReportDesignPage(pages.Page):
     """100.14.0: تصميم التقارير — المعاينة تعرض التقارير الفعلية المعتمدة (القسيمة بـQR، كشف الرواتب، الحضور الشهري)،
     تعديل اللون لأي قالب، والإضافات (رمز التحقق، المقارنة، الرصيد، التواقيع، الملاحظة، العملة) قابلة للتشغيل والتعديل."""
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "تصميم التقارير", "أحدث تصاميم القسائم والتقارير المعتمدة — اختر القالب، غيّر اللون أو الخط، وأضف أو شيل أي جزء، والمعاينة مباشرة")
+        super().__init__(repo, lc, "تصميم التقارير", "أحدث تصاميم القسائم والتقارير المعتمدة، اختر القالب، غيّر اللون أو الخط، وأضف أو شيل أي جزء، والمعاينة مباشرة")
         from PySide6.QtWidgets import QButtonGroup, QScrollArea, QToolButton, QWidget
         from .syscenter import _card
         self.setStyleSheet(DESIGN_QSS)
@@ -197,7 +197,7 @@ class ReportDesignPage(pages.Page):
         if k == "attendance":
             return pages.attendance_month_html(month, xs)
         rows = [(i, n, d, h, o) for i, (n, d, h, o) in enumerate((("أحمد خالد", "07:52", "16:05", "8.2"), ("سارة محمود", "08:10", "16:00", "7.8"), ("محمد علي", "08:02", "17:30", "9.5")), 1)]
-        return pdf.page("تقرير الحضور اليومي — معاينة", pdf.table(["م", "الموظف", "دخول", "خروج", "الساعات"], rows) + pdf.info([("التاريخ", "2026-12-11"), ("عدد الموظفين", "3")]))
+        return pdf.page("تقرير الحضور اليومي: معاينة", pdf.table(["م", "الموظف", "دخول", "خروج", "الساعات"], rows) + pdf.info([("التاريخ", "2026-12-11"), ("عدد الموظفين", "3")]))
 
     def _render(self):
         try:
@@ -222,12 +222,12 @@ class ContactUsPage(pages.Page):
         ic = QLabel(); ic.setPixmap(theme.lux("telegram", 40).pixmap(40, 40)); ic.setAlignment(Qt.AlignCenter); ic.setFixedSize(66, 66)
         ic.setStyleSheet("background:#2563EB;border-radius:33px"); w.addWidget(ic, 0, Qt.AlignHCenter)
         t = QLabel(T("نسعد بتواصلك")); t.setAlignment(Qt.AlignCenter); t.setStyleSheet("font-size:20pt;font-weight:800;color:#1E3A8A;background:transparent")
-        st = QLabel(T("للدعم الفني وطلب الميزات الجديدة — يسعدنا تواصلك.")); st.setAlignment(Qt.AlignCenter); st.setStyleSheet("color:#475569;background:transparent")
+        st = QLabel(T("للدعم الفني وطلب الميزات الجديدة، يسعدنا تواصلك.")); st.setAlignment(Qt.AlignCenter); st.setStyleSheet("color:#475569;background:transparent")
         ln = QFrame(); ln.setFixedSize(70, 3); ln.setStyleSheet("background:#2563EB;border-radius:1px")
         w.addWidget(t); w.addWidget(st); w.addWidget(ln, 0, Qt.AlignHCenter)
         row = QHBoxLayout(); row.setSpacing(14)
         for ico, label, val, acts in (("device", T("اتصال مباشر"), CONTACT_PHONE, (("اتصال", "tel:" + CONTACT_PHONE), ("نسخ", None))),
-                                      ("telegram", T("واتساب — رد سريع"), "+972 599 044 322", (("محادثة", "https://wa.me/" + CONTACT_WA),))):
+                                      ("telegram", T("واتساب: رد سريع"), "+972 599 044 322", (("محادثة", "https://wa.me/" + CONTACT_WA),))):
             c = QFrame(); c.setStyleSheet("QFrame{background:#ffffff;border:1px solid #BFDBFE;border-radius:12px} QLabel{border:none;background:transparent}")
             cv = QVBoxLayout(c); cv.setContentsMargins(16, 16, 16, 14); cv.setSpacing(6)
             l = QLabel(); l.setPixmap(theme.lux(ico, 32).pixmap(32, 32)); l.setAlignment(Qt.AlignCenter); cv.addWidget(l)

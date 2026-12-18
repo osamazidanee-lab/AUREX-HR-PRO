@@ -4,17 +4,18 @@ from PySide6.QtCore import QDate, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QDateEdit, QHBoxLayout, QLabel, QSpinBox, QWidget
 from .. import anomalies
-from .pages import Page, export_table, fill, hero_stat, icon_btn, make_table, run_bg, say
+from .pages import Page, export_table, fill, hero_stat, icon_btn, make_table, run_bg, say, two_line
+from ..i18n import T
 
 LEVEL = {"high": "عالية", "medium": "متوسطة"}
 
 
 class TamperPage(Page):
-    H = ["الخطورة", "النوع", "الوقت", "الموظف/الموظفون", "الجهاز", "التفاصيل"]
+    H = ["الخطورة", "النوع", "الوقت", "الموظفون", "الجهاز", "التفاصيل"]
     PH = ["الموظفان", "مرات", "أيام التزامن", "نسبة التزامن", "الخطورة"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "كشف التلاعب بالبصمة", "أنماط مشبوهة من سجل البصمات: بصمة عن زميل، تنقّل مستحيل بين جهازين، وبصمات كثيرة غير منطقية — للمراجعة لا للحكم")
+        super().__init__(repo, lc, "كشف التلاعب بالبصمة", "أنماط مشبوهة من سجل البصمات: بصمة عن زميل، تنقّل مستحيل بين جهازين، وبصمات كثيرة غير منطقية، للمراجعة لا للحكم")
         from . import uikit
         self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B91C1C);border:none;border-radius:22px}")
         self.h_all, self.h_high, self.h_buddy, self.h_tele = (hero_stat(self, "حالات"), hero_stat(self, "عالية الخطورة"),
@@ -41,8 +42,9 @@ class TamperPage(Page):
         self.t = make_table(self.H); self.t.verticalHeader().setDefaultSectionSize(38); p1.body.addWidget(self.t, 1); cols.addWidget(p1, 3)
         p2 = uikit.panel("أزواج متكررة (بصمة عن زميل)"); p2.title.setStyleSheet("font-size:15px;font-weight:900;color:#7C2D12")
         self.pt = make_table(self.PH); p2.body.addWidget(self.pt, 1)
+        self.pt.setHorizontalHeaderLabels([two_line(T(h)) for h in self.PH])   # 100.53.0: عناوين على سطرين بدل قصّها
         hint = QLabel("<b>كيف تقرأ النتائج؟</b><br>• <b>بصمة عن زميل</b>: موظفان يبصمان على نفس الجهاز بفارق ثوانٍ. مرة واحدة قد تكون طابوراً؛ "
-                      "المهم «نسبة التزامن»: إذا تزامنا في أغلب الأيام التي حضرا فيها معاً فهو مؤشر قوي (التزامن العابر في الطوابير لا يُعرض).<br>• <b>تنقّل مستحيل</b>: نفس الموظف على جهازين بفارق دقائق — "
+                      "المهم «نسبة التزامن»: إذا تزامنا في أغلب الأيام التي حضرا فيها معاً فهو مؤشر قوي (التزامن العابر في الطوابير لا يُعرض).<br>• <b>تنقّل مستحيل</b>: نفس الموظف على جهازين بفارق دقائق، "
                       "قد يعني مشاركة الرمز أو البطاقة.<br>• <b>بصمات كثيرة</b>: عبث بالجهاز أو خلل فيه.<br>أجهزة «فتح الأبواب» والبصمات اليدوية لا تُفحص.")
         hint.setWordWrap(True); hint.setObjectName("hint"); p2.body.addWidget(hint); cols.addWidget(p2, 2)
         self.v.addLayout(cols, 1)

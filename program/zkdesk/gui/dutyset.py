@@ -126,11 +126,11 @@ class DutySettings(QWidget):
         p = uiprefs.load(repo, self.user); self.opts = copy.deepcopy(p.get("duty") or uiprefs.normalize_duty({})); self.period = int(p.get("duty_period", 6))
         self.scope = "all" if self.admin else "me"; self._ui = {}
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(12)
-        t = QLabel(T("المداومون الآن — طريقة العرض")); t.setObjectName("dstitle"); v.addWidget(t)
-        s = QLabel(T("اختار الشكل اللي بيناسبك. بتقدر ترجع للشكل الحالي بأي وقت. التغيير بيتطبّق فوراً على الشاشة الرئيسية وبيتحفظ لحاله."))
+        t = QLabel(T("المداومون الآن: طريقة العرض")); t.setObjectName("dstitle"); v.addWidget(t)
+        s = QLabel(T("اختر الشكل المناسب لك، ويمكنك العودة للشكل الحالي في أي وقت. يُطبَّق التغيير فوراً على الشاشة الرئيسية ويُحفظ تلقائياً."))
         s.setObjectName("dssub"); s.setWordWrap(True); v.addWidget(s)
         if not self.allowed:
-            n = QLabel(T("المدير لم يسمح لك بتخصيص الواجهة — اطلبها منه.")); n.setObjectName("dsnote"); v.addWidget(n)
+            n = QLabel(T("لم يسمح لك المدير بتخصيص الواجهة، يمكنك طلب ذلك منه.")); n.setObjectName("dsnote"); v.addWidget(n)
         row = QHBoxLayout(); row.setSpacing(10); self.cards = {}
         for k, title, desc in uiprefs.DUTY_MODES:
             c = ModeCard(k, title, desc, k == "classic"); c.picked.connect(lambda key: self._set("mode", key)); c.setEnabled(self.allowed)
@@ -138,8 +138,8 @@ class DutySettings(QWidget):
         v.addLayout(row)
         g = QGridLayout(); g.setSpacing(12)
         b1 = self._box("building", "الأقسام", [
-            ("شريط الأقسام فوق الأسماء (مين متصل الآن)", self._switch("strip")),
-            ("الأقسام اللي ما فيها حدا هلق", self._combo("empty")),
+            ("شريط الأقسام فوق الأسماء (من متصل الآن)", self._switch("strip")),
+            ("الأقسام الخالية حالياً", self._combo("empty")),
             ("ترتيب الأقسام", self._combo("order")),
             ("الأقسام المعروضة", self._depts()),
             ("طي القسم بكبسة على اسمه", self._switch("collapse"))])
@@ -152,12 +152,12 @@ class DutySettings(QWidget):
         b3 = self._box("timer", "الحركة والتحديث", [
             ("مدة التقليب (طريقة التقليب)", self._period()),
             ("توقف التقليب لما يكون الماوس فوقها", self._switch("hover_pause")),
-            ("وميض لما حدا يبصم هلق", self._switch("blink"))])
-        b4 = self._box("search", "شو يطلع", [
+            ("وميض عند كل بصمة جديدة", self._switch("blink"))])
+        b4 = self._box("search", "ما يظهر", [
             ("المتأخرين بلون مختلف", self._switch("late_color")),
-            ("اللي غادروا", self._combo("left")),
-            ("اللي بإجازة أو مهمة", self._switch("leave")),
-            ("كبسة على الاسم بتفتح", self._combo("click")),
+            ("من غادروا", self._combo("left")),
+            ("من في إجازة أو مهمة", self._switch("leave")),
+            ("الضغط على الاسم يفتح", self._combo("click")),
             ("الإعداد لـ", self._scope())])
         g.addWidget(b1, 0, 0); g.addWidget(b2, 0, 1); g.addWidget(b3, 1, 0); g.addWidget(b4, 1, 1)
         for c in range(2):
@@ -212,7 +212,7 @@ class DutySettings(QWidget):
 
     def _scope(self):
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(6); bs = {}
-        for val, text in (("all", "كل المستخدمين"), ("me", "أنا بس")):
+        for val, text in (("all", "كل المستخدمين"), ("me", "أنا فقط")):
             b = QPushButton(T(text)); b.setObjectName("dsseg"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, x=val: self._set_scope(x)); h.addWidget(b); bs[val] = b
         if not self.admin:
@@ -280,7 +280,7 @@ class DutySettings(QWidget):
         if not self.allowed:
             return
         self.opts = uiprefs.save_duty(self.repo, self.user, self.opts, self.scope == "all", self.period)
-        self.saved.setText("✓ " + (T("انحفظ لكل المستخدمين") if self.scope == "all" else T("انحفظ إلك")))
+        self.saved.setText("✓ " + (T("انحفظ لكل المستخدمين") if self.scope == "all" else T("حُفظ لك")))
         if self.win is not None and hasattr(self.win, "apply_ui_prefs"):
             try:
                 self.win.apply_ui_prefs()

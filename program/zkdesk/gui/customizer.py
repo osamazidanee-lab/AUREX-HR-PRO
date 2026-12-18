@@ -70,7 +70,7 @@ class CustomizePanel(QFrame):
         self.setProperty("royal_fixed", True); self.setStyleSheet(_qss()); self.setFixedWidth(400)
         self.orig = copy.deepcopy(uiprefs.load(self.repo, self.user)); self.p = copy.deepcopy(self.orig); self._drag = None
         v = QVBoxLayout(self); v.setContentsMargins(14, 12, 14, 12); v.setSpacing(8)
-        top = QHBoxLayout(); t = QLabel("✥  " + T("تخصيص الواجهة")); t.setStyleSheet("font-size:17px;font-weight:900"); top.addWidget(t, 1)
+        top = QHBoxLayout(); t = QLabel(T("تخصيص الواجهة")); t.setStyleSheet("font-size:17px;font-weight:900"); top.addWidget(t, 1)
         x = _btn("✕"); x.setFixedSize(32, 32); x.clicked.connect(self.cancel); top.addWidget(x); v.addLayout(top)
         hint = QLabel(T("اضغط أي بطاقة على الشاشة لتحديدها · اسحبها وأفلتها على بطاقة بنفس الصف لتبديل مكانهما")); hint.setObjectName("czhint"); hint.setWordWrap(True); v.addWidget(hint)
         tg = QGridLayout(); tg.setSpacing(5); self.tabs = QButtonGroup(self); self.stack = QStackedWidget(); self.tab_keys = []
@@ -146,7 +146,7 @@ class CustomizePanel(QFrame):
     def _fill_card(self, lay):
         hb = self.win.homebody; key = hb.selected
         if not key:
-            e = QLabel(T("لم تُحدَّد بطاقة بعد — اضغط على أي بطاقة بالشاشة الرئيسية.")); e.setObjectName("czhint"); e.setWordWrap(True); lay.addWidget(e); return
+            e = QLabel(T("لم تُحدَّد بطاقة بعد: اضغط على أي بطاقة بالشاشة الرئيسية.")); e.setObjectName("czhint"); e.setWordWrap(True); lay.addWidget(e); return
         st = self._card_state(key); row = hb.row_of(key)
         name = QLabel(card_title(self.p, key)); name.setStyleSheet("font-size:16px;font-weight:900;color:#B8892E"); lay.addWidget(name)
         can_c, can_s = uiprefs.can(self.repo, self.user, "cards"), uiprefs.can(self.repo, self.user, "sizes")
@@ -206,7 +206,7 @@ class CustomizePanel(QFrame):
             b = _btn(t, checkable=True); b.setChecked(self.p["density"] == k); b.clicked.connect(lambda _=False, x=k: self._set("density", x)); hh.addWidget(b)
         lay.addLayout(hh)
         self._h(lay, "حجم الخط والواجهة")
-        n = QLabel(T("حجم الخط يُضبط للبرنامج كله من الإعدادات ← الأمان والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).")); n.setObjectName("czhint"); n.setWordWrap(True); lay.addWidget(n)
+        n = QLabel(T("حجم الخط يُضبط للبرنامج كله من الإعدادات ← التشغيل والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).")); n.setObjectName("czhint"); n.setWordWrap(True); lay.addWidget(n)
         b = _btn("فتح إعداد حجم الخط"); b.clicked.connect(lambda: self._leave_to("prefs")); lay.addWidget(b)
         if uiprefs.can(self.repo, self.user, "colors"):
             self._h(lay, "الألوان والمظهر"); b2 = _btn("فتح المظهر والألوان"); b2.clicked.connect(lambda: self._leave_to("appearance")); lay.addWidget(b2)
@@ -235,7 +235,7 @@ class CustomizePanel(QFrame):
     # ---- المكتبة وصانع البطاقات
     def _fill_lib(self, lay):
         n = len(self.p["custom"]); self._h(lay, T("بطاقاتك المضافة: %d من %d") % (n, uiprefs.MAX_CUSTOM))
-        mk = _btn("✚  صانع البطاقات — اصنع بطاقتك", "czgold"); mk.clicked.connect(lambda: self._builder(None)); lay.addWidget(mk)
+        mk = _btn("صانع البطاقات: اصنع بطاقتك", "czgold"); mk.clicked.connect(lambda: self._builder(None)); lay.addWidget(mk)
         self._h(lay, "بطاقات جاهزة")
         for spec in homecustom.LIBRARY:
             f = QFrame(); f.setObjectName("czrow"); h = QHBoxLayout(f); h.setContentsMargins(12, 5, 8, 5)
@@ -246,7 +246,7 @@ class CustomizePanel(QFrame):
         hb = self.win.homebody; row = spec.get("row", "bottom")
         shown = sum(1 for k in uiprefs.row_order(self.p, row) if self._card_state(k).get("vis", True))
         if shown >= hb.row_max(row):
-            return pages.say(self, T("هذا الصف ممتلئ — أخفِ بطاقة منه أولاً أو ضع البطاقة بالمكان الآخر."), True, "تخصيص الواجهة")
+            return pages.say(self, T("هذا الصف ممتلئ: أخفِ بطاقة منه أولاً أو ضع البطاقة بالمكان الآخر."), True, "تخصيص الواجهة")
         c = uiprefs.add_custom(self.p, homecustom.clean(spec))
         if c is None:
             return pages.say(self, T("وصلت الحد الأقصى للبطاقات المضافة (%d).") % uiprefs.MAX_CUSTOM, True, "تخصيص الواجهة")
@@ -284,7 +284,7 @@ class CustomizePanel(QFrame):
         if not name:
             return pages.say(self, T("اكتب اسماً للتخطيط أولاً."), True, "تخصيص الواجهة")
         if name not in self.p.get("layouts", {}) and len(self.p.get("layouts", {})) >= 8:
-            return pages.say(self, T("الحد 8 تخطيطات محفوظة — احذف واحداً أولاً."), True, "تخصيص الواجهة")
+            return pages.say(self, T("الحد 8 تخطيطات محفوظة، احذف واحداً أولاً."), True, "تخصيص الواجهة")
         uiprefs.save_layout(self.p, name); self._live()
 
     def _use_layout(self, name):

@@ -61,7 +61,7 @@ class Licensing:
         done_epoch = int(self._get("react_epoch", "0") or 0)
         if done_epoch < REACTIVATION_EPOCH:
             self.info = None
-            return False, "صدر تحديث مهم على نظام التفعيل — رجاءً أدخل كود تفعيل جديد (مرة واحدة فقط) لمتابعة استعمال البرنامج."
+            return False, "صدر تحديث مهم على نظام التفعيل، رجاءً أدخل كود تفعيل جديد (مرة واحدة فقط) لمتابعة استعمال البرنامج."
         ok, msg, info = lic.parse(key)
         self.info = info if ok else None
         if not ok and ("يطابق مفتاح" in msg or "مفتاح مدير تراخيص مختلف" in msg):

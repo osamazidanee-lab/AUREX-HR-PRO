@@ -219,8 +219,8 @@ def tab_work(dlg, e, pg):
     s1.form.addRow(_T("طبيعة العمل"), wide(Seg(dlg.work_nature, "blue")))
     s1.form.addRow(_T("مكان العمل"), dlg.work_loc)
     mode = QWidget(); mh = QHBoxLayout(mode); mh.setContentsMargins(0, 0, 0, 0); mh.setSpacing(6)
-    dlg._m_custom = QPushButton("🗓  " + _T("دوام خاص لهذا الموظف") + "\n" + _T("أوقات وأيام بتحددها أنت"))
-    dlg._m_shift = QPushButton("🔄  " + _T("حسب الورديات") + "\n" + _T("وردية ثابتة أو تناوب"))
+    dlg._m_custom = QPushButton(_T("دوام خاص لهذا الموظف") + "\n" + _T("أوقات وأيام تحددها أنت"))
+    dlg._m_shift = QPushButton(_T("حسب الورديات") + "\n" + _T("وردية ثابتة أو تناوب"))
     for b_ in (dlg._m_custom, dlg._m_shift):          # 100.33.0: بطاقتين كبار — المختارة كحلي بخط ذهبي
         b_.setCheckable(True); b_.setAutoExclusive(True); b_.setMinimumHeight(64); b_.setCursor(Qt.PointingHandCursor); mh.addWidget(b_, 1)
         b_.setStyleSheet("QPushButton{border-radius:16px;border:1.5px solid #E2E8F0;background:#F1F4FA;color:#64748B;font-weight:900;font-size:14px;padding:6px}"
@@ -407,13 +407,13 @@ def _work_refresh(dlg):
         sh = next((x for x in _shifts(dlg) if x["id"] == sid), None) or next((x for x in _shifts(dlg) if x.get("active", 1)), None)
         on = [d for d in DAY_ORDER if dlg.rest[d].isChecked()]
         if dlg.pat.currentData():
-            dlg.work_sum.setText("🔄  " + _T("على نظام تناوب «%s» — الأيام والأوقات حسب دورة التناوب.") % dlg.pat.currentText())
+            dlg.work_sum.setText(_T("على نظام تناوب «%s»، الأيام والأوقات حسب دورة التناوب.") % dlg.pat.currentText())
         elif sh:
             m = _mins(sh["start_t"], sh["end_t"])
             dlg.work_sum.setText("📋  %s «%s»: %s %s %s %s  ·  %s  ·  %d %s  ·  %s %s" % (
                 _T("على وردية"), sh["name"], _T("من"), sh["start_t"], _T("لـ"), sh["end_t"], _hm(m), len(on), _T("أيام دوام"), _hm(m * len(on)), _T("بالأسبوع")))
         else:
-            dlg.work_sum.setText(_T("ما في ورديات معرّفة — الدوام الافتراضي 08:00–16:00."))
+            dlg.work_sum.setText(_T("لا توجد ورديات معرّفة، والدوام الافتراضي 08:00–16:00."))
 
 
 # ---------------------------------------------------------------- وظيفية إضافية
@@ -444,7 +444,7 @@ def tab_job(dlg, e, pg):
     s4 = section("المهارات واللغات", "emp")
     s4.form.addRow(_T("المهارات"), wide(R.line("skills", "افصل بفاصلة: محاسبة، Excel"))); s4.form.addRow(_T("اللغات"), wide(R.line("languages", "العربية، English")))
     s5 = section("سجل الوظيفة (سطر لكل حدث)", "db")
-    s5.box.addWidget(R.text("career_log", 96)); s5.box.addWidget(_hint("مثال: 2025 — ترقية إلى محاسب أول"))
+    s5.box.addWidget(R.text("career_log", 96)); s5.box.addWidget(_hint("مثال: 2025، ترقية إلى محاسب أول"))
     s6 = section("العهد والتجهيزات", "wallet")
     s6.form.addRow(_T("العهد"), wide(R.line("custody_note", "لابتوب، هاتف، بطاقة دخول")))
     pg.add(s1, 0); pg.add(s2, 0); pg.add(s3, 0); pg.add(s4, 1); pg.add(s5, 1); pg.add(s6, 1)
@@ -621,7 +621,7 @@ class AccountBox(QFrame):
         v = QVBoxLayout(self); v.setContentsMargins(16, 12, 16, 14); v.setSpacing(10)
         h = QHBoxLayout(); ic = QLabel(); ic.setPixmap(theme.lux("wallet", 28).pixmap(28, 28)); h.addWidget(ic)
         t = QLabel(_T("حساب بنكي إضافي")); t.setObjectName("ctitle"); h.addWidget(t); h.addStretch()
-        rm = QPushButton(_T("🗑 حذف")); rm.setProperty("ghost", "1"); rm.setCursor(Qt.PointingHandCursor); rm.clicked.connect(lambda: on_remove(self)); h.addWidget(rm); v.addLayout(h)
+        rm = QPushButton(_T("حذف")); rm.setProperty("ghost", "1"); rm.setCursor(Qt.PointingHandCursor); rm.clicked.connect(lambda: on_remove(self)); h.addWidget(rm); v.addLayout(h)
         f = FormGrid(); v.addLayout(f); self.w = {}
         for k, lbl in self.KEYS:
             w = QLineEdit(str(data.get(k, ""))); self.w[k] = w; f.addRow(_T(lbl), w)
@@ -666,7 +666,7 @@ def tab_bank(dlg, e, pg):
         add(a)
     ab = QPushButton("＋ " + _T("إضافة حساب بنكي")); ab.setProperty("ghost", "1"); ab.setCursor(Qt.PointingHandCursor); ab.clicked.connect(lambda: add({"pct": 0})); s2.box.addWidget(ab)
     s3 = section("محفظة إلكترونية", "device")
-    prov = R.combo("wallet_provider", (("— بلا —", ""), ("جوال باي", "jawwal"), ("بال باي", "palpay"), ("محفظة أخرى", "other")), "")
+    prov = R.combo("wallet_provider", (("بلا", ""), ("جوال باي", "jawwal"), ("بال باي", "palpay"), ("محفظة أخرى", "other")), "")
     for lbl, w in (("المزوّد", prov), ("رقم المحفظة", R.line("wallet_no"))):
         s3.form.addRow(_T(lbl), w)
     dlg._wpct = QDoubleSpinBox(); dlg._wpct.setRange(0, 100); dlg._wpct.setSuffix(" %"); dlg._wpct.setValue(float(first.get("wallet_pct", 0) or 0))
@@ -720,16 +720,16 @@ def _password_now(dlg, e, clear):
     if not dev or not emp:
         return
     if not clear and not pw:
-        dlg._en_lbl.setText("⚠️ " + _T("اكتب كلمة المرور (أرقام) أولاً.")); return
+        dlg._en_lbl.setText(_T("اكتب كلمة المرور (أرقام) أولاً.")); return
     _busy(dlg, True); dlg._en_lbl.setText("⏳ " + _T("جارٍ الإرسال إلى الجهاز..."))
 
     def done(res, err):
         _busy(dlg, False)
         if err or not (res or {}).get("ok"):
-            dlg._en_lbl.setText("❌ " + str(err or (res or {}).get("msg") or _T("فشل"))); return
+            dlg._en_lbl.setText(str(err or (res or {}).get("msg") or _T("فشل"))); return
         dlg._pw.clear()
-        dlg._en_lbl.setText("✅ " + (_T("أُزيلت كلمة المرور من الجهاز.") if clear else
-                                     _T("تم تعيين كلمة المرور على الجهاز. الموظف بيكتب رقمه على الجهاز وبيضغط OK، والجهاز بيطلب منه كلمة المرور.")))
+        dlg._en_lbl.setText((_T("أُزيلت كلمة المرور من الجهاز.") if clear else
+                                     _T("تم تعيين كلمة المرور على الجهاز. يكتب الموظف رقمه على الجهاز ويضغط OK، فيطلب منه الجهاز كلمة المرور.")))
         try:
             dlg.repo.audit("برنامج", "%s كلمة مرور الجهاز للموظف %s على %s" % ("إزالة" if clear else "تعيين", emp["code"], dev["name"]))
         except Exception:
@@ -753,15 +753,15 @@ def _enroll_now(dlg, e, face=False, replace=False):
         _busy(dlg, False)
         r = res or {}
         if not err and r.get("exists"):               # 100.39.1: الإصبع مسجّل أصلاً — منسأل قبل ما نمسح القديم
-            if P.ask(dlg, _T("هاد الإصبع مسجّل أصلاً للموظف على الجهاز. بدك تمسح بصمته القديمة وتسجّلها من جديد؟")):
+            if P.ask(dlg, _T("هذا الإصبع مسجّل مسبقاً للموظف على الجهاز. هل تريد حذف بصمته القديمة وتسجيلها من جديد؟")):
                 return _enroll_now(dlg, e, face, True)
-            dlg._en_lbl.setText("ℹ️ " + _T("انلغى — البصمة القديمة بقيت زي ما هي.")); return
+            dlg._en_lbl.setText("ℹ️ " + _T("تم الإلغاء: بقيت البصمة القديمة كما هي.")); return
         if not err and r.get("unknown"):
-            dlg._en_lbl.setText("⚠️ " + str(r.get("msg"))); return
+            dlg._en_lbl.setText(str(r.get("msg"))); return
         if err or not r.get("ok"):
-            dlg._en_lbl.setText("❌ " + str(err or r.get("msg") or _T("فشل التسجيل")))
+            dlg._en_lbl.setText(str(err or r.get("msg") or _T("فشل التسجيل")))
             return
-        dlg._en_lbl.setText("✅ " + _T("تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج."))
+        dlg._en_lbl.setText(_T("تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج."))
         if not face and dlg._fing and 0 <= fing < len(dlg._fing):
             dlg._fing[fing].setChecked(True)
         try:
@@ -807,13 +807,13 @@ def tab_finger(dlg, e, pg):
     sp = _SB(); sp.setRange(0, 65535); sp.setValue(dlg.uid.value()); sp.setToolTip(_T("رقم المستخدم على جهاز البصمة (0 = نفس رقم الموظف)"))
     sp.valueChanged.connect(dlg.uid.setValue); dlg.uid.valueChanged.connect(sp.setValue)
     s_en.form.addRow(_T("رقم البصمة على الجهاز"), sp)
-    dlg._en_btn = QPushButton("👆 " + _T("تسجيل البصمة الآن")); dlg._en_btn.setCursor(Qt.PointingHandCursor)
-    dlg._face_btn = QPushButton("🙂 " + _T("تسجيل بصمة الوجه")); dlg._face_btn.setCursor(Qt.PointingHandCursor)
+    dlg._en_btn = QPushButton(_T("تسجيل البصمة الآن")); dlg._en_btn.setCursor(Qt.PointingHandCursor)
+    dlg._face_btn = QPushButton(_T("تسجيل بصمة الوجه")); dlg._face_btn.setCursor(Qt.PointingHandCursor)
     dlg._pw = QLineEdit(); dlg._pw.setEchoMode(QLineEdit.Password); dlg._pw.setMaxLength(8); dlg._pw.setPlaceholderText(_T("أرقام فقط، حتى 8 خانات")); dlg._pw.setLayoutDirection(Qt.LeftToRight)
     from PySide6.QtCore import QRegularExpression as _RE
     from PySide6.QtGui import QRegularExpressionValidator as _RV
     dlg._pw.setValidator(_RV(_RE(r"^\d{0,8}$")))
-    dlg._pw_btn = QPushButton("🔑 " + _T("تعيين كلمة المرور على الجهاز")); dlg._pw_clr = QPushButton(_T("إزالة كلمة المرور"))
+    dlg._pw_btn = QPushButton(_T("تعيين كلمة المرور على الجهاز")); dlg._pw_clr = QPushButton(_T("إزالة كلمة المرور"))
     for _b in (dlg._pw_btn, dlg._pw_clr):
         _b.setCursor(Qt.PointingHandCursor)
     dlg._en_lbl = QLabel(""); dlg._en_lbl.setWordWrap(True)

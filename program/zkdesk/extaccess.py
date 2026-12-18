@@ -176,7 +176,7 @@ def enable(repo, mode="upnp", ext_port=48787, ddns="", token="", lan_ip=None, op
     if mode == "upnp":
         desc = (ops.get("discover") or discover)()
         if not desc:
-            rep["steps"].append("الراوتر لا يدعم UPnP أو أنه مطفأ — فعّله من إعدادات الراوتر أو اختر «يدوي»")
+            rep["steps"].append("الراوتر لا يدعم UPnP أو أنه مطفأ، فعّله من إعدادات الراوتر أو اختر «يدوي»")
             return rep
         url, st = (ops.get("control_url") or control_url)(desc)
         if not url:
@@ -185,7 +185,7 @@ def enable(repo, mode="upnp", ext_port=48787, ddns="", token="", lan_ip=None, op
         rep["router_ip"] = rip
         if classify_ip(rip) in ("cgnat", "private") or (pub and rip and rip != pub):
             rep["cgnat"] = True
-            rep["steps"].append("شركة الإنترنت تعطيك عنواناً مشتركاً (CGNAT) — فتح البورت لا يفيد. استخدم «نفق آمن» (Tailscale)")
+            rep["steps"].append("شركة الإنترنت تعطيك عنواناً مشتركاً (CGNAT)، فتح البورت لا يفيد. استخدم «نفق آمن» (Tailscale)")
             return rep
         (ops.get("add") or (lambda: add_mapping(url, st, ext_port, lan_ip, int_port)))()
         rep["steps"].append("تم فتح البورت %d على الراوتر ← %s:%d" % (ext_port, lan_ip, int_port))
@@ -193,9 +193,9 @@ def enable(repo, mode="upnp", ext_port=48787, ddns="", token="", lan_ip=None, op
     elif mode == "tunnel":
         tip = (ops.get("tailscale") or tailscale_ip)()
         if not tip:
-            rep["steps"].append("Tailscale غير مثبّت أو غير متصل على السيرفر — ثبّته وسجّل دخولك ثم أعد المحاولة"); return rep
+            rep["steps"].append("Tailscale غير مثبّت أو غير متصل على السيرفر، ثبّته وسجّل دخولك ثم أعد المحاولة"); return rep
         rep["address"] = tip; ext_port = int_port
-        rep["steps"].append("نفق آمن: عنوان السيرفر داخل النفق %s — لا بورت مفتوح بالراوتر" % tip)
+        rep["steps"].append("نفق آمن: عنوان السيرفر داخل النفق %s، لا بورت مفتوح بالراوتر" % tip)
     else:
         rep["steps"].append("افتح من الراوتر: Port Forwarding ← البورت الخارجي %d (TCP) ← %s البورت %d" % (ext_port, lan_ip, int_port))
     if ddns and token and mode != "tunnel":
@@ -206,7 +206,7 @@ def enable(repo, mode="upnp", ext_port=48787, ddns="", token="", lan_ip=None, op
             rep["steps"].append(str(e))
     host = rep["address"] or ((ddns.strip().lower().replace(".duckdns.org", "") + ".duckdns.org") if ddns else pub)
     if not host:
-        rep["steps"].append("تعذّر معرفة عنوان الإنترنت — تأكد أن السيرفر متصل بالإنترنت"); return rep
+        rep["steps"].append("تعذّر معرفة عنوان الإنترنت: تأكد أن السيرفر متصل بالإنترنت"); return rep
     rep["address"] = "%s:%d" % (host, ext_port)
     repo.set_setting("mobile_external", rep["address"]); repo.set_setting("mobile_public", "1")
     repo.set_setting("ext_on", "1"); repo.set_setting("ext_mode", mode); repo.set_setting("ext_port", ext_port)

@@ -103,5 +103,5 @@ def test_ledger_import_accepts_english_headers():
 def test_new_texts_translated():
     from zkdesk.i18n import T
     for s in ("سلفة", "قسط سلفة من راتب %s", "تسجيل زيادة تاريخها",
-              "رواتب شهر %s مقفلة — ما بينفع %s فيه. افتح الشهر من «إقفال رواتب الشهر» أول."):
+              "رواتب شهر %s مقفلة، فلا يمكن %s فيه. افتح الشهر من «إقفال رواتب الشهر» أولاً."):
         assert T(s, "en") != s

@@ -34,7 +34,7 @@ class FieldGrid(QWidget):
         self.touched = set(touched)
         self._groups, self.marks, self._gw = {}, {}, None
         v = QVBoxLayout(self); v.setContentsMargins(6, 8, 6, 6); v.setSpacing(8)
-        intro = QLabel(T("لكل حقل: «مخفي» ما بيطلع بالشاشة ولا بالتقارير ولا بالتصدير ولا بالجوال، «مقنّع» بيطلع ••••، «عرض» قراءة بس، «تعديل» كامل."))
+        intro = QLabel(T("لكل حقل: «مخفي» لا يظهر في الشاشة ولا التقارير ولا التصدير ولا الجوال، «مقنّع» يظهر ••••، «عرض» قراءة فقط، «تعديل» كامل."))
         intro.setWordWrap(True); intro.setStyleSheet("color:#475569;font-weight:700"); v.addWidget(intro)
         top = QHBoxLayout(); top.setSpacing(6)
         lab = QLabel(T("دور جاهز:")); lab.setStyleSheet("font-weight:900;color:%s" % GOLD); top.addWidget(lab)
@@ -95,7 +95,7 @@ class FieldGrid(QWidget):
                 rb_ = QRadioButton(); rb_.setCursor(Qt.PointingHandCursor); grp.addButton(rb_, lvl)
                 rb_.setToolTip("%s — %s" % (T(FP.LABEL[k]), T(FP.LEVEL_NAME[lvl])))
                 if lvl == FP.EDIT and (k in FP.COMPUTED or channel):
-                    rb_.setEnabled(False); rb_.setToolTip(T("نتيجة حساب — ما في تعديل") if not channel else T("التقارير للقراءة بس"))
+                    rb_.setEnabled(False); rb_.setToolTip(T("نتيجة حساب: لا يوجد تعديل") if not channel else T("التقارير للقراءة فقط"))
                 cell = QWidget(); cell.setObjectName("fpcell"); cell.setAttribute(Qt.WA_StyledBackground, True); cl = QHBoxLayout(cell); cl.setContentsMargins(0, 0, 0, 0); cl.addStretch(); cl.addWidget(rb_); cl.addStretch()
                 g.addWidget(cell, r, c)
             mk = QLabel(); mk.setAlignment(Qt.AlignCenter); mk.setMinimumWidth(110); self.marks[k] = mk; g.addWidget(mk, r, len(heads) - 1)
@@ -120,9 +120,9 @@ class FieldGrid(QWidget):
             mk = self.marks[k]; st = 2 if lvl >= FP.VIEW else (1 if lvl == FP.MASK else 0)
             if mk.property("st") != st:                       # الأيقونة بتنرسم بس لما تتغيّر
                 mk.setProperty("st", st); mk.setPixmap(_mark_pix(st))
-                mk.setToolTip((T("ما بيطلع أبداً"), T("بيطلع ••••"), T("بيطلع بالقيمة الحقيقية"))[st])
+                mk.setToolTip((T("لا يظهر أبداً"), T("يظهر ••••"), T("يظهر بالقيمة الفعلية"))[st])
         txt = FP.summary(self.levels())
-        who = self.owner or T("هالمستخدم")
+        who = self.owner or T("هذا المستخدم")
         self.chip.setText(("%s — %s" % (who, txt)) if txt else T("كل الحقول ظاهرة بقيمتها الحقيقية."))
 
     def levels(self):
@@ -167,7 +167,7 @@ class ChannelDialog(QDialog):
         from .pages import dialog_header, fit_window
         fit_window(self, 860, 700, margin=24, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 12)
-        v.addWidget(dialog_header(T("حقول تقارير تيليجرام"), "shield", "#C99A2E", "#8A6A1E", T("شو بيطلع برسائل البوت (كشف الرواتب وبطاقة الموظف)")))
+        v.addWidget(dialog_header(T("حقول تقارير تيليجرام"), "shield", "#C99A2E", "#8A6A1E", T("ما يظهر في رسائل البوت (كشف الرواتب وبطاقة الموظف)")))
         cur = FP.channel(repo)
         self.grid = FieldGrid(cur or {k: FP.VIEW for k in FP.KEYS}, {k: FP.VIEW for k in FP.KEYS}, channel=True, owner=T("تقارير تيليجرام"))
         v.addWidget(self.grid, 1)

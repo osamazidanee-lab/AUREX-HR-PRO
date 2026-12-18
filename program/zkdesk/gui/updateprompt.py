@@ -131,9 +131,9 @@ class NetUpdatePrompt(UpdatePrompt):
         # النسخة الموقّعة أحدث فعلاً من النسخة الشغّالة، والتنزيل نفسه يرفض أي نسخة ليست أحدث (لا تخفيض بتبديل الصف).
         self.my_version = version
         self.forced = bool(info.get("forced")) and bool(info.get("signed")) and selfupdate.is_newer(str(info.get("version") or ""), str(version or ""))
-        self.status.show(); self.status.setText(T("النسخة الجديدة منشورة على الجهاز الرئيسي — التنزيل من الشبكة الداخلية بدون إنترنت."))
+        self.status.show(); self.status.setText(T("النسخة الجديدة منشورة على الجهاز الرئيسي، التنزيل من الشبكة الداخلية بدون إنترنت."))
         if not info.get("signed"):
-            self.status.setText(T("تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً) — ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره."))
+            self.status.setText(T("تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً)، ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره."))
         if self.forced:
             self.later.hide(); self.left = self.COUNT
             self.cd = QTimer(self); self.cd.timeout.connect(self._tick); self.cd.start(1000); self._tick()
@@ -141,7 +141,7 @@ class NetUpdatePrompt(UpdatePrompt):
     def _tick(self):
         if self.busy:
             return self.cd.stop()
-        self.now.setText("%s (%d)" % (T("تحديث إلزامي — يبدأ تلقائياً"), self.left)); self.left -= 1
+        self.now.setText("%s (%d)" % (T("تحديث إلزامي: يبدأ تلقائياً"), self.left)); self.left -= 1
         if self.left < 0:
             self.cd.stop(); self.start()
 

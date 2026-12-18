@@ -39,12 +39,12 @@ class _Elevated:
 
 class PortsPage(_Elevated, Page):
     def __init__(self, repo, lc, win=None, conn_file=None):
-        super().__init__(repo, lc, "مراقبة البورتات والحماية", "كل البورتات المفتوحة على السيرفر — مين بيستخدمها، مين بيقدر يوصلها، وخطورتها — وتعديلها بضغطة")
+        super().__init__(repo, lc, "مراقبة البورتات والحماية", "كل المنافذ المفتوحة على السيرفر، ومن يستخدمها ومن يمكنه الوصول إليها وخطورتها، مع تعديلها بضغطة")
         self.win, self.conn_file, self.items, self._busy = win, conn_file, [], False
         c, cv = _card("", "")
         r = QHBoxLayout()
-        self.b_scan = icon_btn("🔍 فحص البورتات الآن", self.scan, "refresh", "", "", primary=True)
-        self.b_fixall = icon_btn("🛡 إغلاق كل البورتات الخطرة", self.fix_all, "shield", "", "", perm="dbsettings")
+        self.b_scan = icon_btn("فحص البورتات الآن", self.scan, "refresh", "", "", primary=True)
+        self.b_fixall = icon_btn("إغلاق كل البورتات الخطرة", self.fix_all, "shield", "", "", perm="dbsettings")
         r.addWidget(self.b_scan); r.addWidget(self.b_fixall); r.addStretch()
         self.auto = QCheckBox(T("فحص تلقائي كل ساعة + تنبيه لو انفتح بورت جديد")); self.auto.setChecked((repo.setting("ports_watch", "1") or "1") == "1")
         self.auto.toggled.connect(lambda on: repo.set_setting("ports_watch", "1" if on else "0")); r.addWidget(self.auto)
@@ -55,11 +55,11 @@ class PortsPage(_Elevated, Page):
         g = QGridLayout(); g.setSpacing(10)
         self.k = {}
         for i, (key, t, sub) in enumerate((("open", "بورتات مفتوحة", "على هذا السيرفر"), ("high", "خطرة", "تحتاج إغلاق أو تقييد"), ("med", "متوسطة", "يُفضّل تقييدها"),
-                                           ("lan", "للشبكة المحلية فقط", "محمية ✔"), ("all", "مفتوحة للكل", "تأكد أنها مقصودة"), ("score", "تقييم الحماية", ""))):
+                                           ("lan", "للشبكة المحلية فقط", "محمية ✓"), ("all", "مفتوحة للكل", "تأكد أنها مقصودة"), ("score", "تقييم الحماية", ""))):
             self.k[key] = _Kpi(t, sub); g.addWidget(self.k[key], 0, i)
         self.v.addLayout(g)
-        tc, tcv = _card("البورتات المفتوحة", "مرتّبة حسب الخطورة — اختر الإجراء لكل بورت ثم «تطبيق التغييرات»")
-        self.t = _table(["البورت", "النوع", "البرنامج / الخدمة", "مين بيوصله", "الخطورة", "الشرح", "الإجراء"], 5); self.t.setMinimumHeight(340)
+        tc, tcv = _card("البورتات المفتوحة", "مرتّبة حسب الخطورة: اختر الإجراء لكل بورت ثم «تطبيق التغييرات»")
+        self.t = _table(["البورت", "النوع", "البرنامج / الخدمة", "المستلمون", "الخطورة", "الشرح", "الإجراء"], 5); self.t.setMinimumHeight(340)
         tcv.addWidget(self.t)
         br = QHBoxLayout()
         self.note = QLabel(T("بورتات البرنامج (SQL، الاكتشاف، الجوال) محمية من الإغلاق حتى لا ينقطع الاتصال. وكل تغيير له «تراجع».")); self.note.setObjectName("hint")
@@ -146,6 +146,8 @@ class PortsPage(_Elevated, Page):
     def apply(self):
         if not self.need("dbsettings"):
             return
+        if not getattr(self, "combos", None):                # قبل أول فحص ما في قائمة بورتات (كان يطلع خطأ)
+            return say(self, "اضغط «فحص البورتات الآن» أولاً، ثم اختر الإجراء لكل بورت.", False, "تطبيق التغييرات")
         acts = []
         for it, cb in self.combos:
             op = cb.currentData()

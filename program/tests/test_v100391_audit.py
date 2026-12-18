@@ -291,6 +291,8 @@ def test_menu_scrolls_instead_of_cutting_on_small_screen():
     try:
         gi = max(range(len(w.nav_items)), key=lambda i: len(w.nav_items[i][1]))
         nav = navroyal.RoyalNav(w, gi); nav.show_group(gi); nav.layout().activate(); nav.adjustSize()
+        from PySide6.QtCore import Qt
+        nav.setWindowFlags(Qt.Tool | Qt.FramelessWindowHint)        # نافذة عادية بالاختبار: Qt.Popup بينسكر لحاله على offscreen حسب ترتيب الاختبارات
         full = nav.sizeHint().height()
         nav.show(); nav.resize(nav.width(), max(300, full - 200))
         for _ in range(4):

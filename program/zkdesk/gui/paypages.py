@@ -8,11 +8,11 @@ from datetime import date
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QHeaderView, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import attendance as A, export, fieldperms as FP
-from ..i18n import T
+from ..i18n import T, get_lang
 from . import theme
 from .pages import (Page, emp_names, export_table, fill, hero_stat, make_table, month_choices, page_levels, run_bg, rtl_form, say,
                     table_fields)
@@ -56,10 +56,10 @@ class LedgerPage(Page):
         super().__init__(repo, lc, "كشف حساب الموظفين", "المدين = سلف، عُهد، خصومات · الدائن = أقساط مسدّدة، دفعات، مستحقات · الرصيد: له أو عليه")
         self.c_d = hero_stat(self, "إجمالي المدين"); self.c_c = hero_stat(self, "إجمالي الدائن"); self.c_b = hero_stat(self, "صافي الرصيد"); self.c_o = hero_stat(self, "عليهم رصيد")
         top = QHBoxLayout()
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("🔍 رقم أو اسم…")); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self._filter); top.addWidget(self.q, 1)
-        self.only = QComboBox(); [self.only.addItem(T(t), k) for t, k in (("كل الموظفين", "all"), ("اللي إلهم حركات", "mov"), ("عليهم رصيد", "owe"), ("إلهم رصيد", "due"))]
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("رقم أو اسم…")); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self._filter); top.addWidget(self.q, 1)
+        self.only = QComboBox(); [self.only.addItem(T(t), k) for t, k in (("كل الموظفين", "all"), ("من لديهم حركات", "mov"), ("عليهم رصيد", "owe"), ("إلهم رصيد", "due"))]
         self.only.currentIndexChanged.connect(self._filter); top.addWidget(self.only)
-        for text, fn, perm in (("📥  استيراد Excel", self.on_import, "payroll"), ("➕  حركة يدوية", self.on_add, "payroll"), ("تصدير", self.on_export, "export")):
+        for text, fn, perm in (("استيراد Excel", self.on_import, "payroll"), ("إضافة حركة يدوية", self.on_add, "payroll"), ("تصدير", self.on_export, "export")):
             b = QPushButton(T(text) if text != "تصدير" else T("تصدير")); b.setProperty("perm", perm); b.clicked.connect(fn); top.addWidget(b)
         self.v.addLayout(top)
         body = QHBoxLayout(); body.setSpacing(12)
@@ -70,9 +70,12 @@ class LedgerPage(Page):
         self.st_title = QLabel(T("اختر موظفاً لعرض كشف حسابه")); self.st_title.setStyleSheet("font-size:15px;font-weight:900"); rv.addWidget(self.st_title)
         self.st_bal = QLabel(""); rv.addWidget(self.st_bal)
         self.st = make_table([T(h) for h in self.SHEAD]); rv.addWidget(self.st, 1)
+        _hh = self.st.horizontalHeader()                       # 100.53.0: «البيان» ياخد المساحة والباقي على قد محتواه (كان العنوان مقصوص)
+        for _c in range(len(self.SHEAD)):
+            _hh.setSectionResizeMode(_c, QHeaderView.Stretch if _c == 1 else QHeaderView.ResizeToContents)
         sb = QHBoxLayout()
-        b1 = QPushButton(T("➕ حركة للموظف")); b1.setProperty("perm", "payroll"); b1.clicked.connect(lambda: self.on_add(self._cur_emp()))
-        b2 = QPushButton(T("🗑 حذف الحركة")); b2.setProperty("perm", "payroll"); b2.clicked.connect(self.on_del_move)
+        b1 = QPushButton(T("إضافة حركة للموظف")); b1.setProperty("perm", "payroll"); b1.clicked.connect(lambda: self.on_add(self._cur_emp()))
+        b2 = QPushButton(T("حذف الحركة")); b2.setProperty("perm", "payroll"); b2.clicked.connect(self.on_del_move)
         b3 = QPushButton(T("طباعة")); b3.setProperty("perm", "export"); b3.clicked.connect(self.print_statement)
         b4 = QPushButton("Excel"); b4.setProperty("perm", "export"); b4.clicked.connect(self.xlsx_statement)
         for b in (b1, b2, b3, b4):
@@ -142,7 +145,7 @@ class LedgerPage(Page):
             self.st.item(i, 1).setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
         table_fields(self, self.st, {3: "loans", 4: "loans", 5: "loans"})
         bal = self._stmt[-1]["bal"] if self._stmt else 0.0
-        self.st_title.setText(T("كشف حساب «%s» — رقم %s") % (e["name"], e["code"]))
+        self.st_title.setText(T("كشف حساب «%s»، رقم %s") % (e["name"], e["code"]))
         self.st_bal.setText(FP.agg(page_levels(self), "loans", _bal_text(bal) + " ₪", "")); self.st_bal.setStyleSheet("font-size:16px;font-weight:900;color:%s" % ("#166534" if bal > 0 else "#B91C1C" if bal < 0 else "#64748B"))
 
     # ---- الحركات
@@ -163,7 +166,7 @@ class LedgerPage(Page):
             return
         mv = self._stmt[r]
         if not mv.get("id"):
-            return say(self, "هاي الحركة من السلف — بتنعدّل من صفحة «السلف والقروض».", True)
+            return say(self, "هذه الحركة من السلف: تُعدَّل من صفحة «السلف والقروض».", True)
         from .pages import ask
         if ask(self, T("حذف الحركة «%s» بمبلغ %s؟") % (mv["memo"], FP.agg(page_levels(self), "loans", _money(mv["debit"] or mv["credit"]), FP.MASKED))):
             self.repo.ledger_delete(mv["id"]); self.log("حذف حركة كشف حساب #%s" % mv["id"]); self.refresh()
@@ -237,10 +240,10 @@ def import_moves(repo, heads, rows, by=""):
             continue
         e = by_code.get(code)
         if not e:
-            out["failed"].append(T("سطر %d: الرقم %s مش موجود") % (n, code)); continue
+            out["failed"].append(T("سطر %d: الرقم %s غير موجود") % (n, code)); continue
         dv, cv = num(g("debit")), num(g("credit"))
         if dv < 0 or cv < 0 or (not dv and not cv):
-            out["failed"].append(T("سطر %d: المبلغ مش صحيح") % n); continue
+            out["failed"].append(T("سطر %d: المبلغ غير صحيح") % n); continue
         day = g("day")
         day = day.date().isoformat() if hasattr(day, "date") else (str(day)[:10] if day else date.today().isoformat())
         try:
@@ -259,7 +262,8 @@ class MoveDialog(QDialog):
     def __init__(self, parent, emps, emp=None):
         super().__init__(parent); self.setWindowTitle(T("حركة يدوية")); self.setMinimumWidth(440)
         f = rtl_form(QFormLayout(self))
-        self.emp = QComboBox(); self.emp.setEditable(True)
+        from .hr_pages import PickCombo
+        self.emp = PickCombo(); self.emp.setEditable(True)                 # 100.51.1: النص المكتوب هو المعتمد
         for e in emps:
             self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
         if emp:
@@ -267,7 +271,7 @@ class MoveDialog(QDialog):
         from PySide6.QtCore import QDate
         self.day = QDateEdit(QDate.currentDate()); self.day.setCalendarPopup(True); self.day.setDisplayFormat("yyyy-MM-dd")
         self.memo = QLineEdit(); self.memo.setPlaceholderText(T("مثال: عهدة لابتوب، دفعة نقدية، تسوية"))
-        self.kind = QComboBox(); self.kind.addItem(T("مدين — على الموظف (سلفة، عهدة، خصم)"), "d"); self.kind.addItem(T("دائن — للموظف (دفعة، مستحق، إرجاع)"), "c")
+        self.kind = QComboBox(); self.kind.addItem(T("مدين: على الموظف (سلفة، عهدة، خصم)"), "d"); self.kind.addItem(T("دائن: للموظف (دفعة، مستحق، إرجاع)"), "c")
         self.amt = QDoubleSpinBox(); self.amt.setRange(0, 10 ** 8); self.amt.setDecimals(2)
         self.ref = QLineEdit()
         for lab, w in (("الموظف", self.emp), ("التاريخ", self.day), ("البيان", self.memo), ("النوع", self.kind), ("المبلغ", self.amt), ("المرجع", self.ref)):
@@ -291,32 +295,33 @@ class RaisesPage(Page):
     FIELD_HEADERS = {"من": "base_salary", "إلى": "base_salary", "التغيير": "base_salary", "الزيادة": "base_salary", "آخر زيادة": "base_salary"}
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "الزيادات والترقيات", "كل زيادة بتنحفظ بسجل الموظف، والكشف بيحسبها تلقائياً من تاريخ سريانها")
-        self.c_n = hero_stat(self, "بتشملهم"); self.c_m = hero_stat(self, "زيادة التكلفة بالشهر"); self.c_y = hero_stat(self, "بالسنة")
+        super().__init__(repo, lc, "الزيادات والترقيات", "تُحفظ كل زيادة في سجل الموظف، ويحتسبها الكشف تلقائياً من تاريخ سريانها")
+        self.c_n = hero_stat(self, "تشملهم"); self.c_m = hero_stat(self, "زيادة التكلفة بالشهر"); self.c_y = hero_stat(self, "بالسنة")
         body = QHBoxLayout(); body.setSpacing(12)
-        lc_, lv = _card("١ · مين بتشمل الزيادة؟")
+        lc_, lv = _card("١ · من تشمل الزيادة؟")
         self.scope = QComboBox(); [self.scope.addItem(T(t), k) for t, k in (("موظف واحد", "emp"), ("قسم", "dept"), ("كل الموظفين", "all"))]
-        self.who = QComboBox(); self.who.setEditable(True); lv.addWidget(self.scope); lv.addWidget(self.who)
-        t2 = QLabel(T("٢ · قديش الزيادة؟")); t2.setStyleSheet("font-size:15px;font-weight:900"); lv.addWidget(t2)
+        from .hr_pages import PickCombo
+        self.who = PickCombo(); self.who.setEditable(True); lv.addWidget(self.scope); lv.addWidget(self.who)
+        t2 = QLabel(T("٢ · كم الزيادة؟")); t2.setStyleSheet("font-size:15px;font-weight:900"); lv.addWidget(t2)
         self.mode = QComboBox(); [self.mode.addItem(T(t), k) for t, k in (("نسبة %", "pct"), ("مبلغ ثابت ₪", "amt"), ("راتب جديد", "new"))]
         self.val = QDoubleSpinBox(); self.val.setRange(0, 10 ** 7); self.val.setDecimals(2); self.val.setValue(5)
         self.rnd = QComboBox(); [self.rnd.addItem(T(t), k) for t, k in (("بدون تقريب", 0), ("لأقرب 1", 1), ("لأقرب 5", 5), ("لأقرب 10", 10))]
         f = rtl_form(QFormLayout()); f.addRow(T("الطريقة"), self.mode); f.addRow(T("القيمة"), self.val); f.addRow(T("تقريب"), self.rnd); lv.addLayout(f)
-        hh = QLabel(T("الموظف بالساعة: النسبة على أجر الساعة، والمبلغ الشهري بيتقسم على 160 ساعة.")); hh.setObjectName("hint"); hh.setWordWrap(True); lv.addWidget(hh)
+        hh = QLabel(T("الموظف بالساعة: النسبة على أجر الساعة، والمبلغ الشهري يُقسم على 160 ساعة.")); hh.setObjectName("hint"); hh.setWordWrap(True); lv.addWidget(hh)
         t3 = QLabel(T("٣ · من إيمتى؟")); t3.setStyleSheet("font-size:15px;font-weight:900"); lv.addWidget(t3)
         from PySide6.QtCore import QDate
         self.day = QDateEdit(QDate.currentDate()); self.day.setCalendarPopup(True); self.day.setDisplayFormat("yyyy-MM-dd")
         self.reason = QComboBox(); self.reason.setEditable(True); self.reason.addItems([T(x) for x in ("زيادة سنوية", "ترقية", "تعديل راتب", "غلاء معيشة")])
         f2 = rtl_form(QFormLayout()); f2.addRow(T("تاريخ السريان"), self.day); f2.addRow(T("السبب"), self.reason); lv.addLayout(f2)
         lv.addStretch()
-        self.ok = QPushButton("✅  " + T("اعتماد الزيادة")); self.ok.setMinimumHeight(46); self.ok.setProperty("perm", "employees.salary"); self.ok.clicked.connect(self.apply)
+        self.ok = QPushButton(T("اعتماد الزيادة")); self.ok.setMinimumHeight(46); self.ok.setProperty("perm", "employees.salary"); self.ok.clicked.connect(self.apply)
         self.ok.setStyleSheet("QPushButton{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none;border-radius:13px;font-weight:900;font-size:15px}")
         lv.addWidget(self.ok); lc_.setFixedWidth(400); body.addWidget(lc_)
         rv = QVBoxLayout(); rv.setSpacing(12)
-        pc, pv = _card("👁 معاينة قبل الاعتماد")
+        pc, pv = _card("معاينة قبل الاعتماد")
         self.pt = make_table([T(h) for h in ("الرقم", "الموظف", "النوع", "الراتب الحالي", "الزيادة", "الراتب الجديد", "آخر زيادة")]); pv.addWidget(self.pt, 1)
         rv.addWidget(pc, 3)
-        hc, hv = _card("📜 سجل الزيادات")
+        hc, hv = _card("سجل الزيادات")
         self.ht = make_table([T(h) for h in ("التاريخ", "الموظف", "من", "إلى", "التغيير", "السبب", "الحالة")]); hv.addWidget(self.ht, 1)
         hb = QHBoxLayout(); xb = QPushButton(T("تصدير")); xb.setProperty("perm", "export"); xb.clicked.connect(self.export_hist); hb.addWidget(xb); hb.addStretch(); hv.addLayout(hb)
         rv.addWidget(hc, 2); body.addLayout(rv, 1); self.v.addLayout(body, 1)
@@ -399,12 +404,12 @@ class RaisesPage(Page):
         if not self.need("employees.salary"):
             return
         if not FP.can_edit(page_levels(self), "base_salary"):          # 100.41.0: الزيادة تعديل على حقل الراتب
-            return say(self, T("ما بتقدر تعدّل حقل «%s» — اطلب من مدير النظام «تعديل» لهالحقل.") % T(FP.LABEL["base_salary"]), True)
+            return say(self, T("لا يمكنك تعديل حقل «%s»، اطلب من مدير النظام صلاحية «تعديل» لهذا الحقل.") % T(FP.LABEL["base_salary"]), True)
         ts = self.targets()
         if not ts:
-            return say(self, "ما في موظفين بهالاختيار.", True)
+            return say(self, "لا يوجد موظفون ضمن هذا الاختيار.", True)
         if self.mode.currentData() == "new" and len(ts) > 1:
-            return say(self, "«راتب جديد» لموظف واحد بس — للقسم أو للكل استعمل نسبة أو مبلغ.", True)
+            return say(self, "«راتب جديد» لموظف واحد فقط. للقسم أو للجميع استخدم نسبة أو مبلغاً.", True)
         from .pages import ask
         day = self.day.date().toString("yyyy-MM-dd")
         try:                                             # 100.35.3: زيادة بتاريخ داخل شهر مقفل بتغيّر رواتبه — ممنوعة
@@ -423,7 +428,7 @@ class RaisesPage(Page):
             except ValueError as ex:
                 say(self, str(ex), True); break
         self.log("زيادة رواتب: %d موظف من %s (%s)" % (n, day, self.reason.currentText()))
-        say(self, T("تم: %d زيادة. %s") % (n, T("انطبقت على ملف الموظف.") if day <= date.today().isoformat() else T("رح تنطبق يوم %s.") % day))
+        say(self, T("تم: %d زيادة. %s") % (n, T("انطبقت على ملف الموظف.") if day <= date.today().isoformat() else T("ستُطبَّق يوم %s.") % day))
         w = self.window()
         if hasattr(w, "data_changed"):
             w.data_changed()
@@ -433,7 +438,7 @@ class RaisesPage(Page):
         names = emp_names(self.repo, False)                    # 100.37.1: الأسماء بس (بلا فك تشفير كل الموظفين)
         self._h = [(c["day"], names.get(c["emp_id"], "#%s" % c["emp_id"]), _money(c["old_val"]), _money(c["new_val"]),
                     ("+ " if c["new_val"] >= c["old_val"] else "− ") + _money(abs(c["new_val"] - c["old_val"])), T(c["reason"]) if c["reason"] else "",
-                    T("منطبقة") if c["applied"] else T("بتستنى يومها")) for c in reversed(self._changes())]
+                    T("منطبقة") if c["applied"] else T("بانتظار يومها")) for c in reversed(self._changes())]
         fill(self.ht, self._h); table_fields(self, self.ht, {2: "base_salary", 3: "base_salary", 4: "base_salary"})     # 100.41.0
 
     def export_hist(self):
@@ -482,17 +487,17 @@ class CloseSteps(QWidget):
 
 class CloseMonthPage(Page):
     INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
-    NEXT = {"open": ("reviewed", "✓ خلّصت المراجعة"), "reviewed": ("approved", "✍️ اعتماد الكشف"), "approved": ("paid", "💳 تم الدفع"), "paid": ("closed", "🔒 إقفال الشهر")}
+    NEXT = {"open": ("reviewed", "✓ خلّصت المراجعة"), "reviewed": ("approved", "اعتماد الكشف"), "approved": ("paid", "تم الدفع"), "paid": ("closed", "إقفال الشهر")}
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "إقفال رواتب الشهر", "مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الشهر بيتعلّم «مقفل» وبتنحفظ نسخة من أرقامه، والرجوع بيحتاج صلاحية")
+        super().__init__(repo, lc, "إقفال رواتب الشهر", "مراجعة ← اعتماد ← دفع ← إقفال. بعد الإقفال يُعلَّم الشهر «مقفل» وتُحفظ نسخة من أرقامه، والتراجع يحتاج صلاحية")
         top = QHBoxLayout(); top.addWidget(QLabel(T("الشهر"))); self.m = QComboBox(); self.m.addItems(month_choices()); self.m.currentIndexChanged.connect(self.refresh)
         top.addWidget(self.m); top.addStretch(); self.v.addLayout(top)
         sc, sv = _card(); self.steps = CloseSteps(); sv.addWidget(self.steps); self.state_lbl = QLabel(); self.state_lbl.setAlignment(Qt.AlignCenter); sv.addWidget(self.state_lbl)
         self.v.addWidget(sc)
         body = QHBoxLayout(); body.setSpacing(12)
-        cc, self.cv = _card("🩺 فحص قبل الاعتماد"); body.addWidget(cc, 3)
-        mc, mv = _card("💰 الملخص")
+        cc, self.cv = _card("فحص قبل الاعتماد"); body.addWidget(cc, 3)
+        mc, mv = _card("الملخص")
         self.k_earn, self.k_ded, self.k_net = QLabel(), QLabel(), QLabel()
         for k, col in ((self.k_earn, "#0B1B3F"), (self.k_ded, "#B91C1C"), (self.k_net, "#8A6A1E")):
             k.setStyleSheet("font-size:20px;font-weight:900;color:%s;background:#F8FAFC;border-radius:12px;padding:10px" % col); mv.addWidget(k)
@@ -507,9 +512,9 @@ class CloseMonthPage(Page):
     def refresh(self):
         month = self.m.currentText(); self.state = self.repo.payroll_state(month)
         self.steps.set_status(self.state["status"])
-        lab = {"open": "الشهر مفتوح", "reviewed": "تمت المراجعة — بانتظار الاعتماد", "approved": "معتمد — بانتظار الدفع", "paid": "مدفوع — جاهز للإقفال", "closed": "🔒 الشهر مقفل"}
+        lab = {"open": "الشهر مفتوح", "reviewed": "تمت المراجعة: بانتظار الاعتماد", "approved": "معتمد: بانتظار الدفع", "paid": "مدفوع: جاهز للإقفال", "closed": "الشهر مقفل"}
         self.state_lbl.setText(T(lab.get(self.state["status"], "")))
-        nxt = self.NEXT.get(self.state["status"]); self.go.setEnabled(bool(nxt)); self.go.setText(T(nxt[1]) if nxt else T("🔒 مقفل"))
+        nxt = self.NEXT.get(self.state["status"]); self.go.setEnabled(bool(nxt)); self.go.setText(T(nxt[1]) if nxt else T("مقفل"))
         self.back.setEnabled(self.state["status"] != "open")
         self.log_lbl.setText("\n".join("• %s — %s (%s)" % (x["t"], T(lab.get(x["status"], x["status"])), x["by"]) for x in self.state["log"][-6:]))
         self.res, self._checks, self._tot = [], [], {}
@@ -527,20 +532,23 @@ class CloseMonthPage(Page):
             if want != self.m.currentText():
                 return                                         # الشهر تغيّر قبل ما يخلص الحساب
             if err:
-                self.go.setText(T(nxt[1]) if nxt else T("🔒 مقفل")); return say(self, "تعذّر حساب الرواتب: %s" % err, True)
+                self.go.setText(T(nxt[1]) if nxt else T("مقفل")); return say(self, "تعذّر حساب الرواتب: %s" % err, True)
             self.res, checks, tot = r; self._show_checks(checks, tot)
-            self.go.setEnabled(bool(nxt)); self.go.setText(T(nxt[1]) if nxt else T("🔒 مقفل")); self.apply_perms()
+            self.go.setEnabled(bool(nxt)); self.go.setText(T(nxt[1]) if nxt else T("مقفل")); self.apply_perms()
         run_bg(self, work, done)
 
     def _show_checks(self, checks, tot):
         while self.cv.count() > 1:
             it = self.cv.takeAt(1)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         lv = page_levels(self)
         for ok, text, note in checks:
             note = _check_note(lv, text, note)                      # 100.41.0: مبالغ الفحص حسب درجة حقلها
-            row = QLabel("%s  %s%s" % ("✅" if ok else "⚠️", T(text), ("   ·   " + T(note)) if note else ""))
+            import html as _h                             # 100.53.0: علامة ملوّنة بدل الإيموجي
+            mark = "<span style='color:#15803D'>&#10003;</span>" if ok else "<span style='color:#B45309'>!</span>"
+            row = QLabel("%s&nbsp;&nbsp;%s%s" % (mark, _h.escape(T(text)), ("&nbsp;&nbsp;·&nbsp;&nbsp;" + _h.escape(T(note))) if note else ""))
+            row.setTextFormat(Qt.RichText)
             row.setWordWrap(True)                         # 100.39.1: بلا royal_fixed — كان سطر أبيض بنص فاتح بالليلي
             row.setStyleSheet("padding:10px 12px;border-radius:12px;font-weight:800;font-size:13.5px;color:#0B1430;border:1px solid %s;background:%s" %
                               (("#EEF1F7", "#FFFFFF") if ok else ("#FDE68A", "#FFFBEB")))
@@ -562,11 +570,11 @@ class CloseMonthPage(Page):
             return                                       # 100.35.3: الدفع والإقفال كمان بدهم صلاحية الاعتماد
         from .pages import ask
         if nxt[0] == "approved" and any(not ok for ok, _, _ in getattr(self, "_checks", [])):
-            if not ask(self, T("في ملاحظات بالفحص. بدك تعتمد الكشف مع هيك؟")):
+            if not ask(self, T("توجد ملاحظات في الفحص. هل تريد اعتماد الكشف رغم ذلك؟")):
                 return
         snap = None
         if nxt[0] == "closed":
-            if not ask(self, T("بعد الإقفال الكشف بيضل زي ما هو هلأ. متابعة؟")):
+            if not ask(self, T("بعد الإقفال يبقى الكشف كما هو الآن. متابعة؟")):
                 return
             snap = {"checks": getattr(self, "_checks", []), "tot": getattr(self, "_tot", {}),
                     "rows": [{"code": x["emp"]["code"], "name": x["emp"]["name"], "net": x["pay"]["net"]} for x in self.res]}
@@ -593,14 +601,14 @@ def month_checks(repo, month, res):
     """فحص قبل الاعتماد: [(سليم؟، النص، ملاحظة)] + المجاميع."""
     out = []
     emps = [e for e in repo.employees() if e.get("active", 1)]
-    out.append((len(res) >= len(emps), "كل الموظفين إلهم راتب محسوب", "%d من %d" % (len(res), len(emps))))
+    out.append((len(res) >= len(emps), "كل الموظفين إلهم راتب محسوب", T("%d من %d") % (len(res), len(emps))))
     a, b = A.month_range(month)
     miss = 0
     for x in res:
         for r in x.get("rows", []) or []:
             if r.get("kind") == "incomplete":
                 miss += 1
-    out.append((miss == 0, "ما في بصمات ناقصة (دخول بلا خروج)", str(miss)))
+    out.append((miss == 0, "لا توجد بصمات ناقصة (دخول دون خروج)", str(miss)))
     loans = sum(float(x["pay"].get("loan") or 0) for x in res)
     out.append((True, "أقساط السلف انخصمت", _money(loans)))
     try:
@@ -611,16 +619,16 @@ def month_checks(repo, month, res):
     jumps = [(x["emp"]["name"], x["pay"]["net"], prev.get(x["emp"]["id"])) for x in res if prev.get(x["emp"]["id"])]
     big = [(n, now, old) for n, now, old in jumps if old and abs(now - old) / max(1.0, abs(old)) > .30]
     for n, now, old in big[:4]:
-        out.append((False, T("راتب «%s» تغيّر %d%% عن الشهر الماضي") % (n, round((now - old) * 100 / max(1.0, abs(old)))), "%s ← %s" % (_money(old), _money(now))))
+        out.append((False, T("راتب «%s» تغيّر %d%% عن الشهر الماضي") % (n, round((now - old) * 100 / max(1.0, abs(old)))), ("%s → %s" if get_lang() == "en" else "%s ← %s") % (_money(old), _money(now))))
     if not big:
-        out.append((True, "ما في رواتب تغيّرت كثير عن الشهر الماضي", ""))
+        out.append((True, "لا توجد رواتب تغيّرت كثيراً عن الشهر الماضي", ""))
     pend = [lv for lv in repo.leaves() if lv.get("status") == "pending" and lv.get("start_d", "") <= b.isoformat() and lv.get("end_d", "") >= a.isoformat()]
-    out.append((not pend, "إجازات لسا مش معتمدة بالشهر", str(len(pend)) if pend else "0"))
+    out.append((not pend, "إجازات غير معتمدة بعد في الشهر", str(len(pend)) if pend else "0"))
     try:
         has_pw = bool(repo.backup_pw()) if hasattr(repo, "backup_pw") else True
     except Exception:
         has_pw = True
-    out.append((has_pw, "نسخة احتياطية قبل الإقفال", "تلقائي" if has_pw else "ما في كلمة سر للنسخ — اضبطها من النسخ الاحتياطي"))
+    out.append((has_pw, "نسخة احتياطية قبل الإقفال", "تلقائي" if has_pw else "لا توجد كلمة سر للنسخ، اضبطها من النسخ الاحتياطي"))
     earn = sum(float(x["pay"].get(k) or 0) for x in res for k in ("gross", "ot_pay", "ot_manual", "allow", "bonus"))
     ded = sum(float(x["pay"].get(k) or 0) for x in res for k in ("deduct", "other_deduct", "loan", "ins", "tax"))
     return out, {"earn": round(earn, 2), "ded": round(ded, 2), "net": round(sum(float(x["pay"]["net"]) for x in res), 2)}
@@ -648,7 +656,7 @@ class Bars(QWidget):
     def paintEvent(self, e):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         if not self.data:
-            p.setPen(QColor("#94A3B8")); p.drawText(self.rect(), Qt.AlignCenter, T("ما في بيانات")); return
+            p.setPen(QColor("#94A3B8")); p.drawText(self.rect(), Qt.AlignCenter, T("لا توجد بيانات")); return
         mx = max(v for _, v in self.data) or 1; n = len(self.data); w = self.width(); h = self.height() - 40
         bw = w / n * .62; rtl = self.layoutDirection() == Qt.RightToLeft
         f = p.font(); f.setPointSize(8); f.setBold(True); p.setFont(f)
@@ -666,11 +674,11 @@ class Bars(QWidget):
 class PayCostPage(Page):
     INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "تكلفة الرواتب", "وين بتروح المصاري: كل شهر، كل قسم، والإضافي")
-        self.k_year = hero_stat(self, "إجمالي 12 شهر"); self.k_last = hero_stat(self, "آخر شهر مكتمل"); self.k_ch = hero_stat(self, "عن الشهر اللي قبله"); self.k_ot = hero_stat(self, "نسبة الإضافي")
+        super().__init__(repo, lc, "تكلفة الرواتب", "أين تذهب التكاليف: كل شهر، كل قسم، والإضافي")
+        self.k_year = hero_stat(self, "إجمالي 12 شهر"); self.k_last = hero_stat(self, "آخر شهر مكتمل"); self.k_ch = hero_stat(self, "عن الشهر السابق"); self.k_ot = hero_stat(self, "نسبة الإضافي")
         body = QHBoxLayout(); body.setSpacing(12)
-        c1, v1 = _card("📈 الرواتب كل شهر"); self.bars = Bars(300); v1.addWidget(self.bars, 1); body.addWidget(c1, 3)
-        c2, self.v2 = _card("🏢 حسب القسم (آخر شهر مكتمل)"); body.addWidget(c2, 2)
+        c1, v1 = _card("الرواتب كل شهر"); self.bars = Bars(300); v1.addWidget(self.bars, 1); body.addWidget(c1, 3)
+        c2, self.v2 = _card("حسب القسم (آخر شهر مكتمل)"); body.addWidget(c2, 2)
         self.v.addLayout(body, 1)
         self.tip = QLabel(); self.tip.setWordWrap(True)                  # 100.39.1: لون نص صريح + بيتحوّل بالليلي (كان نص فاتح فوق بيج)
         self.tip.setStyleSheet("background:#FFFBEB;border:1px solid #FDE68A;border-radius:12px;padding:10px;font-weight:800;color:#78350F")
@@ -711,7 +719,7 @@ class PayCostPage(Page):
             while self.v2.count() > 1:
                 it = self.v2.takeAt(1)
                 if it.widget():
-                    it.widget().deleteLater()
+                    it.widget().hide(); it.widget().deleteLater()
             deps = sorted(last[4].items(), key=lambda kv: -kv[1]); mx = max([v for _, v in deps] or [1]) or 1
             for did, v in deps:
                 w = QWidget(); h = QVBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(2)
@@ -720,10 +728,10 @@ class PayCostPage(Page):
                 bar.setStyleSheet("background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #1A2A66,stop:1 #C99A2E);border-radius:6px")
                 h.addWidget(t); h.addWidget(bar, 0, Qt.AlignLeading); self.v2.addWidget(w)
             if net_l < FP.VIEW:
-                hid = QLabel(T("هالأرقام مش ظاهرة إلك حسب صلاحيات الحقول (%s).") % T(FP.LABEL["net_pay"])); hid.setWordWrap(True); hid.setObjectName("hint")
+                hid = QLabel(T("هذه الأرقام غير ظاهرة لك حسب صلاحيات الحقول (%s).") % T(FP.LABEL["net_pay"])); hid.setWordWrap(True); hid.setObjectName("hint")
                 self.v2.addWidget(hid)
             self.v2.addStretch()
             self.tip.setVisible(FP.worst(lv, ("net_pay", "ot_pay")) >= FP.VIEW)
-            self.tip.setText("💡 " + (T("الإضافي هالشهر %.0f%% من الرواتب — إذا بيضل عالي فكّر بموظف إضافي أو توزيع الورديات.") % ot_pct if ot_pct >= 15 else
-                                      T("نسبة الإضافي طبيعية هالشهر (%.0f%%).") % ot_pct))
+            self.tip.setText((T("الإضافي هذا الشهر %.0f%% من الرواتب. إذا استمر مرتفعاً فكّر في موظف إضافي أو في إعادة توزيع الورديات.") % ot_pct if ot_pct >= 15 else
+                                      T("نسبة الإضافي طبيعية هذا الشهر (%.0f%%).") % ot_pct))
         run_bg(self, work, done)

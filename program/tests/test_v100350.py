@@ -130,7 +130,7 @@ def test_settings_search_and_card_state():
         b.q.setText("ساعات الهدوء")
         assert b.keys[d.nav.currentRow()] == "alerts"
         cards = [c for c in b.alerts.findChildren(setcenter.SetCard) if not c.isHidden()]
-        assert "ساعات الهدوء" in [c.title_ for c in cards] and "الجرس بيضوي" not in [c.title_ for c in cards]
+        assert "ساعات الهدوء" in [c.title_ for c in cards] and "يضيء الجرس" not in [c.title_ for c in cards]
         assert d.nav.item(b.keys.index("prefs")).isHidden()
         b.q.setText(""); assert not d.nav.item(b.keys.index("prefs")).isHidden()
         card = next(c for c in b.alerts.findChildren(setcenter.SetCard) if c.sw is b.alerts.n_quiet)
@@ -177,11 +177,13 @@ def test_settings_saves_only_changes_and_asks_before_leaving(monkeypatch):
         b._go("company"); assert asked and went == [] and b.pending()  # «لا» = منضل بالإعدادات
         monkeypatch.setattr(pages, "ask", lambda *a, **k: True)
         b._go("company"); assert went == ["company"] and not b.pending()
-        # صلاحيات: مستخدم ما بيقدر على القواعد → البطاقة معطّلة
-        monkeypatch.setattr(w, "can_sec", lambda k: k != "rules")
-        b2 = setcenter.SettingsBody(w, r, "payroll")
-        tiles = {t.title_: t.isEnabled() for t in b2.pages[b2.keys.index("payroll")].findChildren(setcenter.LinkTile)}
-        assert tiles and any(not v for v in tiles.values()) and sum(1 for v in tiles.values() if not v) == 1
+        # 100.53.0: صلاحيات: مستخدم ما بيقدر على «تطبيق الموظفين» → القسم ما بيظهر بإعدادات الأجهزة
+        from zkdesk.gui import modset
+        monkeypatch.setattr(w, "can_sec", lambda k: k != "appctl")
+        b2 = modset.ModuleSettingsBody(w, r, "devices")
+        assert b2.keys == ["auto"]
+        monkeypatch.setattr(w, "can_sec", lambda k: True)
+        assert modset.ModuleSettingsBody(w, r, "devices").keys == ["auto", "appctl"]
         d.close()
     finally:
         _close(w)

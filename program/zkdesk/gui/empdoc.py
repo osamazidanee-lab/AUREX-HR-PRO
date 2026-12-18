@@ -16,9 +16,9 @@ PX = 96.0                     # وحدة الرسم: بكسل 96 نقطة/إنش
 HEAD1, HEAD2, FOOT, SIDE = 118, 70, 40, 36
 
 EN = {
-    "ملف موظف — بطاقة شاملة": "Employee file — full record", "تابع ملف الموظف": "Employee file (continued)", "تاريخ الإصدار": "Issued",
+    "ملف موظف: بطاقة شاملة": "Employee file: full record", "تابع ملف الموظف": "Employee file (continued)", "تاريخ الإصدار": "Issued",
     "أصدره": "Issued by", "رقم الملف": "File no.", "الرقم الوظيفي": "Employee no.", "الحالة": "Status", "الفرع": "Branch", "امسح للتحقق": "Scan to verify",
-    "صفحة %d من %d": "Page %d of %d", "سري — للاستخدام الداخلي": "Confidential — internal use", "معتمد": "APPROVED", "لا يوجد": "None",
+    "صفحة %d من %d": "Page %d of %d", "سري: للاستخدام الداخلي": "Confidential: internal use", "معتمد": "APPROVED", "لا يوجد": "None",
     "لا توجد سجلات بالفترة": "No records in this period", "الشهر": "Month", "سري": "CONFIDENTIAL",
 }
 
@@ -359,7 +359,7 @@ def paint_page(p, b, i):
     al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
     if i == 0:
         p.setFont(_font(23, True)); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(tx, cy - 32, tw, 34), al, b.head["name"])
-        p.setFont(_font(14)); p.setPen(QColor(P["gold2"])); p.drawText(QRectF(tx, cy + 4, tw, 26), al, L("ملف موظف — بطاقة شاملة"))
+        p.setFont(_font(14)); p.setPen(QColor(P["gold2"])); p.drawText(QRectF(tx, cy + 4, tw, 26), al, L("ملف موظف: بطاقة شاملة"))
         info = ["%s: %s" % (L("تاريخ الإصدار"), b.issued.strftime("%Y/%m/%d — %H:%M"))]
         if b.head.get("by"):
             info.append("%s: %s" % (L("أصدره"), b.head["by"]))
@@ -394,7 +394,7 @@ def paint_page(p, b, i):
     left, right = (page_txt, b.head["footer"]) if rtl else (b.head["footer"], page_txt)
     p.drawText(QRectF(SIDE, fy, third, FOOT), Qt.AlignLeft | Qt.AlignVCenter, left)
     if cfg.get("watermark", 1):
-        p.drawText(QRectF(SIDE + third, fy, third, FOOT), Qt.AlignCenter, L("سري — للاستخدام الداخلي"))
+        p.drawText(QRectF(SIDE + third, fy, third, FOOT), Qt.AlignCenter, L("سري: للاستخدام الداخلي"))
     p.drawText(QRectF(SIDE + 2 * third, fy, third, FOOT), Qt.AlignRight | Qt.AlignVCenter, right)
     p.restore()
 

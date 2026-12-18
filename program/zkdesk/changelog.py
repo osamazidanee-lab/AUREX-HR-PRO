@@ -241,7 +241,7 @@ def get(repo, cid):
 UNDO_PERM = {"emp": "employees.edit", "punch_edit": "punch.edit", "punch_del": "punch.edit", "punch_add": "punch.edit",
              "leave_add": "leaves", "leave_del": "leaves", "leave_status": "leaves.approve", "loan_add": "loans", "loan_del": "loans",
              "loan_stop": "loans", "adj_add": "adjust", "adj_del": "adjust", "shift": "shifts"}
-STALE = "القيمة تغيّرت بعد هاد التعديل — ما بنكتب فوق التعديل الأحدث. راجع آخر تعديل على نفس الحقل."
+STALE = "تغيّرت القيمة بعد هذا التعديل، ولا يُكتب فوق التعديل الأحدث. راجع آخر تعديل على الحقل نفسه."
 
 
 def _same(a, b):
@@ -269,26 +269,26 @@ def _undo(repo, cid, by, can):
     from . import auditchain, fieldperms
     raw = repo.db.one("SELECT * FROM change_log WHERE id=?", (int(cid),))
     if raw and not auditchain.chg_row_ok(repo.db, dict(raw)):
-        raise ValueError("هاد السطر غير موقّع أو انعدّل من برّا البرنامج — ما بينفع التراجع عنه")
+        raise ValueError("هذا السطر غير موقّع أو عُدّل من خارج البرنامج، فلا يمكن التراجع عنه")
     r = get(repo, cid)
     if not r:
         raise ValueError("السطر غير موجود")
     if int(r.get("undo_of") or 0):
-        raise ValueError("هاد السطر هو نفسه تراجع — ما بينفع التراجع عنه")
+        raise ValueError("هذا السطر تراجع بحد ذاته، فلا يمكن التراجع عنه")
     m = r.get("meta") or {}
     op = m.get("op")
     if op not in UNDOABLE:
-        raise ValueError("هاد النوع من التعديلات ما بيدعم التراجع")
+        raise ValueError("هذا النوع من التعديلات لا يدعم التراجع")
     if can is not None and not can(UNDO_PERM[op]):
-        raise ValueError("ما عندك صلاحية هاد القسم — التراجع بده نفس صلاحية التعديل")
+        raise ValueError("ليس لديك صلاحية هذا القسم، فالتراجع يتطلب صلاحية التعديل نفسها")
     if repo.db.one("SELECT id FROM change_log WHERE undo_of=?", (int(cid),)):
-        raise ValueError("انعمل تراجع عن هاد التعديل من قبل")
+        raise ValueError("تم التراجع عن هذا التعديل سابقاً")
     reason = "تراجع عن التعديل #%d" % int(cid)
     ent, emp_id, field = r["entity"], int(r.get("emp_id") or 0), r["field"]
     if getattr(repo, "scope", None) and emp_id:
         e0 = repo._employee_any(emp_id)
         if e0 and e0.get("dept_id") not in repo.scope:
-            raise ValueError("الموظف خارج أقسامك — ما بتقدر تتراجع عن تعديلاته")
+            raise ValueError("الموظف خارج أقسامك: لا يمكنك التراجع عن تعديلاته")
     log = lambda old, new, ref=None: repo.log_change(by, ent, r["ref_id"] if ref is None else ref, emp_id, "تراجع: " + field, old, new, reason, None, int(cid))
     if op == "emp":
         e = repo._employee_any(emp_id)
@@ -296,11 +296,11 @@ def _undo(repo, cid, by, can):
             raise ValueError("الموظف غير موجود")
         k, v = m.get("k"), m.get("v")
         if k in fieldperms.EDIT_COLS and k not in repo.editable({k: v}):
-            raise ValueError("ما عندك صلاحية تعديل هاد الحقل")
+            raise ValueError("ليس لديك صلاحية تعديل هذا الحقل")
         if not _same(repo._chg_s(repo._chg_name(k, e.get(k))), r.get("new_val")):
             raise ValueError(STALE)
         if k == "dept_id" and getattr(repo, "scope", None) and v not in (None, "", 0) and int(v) not in repo.scope:
-            raise ValueError("الموظف خارج أقسامك — ما بتقدر تتراجع عن تعديلاته")
+            raise ValueError("الموظف خارج أقسامك: لا يمكنك التراجع عن تعديلاته")
         if k == "code":
             repo.update_employee_code(emp_id, v)
         else:
@@ -309,7 +309,7 @@ def _undo(repo, cid, by, can):
     if op == "punch_edit":
         p = repo.db.one("SELECT * FROM punches WHERE id=?", (int(m["id"]),))
         if not p:
-            raise ValueError("البصمة ما عادت موجودة")
+            raise ValueError("البصمة لم تعد موجودة")
         if repo._punch_text(p["ts"], p["punch"]) != r.get("new_val"):
             raise ValueError(STALE)
         repo.edit_punch(p["id"], m["ts"], m.get("punch"), reason, by, undo_of=int(cid))
@@ -321,20 +321,20 @@ def _undo(repo, cid, by, can):
     if op == "punch_add":
         p = repo.db.one("SELECT id FROM punches WHERE code=? AND ts=? AND source IN ('manual','manager-mobile','mobile-fix')", (m["code"], m["ts"]))
         if not p:
-            raise ValueError("البصمة ما عادت موجودة")
+            raise ValueError("البصمة لم تعد موجودة")
         repo.delete_punch(p["id"], reason, by, undo_of=int(cid))
         return int(cid)
     if op == "leave_add":
         l = repo.db.one("SELECT id FROM leaves WHERE id=?", (int(m["id"]),))
         if not l:
-            raise ValueError("الإجازة ما عادت موجودة")
+            raise ValueError("الإجازة لم تعد موجودة")
         with _undo_ctx(repo, reason, cid):
             repo.delete_leave(l["id"], by)
         return int(cid)
     if op == "leave_status":
         cur = repo.db.one("SELECT * FROM leaves WHERE id=?", (int(m["id"]),))
         if not cur:
-            raise ValueError("الإجازة ما عادت موجودة")
+            raise ValueError("الإجازة لم تعد موجودة")
         if repo._leave_text(cur) != r.get("new_val"):
             raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
@@ -347,7 +347,7 @@ def _undo(repo, cid, by, can):
         return log("", repo._leave_text(row), lid)
     if op == "loan_add":
         if not repo.db.one("SELECT id FROM loans WHERE id=?", (int(m["id"]),)):
-            raise ValueError("السلفة ما عادت موجودة")
+            raise ValueError("السلفة لم تعد موجودة")
         with _undo_ctx(repo, reason, cid):
             repo.delete_loan(int(m["id"]), by)
         return int(cid)
@@ -359,7 +359,7 @@ def _undo(repo, cid, by, can):
     if op == "loan_stop":
         cur = repo.db.one("SELECT stopped FROM loans WHERE id=?", (int(m["id"]),))
         if not cur:
-            raise ValueError("السلفة ما عادت موجودة")
+            raise ValueError("السلفة لم تعد موجودة")
         if bool(int(cur["stopped"] or 0)) == bool(m.get("v")):
             raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
@@ -367,7 +367,7 @@ def _undo(repo, cid, by, can):
         return int(cid)
     if op == "adj_add":
         if not repo.db.one("SELECT id FROM adjustments WHERE id=?", (int(m["id"]),)):
-            raise ValueError("السطر ما عاد موجود")
+            raise ValueError("السطر لم يعد موجوداً")
         with _undo_ctx(repo, reason, cid):
             repo.delete_adjustment(int(m["id"]), by)
         return int(cid)
@@ -379,15 +379,15 @@ def _undo(repo, cid, by, can):
     if op == "shift":
         cur = repo.db.one("SELECT * FROM shifts WHERE id=?", (int(m["id"]),))
         if not cur:
-            raise ValueError("الوردية ما عادت موجودة")
+            raise ValueError("الوردية لم تعد موجودة")
         if m.get("k") not in repo.SHIFT_COLS:
-            raise ValueError("هاد النوع من التعديلات ما بيدعم التراجع")
+            raise ValueError("هذا النوع من التعديلات لا يدعم التراجع")
         if not _same(repo._chg_s(cur.get(m["k"])), r.get("new_val")):
             raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
             repo.update_shift(int(m["id"]), by, **{m["k"]: m["v"]})
         return int(cid)
-    raise ValueError("هاد النوع من التعديلات ما بيدعم التراجع")
+    raise ValueError("هذا النوع من التعديلات لا يدعم التراجع")
 
 
 _UNDO = threading.local()
@@ -420,7 +420,7 @@ def verify_text(res):
     if not res["ok"]:
         if not res["broken"][0][0]:                         # مرساة الذيل: حذف آخر الأسطر
             return "تحذير: " + res["broken"][0][1]
-        return "تحذير: %d سطر فيه تلاعب أو حذف — أول واحد #%s" % (len(res["broken"]), res["broken"][0][0])
+        return "تحذير: %d سطر فيه تلاعب أو حذف، أول واحد #%s" % (len(res["broken"]), res["broken"][0][0])
     t = "السجل سليم: %d سطر موقّع" % res["checked"]
     if res.get("legacy"):
         t += " · %d سطر قديم قبل التوقيع" % res["legacy"]

@@ -8,10 +8,11 @@ import time
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QFontMetrics, QPalette, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from .. import fieldperms as FP
+from .. import i18n
 from ..i18n import T
 from . import design2, fonts, theme
 
@@ -54,6 +55,13 @@ class ElideLabel(QLabel):
         if e is None:
             return super().paintEvent(ev)
         p = QPainter(self)
+        if getattr(self, "shrink", False):        # عنوان البطاقة: يصغر الخط شوي قبل ما ينقص بـ«…»
+            f = QFont(self.font()); room = self.contentsRect().width()
+            px = f.pixelSize() if f.pixelSize() > 0 else int(f.pointSizeF() * 4 / 3)
+            for n in range(px - 1, 10, -1):
+                f.setPixelSize(n)
+                if QFontMetrics(f).horizontalAdvance(self.text()) <= room:
+                    p.setFont(f); e = self.text(); break
         self.style().drawItemText(p, self.contentsRect(), int(self.alignment()), self.palette(), self.isEnabled(), e, QPalette.WindowText)
         p.end()
 
@@ -124,7 +132,7 @@ class Card(QFrame):
         v = QVBoxLayout(self); v.setContentsMargins(18, 12, 18, 12); v.setSpacing(8)
         h = QHBoxLayout(); h.setSpacing(8)
         self.ic = QLabel(); self.ic.setPixmap(design2.pix(icon, 22, "#B8901F", 2.0)); h.addWidget(self.ic)
-        self.title = ElideLabel(T(title)); self.title.setObjectName("cardtitle"); h.addWidget(self.title)
+        self.title = ElideLabel(i18n.Ts(title)); self.title.setObjectName("cardtitle"); self.title.shrink = True; h.addWidget(self.title)
         self.sub = ElideLabel(T(sub) if sub else ""); self.sub.setObjectName("cardmuted"); h.addWidget(self.sub); h.addStretch()
         self.head = h; v.addLayout(h)
         self.body = QVBoxLayout(); self.body.setSpacing(6); v.addLayout(self.body, 1)
@@ -581,7 +589,7 @@ class AlertStrip(QWidget):
         super().__init__(); h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
         self.missing = MiniCard("بصمات ناقصة", "finger", "دخول بلا خروج (نسي البصمة؟)", "#E5484D")
         self.missing.add_btn("تصحيح", "attsearch"); self.missing.add_btn("الدوام المباشر", "liveboard", False)
-        self.requests = MiniCard("طلبات بانتظار موافقتك", "bell", "إجازات وسلف وإضافي ومستندات", "#3A6EE8")
+        self.requests = MiniCard("طلبات معلّقة", "bell", "إجازات وسلف وإضافي ومستندات", "#3A6EE8")
         self.requests.add_btn("الإجازات", "leaves"); self.requests.add_btn("السلف", "loans", False)
         self.absent = MiniCard("غياب بدون إذن", "alert", "متوقَّعون اليوم ولم يبصموا", "#F59E0B")
         self.absent.add_btn("عرض", "liveboard"); self.absent.add_btn("المتابعة", "followup", False)
@@ -829,6 +837,11 @@ class DutyShowGrid(DutyGrid):
         # 100.37.0: مؤقّت واحد فقط (كان ينعمل مؤقّت جديد مع كل تغيير حجم، وتضل القديمة شغّالة)، والرسم السريع
         # وقت قلب الصفحة بس — باقي الوقت العدّاد بيتحدّث كل ثانية من مؤقّت DutyGrid (كان 25 رسمة بالثانية دايماً).
         self.anim = QTimer(self); self.anim.setInterval(200); self.anim.timeout.connect(self._frame)
+        self.light = True                                            # 100.53.0: اللوحة رمادي فضي فاتح — ألوان مقروءة عليها
+
+    def _col(self, c):
+        from .dutymodes import light_col
+        return light_col(self.light, c)
 
     def resizeEvent(self, e):
         """عدد الأعمدة والصفوف حسب المساحة المتاحة (بطاقة ≈ 220×108) — شاشة كبيرة = موظفون أكثر بالصفحة."""
@@ -924,7 +937,7 @@ class DutyShowGrid(DutyGrid):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); now = datetime.now()
         rtl = self.layoutDirection() == Qt.RightToLeft; self._rects = self._layout()
         if not self.items:
-            p.setPen(QColor("#9FB0D4")); p.setFont(_f(14, False)); p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); return
+            p.setPen(self._col("#9FB0D4")); p.setFont(_f(14, False)); p.drawText(QRectF(self.rect()), Qt.AlignCenter, T("لا أحد على رأس العمل الآن")); p.end(); return
         for k, r in enumerate(self._rects):
             f, pg = self._flip(k); idx = pg * self.per() + k
             if idx >= len(self.items):
@@ -983,37 +996,37 @@ class DutyShowGrid(DutyGrid):
         k_ = QColor("#FF4D5E" if over else "#3DDC84" if done else "#F5A524" if brk else "#E9C46A")
         p.save(); sy = max(.02, 1 - f); p.translate(r.center()); p.scale(1, sy); p.translate(-r.center()); p.setOpacity(1 - f * .6)
         path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 12, 12)
-        bg = QColor(255, 77, 94, 40) if over else QColor(61, 220, 132, 34) if done else QColor(255, 255, 255, 20)
-        p.fillPath(path, bg); p.setPen(QPen(QColor("#FFE08A") if k == self._hover else QColor(k_.red(), k_.green(), k_.blue(), 90), 1.1)); p.drawPath(path)
+        bg = QColor(255, 77, 94, 40) if over else QColor(61, 220, 132, 34) if done else self._col((255, 255, 255, 20))
+        p.fillPath(path, bg); p.setPen(QPen(self._col("#FFE08A") if k == self._hover else QColor(k_.red(), k_.green(), k_.blue(), 90), 1.1)); p.drawPath(path)
         av = 34; ax = r.right() - 8 - av if rtl else r.left() + 8; ar = QRectF(ax, r.center().y() - av / 2, av, av)
         pct = max(0.0, min(1.0, sec / req)) if req else 0.0
-        p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 255, 255, 30), 2.6)); p.drawEllipse(ar.adjusted(1.3, 1.3, -1.3, -1.3))
+        p.setBrush(Qt.NoBrush); p.setPen(QPen(self._col((255, 255, 255, 30)), 2.6)); p.drawEllipse(ar.adjusted(1.3, 1.3, -1.3, -1.3))
         p.setPen(QPen(k_, 2.6, Qt.SolidLine, Qt.RoundCap)); p.drawArc(ar.adjusted(1.3, 1.3, -1.3, -1.3), 90 * 16, -int(pct * 360 * 16))
         blink = over and int(now.timestamp() * 2.2) % 2 == 0
         p.setPen(Qt.NoPen); p.setBrush(QColor("#FF4D5E") if blink else QColor("#FFE3E6" if over else "#E6FFF0" if done else "#FFF4D6")); p.drawEllipse(ar.adjusted(4.5, 4.5, -4.5, -4.5))
         p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(9.5)); p.drawText(ar, Qt.AlignCenter, initials(i.get("name")))
-        p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 1.6)); p.drawEllipse(QPointF(ar.left() + 4, ar.bottom() - 4), 4, 4)
+        p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(self._col("#0F2050"), 1.6)); p.drawEllipse(QPointF(ar.left() + 4, ar.bottom() - 4), 4, 4)
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         tx = QRectF(r.left() + 8, r.top() + 6, r.width() - av - 22, 18) if rtl else QRectF(ar.right() + 6, r.top() + 6, r.width() - av - 22, 18)
-        p.setPen(QColor("#FFFFFF")); p.setFont(_f(12.5)); p.drawText(tx, al, p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width())))
+        p.setPen(self._col("#FFFFFF")); p.setFont(_f(12.5)); p.drawText(tx, al, p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width())))
         first = i.get("first"); line = ""
         if first is not None:
             ar_ = " ← " if rtl else " → "                                  # السهم باتجاه القراءة
             line = first.strftime("%H:%M") + (ar_ + i["last"].strftime("%H:%M") if brk and i.get("last") else (ar_ + end_at.strftime("%H:%M") if end_at else ""))
-        p.setFont(_f(9.5, False)); p.setPen(QColor("#9FB0D4")); p.setLayoutDirection(Qt.LeftToRight)
+        p.setFont(_f(9.5, False)); p.setPen(self._col("#9FB0D4")); p.setLayoutDirection(Qt.LeftToRight)
         sub = QRectF(tx.x(), r.top() + 25, tx.width(), 15); p.drawText(sub, (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, line)
         big = "%02d:%02d" % (sec // 3600, sec % 3600 // 60)
         if req and i.get("state") == "in":
             rem = ("-%d:%02d" % (left // 3600, left % 3600 // 60)) if left > 0 else ("+%d:%02d" % ((-left) // 3600, (-left) % 3600 // 60))
         else:
             rem = ""
-        p.setFont(_f(13)); p.setPen(QColor("#FF9AA5" if over else "#7DFFB5" if done else "#FFFFFF"))
+        p.setFont(_f(13)); p.setPen(self._col("#FF9AA5" if over else "#7DFFB5" if done else "#FFFFFF"))
         p.drawText(QRectF(tx.x(), r.top() + 40, tx.width(), 18), (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, big)
         if rem:
-            p.setFont(_f(9.5)); p.setPen(QColor("#FFE08A" if left > 0 else "#7DFFB5"))
+            p.setFont(_f(9.5)); p.setPen(self._col("#FFE08A" if left > 0 else "#7DFFB5"))
             p.drawText(QRectF(tx.x(), r.top() + 40, tx.width(), 18), (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter, rem)
         p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
-        br = QRectF(r.left() + 8, r.bottom() - 5, r.width() - 16, 2.5); p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 20)); p.drawRoundedRect(br, 1.2, 1.2)
+        br = QRectF(r.left() + 8, r.bottom() - 5, r.width() - 16, 2.5); p.setPen(Qt.NoPen); p.setBrush(self._col((255, 255, 255, 20))); p.drawRoundedRect(br, 1.2, 1.2)
         fw = br.width() * pct; p.setBrush(k_); p.drawRoundedRect(QRectF(br.right() - fw, br.top(), fw, 2.5) if rtl else QRectF(br.left(), br.top(), fw, 2.5), 1.2, 1.2)
         p.restore()
 
@@ -1023,22 +1036,22 @@ class DutyShowGrid(DutyGrid):
             p.save(); p.translate(r.center()); p.scale(1, sy); p.translate(-r.center())
             p.setOpacity(1 - f * .6)
             if over:
-                bg0, bg1, bd, k_ = QColor(255, 77, 94, 44), QColor(255, 255, 255, 8), QColor(255, 77, 94, 130), QColor("#FF4D5E")
+                bg0, bg1, bd, k_ = QColor(255, 77, 94, 44), self._col((255, 255, 255, 8)), QColor(255, 77, 94, 130), QColor("#FF4D5E")
             elif done:
-                bg0, bg1, bd, k_ = QColor(61, 220, 132, 40), QColor(255, 255, 255, 8), QColor(61, 220, 132, 130), QColor("#3DDC84")
+                bg0, bg1, bd, k_ = QColor(61, 220, 132, 40), self._col((255, 255, 255, 8)), QColor(61, 220, 132, 130), QColor("#3DDC84")
             elif brk:
-                bg0, bg1, bd, k_ = QColor(255, 255, 255, 22), QColor(255, 255, 255, 8), QColor(245, 165, 36, 90), QColor("#F5A524")
+                bg0, bg1, bd, k_ = self._col((255, 255, 255, 22)), self._col((255, 255, 255, 8)), QColor(245, 165, 36, 90), QColor("#F5A524")
             else:
-                bg0, bg1, bd, k_ = QColor(255, 255, 255, 24), QColor(255, 255, 255, 8), QColor(233, 196, 106, 46), QColor("#E9C46A")
+                bg0, bg1, bd, k_ = self._col((255, 255, 255, 24)), self._col((255, 255, 255, 8)), QColor(233, 196, 106, 46), QColor("#E9C46A")
             if k == self._hover:
-                bd = QColor("#FFE08A")
+                bd = self._col("#FFE08A")
             g = QLinearGradient(r.topLeft(), r.bottomLeft()); g.setColorAt(0, bg0); g.setColorAt(1, bg1)
             path = QPainterPath(); path.addRoundedRect(r.adjusted(.5, .5, -.5, -.5), 15, 15); p.fillPath(path, g)
             p.setPen(QPen(bd, 1.2)); p.setBrush(Qt.NoBrush); p.drawPath(path)
             p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(QRectF(r.left() + 14, r.top(), r.width() - 28, 2.5), 1.2, 1.2)
             pad = 11; av = 40; ax = r.right() - pad - av if rtl else r.left() + pad; ay = r.top() + 10; ar = QRectF(ax, ay, av, av)
             pct = max(0.0, min(1.0, float(i.get("day_pct") or 0) / 100.0))
-            p.setBrush(Qt.NoBrush); p.setPen(QPen(QColor(255, 255, 255, 30), 3.2)); p.drawEllipse(ar.adjusted(1.6, 1.6, -1.6, -1.6))
+            p.setBrush(Qt.NoBrush); p.setPen(QPen(self._col((255, 255, 255, 30)), 3.2)); p.drawEllipse(ar.adjusted(1.6, 1.6, -1.6, -1.6))
             p.setPen(QPen(k_, 3.2, Qt.SolidLine, Qt.RoundCap)); p.drawArc(ar.adjusted(1.6, 1.6, -1.6, -1.6), 90 * 16, -int(pct * 360 * 16))
             blink = over and int(now.timestamp() * 2.2) % 2 == 0
             ig = QLinearGradient(ar.topLeft(), ar.bottomRight())
@@ -1047,20 +1060,20 @@ class DutyShowGrid(DutyGrid):
             p.setPen(Qt.NoPen); p.setBrush(ig); p.drawEllipse(ar.adjusted(5.5, 5.5, -5.5, -5.5))
             ini = initials(i.get("name"))
             p.setPen(QColor("#FFFFFF" if blink else NAVY)); p.setFont(_f(11)); p.drawText(ar, Qt.AlignCenter, ini)
-            p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(QColor("#0F2050"), 2))
+            p.setBrush(QColor("#F5A524" if brk else "#3DDC84")); p.setPen(QPen(self._col("#0F2050"), 2))
             dot = QPointF(ar.left() + 5, ar.bottom() - 5); p.drawEllipse(dot, 5, 5)
             al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
             tx = QRectF(r.left() + pad, 0, r.width() - 2 * pad - av - 8, 0) if rtl else QRectF(r.left() + pad + av + 8, 0, r.width() - 2 * pad - av - 8, 0)
-            p.setPen(QColor("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width()))
+            p.setPen(self._col("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width()))
             p.drawText(QRectF(tx.x(), ay + 2, tx.width(), 18), al, nm)
-            p.setPen(QColor("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
-            tag = T("⚠ إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
+            p.setPen(self._col("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
+            tag = T("إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
             if tag:
                 p.setFont(_f(9.5)); tw = p.fontMetrics().horizontalAdvance(tag) + 12; trr = QRectF(r.left() + 8 if rtl else r.right() - 8 - tw, r.top() + 8, tw, 17)
                 p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(trr, 7, 7); p.setPen(QColor("#FFFFFF" if over else NAVY)); p.drawText(trr, Qt.AlignCenter, tag)
             sec = max(0, int(L.live_seconds(i, now) or 0)); yb = r.bottom() - 34
             big = "%02d:%02d" % (sec // 3600, sec % 3600 // 60); small = ":%02d" % (sec % 60)
-            col = QColor("#FF9AA5" if over else ("#7DFFB5" if done else ("#FFD27A" if brk else "#FFFFFF")))
+            col = self._col("#FF9AA5" if over else ("#7DFFB5" if done else ("#FFD27A" if brk else "#FFFFFF")))
             p.setFont(_f(21)); fm = p.fontMetrics(); wb = fm.horizontalAdvance(big); p.setFont(_f(12)); ws = p.fontMetrics().horizontalAdvance(small)
             x0 = r.right() - pad - wb - ws if rtl else r.left() + pad
             p.setLayoutDirection(Qt.LeftToRight)                                     # الأرقام دائماً من اليسار لليمين
@@ -1077,21 +1090,21 @@ class DutyShowGrid(DutyGrid):
                      (QRectF(r.left() + pad, y_, w_, 19) if rtl else QRectF(r.right() - pad - w_, y_, w_, 19))
                 p.setPen(Qt.NoPen); p.setBrush(bg); p.drawRoundedRect(cr, 8, 8); p.setPen(fg); p.drawText(cr, Qt.AlignCenter, text)
             if first is not None:
-                chip("⏵ " + T("دخل %s") % first.strftime("%H:%M"), True, QColor("#E6ECFA"), QColor(255, 255, 255, 26))
+                chip("⏵ " + T("دخل %s") % first.strftime("%H:%M"), True, self._col("#E6ECFA"), self._col((255, 255, 255, 26)))
             if i.get("state") == "left" and last is not None:
-                chip(T("غادر %s") % last.strftime("%H:%M"), False, QColor("#FFD27A"), QColor(245, 165, 36, 40))
+                chip(T("غادر %s") % last.strftime("%H:%M"), False, self._col("#FFD27A"), QColor(245, 165, 36, 40))
             elif req:
                 end_at = now + timedelta(seconds=max(0, left))
-                chip("⏹ " + T("ينتهي %s") % end_at.strftime("%H:%M"), False, QColor("#FFE9A8"), QColor(233, 196, 106, 38))
+                chip("⏹ " + T("ينتهي %s") % end_at.strftime("%H:%M"), False, self._col("#FFE9A8"), QColor(233, 196, 106, 38))
             if req and i.get("state") == "in":
                 if left > 0:
-                    lt, lc, lab = "%02d:%02d:%02d" % (left // 3600, left % 3600 // 60, left % 60), QColor("#FFE08A"), T("باقي")
+                    lt, lc, lab = "%02d:%02d:%02d" % (left // 3600, left % 3600 // 60, left % 60), self._col("#FFE08A"), T("باقي")
                 else:
-                    ex = -left; lt, lc, lab = "+%02d:%02d" % (ex // 3600, ex % 3600 // 60), QColor("#7DFFB5"), T("زيادة")
+                    ex = -left; lt, lc, lab = "+%02d:%02d" % (ex // 3600, ex % 3600 // 60), self._col("#7DFFB5"), T("زيادة")
                 p.setFont(_f(9.5)); lw = p.fontMetrics().horizontalAdvance(lab) + 4
                 p.setFont(_f(15)); tw2 = p.fontMetrics().horizontalAdvance(lt)
                 bx = r.left() + pad if rtl else r.right() - pad - tw2 - lw
-                p.setPen(QColor("#9FB0D4")); p.setFont(_f(9.5))
+                p.setPen(self._col("#9FB0D4")); p.setFont(_f(9.5))
                 if rtl:
                     p.drawText(QRectF(bx + tw2 + 2, yb, lw, 22), Qt.AlignLeft | Qt.AlignVCenter, lab)
                 else:
@@ -1100,7 +1113,7 @@ class DutyShowGrid(DutyGrid):
                 p.drawText(QRectF(bx if rtl else bx + lw, yb - 2, tw2 + 2, 24), Qt.AlignLeft | Qt.AlignVCenter, lt)
                 p.setLayoutDirection(Qt.RightToLeft if rtl else Qt.LeftToRight)
             br = QRectF(r.left() + pad, r.bottom() - 9, r.width() - 2 * pad, 3.5)
-            p.setPen(Qt.NoPen); p.setBrush(QColor(255, 255, 255, 22)); p.drawRoundedRect(br, 1.7, 1.7)
+            p.setPen(Qt.NoPen); p.setBrush(self._col((255, 255, 255, 22))); p.drawRoundedRect(br, 1.7, 1.7)
             mp = max(0.0, min(1.0, sec / req)) if req else 0.0; fw = br.width() * mp
             p.setBrush(k_); p.drawRoundedRect(QRectF(br.right() - fw, br.top(), fw, 3.5) if rtl else QRectF(br.left(), br.top(), fw, 3.5), 1.7, 1.7)
             p.restore()
@@ -1190,7 +1203,7 @@ class DutyShow(QFrame):
             b.clicked.connect(lambda _=False, k=key: self.set_view(k, True)); sl.addWidget(b); self.views[key] = b
         h.addStretch()
         # 100.50.1: «كل الأقسام ▾» — قائمة بكل الأقسام بأعدادها، الكبس على قسم بينزل له باللوحة
-        self.b_depts = QPushButton("🏢 " + T("كل الأقسام") + " ▾"); self.b_depts.setObjectName("deptsbtn"); self.b_depts.setCursor(Qt.PointingHandCursor)
+        self.b_depts = QPushButton(T("كل الأقسام") + " ▾"); self.b_depts.setObjectName("deptsbtn"); self.b_depts.setCursor(Qt.PointingHandCursor)
         self.b_depts.clicked.connect(self._depts_menu); h.addWidget(self.b_depts)
         h.addWidget(sw)
         v.addLayout(h); h = QHBoxLayout(); h.setSpacing(6)                       # 100.31.3: شريط الحالات بسطر خاص
@@ -1205,7 +1218,7 @@ class DutyShow(QFrame):
             if kk in ("done", "over"):
                 b.hide()                                                        # «أكملوا» و«إضافي» بلوحة الدوام المباشر (السطر الواحد ما بيتّسع)
         from .dutymodes import DeptStrip                                       # 100.41.0: شريط الأقسام (من الإعدادات، مطفي افتراضياً)
-        self.strip = DeptStrip(); self.strip.picked.connect(self._pick_dept); self.strip.hide(); v.addWidget(self.strip)
+        self.strip = DeptStrip(); self.strip.light = True; self.strip.picked.connect(self._pick_dept); self.strip.hide(); v.addWidget(self.strip)
         self.grid = DutyShowGrid(); self.grid.clicked.connect(self._click); v.addWidget(self.grid, 1)
         self.board = DeptBoard(); self.board.clicked.connect(self._click); v.addWidget(self.board, 1)
         self.board.scroll = True; self.board.light = True                       # 100.50.1: كل الأقسام جنب بعض + تمرير، رمادي فضي
@@ -1225,7 +1238,7 @@ class DutyShow(QFrame):
         self.b_next.clicked.connect(lambda: self.grid.go(1)); self.b_prev.clicked.connect(lambda: self.grid.go(-1)); self.b_pause.clicked.connect(self._pause)
         v.addWidget(self.footw); self._tight = None
         self.grid.page_changed.connect(self._pg); self.setMinimumHeight(220)
-        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل الأقسام ظاهرة — اكبس اسم القسم فوق بينزل عليه")) if (self.view == "dept" and self._dmode() == "classic") else None)
+        self.board.summary.connect(lambda t: self.pg.setText(t + " · " + T("كل الأقسام ظاهرة: اضغط اسم القسم في الأعلى للانتقال إليه")) if (self.view == "dept" and self._dmode() == "classic") else None)
         self.set_view("dept")
 
     # ---------------------------------------------------------- 100.41.0: طرق العرض والخيارات
@@ -1240,7 +1253,7 @@ class DutyShow(QFrame):
         b = self.boards.get(key)
         if b is None:
             from . import dutymodes
-            b = self.boards[key] = dutymodes.MODES[key](); b.hide(); b.flash = self.flash; b.photos = self.photos
+            b = self.boards[key] = dutymodes.MODES[key](); b.hide(); b.flash = self.flash; b.photos = self.photos; b.light = self.board.light
             b.clicked.connect(self._click); b.summary.connect(lambda t, k=key: self._summary(k, t))
             b.cams = self.cams; b.cam_clicked.connect(self.camera_clicked)
             self._v.insertWidget(self._v.indexOf(self.board) + 1, b, 1); self._opts_to(b)
@@ -1530,8 +1543,8 @@ class PhonesCard(Card):
         self.head.addWidget(self.badge)
         self.radar = _Radar(logo); self.radar.setCursor(Qt.PointingHandCursor); self.body.addWidget(self.radar, 1)
         g = QHBoxLayout(); g.setSpacing(6); self.nums = {}
-        for key, text, fg, bg, bgd in (("inside", "داخل الشركة", "#17924F", "#F3FBF6", "#173226"), ("outside", "من الخارج 🔒", "#B8862B", "#FFF8E8", "#3A2F14"),
-                                       ("attempts", "محظورة ⛔", "#D92C40", "#FFF3F4", "#3A1D2A")):
+        for key, text, fg, bg, bgd in (("inside", "داخل الشركة", "#17924F", "#F3FBF6", "#173226"), ("outside", "من الخارج", "#B8862B", "#FFF8E8", "#3A2F14"),
+                                       ("attempts", "محظورة", "#D92C40", "#FFF3F4", "#3A1D2A")):
             f = QFrame(); f.setStyleSheet("QFrame{background:%s;border-radius:11px}QLabel{background:transparent}" % (bgd if _dark() else bg))
             fv = QVBoxLayout(f); fv.setContentsMargins(4, 4, 4, 4); fv.setSpacing(0)
             n = QLabel("0"); n.setAlignment(Qt.AlignCenter); n.setStyleSheet("color:%s;font-size:17px;font-weight:900" % fg)
@@ -1581,7 +1594,7 @@ class PhonesPopup(QFrame):
             nv = QVBoxLayout(); nv.setSpacing(0); nm = QLabel(str(d.get("name") or "")); nm.setStyleSheet("font-weight:900;font-size:13px")
             kd = QLabel(T("مدير") if d["kind"] == "mgr" else T("موظف")); kd.setObjectName("pm"); nv.addWidget(nm); nv.addWidget(kd)
             dev = QLabel(str(d.get("dev") or "—")[:22]); dev.setObjectName("pm"); dev.setFixedWidth(140)
-            loc = QLabel(T("داخل · الشبكة") if d["inside"] else "🔒 " + T("خارج · مشفّر")); loc.setFixedWidth(108); loc.setAlignment(Qt.AlignCenter)
+            loc = QLabel(T("داخل · الشبكة") if d["inside"] else T("خارج · مشفّر")); loc.setFixedWidth(108); loc.setAlignment(Qt.AlignCenter)
             loc.setStyleSheet("border-radius:8px;padding:2px 6px;font-size:11px;font-weight:900;background:%s;color:%s" % (("#E3F8EC", "#17924F") if d["inside"] else ("#FFF1D0", "#A8781F")))
             ago = d.get("ago"); seen = QLabel(T("الآن") if ago is not None and ago < 2 else (T("قبل %d د") % ago if ago is not None and ago < 60 else (T("قبل %d س") % (ago // 60) if ago is not None and ago < 1440 else "—")))
             seen.setObjectName("pm"); seen.setFixedWidth(70)
@@ -1589,13 +1602,13 @@ class PhonesPopup(QFrame):
             st.setStyleSheet("color:%s;font-weight:800;font-size:11px" % ("#22C46E" if d.get("active") else "#9AA3BD"))
             rh.addWidget(av); rh.addLayout(nv, 1); rh.addWidget(dev); rh.addWidget(loc); rh.addWidget(seen); rh.addWidget(st); bv.addWidget(f)
         if not lst:
-            e = QLabel(T("لا جوالات مرتبطة بعد — اربط جوال موظف أو مدير من الأزرار بالأسفل.")); e.setObjectName("pm"); e.setAlignment(Qt.AlignCenter); bv.addWidget(e)
+            e = QLabel(T("لا جوالات مرتبطة بعد: اربط جوال موظف أو مدير من الأزرار بالأسفل.")); e.setObjectName("pm"); e.setAlignment(Qt.AlignCenter); bv.addWidget(e)
         bv.addStretch()
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setWidget(box); sc.setStyleSheet("QScrollArea{background:transparent}")
         box.setStyleSheet("background:transparent"); sc.setFixedHeight(min(360, 52 * max(1, min(len(lst), 7)) + 10)); v.addWidget(sc)
         fb = QHBoxLayout(); fb.setSpacing(8)
         for text, key, sty in (("＋ ربط جوال موظف", "emplink", "background:#13234A;color:#FFE08A"), ("＋ ربط جوال مدير", "mgrlink", "background:#FFF4D6;color:#A8781F"),
-                               ("⛔ جدار الحماية والسجل", "shield", "background:#FFE5E8;color:#D92C40")):
+                               ("جدار الحماية والسجل", "shield", "background:#FFE5E8;color:#D92C40")):
             b = QPushButton(T(text)); b.setObjectName("pbtn"); b.setStyleSheet(sty); b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda _=False, k=key: (self.close(), self.open_section(k))); fb.addWidget(b)
         fb.addStretch(); v.addLayout(fb)
@@ -1671,7 +1684,7 @@ class CoverageCard(Card):
             h.addWidget(l); h.addWidget(bar, 1); h.addWidget(n_); self.list.addLayout(h)
         if not rows:
             e = ElideLabel(T("لا دوام مجدول الآن")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
-        self.warn.setText(("⚠ " + T("نقص في %s: %d مطلوبين") % worst) if worst else "")
+        self.warn.setText((T("نقص في %s: %d مطلوبين") % worst) if worst else "")
 
 
 # ======================================================================= 100.39.0 — بطاقات المستخدم («صانع البطاقات»)
@@ -1831,7 +1844,13 @@ class _AttWeekView(QWidget):
                     name = T("اليوم") if last else days[datetime.strptime(dd, "%Y-%m-%d").weekday()]
                 except ValueError:
                     name = ""
-                p.setPen(QColor(_ink() if last else _muted())); p.setFont(_f(9, last)); p.drawText(QRectF(x - 6, base + 2, bw + 12, 14), Qt.AlignCenter, name)
+                f9 = _f(9, last); p.setFont(f9)
+                if not last and p.fontMetrics().horizontalAdvance(name) > bw + gap - 2:
+                    # 100.52.0: الأعمدة ضيقة — الحرف الأول من اسم اليوم بدل ما تتداخل الأسماء
+                    name = name[:1] if name else name
+                if last and p.fontMetrics().horizontalAdvance(name) > bw + gap + 10:
+                    name = ""
+                p.setPen(QColor(_ink() if last else _muted())); p.drawText(QRectF(x - gap / 2, base + 2, bw + gap, 14), Qt.AlignCenter, name)
         p.end()
 
 
@@ -1840,7 +1859,7 @@ class AttWeekMini(Card):
     open_section = Signal(str)
 
     def __init__(self):
-        super().__init__("نسبة الحضور اليوم والأسبوع", "chart"); self.title.setStyleSheet("font-size:14px")
+        super().__init__("نسبة الحضور", "chart"); self.title.setStyleSheet("font-size:14px")
         self.view = _AttWeekView(); self.body.addWidget(self.view, 1); self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(220)
 
     def fill(self, items, week):
@@ -2208,5 +2227,5 @@ class HomeBody2(QWidget):
         self.devices.fill(feed.get("devices")); self.strip.fill(items, pending, feed.get("backup") or [], can)
         self.phones.fill(feed.get("phones")); self.docs.fill(feed.get("docs")); self.overtime.lv = FP.of(getattr(self.win, "repo", None)); self.overtime.fill(items); self.coverage.fill(items)
         ok = not health
-        self.secline.setText(("🛡 " + T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else ("⚠ " + T(list(health)[0])[:70]))
+        self.secline.setText((T("النظام محمي · قاعدة مشفّرة · حظر تلقائي")) if ok else (T(list(health)[0])[:70]))
         self.secline.setStyleSheet("color:%s;font-size:11px;font-weight:800" % ("#16A34A" if ok else "#D97706"))

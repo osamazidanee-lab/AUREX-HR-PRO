@@ -16,12 +16,12 @@ MONTHS = ("يناير", "فبراير", "مارس", "أبريل", "مايو", "�
 def greeting(h=None):
     h = datetime.now().hour if h is None else h
     if 5 <= h < 12:
-        return "صباح الخير ☀"
+        return "صباح الخير"
     if 12 <= h < 17:
         return "نهارك سعيد"
     if 17 <= h < 22:
-        return "مساء الخير 🌙"
-    return "ليلة هادئة ✦"
+        return "مساء الخير"
+    return "ليلة هادئة"
 
 
 def caps_on():

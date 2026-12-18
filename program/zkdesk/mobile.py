@@ -8,7 +8,7 @@
   5) إلغاء أي جهاز فوراً، وكل عملية كتابة تُسجَّل في سجل التدقيق.
 لا علاقة لهذه الوحدة بالتفعيل/الترخيص إطلاقاً (لا تقرأ ولا تكتب أي شيء منه).
 """
-import copy, gzip, hashlib, hmac, ipaddress, json, os, secrets, socket, ssl, sys, threading, time, unicodedata
+import copy, gzip, hashlib, hmac, ipaddress, json, os, re, secrets, socket, ssl, sys, threading, time, unicodedata
 from datetime import date, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -672,6 +672,8 @@ class State:
         d = self._touch(self.emp_devices, self._save_emp, did, ip, headers.get("X-Rtt"))
         if d is None:
             raise ApiError(410, UNLINKED_MSG)
+        if not _emp_active(self.repo, d.get("emp_id")):   # 100.51.1: موظف موقوف ما بيوصله تعاميم ولا بيانات (كان يُرفض بالبصمة فقط)
+            raise ApiError(403, EMP_OFF_MSG)
         why = device_policy_block(self.repo, d, ip)
         if why:
             self.shield.log("policy", ip, "طلب من جوال %s" % d.get("name", ""), "رُفض", why, by="جدار الجهاز")
@@ -979,6 +981,29 @@ KIND_NEED = {"leaves": (("leaves.approve",), ("leaves",)), "errands": (("leaves.
              "fixes": (("automation",), ()), "swaps": (("automation",), ()), "asks": (("automation",), ())}
 
 
+def _month_q(q):
+    """100.51.1: الشهر من رابط الطلب لازم يكون YYYY-MM (كان «month=bad» يعطي خطأ 500)."""
+    m = str((q or {}).get("month") or "")
+    if not m:
+        return ""
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", m):
+        raise ApiError(400, "صيغة الشهر غير صحيحة (YYYY-MM)")
+    return m
+
+
+EMP_OFF_MSG = "حسابك كموظف موقوف حالياً — راجع الإدارة"
+
+
+def _emp_active(repo, eid):
+    try:
+        r = repo.db.one("SELECT active FROM employees WHERE id=?", (int(eid),))
+    except (TypeError, ValueError):
+        return False
+    except Exception:
+        return True                                    # تعذّر القراءة: لا نقفل الجوال بسبب خلل مؤقت بالقاعدة
+    return bool(r) and bool(int(r.get("active") or 0))
+
+
 def dev_account(repo, dev):
     """حساب البرنامج المرتبط بالجوال (قاموس) أو None لجوال بلا حساب. حساب موقوف/محذوف = 403."""
     u = (dev or {}).get("account") or ""
@@ -990,6 +1015,7 @@ def dev_account(repo, dev):
         raise ApiError(503, "تعذّر التحقق من الحساب المرتبط بهذا الجوال — جرّب بعد شوي")
     if not r or not int(r.get("active") or 0):
         raise ApiError(403, ACCOUNT_OFF_MSG)
+    _account_gate(r)                                   # 100.51.1: الحساب المقفل أو خارج ساعات الدخول مرفوض بكل طلب (مش بس عند الربط)
     return dict(r)
 
 
@@ -1902,9 +1928,7 @@ def do_phone_request(repo, eid, what, data):
 def emp_month(repo, eid, month=None):
     """ملخص حضور الموظف لشهر + حالة كل يوم لتقويم التطبيق."""
     month = month or date.today().strftime("%Y-%m")
-    try:
-        datetime.strptime(month, "%Y-%m")
-    except (ValueError, TypeError):
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", str(month)):       # 100.51.1: «2026-1» كان يُقبل
         raise ApiError(400, "شهر غير صالح")
     res = A.month_all(repo, month, eid)
     if not res:
@@ -2356,7 +2380,8 @@ def _handle(st, method, raw_path, body, headers, ip):
         return J(st.emp_pair_qr(str(data.get("token", "")), str(data.get("dev", "")), str(data.get("cert", "")), ip, str(data.get("vcode", ""))))
     if method == "POST" and path == API + "/checkin":
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
-        return J(do_checkin(st.repo, info["emp_id"], data))
+        with st.lock:                                          # 100.51.1: ضغطتان متزامنتان ما بتسجّلا بصمتين
+            return J(do_checkin(st.repo, info["emp_id"], data))
     if method == "POST" and path in (API + "/checkin/break/start", API + "/checkin/break/end"):
         did, info = st.verify_emp(method, raw_path, headers, body, ip)
         with st.lock:
@@ -2497,7 +2522,7 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
     if method == "GET" and path == API + "/analytics":                      # 100.22.0: التحليلات التنبؤية
         dev_need(dev, "reports")
         from . import analytics
-        a = analytics.build(repo, q.get("month") or None)
+        a = analytics.build(repo, _month_q(q) or None)
         if not money:
             a["ot_cost"] = None; a["forecast"] = {k: (v if k in ("end_hours", "trend_pct") else None) for k, v in a["forecast"].items()}
             for r in a["top_late"]:
@@ -2564,7 +2589,7 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         except ValueError:
             raise ApiError(400, "رقم غير صالح")
         dev_need(dev, "employees")
-        c = summary.employee_card(repo, eid, q.get("month") or date.today().strftime("%Y-%m"))
+        c = summary.employee_card(repo, eid, _month_q(q) or date.today().strftime("%Y-%m"))
         if not c:
             raise ApiError(404, "غير موجود")
         c = dict(c); c["money"] = money
@@ -2580,14 +2605,14 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         return J(c)
     if method == "GET" and path == API + "/reports/monthly":
         dev_need(dev, "reports")
-        r = report_data(repo, q.get("month") or date.today().strftime("%Y-%m")); r["money"] = money
+        r = report_data(repo, _month_q(q) or date.today().strftime("%Y-%m")); r["money"] = money
         if not money:
             r["payroll"] = []; r["total_net"] = 0
         return J(r)
     if path.startswith(API + "/errands") or path.startswith(API + "/requests"):
         dev_need(dev, "requests")
     if method == "GET" and path == API + "/errands":
-        return J(errands.board(repo))
+        return J(errands.board(repo) if kind_ok(acct, "errands") else [])
     if method == "POST" and path.startswith(API + "/errands/"):
         try:
             rid = int(path.rsplit("/", 1)[1])
@@ -2605,7 +2630,7 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         repo.audit("mobile", "%s مشوار #%d من جوال %s" % ("موافقة على" if act == "approve" else "رفض", rid, dev["name"]))
         return J({"ok": True})
     if method == "GET" and path == API + "/requests":
-        return J(requests_data(repo))
+        return J(requests_data(repo) if kind_ok(acct, "leaves") else [])
     if method == "POST" and path.startswith(API + "/requests/"):
         try:
             lid = int(path.rsplit("/", 1)[1])
@@ -2614,6 +2639,8 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         act = data.get("action")
         if act not in ("approve", "reject"):
             raise ApiError(400, "إجراء غير معروف")
+        if not kind_ok(acct, "leaves"):                        # 100.51.1: نفس قيد /inbox/leaves (كان هذا المسار القديم يتخطاه)
+            raise ApiError(403, "حسابك ما عنده صلاحية اعتماد طلب إجازة")
         l = next((x for x in repo.leaves() if x["id"] == lid), None)
         if not l or l["status"] != "pending":
             return J({"ok": True, "already": True})               # idempotent: مُعالج سابقاً

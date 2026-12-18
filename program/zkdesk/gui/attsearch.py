@@ -3,9 +3,9 @@ from datetime import date
 from PySide6.QtCore import QDate, QSize, QTimer, Qt
 from PySide6.QtWidgets import QButtonGroup, QDateEdit, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QSpinBox, QWidget
 from .. import attreport, hrx
-from ..i18n import T
+from ..i18n import T, th
 from . import theme
-from .pages import STATUS_COL, Loading, Page, export_pdf, export_xlsx, fill, icon_btn, make_table, print_table, run_bg, say
+from .pages import STATUS_COL, Loading, Page, export_pdf, export_xlsx, fill, icon_btn, make_table, print_table, run_bg, say, two_line
 
 SCOPES = (("one", "موظف واحد", "emp"), ("group", "مجموعة", "list"), ("all", "كل الموظفين", "dept"))
 KINDS = (("summary", "ملخص", "chart"), ("detail", "يوم بيوم", "cal"), ("matrix", "مصفوفة الساعات", "shift"), ("log", "سجل البصمات", "finger"))
@@ -23,7 +23,7 @@ class AttendanceSearchPage(Page):
         self._timer = QTimer(self); self._timer.setSingleShot(True); self._timer.setInterval(250); self._timer.timeout.connect(self.reload)
 
         top = QHBoxLayout()
-        self.search = QLineEdit(); self.search.setPlaceholderText(T("🔍 اكتب اسم الموظف أو رقمه ...")); self.search.setClearButtonEnabled(True)
+        self.search = QLineEdit(); self.search.setPlaceholderText(T("اكتب اسم الموظف أو رقمه ...")); self.search.setClearButtonEnabled(True)
         self._stimer = None; self.search.textChanged.connect(lambda t: self._searched_later(t)); top.addWidget(self.search, 1)
         today = date.today()
         self.d1, self.d2 = QDateEdit(QDate(today.year, today.month, 1)), QDateEdit(QDate(today.year, today.month, today.day))
@@ -244,8 +244,8 @@ class AttendanceSearchPage(Page):
         self.data = res
         for c, k in zip(self.c, ("present", "absent", "late_days", "hours", "ot")):
             c.big.setText("%g" % round(res["totals"][k], 1))
-        self.t.setRowCount(0); self.t.setColumnCount(len(res["headers"])); self.t.setHorizontalHeaderLabels([T(h) for h in res["headers"]])
-        self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents if len(res["headers"]) > 11 else QHeaderView.Stretch)
+        self.t.setRowCount(0); self.t.setColumnCount(len(res["headers"])); self.t.setHorizontalHeaderLabels([th(h) for h in res["headers"]])
+        self.t.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents); self.t.horizontalHeader().setStretchLastSection(True)   # العناوين كاملة دائماً
         if kind == "log" and res.get("colors") and res.get("legend"):
             cl = res["colors"]                                   # لون لكل جهاز بصمة
         else:
@@ -254,7 +254,7 @@ class AttendanceSearchPage(Page):
         rows = res["rows"]
         if kind == "summary" and rows:
             # عمود «الالتزام» (تصميم 10.11.0): نسبة الحضور من أيام الدوام ناقص أثر التأخير، كشريط ملوّن
-            heads = list(res["headers"]) + ["الالتزام"]; self.t.setColumnCount(len(heads)); self.t.setHorizontalHeaderLabels([T(h) for h in heads])
+            heads = list(res["headers"]) + ["الالتزام"]; self.t.setColumnCount(len(heads)); self.t.setHorizontalHeaderLabels([two_line(th(h)) for h in heads])
             out = []
             for r in rows:
                 pres, absn, latd = float(r[2] or 0), float(r[3] or 0), float(r[4] or 0)
@@ -279,9 +279,9 @@ class AttendanceSearchPage(Page):
             self.legend.setText(" &nbsp; ".join("<span style='color:%s'>■</span> %s" % (c, T(n)) for c, n in (("#16a34a", "أخضر: بصمة يدوية كاملة"), ("#ca8a04", "أصفر: خروج يدوي"), ("#dc2626", "أحمر: بصمة يدوية وحيدة"))))
         else:
             self.legend.setText("")
-        note = "%d موظف — %d سطر" % (res["count"], len(res["rows"]))
+        note = "%d موظف، %d سطر" % (res["count"], len(res["rows"]))
         if res["truncated"]:
-            note += " — عُرض آخر %d بصمة فقط، قصّر المدى" % attreport.LOG_LIMIT
+            note += " عُرض آخر %d بصمة فقط، قصّر المدى" % attreport.LOG_LIMIT
         self.info.setText(T(note))
 
     def _open_emp(self, row, _col=0):
@@ -300,7 +300,7 @@ class AttendanceSearchPage(Page):
         if not self.data or not self.data["rows"]:
             say(self, "لا توجد بيانات. اختر موظفاً أو مجموعة ومدى التاريخ.", True); return None
         a, b = self.range()
-        title = "%s — من %s إلى %s" % (dict((k, t) for k, t, _ in KINDS)[self.kind], a.isoformat(), b.isoformat())
+        title = "%s، من %s إلى %s" % (dict((k, t) for k, t, _ in KINDS)[self.kind], a.isoformat(), b.isoformat())
         if self.data["count"] == 1:
             e = next((e for e in self.emps if e["id"] == (self.ids() or [None])[0]), None)
             if e:

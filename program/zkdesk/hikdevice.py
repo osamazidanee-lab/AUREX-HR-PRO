@@ -39,7 +39,7 @@ class _Session:
 
     def __init__(self, dev):
         if requests is None:
-            raise RuntimeError("مكتبة requests غير مثبتة — أضفها من requirements.txt")
+            raise RuntimeError("مكتبة requests غير مثبتة: أضفها من requirements.txt")
         self.dev = dev
         self.base = _base(dev)
         self.s = requests.Session()
@@ -165,7 +165,7 @@ def pull_users(repo, dev, overwrite=False, max_emp=0, factory=None):
     from . import zkdevice
     c = _conn(dev, factory)
     users = [_HikUser(u) for u in _search_users(c)]
-    new, upd, sk = zkdevice.upsert_users(repo, users, overwrite, max_emp)
+    new, upd, sk = zkdevice.upsert_users(repo, users, overwrite, max_emp, dev.get("name_lang") or "auto")   # 100.51.1: لغة الاسم من إعداد الجهاز متل ZKTeco
     return {"total": len(users), "new": new, "updated": upd, "skipped": sk}
 
 
@@ -248,7 +248,8 @@ def collect(repo, dev, max_emp=0, factory=None):
         start = min(max(start, end - timedelta(days=60)), end - timedelta(days=1))
     except ValueError:
         start = end - timedelta(days=7)
-    fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M:%S") + "+00:00"
+    # 100.51.1: الوقت المحلي مع فرق التوقيت الحقيقي للجهاز (مش «+00:00» — كان يزيح نافذة البحث بفرق التوقيت)
+    fmt = lambda d: (d if d.tzinfo else d.astimezone()).isoformat(timespec="seconds")
     atts = [_HikPunch(e) for e in _search_events(c, fmt(start), fmt(end))]
     rows = [(a.user_id, a.timestamp.strftime("%Y-%m-%d %H:%M:%S"), a.status, a.punch)
             for a in atts if a.user_id and a.timestamp]
@@ -256,7 +257,9 @@ def collect(repo, dev, max_emp=0, factory=None):
         pr = zkdevice.store_punches(repo, dev, rows)
     users = [_HikUser(u) for u in _search_users(c)]
     with zkdevice.STORE_LOCK:
-        nu, uu, sk = zkdevice.upsert_users(repo, users, False, max_emp)
+        nu, uu, sk = zkdevice.upsert_users(repo, users, False, max_emp, dev.get("name_lang") or "auto")
+        made, sk2 = zkdevice.ensure_from_punches(repo, rows, max_emp)   # 100.51.1: بصمة لرقم مش بقائمة الجهاز = موظف جديد (متل ZKTeco)
+        nu += made; sk += sk2
     try:
         info = _json(c.get("/ISAPI/System/deviceInfo?format=json")).get("DeviceInfo", {})
         serial = info.get("serialNumber", "")
@@ -271,7 +274,7 @@ def collect(repo, dev, max_emp=0, factory=None):
 
 def set_time(dev, factory=None):
     c = _conn(dev, factory)
-    body = {"Time": {"timeMode": "manual", "localTime": datetime.now().strftime("%Y-%m-%dT%H:%M:%S") + "+00:00"}}
+    body = {"Time": {"timeMode": "manual", "localTime": datetime.now().astimezone().isoformat(timespec="seconds")}}   # 100.51.1: كان «+00:00» فالجهاز يقدّم ساعته بفرق التوقيت (+2/+3) بكل مزامنة
     c.put("/ISAPI/System/time?format=json", body)
 
 
@@ -298,11 +301,11 @@ def _text(resp):
 def _err(ex):
     code = getattr(getattr(ex, "response", None), "status_code", None)
     if code == 401:
-        return "اسم المستخدم أو كلمة مرور ISAPI غلط — صحّحهم من «تعديل الجهاز»."
+        return "اسم المستخدم أو كلمة مرور ISAPI غلط، صحّحهم من «تعديل الجهاز»."
     if code in (403, 404, 501) or "notSupport" in str(ex):
-        return "الموديل هاد ما بيدعم هالعملية من البرنامج — اعملها من لوحة الجهاز."
+        return "هذا الطراز لا يدعم هذه العملية من البرنامج، نفّذها من لوحة الجهاز."
     if "timed out" in str(ex).lower() or "timeout" in str(ex).lower():
-        return "ما وصل شي من الجهاز خلال المهلة — تأكد إن الموظف وقف عند الجهاز."
+        return "ما وصل شي من الجهاز خلال المهلة، تأكد إن الموظف وقف عند الجهاز."
     return str(ex) or "خطأ غير معروف"
 
 
@@ -374,7 +377,7 @@ def _enroll_face(c, code, wait, sleep=None):
             break
         sleep(1)
     if not url:
-        return {"ok": False, "msg": "ما انلقط وجه خلال المهلة — خلّي الموظف يوقف قدّام الكاميرا بإضاءة منيحة."}
+        return {"ok": False, "msg": "لم يُلتقط وجه خلال المهلة. اطلب من الموظف الوقوف أمام الكاميرا بإضاءة جيدة."}
     j = _json(c.post("/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json",
                      {"faceLibType": "blackFD", "FDID": "1", "FPID": code, "faceURL": url}))
     st = j.get("statusCode")

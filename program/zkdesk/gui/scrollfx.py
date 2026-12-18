@@ -3,20 +3,21 @@
 الشريط نفسه ستايل عام (SCROLL_QSS) يُضاف لستايل البرنامج بالوضعين. الزر والعلامة يُركَّبان تلقائياً على كل
 QScrollArea (صفحات ونوافذ بمحتوى طويل) عبر مُرشّح أحداث على مستوى التطبيق — ولا يُركَّبان على الجداول والقوائم.
 """
-from PySide6.QtCore import QEvent, QObject, Qt, QTimer
+from PySide6.QtCore import QEasingCurve, QEvent, QObject, QPropertyAnimation, Qt, QTimer
 from PySide6.QtWidgets import QLabel, QPushButton, QScrollArea
 
 from ..i18n import T
 
 SCROLL_QSS = """
-QScrollBar:vertical { background: rgba(148,163,184,.16); width: 12px; margin: 2px; border-radius: 6px; }
-QScrollBar::handle:vertical { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #E9C46A, stop:1 #B8901F);
-    border-radius: 5px; min-height: 36px; border: 1px solid rgba(138,106,30,.45); }
-QScrollBar::handle:vertical:hover { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #F3D98B, stop:1 #C99A2E); }
-QScrollBar:horizontal { background: rgba(148,163,184,.16); height: 12px; margin: 2px; border-radius: 6px; }
-QScrollBar::handle:horizontal { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #E9C46A, stop:1 #B8901F);
-    border-radius: 5px; min-width: 36px; border: 1px solid rgba(138,106,30,.45); }
-QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
+QScrollBar:vertical { background: rgba(148,163,184,.18); width: 12px; margin: 2px 1px; border: none; border-radius: 6px; }
+QScrollBar::handle:vertical { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #D9B14F, stop:1 #B8901F);
+    border: 1px solid #9A7414; border-radius: 5px; min-height: 48px; margin: 1px; }
+QScrollBar::handle:vertical:hover, QScrollBar::handle:vertical:pressed { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #F0CF73, stop:1 #9A7414); margin: 0; border-radius: 6px; }
+QScrollBar:horizontal { background: rgba(148,163,184,.18); height: 12px; margin: 1px 2px; border: none; border-radius: 6px; }
+QScrollBar::handle:horizontal { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #D9B14F, stop:1 #B8901F);
+    border: 1px solid #9A7414; border-radius: 5px; min-width: 48px; margin: 1px; }
+QScrollBar::handle:horizontal:hover, QScrollBar::handle:horizontal:pressed { background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #F0CF73, stop:1 #9A7414); margin: 0; border-radius: 6px; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; border: none; background: none; }
 QScrollBar::add-page, QScrollBar::sub-page { background: transparent; }
 QPushButton#totop { background: #0B1430; color: #F3D98B; border: 1px solid #B8901F; border-radius: 13px; padding: 6px 14px; font-weight: 900; }
 QPushButton#totop:hover { background: #1A2A66; }
@@ -39,11 +40,35 @@ class _Fx(QObject):
         self._more_t = QTimer(self); self._more_t.setSingleShot(True); self._more_t.setInterval(4000); self._more_t.timeout.connect(self._more_off)
         sb = area.verticalScrollBar(); sb.valueChanged.connect(self.sync); sb.rangeChanged.connect(lambda *_: self.sync())
         area.installEventFilter(self); QTimer.singleShot(0, self.sync)
+        # 100.52.0: تمرير ناعم بعجلة الماوس (خطوة أكبر ومتحركة) — لوحة اللمس بتضل على طبيعتها
+        self._anim = QPropertyAnimation(sb, b"value", self); self._anim.setDuration(220); self._anim.setEasingCurve(QEasingCurve.OutCubic)
+        area.viewport().installEventFilter(self)
 
     def eventFilter(self, o, e):
-        if e.type() in (QEvent.Resize, QEvent.Show, QEvent.LayoutDirectionChange):
+        t = e.type()
+        if t == QEvent.Wheel and o is not self.area:
+            return self._wheel(e)
+        if t in (QEvent.Resize, QEvent.Show, QEvent.LayoutDirectionChange):
             self.sync()
         return False
+
+    def _wheel(self, e):
+        try:
+            if e.modifiers() & (Qt.ControlModifier | Qt.ShiftModifier | Qt.AltModifier) or not e.pixelDelta().isNull():
+                return False
+            dy = e.angleDelta().y()
+            sb = self.area.verticalScrollBar()
+            if not dy or sb.maximum() <= 0:
+                return False
+            step = max(80, int(self.area.viewport().height() * 0.22))
+            base = self._anim.endValue() if self._anim.state() == QPropertyAnimation.Running else sb.value()
+            target = max(sb.minimum(), min(sb.maximum(), int(base - dy / 120.0 * step)))
+            if target == sb.value():
+                return False
+            self._anim.stop(); self._anim.setStartValue(sb.value()); self._anim.setEndValue(target); self._anim.start()
+            e.accept(); return True
+        except RuntimeError:
+            return False
 
     def sync(self, *_):
         a = self.area

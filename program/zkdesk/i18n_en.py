@@ -518,8 +518,8 @@ Hikvision (عبر ISAPI — بصمة/وجه/بطاقة)|Hikvision (via ISAPI —
 كلمة مرور|Password
 بطاقة|Card
 وجه|Face
-— بلا تناوب (وردية ثابتة) —|— No rotation (fixed shift) —
-— بلا قسم —|— No department —
+بلا تناوب (وردية ثابتة)|No rotation (fixed shift)
+بلا قسم|No department
 — الوردية الافتراضية —|— Default shift —
 موظف نشط|Active employee
 شهري ثابت|Fixed monthly
@@ -1123,7 +1123,7 @@ _P4 = """
 لا توجد طلبات استرجاع الآن|No recovery requests now
 كود استرجاع للمحدد|Recovery code for selected
 طلب استرجاع كلمة السر|Password recovery request
-افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود.|Open «Users & permissions» ← «Password recovery requests» to issue the code.
+افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود.|Open «Users & permissions» → «Password recovery requests» to issue the code.
 لا يوجد كود استرجاع صالح لهذا المستخدم — اطلب كوداً جديداً من مدير النظام|No valid recovery code for this user — ask the system admin for a new one
 محاولات كثيرة خاطئة — أُلغي الكود. اطلب كوداً جديداً من مدير النظام|Too many wrong attempts — the code was cancelled. Ask the system admin for a new one
 الكود غير صحيح (المحاولة # من #)|Wrong code (attempt # of #)
@@ -1400,7 +1400,7 @@ _P4 = """
 بوابات|Gates
 مرة فتح اليوم|Openings today
 شخص مختلف|Different people
-لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط».|No device is currently set as «Door only». To add a gate: open «Fingerprint devices» ← add/edit a device ← choose the purpose «Door only».
+لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط».|No device is currently set as «Door only». To add a gate: open «Fingerprint devices» → add/edit a device → choose the purpose «Door only».
 مدى بالتواريخ|Date range
 كل الموظفين (ملخص)|All employees (summary)
 # يوم حضور|# attendance days
@@ -1485,7 +1485,7 @@ _P4 = """
 صفحة الويب (بلا تطبيق) — على نفس شبكة الواي فاي|Web page (no app) — on the same Wi-Fi network
 📊 لوحة المدير على الجوال — حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً. الدخول بحساب مستخدم البرنامج (مدير أو صلاحية التقارير).|📊 Manager dashboard on the phone — today's attendance, late employees, absence, departments and device status live. Sign in with a program user account (admin or reports permission).
 QR لوحة المدير|Manager dashboard QR
-أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.|First time: the employee enters his number and personal PIN (from his card ← «Attendance phone»). The «connection is not private» warning is expected because the server certificate is self-signed.
+أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.|First time: the employee enters his number and personal PIN (from his card → «Attendance phone»). The «connection is not private» warning is expected because the server certificate is self-signed.
 تطبيق الحضور (APK)|Attendance app (APK)
 QR داخلي|Internal QR
 QR خارجي|External QR
@@ -2462,7 +2462,7 @@ _P320 = """
 التوقيع الإلكتروني|E-signature
 اسأل AUREX|Ask AUREX
 التحليلات التنبؤية|Predictive analytics
-الجدول الذكي|Smart roster
+الجدول الذكي|Automatic shift roster
 الفروع المستقلة|Independent branches
 جدار الحماية|Firewall
 حماية السيرفر وتشغيله|Server protection & startup
@@ -2482,7 +2482,7 @@ _P321 = """
 آخر مزامنة|Last sync
 سيريال|Serial
 الاجتماعية والتعليم|Social & education
-الأقدم ←|Older ←
+الأقدم ←|Older →
 → الأحدث|→ Newer
 🔐 فحص سلامة السجل|🔐 Check log integrity
 اختيار الموظفين|Select employees
@@ -2491,7 +2491,7 @@ _P321 = """
 حذف المجموعة|Delete group
 حفظ كمجموعة|Save as group
 كشف الدوام|Attendance sheet
-— مجموعاتي المحفوظة —|— My saved groups —
+مجموعاتي المحفوظة|My saved groups
 ما في محتوى للحفظ|Nothing to save
 الجهاز هذا ما بيدعم هاي الطريقة.|This device doesn't support this method.
 رقم الكارت أرقام فقط.|The card number must be digits only.
@@ -2561,7 +2561,7 @@ _P330 = """
 المستخدمون|Users
 الغرض|Purpose
 آخر سحب|Last pull
-— (اسحب أو اقرأ)|— (pull or read)
+غير معروف (اسحب أو اقرأ)|Unknown (pull or read)
 لم يتم بعد|Not yet
 البصمة على الجهاز|Fingerprint on device
 مش موجود على الجهاز|Not on the device
@@ -2692,8 +2692,8 @@ _P340 = """
 بتستنى يومها|Waiting for its date
  /س| /h
 إقفال رواتب الشهر|Close the month's payroll
-مراجعة ← اعتماد ← دفع ← إقفال|Review ← Approve ← Pay ← Close
-مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الكشف بيضل زي ما انقفل، وأي تعديل على الشهر بيحتاج «فتح» بصلاحية|Review ← Approve ← Pay ← Close — after closing the sheet stays as closed; changes need "reopen" with permission
+مراجعة ← اعتماد ← دفع ← إقفال|Review → Approve → Pay → Close
+مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الكشف بيضل زي ما انقفل، وأي تعديل على الشهر بيحتاج «فتح» بصلاحية|Review → Approve → Pay → Close — after closing the sheet stays as closed; changes need "reopen" with permission
 مراجعة البيانات|Review data
 الاعتماد|Approval
 الدفع|Payment
@@ -2750,7 +2750,7 @@ _P340 = """
 آخر شهر مكتمل|Last full month
 🏢 حسب القسم (آخر شهر مكتمل)|🏢 By department (last full month)
 ما في كلمة سر للنسخ — اضبطها من النسخ الاحتياطي|No backup password — set it in Backup
-مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الشهر بيتعلّم «مقفل» وبتنحفظ نسخة من أرقامه، والرجوع بيحتاج صلاحية|Review ← Approve ← Pay ← Close — closing marks the month "closed" and saves a copy of its figures; going back needs permission
+مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الشهر بيتعلّم «مقفل» وبتنحفظ نسخة من أرقامه، والرجوع بيحتاج صلاحية|Review → Approve → Pay → Close — closing marks the month "closed" and saves a copy of its figures; going back needs permission
 راتب «%s» تغيّر %d%% عن الشهر الماضي|Salary of "%s" changed %d%% from last month
 ملء العرض|Fit width
 السابقة|Previous
@@ -3142,7 +3142,7 @@ _P390 = """
 افتراضي للجميع|Default for all
 طريقة العرض|View mode
 تقليب الصفحات|Page rotation
-→ قبل|← Earlier
+→ قبل|→ Earlier
 بعد ←|Later →
 إظهار البطاقة|Show card
 تعديل البطاقة|Edit card
@@ -3205,6 +3205,7 @@ _P390 = """
 الفروع، البورتات، الحماية|Branches, ports, protection
 فتح تخصيص الواجهة|Open interface customization
 حالة النظام بنظرة وحدة، وأهم الإعدادات بمكان واحد|System status at a glance, and the key settings in one place
+حالة البرنامج وأهم الإعدادات العامة|Program status and key general settings
 تصدير الإعدادات|Export settings
 استعادة الافتراضي|Restore default
 العربية|Arabic
@@ -3569,7 +3570,7 @@ RDP · SMB · SQL مغلقة|RDP · SMB · SQL closed
 ✂ فصل|✂ Unlink
 🌐  ① الاتصال والبورتات|🌐  ① Connection and ports
 🔗  ② الربط والجوالات|🔗  ② Linking and phones
-— أي حساب (يكتبه المدير على الجوال) —|— Any account (the manager types it on the phone) —
+أي حساب (يكتبه المدير على الجوال)|Any account (the manager types it on the phone)
 الصلاحيات تُختار أدناه|Permissions are chosen below
 مدير عام · كل الصلاحيات|General manager · all permissions
 صلاحيات محددة|Specific permissions
@@ -3765,7 +3766,7 @@ QR + كود|QR + code
 الأكثر تأخيراً|Most late
 موظفون بخطر الاستقالة|Employees at risk of resigning
 مؤشرات: ارتفاع الغياب والتأخير عن عادته، إنذارات، توقف الإضافي، أقدمية قصيرة|Signals: rising absence and lateness compared with their usual, warnings, overtime stopping, short tenure
-الجدول الذكي للورديات|Smart shift roster
+الجدول الذكي للورديات|Automatic shift roster
 توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة|Automatic planning of a full week that respects the minimum per shift, leave, rest between shifts and fairness
 اعتماد الجدول|Approve roster
 الحد الأدنى من الموظفين لكل وردية|Minimum staff per shift
@@ -4344,7 +4345,7 @@ _P391_USERS = """
 هالحساب انحذف من جهاز تاني.|This account was deleted from another computer.
 تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.|Conflict with a change made from another computer at the same moment — try again.
 هذا حسابك: بتقدر تغيّر اسمك وكلمة سرك بس. الصلاحيات والقيود بيغيّرها مدير النظام.|This is your own account: you can change only your name and password. Permissions and restrictions are changed by the system administrator.
-حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.|Your account was disabled or deleted by the system administrator, so the program is locked. Contact the system administrator.
+أوقف مدير النظام حسابك أو حذفه، فأُقفل البرنامج. راجع مدير النظام.|Your account was disabled or deleted by the system administrator, so the program was locked. Contact the system administrator.
 كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.|Your account password was changed from another computer — sign in with the new password to continue.
 صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)|Your permissions were updated by the system administrator (new sections appear in the menu after signing in again)
 الحساب|Account
@@ -4360,7 +4361,7 @@ _P391_NET = """
 جاري اعتماد الجدول وحفظه… لحظات|Approving and saving the roster… one moment
 ما زبط حفظ الجدول: %s|Couldn't save the roster: %s
 الجهاز ما بيرد على %s:%s (فحص سريع %d ثواني) — تأكد إنه شغّال وموصول بالشبكة|The device isn't answering at %s:%s (quick %d-second check) — make sure it's on and connected to the network
-متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s|Paused after %d failed attempts in a row — next try at %s
+متوقف مؤقتاً بعد %d محاولات فاشلة متتالية، والمحاولة التالية الساعة %s|Paused after %d failed attempts in a row, next try at %s
 """
 for _l in _P391_NET.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
@@ -4822,7 +4823,7 @@ _P41_AUDIT = """
 تراجع|Undo
 اختر بصمة من «سجل البصمات» أولاً.|Select a punch in “Punch log” first.
 هاد التعديل ما بيدعم التراجع أو انعمل تراجع عنه من قبل.|This change can't be undone or was already undone.
-البصمة غير موجودة (ربما انحذفت من جهاز آخر).|The punch no longer exists (maybe deleted from another computer).
+البصمة غير موجودة (ربما حُذفت من جهاز آخر).|The punch no longer exists (maybe deleted from another computer).
 اكتب سبب التعديل — إجباري|Write the reason for the change — required
 اكتب سبب الحذف — إجباري|Write the reason for deleting — required
 تعذّر الفحص: %s|Couldn't check: %s
@@ -4834,11 +4835,11 @@ _P41_AUDIT = """
 ما في تغيير|Nothing changed
 البصمة غير موجودة|The punch doesn't exist
 البصمة موجودة أصلاً|The punch already exists
-البصمة ما عادت موجودة|The punch no longer exists
-الوردية ما عادت موجودة|The shift no longer exists
-السلفة ما عادت موجودة|The loan no longer exists
-الإجازة ما عادت موجودة|The leave no longer exists
-السطر ما عاد موجود|The row no longer exists
+البصمة لم تعد موجودة|The punch no longer exists
+الوردية لم تعد موجودة|The shift no longer exists
+السلفة لم تعد موجودة|The loan no longer exists
+الإجازة لم تعد موجودة|The leave no longer exists
+السطر لم يعد موجوداً|The row no longer exists
 السطر غير موجود|Row not found
 الموظف غير موجود|Employee not found
 بصمة|Punch
@@ -5046,9 +5047,9 @@ _P10041_SEC = """
 البصمة لموظف خارج أقسامك|This punch belongs to an employee outside your departments
 ليس لديك صلاحية لهذه الأداة.|You do not have permission for this tool.
 نشر اللوحات المقفلة لمدير النظام بس.|Only the system administrator can publish locked dashboards.
-مرساة السجل محذوفة — ممكن آخر الأسطر انحذفت|The log anchor is missing — the latest rows may have been deleted
+مرساة السجل محذوفة، وقد تكون آخر الأسطر حُذفت|The log anchor is missing, the latest rows may have been deleted
 مرساة السجل متلاعب فيها|The log anchor was tampered with
-آخر الأسطر انحذفت أو انعدّلت|The latest rows were deleted or changed
+آخر الأسطر حُذفت أو عُدّلت|The latest rows were deleted or changed
 سطر محذوف قبله|A row before it was deleted
 تعديل أو تزوير|Modified or forged
 تحذير:|Warning:
@@ -5318,3 +5319,234 @@ for _l in _P10051_PERF.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.51.1: عناوين جداول كانت تضل بالعربي بالوضع الإنجليزي (فحص شامل لعناوين كل الجداول)
+_P10051_HDR = """
+القيمة الجديدة|New value
+القيمة القبلية|Old value
+الموضوع|Subject
+مع|With
+"""
+for _l in _P10051_HDR.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.51.1: رسائل الفحص الشامل
+_P10051_AUDIT = """
+البيانات المشفّرة تالفة|The encrypted data is damaged
+%s: قيمة سالبة بعمود الراتب تم تجاهلها|%s: negative value in the salary column was ignored
+%s: ما عندك صلاحية إضافة موظفين|%s: you don't have permission to add employees
+اختر الموظف أولاً|Choose the employee first
+تغيّر الموظف — راجع أرقام المخالصة قبل الطباعة.|The employee changed — review the settlement figures before printing.
+تغيّر الموظف — راجع أرقام المخالصة قبل الاعتماد.|The employee changed — review the settlement figures before approving.
+تاريخ نهاية العقد قبل تاريخ بدايته|The contract end date is before its start date
+اكتب اسم الموظف|Enter the employee's name
+ما بينفع تحذف الوردية «%s» لأنها مستعملة عند: %s.|Can't delete the shift «%s» because it is used by: %s.
+انقلهم لوردية تانية أولاً.|Move them to another shift first.
+حذف الوردية «%s»؟|Delete the shift «%s»?
+%d موظف (%s%s)|%d employees (%s%s)
+نظام التناوب: %s|Rotation: %s
+ و | and 
+هذا الطلب خارج أقسامك|This request is outside your departments
+تعذّر الإرسال: %s|Could not send: %s
+غياب (لم يبصم)|Absent (no punch)
+داخل الآن|In now
+يوم راحة: بصمة واحدة|Rest day: single punch
+عطلة رسمية: بصمة واحدة|Public holiday: single punch
+مدير النظام: يطّلع على كل الأقسام ويملك كل الصلاحيات.|System admin: sees every section and can do everything.
+<b>طريقة الاحتساب:</b> الحضور 50 نقطة (البصمة الناقصة بنصف يوم)، الوصول في الوقت 30 نقطة (كل ساعة تأخير في الشهر تُنقص نقطة حتى 10)، والانصراف دون خروج مبكر 20 نقطة. لا تُحتسب العطل والراحة والإجازات المعتمدة. ويجب أن يكون موظف الشهر قد عمل نصف أيام الدوام على الأقل.|<b>How it is scored:</b> attendance 50 points (a missing punch counts as half a day), arriving on time 30 points (each hour late in the month takes off one point, up to 10), and leaving without early exit 20 points. Holidays, rest days and approved leave are not counted. The employee of the month must have worked at least half of the working days.
+الأعلى|Max
+الفرع|Branch
+المتوسط|Average
+انقطاع|Loss
+زمن الوصول|Latency
+البرنامج / الخدمة|Program / service
+الشرح|Description
+المستلمون|Recipients
+شريط أداء الجهاز|System performance bar
+الذاكرة والمعالج وسرعة البرنامج والشبكة بأعلى الرئيسية|Memory, CPU, program speed and network at the top of the home screen
+كلمة سر|Password
+الذاكرة|Memory
+المعالج|CPU
+سرعة البرنامج|Program speed
+الشبكة|Network
+سريع|Fast
+متوسط|Medium
+بطيء|Slow
+فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)|%d s apart · together on %d of %d days both attended (%d%%)
+أداء الجهاز|System performance
+الذاكرة: %.1f من %.1f GB مستخدمة|Memory: %.1f of %.1f GB used
+المعالج: %d%% من طاقة الجهاز|CPU: %d%% of capacity
+استجابة البرنامج: %d ms|Program response: %d ms
+ذاكرة البرنامج: %d MB|Program memory: %d MB
+الشبكة: تنزيل %s، رفع %s|Network: download %s, upload %s
+بانتظار موافقة ويندوز…|Waiting for Windows approval…
+فحص تلقائي كل ساعة + تنبيه لو انفتح بورت جديد|Automatic scan every hour + alert if a new port opens
+بورتات البرنامج (SQL، الاكتشاف، الجوال) محمية من الإغلاق حتى لا ينقطع الاتصال. وكل تغيير له «تراجع».|The program's ports (SQL, discovery, mobile) are protected from closing so the connection is not lost. Every change can be undone.
+جارِ فحص البورتات…|Scanning ports…
+فحص البورتات يعمل على ويندوز فقط|Port scanning works on Windows only
+تعذّر الفحص: |Scan failed: 
+السماح لعنوان محدد|Allow a specific address
+العنوان أو الشبكة المسموحة للبورت %s (مثال 192.168.1.50 أو 10.0.0.0/24):|Address or network allowed for port %s (e.g. 192.168.1.50 or 10.0.0.0/24):
+فحص عميق (أبطأ وأدق)|Deep scan (slower, more accurate)
+صيانة ليلية تلقائية|Automatic nightly maintenance
+تقرير الصيانة على تيليجرام|Maintenance report on Telegram
+تنبيهات الشبكة على تيليجرام|Network alerts on Telegram
+جارِ فحص القاعدة… (الفحص لا يغيّر أي شيء)|Checking the database… (the check changes nothing)
+لا توجد قياسات لهذا اليوم بعد، كل جهاز يسجّل كل 5 دقائق|No measurements for this day yet; each device records every 5 minutes
+الإصلاح يتم من جهاز السيرفر الرئيسي فقط|Repair runs from the main server only
+آخر صيانة: |Last maintenance: 
+القاعدة سليمة وسريعة ✓|The database is healthy and fast ✓
+لم تُنفّذ بعد (تعمل تلقائياً ليلاً على السيرفر الرئيسي)|Not run yet (runs automatically at night on the main server)
+أبطأ الأوقات: |Slowest times: 
+لا يوجد بطء ولا انقطاع في هذا اليوم ✓|No slowness or outages on this day ✓
+%d مشكلة قابلة للإصلاح، اضغط «إصلاح وتسريع» من السيرفر الرئيسي|%d fixable issue(s); press “Repair and speed up” on the main server
+أمس|Yesterday
+لا يرد على ping|Not responding to ping
+أرقام فقط، حتى 8 خانات|Digits only, up to 8
+تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج.|The fingerprint was enrolled on the device and is ready for check-in and check-out.
+اعتماد التبديل يُسجَّل ويصل الموظف إشعاره، وتعديل جدول الدوام نفسه يبقى يدوياً من صفحة الجداول.|Approving the swap is logged and the employee is notified; changing the schedule itself stays manual from the Schedules page.
+وضع الموقع|Location mode
+خذ الإحداثيات من خرائط جوجل: اضغط مطولاً على موقع الشركة ثم انسخ الرقمين. الموظف يحتاج تفعيل الموقع بجواله عند التسجيل.|Take the coordinates from Google Maps: long-press the company location, then copy the two numbers. The employee must turn on location on their phone when checking in.
+رد على الموظف|Reply to employee
+اكتب ردّاً قصيراً (اختياري):|Write a short reply (optional):
+تحذير فقط (يُسجَّل بسجل التدقيق)|Warn only (logged in the audit log)
+منع التسجيل خارج النطاق|Block check-in outside the area
+طلبات تصحيح البصمة|Punch correction requests
+طلبات تبديل الوردية|Shift swap requests
+الطلبات الموجّهة للإدارة|Requests addressed to management
+ويختفون من: الحضور والتقارير، الرواتب، الإجازات والسلف، الموارد البشرية، طلبات الجوال، ربط الجوال وتيليجرام، التعاميم والمجموعات. ولن يُعاد سحبهم من أجهزة البصمة تلقائياً.|They are also hidden from: attendance and reports, payroll, leave and advances, HR, mobile requests, mobile and Telegram links, announcements and groups. They will not be pulled from fingerprint devices again automatically.
+عند التفعيل تظهر نافذة ويندوز تطلب كلمة سر حساب ويندوز هذا مرة واحدة، يحفظها ويندوز نفسه ولا يراها البرنامج. وفعّل من BIOS «Restore on AC Power Loss = Power On» حتى يشتغل الجهاز وحده بعد رجوع الكهرباء.|When enabled, Windows asks once for this Windows account's password. Windows stores it; the program never sees it. Also set “Restore on AC Power Loss = Power On” in the BIOS so the computer starts by itself when power returns.
+صيانة تلقائية أثناء العمل (كل 30 دقيقة)|Automatic maintenance while running (every 30 minutes)
+الشبكة المحلية فقط|Local network only
+إيقاف SQL Browser|Stop SQL Browser
+إيقاف xp_cmdshell|Disable xp_cmdshell
+منفذ SQL Server:|SQL Server port:
+آخر صيانة ليلية: |Last nightly maintenance: 
+لم تُنفّذ بعد|Not run yet
+مفعّل: يُحتسب إضافي كل يوم في الراتب بقدر الساعات المعتمدة فقط. يطلب الموظف من صفحة الجوال أو تيليجرام (/overtime)، ويمكنك أيضاً اعتماد إضافي نُفّذ دون طلب. الشهر المقفل لا يتغيّر.|Enabled: overtime is paid each day only for the approved hours. The employee requests it from the mobile page or Telegram (/overtime), and you can also approve overtime done without a request. A closed month does not change.
+الاتصال بالسيرفر منقطع: يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة|Server connection lost: retrying automatically; saved data is safe
+الأرشفة تنقل البصمات إلى جدول الأرشيف ولا تحذفها، والكشوف والتقارير القديمة تقرأ من الأرشيف تلقائياً. تعمل الأرشفة التلقائية مرة في الشهر مع الصيانة الليلية (الحد الأدنى 13 شهراً).|Archiving moves punches to the archive table without deleting them; old payrolls and reports read from the archive automatically. Automatic archiving runs once a month with nightly maintenance (minimum 13 months).
+لاحقاً|Later
+تحديث من الجهاز الرئيسي|Update from the main computer
+النسخة الجديدة منشورة على الجهاز الرئيسي، التنزيل من الشبكة الداخلية بدون إنترنت.|The new version is published on the main computer; it downloads over the local network without internet.
+جارٍ أخذ التحديث من الجهاز الرئيسي...|Getting the update from the main computer...
+الجديد في هذا الإصدار|What's new in this version
+تنبيه: هذا التحديث غير موقّع بمفتاح البرنامج (نُشر من ملف يدوياً)، ثبّته فقط إن كنت متأكداً أن الجهاز الرئيسي نشره.|Warning: this update is not signed with the program key (it was published manually from a file). Install it only if you are sure the main computer published it.
+تحديث إلزامي: يبدأ تلقائياً|Mandatory update: starts automatically
+صفحة %d من %d|Page %d of %d
+لا توجد نسخة استرجاع على هذا الجهاز (تُنشأ تلقائياً عند أول فتح للقاعدة بعد تحديث 100.17.0).|No recovery copy on this computer (created automatically the first time the database is opened after update 100.17.0).
+البدائل: افتح البرنامج على جهاز فرعي مرتبط بنفس السيرفر، أو استرجع نسخة احتياطية بكلمة سرها.|Alternatives: open the program on a branch computer linked to the same server, or restore a backup with its password.
+كلمتا السر غير متطابقتين أو أقل من %d أحرف|Passwords don't match or are shorter than %d characters
+هذا الإصبع مسجّل مسبقاً للموظف «%s» على الجهاز. هل تريد حذف بصمته القديمة وتسجيلها من جديد؟|This finger is already registered on the device for «%s». Delete the old print and enrol it again?
+تم الإلغاء: بقيت البصمة القديمة كما هي.|Cancelled: the old print was kept.
+عدد اليوم|Today
+لا توجد أجهزة بصمة بعد|No fingerprint devices yet
+اضغط «إضافة جهاز» وأدخل اسم الجهاز وعنوان IP الخاص به.|Press “Add device” and enter the device name and its IP address.
+إضافة يوم|Add a day
+حذف آخر يوم|Remove last day
+إضافة حركة يدوية|Add a manual entry
+إضافة حركة للموظف|Add an entry for this employee
+مدة الحظر تتصاعد تلقائياً إذا رجع نفس العنوان:  ① 24 ساعة  ←  ② 7 أيام  ←  ③ 30 يوماً  ←  ④ دائم|The ban grows automatically if the same address returns:  ① 24 hours  →  ② 7 days  →  ③ 30 days  →  ④ permanent
+٢ · كم الزيادة؟|2 · How much?
+ليس له بصمة على الجهاز|No fingerprint on the device
+هذا التقرير ليس له ملف Excel|This report has no Excel file
+كل تعديل على موظف أو بصمة أو راتب: من عدّله، ومتى، ومن أي جهاز، والقيمة قبله وبعده|Every change to an employee, punch or salary: who, when, from which computer, before and after
+السيرفر مشغول الآن بعمليات أخرى (كل اتصالات قاعدة البيانات مستعملة). انتظر قليلاً ثم حاول مرة أخرى، البيانات سليمة.|The server is busy with other work right now (all database connections are in use). Wait a moment and try again; your data is safe.
+ما صافي الرواتب هذا الشهر؟|What is net payroll this month?
+الموظف ليس له رقم بصمة صالح على الجهاز.|The employee has no valid fingerprint number on the device.
+المبلغ أكبر من «حد الاعتماد» العام (%.2f) من الإعدادات ← النظام المالي. ليس لحسابك حد خاص، فيُطبَّق عليه الحد العام: يحتاج اعتماد مدير النظام.|The amount is above the general «approval limit» (%.2f) from Settings → Finance. Your account has no limit of its own, so the general limit applies: it needs the system admin's approval.
+تعذّر حفظ الجدول: %s|Couldn't save the roster: %s
+اضغط «فحص البورتات الآن» أولاً، ثم اختر الإجراء لكل بورت.|Press "Scan ports now" first, then choose an action for each port.
+زر أداء الجهاز|Performance button
+زر صغير بالأعلى يعرض الذاكرة والمعالج وسرعة البرنامج والشبكة عند الضغط|A small button at the top that shows memory, CPU, program speed and network when clicked
+أداء الجهاز: الذاكرة والمعالج وسرعة البرنامج والشبكة|Performance: memory, CPU, program speed and network
+يتحدّث كل ثانيتين|Updates every 2 seconds
+إعدادات الأجهزة|Device settings
+إعدادات الإجازات|Leave settings
+إعدادات البرنامج العامة|General program settings
+إعدادات البرنامج العامة: الشركة، المظهر، اللغة، الإشعارات، الطباعة|General program settings: company, appearance, language, notifications, printing
+إعدادات الحضور|Attendance settings
+إعدادات الرواتب|Payroll settings
+إعدادات الرواتب والإجازات|Payroll & leave settings
+إعدادات القسم|Section settings
+الأجهزة والبوابات|Devices & gates
+الإجازة السنوية|Annual leave
+الإجازة تنحسب بأيام الدوام|Count leave in working days
+الإصدار ورقم الجهاز|Version & machine ID
+الاسم، الشعار، العنوان|Name, logo, address
+البيانات والشبكة|Data & network
+الترخيص والتحديث|License & updates
+التشغيل والقفل|Startup & lock
+التغييرات ونهاية الخدمة|Changes & end of service
+الجوال والتعاميم|Mobile & announcements
+الحماية والبورتات|Protection & ports
+الرسوم والتحليلات|Charts & analytics
+السجلات|Logs
+السحب التلقائي من «الأجهزة» ‹ «إعدادات الأجهزة»|Auto-pull from Devices › Device settings
+السحب التلقائي وتيليجرام|Auto-pull & Telegram
+السحب التلقائي، ضبط الساعة، تقارير تيليجرام، وتطبيق الموظفين|Auto-pull, clock sync, Telegram reports and the employee app
+السحب التلقائي، ضبط الساعة، تيليجرام، تطبيق الموظفين|Auto-pull, clock sync, Telegram, employee app
+السحب وتيليجرام|Auto-pull & Telegram
+السحب، ضبط الساعة، التقارير والتنبيهات|Pulling, clock sync, reports and alerts
+الشركة والهوية|Company & identity
+الطباعة وشكل التقارير|Printing & report design
+العقود والتوقيع الإلكتروني|Contracts & e-signature
+القوالب والترويسة والألوان|Templates, letterhead and colors
+اللغة، الوقت، الصفحة الأولى|Language, time, start page
+المساعدة والدعم|Help & support
+المستخدمون والسجلات|Users & logs
+النسخ وقاعدة البيانات|Backup & database
+الشركة والتقارير|Company & reports
+حالة البرنامج وأهم الإعدادات|Program status and key settings
+رصيد الإجازة السنوية|Annual leave balance
+رصيد الإجازة السنوية وطريقة احتسابها|Annual leave balance and how it is counted
+صفحة البداية، القفل، الإغلاق|Start page, lock, closing
+عدد أيام الإجازة لكل موظف بالسنة|Leave days per employee per year
+بدون العطلة الأسبوعية والعطل الرسمية|Excluding weekly rest days and public holidays
+تُطبَّق على كل الموظفين|Applies to all employees
+للعرض فقط: تعديل إعدادات الرواتب يتطلب صلاحية «إعدادات الرواتب».|View only: editing payroll settings requires the "Payroll settings" permission.
+للعرض فقط: تعديل الإجازات يتطلب صلاحية «إعدادات الرواتب».|View only: editing leave settings requires the "Payroll settings" permission.
+من «الأجهزة ‹ إعدادات الأجهزة»|From Devices › Device settings
+أرسل التنبيهات لتيليجرام المدير (من «إعدادات الأجهزة»)|Send alerts to the manager's Telegram (set up in Device settings)
+أدخل توكن البوت ورقم المحادثة أولاً (من «الأجهزة ‹ إعدادات الأجهزة»)|Enter the bot token and chat ID first (Devices › Device settings)
+PDF على تيليجرام المدير (من «إعدادات الأجهزة»). البريد الإلكتروني غير متاح: لا يوجد مرسِل بريد في البرنامج.|PDF to the manager's Telegram (set up in Device settings). Email isn't available: the program has no mail sender.
+المبلغ أكبر من «حد الاعتماد» العام (%.2f) من «الرواتب ‹ إعدادات الرواتب». ليس لحسابك حد خاص، فيُطبَّق عليه الحد العام: يحتاج اعتماد مدير النظام.|The amount exceeds the general approval limit (%.2f) set in Payroll › Payroll settings. Your account has no personal limit, so the general limit applies: a system administrator must approve it.
+حجم الخط يُضبط للبرنامج كله من الإعدادات ← التشغيل والقفل ← «حجم الخط والواجهة» (يُطبَّق عند إعادة الفتح).|Font size is set for the whole program in Settings → Startup & lock → "Font & interface size" (applies after reopening).
+نسخ مشفّر بكلمة سر، استرجاع، ومجلد النسخ|Password-encrypted backups, restore, and the backup folder
+من «إعدادات الأجهزة»: التوكن والأوامر.|From Device settings: token and commands.
+من «إعدادات الأجهزة»: الفترة وتفعيل السحب.|From Device settings: interval and enabling auto-pull.
+من «إعدادات الأجهزة»: المواعيد والمستلمون.|From Device settings: schedules and recipients.
+تعديل إعدادات الإجازات|Edit leave settings
+تطبيق الموظفين|Employee app
+الصلاحيات، الاستراحة، الإذن، التذكيرات|Permissions, break, leave of absence, reminders
+العملة والتقريب، الضريبة والضمان، الإضافي والخصومات، السلف والاعتماد|Currency and rounding, tax and social security, overtime and deductions, loans and approvals
+العملة، الضريبة، الإضافي، السلف، الاعتماد|Currency, tax, overtime, loans, approvals
+العملة، الضريبة والضمان، الإضافي، السلف والاعتماد|Currency, tax and social security, overtime, loans and approvals
+الرصيد السنوي وطريقة العدّ|Annual balance and counting method
+توزيع الورديات تلقائياً|Automatic shift roster
+يجيب عن أسئلة الدوام والموظفين بالعربي|Answers attendance and employee questions
+فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)|%d s apart · together on %d of %d days both attended (%d%%)
+لم يُحدَّد بعد|Not set yet
+الموظفون|Employees
+الوردية الافتراضية · من 08:00 إلى 16:00|Default shift · from 08:00 to 16:00
+إصلاح ذاتي: إذا حُذفت قاعدة من المايكروتك يعيدها البرنامج|Self-repair: if a MikroTik rule is deleted, the program restores it
+رُفض اسم المستخدم أو كلمة السر قبل قليل. صحّحهما (أو انتظر %d دقيقة) حتى لا تُقفل الكاميرا|The username or password was just rejected. Correct them (or wait %d minutes) so the camera does not lock
+لم يُلتقط وجه خلال المهلة. اطلب من الموظف الوقوف أمام الكاميرا بإضاءة جيدة.|No face was captured in time. Ask the employee to stand in front of the camera in good light.
+أجهزة البصمة وسحب المستخدمين|Fingerprint devices and user pull
+طرق التسجيل (إصبع/كف/كلمة مرور)|Sign-in methods (finger, palm, password)
+تقارير الدوام|Attendance reports
+تصدير Excel / PDF|Excel / PDF export
+تعدد المستخدمين والصلاحيات|Multiple users and permissions
+أيام بلا أجر|Unpaid days
+%s شهرياً|%s / month
+%s بالساعة|%s / hour
+ساعات الإضافي|Overtime hours
+السلفة|Advance
+%.1f MB، بلا حد حجم|%.1f MB, no size limit
+"""
+for _l in _P10051_AUDIT.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))

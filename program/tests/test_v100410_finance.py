@@ -174,35 +174,36 @@ def test_send_doc_reports_telegram_error(tmp_path):
 
 # ---------------------------------------------------------------- الواجهة
 def test_settings_groups_finance_reports_search_and_save():
-    from zkdesk.gui import setcenter, setfin
+    from zkdesk.gui import modset, setcenter, setfin
     qa, r, w = _win()
     try:
         b = setcenter.SettingsBody(w, r)
         assert b.nav.count() == len(setcenter.SECTIONS) == b.stack.count()
         heads = [row.head.text() for row in b.rows if row.head is not None]
-        assert heads == ["عام", "العمل", "الأمان", "النظام"]
-        assert {"finance", "reports"} <= set(b.keys)
+        assert heads == ["عام", "الشركة والتقارير", "البرنامج"]
         groups = {setcenter.group_of(k) for k in b.keys}
-        assert groups == {"عام", "العمل", "الأمان", "النظام"}
-        # كل الأقسام القديمة لسا موجودة
-        for k in ("overview", "customize", "appearance", "region", "prefs", "alerts", "attendance", "payroll", "company", "print", "sql",
-                  "network", "devices", "health", "security", "about"):
-            assert k in b.keys
-        # البحث بيلاقي حقول القسمين الجداد
-        b.q.setText("الضمان الاجتماعي"); qa.processEvents()
-        assert not b.nav.item(b.keys.index("finance")).isHidden() and b.keys[b.nav.currentRow()] == "finance"
+        assert groups == {"عام", "الشركة والتقارير", "البرنامج"}
+        # 100.53.0: الإعدادات العامة للبرنامج بس — إعدادات الرواتب صارت جوّا «الرواتب» (مكان واحد بلا تكرار)
+        assert b.keys == ["overview", "customize", "home", "appearance", "region", "alerts", "company", "print", "reports", "prefs", "about"]
+        assert "finance" not in b.keys and not setcenter.LINKS
+        pb = modset.ModuleSettingsBody(w, r, "payroll")
+        assert pb.keys == ["finance"] and pb.side.isHidden()
+        # البحث بيلاقي حقول الرواتب جوّا إعداداتها، وحقول التقارير بالإعدادات العامة
+        pb.q.setText("الضمان الاجتماعي"); qa.processEvents()
+        assert not pb.nav.item(0).isHidden() and pb.keys[pb.nav.currentRow()] == "finance"
+        pb.q.setText(""); qa.processEvents()
         b.q.setText("دقائق التأخير"); qa.processEvents()
         assert not b.nav.item(b.keys.index("reports")).isHidden()
         vis = [it.key for it in b.rep.items.values() if not it.isHidden()]
         assert "attendance" in vis and "loans" not in vis
         b.q.setText(""); qa.processEvents()
         # تعديل مالي ← شريط الحفظ ← حفظ بنفس المفاتيح
-        b.nav.setCurrentRow(b.keys.index("finance")); f = b.fin
-        assert b.h_title.text() == "النظام المالي"
+        pb.nav.setCurrentRow(0); f = pb.fin
+        assert pb.h_title.text() == "إعدادات الرواتب"
         f.ins.setValue(7.0); f.late_on.setChecked(True)
-        assert b.pending() and b.bar.isVisibleTo(b)
-        b._save()
-        assert r.setting("ins_pct") == "7.0" and not b.pending()
+        assert pb.pending() and pb.bar.isVisibleTo(pb)
+        pb._save()
+        assert r.setting("ins_pct") == "7.0" and not pb.pending()
         from zkdesk import finrules
         assert finrules.late_rule(r, finrules._first_open(r))["on"]
         # التقارير: إخفاء عمود + سطر مجموع + دور
@@ -239,16 +240,18 @@ def test_finance_read_only_without_payroll_rules():
 @pytest.mark.parametrize("dark", [False, True])
 def test_new_sections_render_fit_light_dark(dark):
     from PySide6.QtWidgets import QScrollArea
-    from zkdesk.gui import setcenter, theme
+    from zkdesk.gui import modset, setcenter, theme
     qa, r, w = _win()
     try:
         theme.apply(qa, dark)
         b = setcenter.SettingsBody(w, r); b.resize(1300, 680); b.show(); qa.processEvents()
-        for k in ("finance", "reports"):
-            b.nav.setCurrentRow(b.keys.index(k)); qa.processEvents(); qa.processEvents()
-            sa = b.stack.currentWidget()
+        pb = modset.ModuleSettingsBody(w, r, "payroll"); pb.resize(1300, 680); pb.show(); qa.processEvents()
+        for body, k in ((pb, "finance"), (b, "reports")):
+            body.nav.setCurrentRow(body.keys.index(k)); qa.processEvents(); qa.processEvents()
+            sa = body.stack.currentWidget()
             assert isinstance(sa, QScrollArea) and sa.horizontalScrollBar().maximum() == 0, k
             img = sa.grab().toImage(); assert not img.isNull() and img.width() > 600
+        pb.hide()
         # رؤوس المجموعات ذهبية فوق الكحلي (نفس الشكل بالوضعين)
         assert "#F3D98B" in b.rows[0].head.styleSheet()
         b.hide()
@@ -293,6 +296,6 @@ def test_annual_slip_follows_fiscal_year(monkeypatch):
 
 def test_new_strings_have_english():
     from zkdesk import i18n
-    for s in ("النظام المالي", "التقارير", "عام", "العمل", "الأمان", "النظام", "خصم التأخير", "مجموع آخر الجدول", "مين بيشوف هالتقرير",
-              "PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح — ما في مرسِل بريد بالبرنامج."):
+    for s in ("النظام المالي", "التقارير", "عام", "العمل", "الأمان", "النظام", "خصم التأخير", "مجموع آخر الجدول", "من يطّلع على هذا التقرير",
+              "PDF على تيليجرام المدير (من «تقارير آلية»). البريد الإلكتروني غير متاح: لا يوجد مرسِل بريد في البرنامج."):
         assert i18n.T(s, "en") != s, s

@@ -28,7 +28,7 @@ def test_three_fails_ban_with_escalation_and_log():
     b = s.record(PUB, "sig"); assert b["action"] == "ban" and b["dur"] == "24 ساعة"
     assert s.is_banned(PUB)
     log = s.log_rows(); assert log[0]["action"].startswith("حُظر") and "3 محاولات" in log[0]["reason"]
-    assert any(x["action"] == "مراقبة — تحذير" for x in log)
+    assert any(x["action"] == "مراقبة: تحذير" for x in log)
     now[0] += 86401; assert not s.is_banned(PUB)                       # انتهى اليوم
     for _ in range(3):
         s.record(PUB, "pair")

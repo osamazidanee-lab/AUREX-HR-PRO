@@ -110,7 +110,7 @@ def test(dev, factory=None):
         steps.append(("معلومات الجهاز", bool(info), " | ".join(info) or "تعذّرت قراءة المعلومات"))
         try:
             dt = c.get_time(); diff = int(abs((datetime.now() - dt).total_seconds()))
-            steps.append(("ساعة الجهاز", diff < 120, "فرق %d ثانية عن الكمبيوتر%s" % (diff, "" if diff < 120 else " — اضغط «ضبط الوقت»")))
+            steps.append(("ساعة الجهاز", diff < 120, "فرق %d ثانية عن الكمبيوتر%s" % (diff, "" if diff < 120 else " اضغط «ضبط الوقت»")))
         except Exception as e:
             steps.append(("ساعة الجهاز", False, "تعذّرت قراءة الوقت: %s" % e))
     except Exception as e:
@@ -222,7 +222,7 @@ def store_punches(repo, dev, rows):
         hw = str(repo.setting(key, "") or "")
         fresh = sorted((r for r in rows if str(r[1]) > hw), key=lambda r: str(r[1]))
         for code, ts, status, punch in fresh:
-            repo.audit(who, "فتح باب — الموظف رقم %s الساعة %s" % (code, ts))
+            repo.audit(who, "فتح باب: الموظف رقم %s الساعة %s" % (code, ts))
         if fresh:
             repo.set_setting(key, str(fresh[-1][1]))
         return {"door": True, "count": len(fresh)}
@@ -239,7 +239,7 @@ def collect(repo, dev, max_emp=0, factory=None):
     """سحب سجلات الحضور والمستخدمين وحفظها."""
     if factory is None and not reachable(dev):
         from .i18n import T
-        raise ConnectionError(T("الجهاز ما بيرد على %s:%s (فحص سريع %d ثواني) — تأكد إنه شغّال وموصول بالشبكة")
+        raise ConnectionError(T("الجهاز لا يستجيب على %s:%s (فحص سريع %d ثوانٍ). تأكد أنه يعمل ومتصل بالشبكة")
                               % (dev.get("ip"), dev.get("port") or 4370, PRECHECK_SEC))
     if _is_hikvision(dev):
         from . import hikdevice
@@ -380,13 +380,13 @@ def _friendly(ex):
     s = str(ex or "")
     low = s.lower()
     if isinstance(ex, (socket.timeout, TimeoutError)) or "timed out" in low or "timeout" in low:
-        return "الجهاز ما رد بالوقت المحدد — تأكد إنه شغّال ومتصل بالشبكة، وإن الموظف وقف عنده خلال دقيقة."
+        return "الجهاز ما رد بالوقت المحدد، تأكد إنه شغّال ومتصل بالشبكة، وإن الموظف وقف عنده خلال دقيقة."
     if "cant enroll" in low or "can't enroll" in low:
-        return "الجهاز رفض يفتح وضع التسجيل — غالباً الإصبع هاد مسجّل أصلاً، أو الجهاز بقائمة الإعدادات هلق. سكّر قوائم الجهاز وجرّب مرة ثانية."
+        return "رفض الجهاز فتح وضع التسجيل؛ غالباً هذا الإصبع مسجّل مسبقاً، أو الجهاز في قائمة الإعدادات حالياً. أغلق قوائم الجهاز وحاول مرة أخرى."
     if "unauth" in low or "password" in low and "connect" in low:
-        return "كلمة مرور الاتصال بالجهاز غلط — صحّحها من «تعديل الجهاز»."
+        return "كلمة مرور الاتصال بالجهاز غلط، صحّحها من «تعديل الجهاز»."
     if "refused" in low or "unreachable" in low or "no route" in low or "can't reach" in low:
-        return "ما قدرت أوصل للجهاز — تأكد من العنوان والمنفذ وإن الجهاز شغّال."
+        return "ما قدرت أوصل للجهاز: تأكد من العنوان والمنفذ وإن الجهاز شغّال."
     return s or "خطأ غير معروف"
 
 
@@ -424,7 +424,7 @@ def enroll_user(dev, uid, factory=None):
         return {"ok": False, "msg": "لأجهزة Hikvision سجّل البصمة من أيقونة الإصبع جنب الموظف بجدول «موظفو الجهاز»."}
     key = _busy_key(dev)
     if key in _BUSY:
-        return {"ok": False, "msg": "في تسجيل شغّال هلق على هاد الجهاز — استنى يخلص وبعدين جرّب."}
+        return {"ok": False, "msg": "توجد عملية تسجيل جارية الآن على هذا الجهاز، انتظر انتهاءها ثم حاول مجدداً."}
     _BUSY.add(key); c = None
     try:
         c = _conn(dev, factory)
@@ -464,7 +464,7 @@ def _enroll_employee_impl(repo, dev, emp, finger=0, factory=None, replace=False)
     code = str(emp["code"])
     key = _busy_key(dev)
     if key in _BUSY:
-        return {"ok": False, "msg": "في تسجيل شغّال هلق على هاد الجهاز — استنى يخلص وبعدين جرّب."}
+        return {"ok": False, "msg": "توجد عملية تسجيل جارية الآن على هذا الجهاز، انتظر انتهاءها ثم حاول مجدداً."}
     _BUSY.add(key); c = None; uid = 0
     try:
         c = _conn(dev, factory)
@@ -480,7 +480,7 @@ def _enroll_employee_impl(repo, dev, emp, finger=0, factory=None, replace=False)
         else:
             if _has_template(c, uid, finger):
                 if not replace:            # الجهاز بيرفض يسجّل فوق إصبع مسجّل — منسأل المستخدم قبل ما نمسح القديم
-                    return {"ok": False, "exists": True, "uid": uid, "msg": "هاد الإصبع مسجّل أصلاً للموظف على الجهاز."}
+                    return {"ok": False, "exists": True, "uid": uid, "msg": "هذا الإصبع مسجّل مسبقاً للموظف على الجهاز."}
                 try:
                     c.delete_user_template(uid=uid, temp_id=finger)
                 except Exception:
@@ -501,7 +501,7 @@ def _enroll_employee_impl(repo, dev, emp, finger=0, factory=None, replace=False)
             if finger == FACE_ID else "")
     if ok is None:
         return {"ok": False, "unknown": True, "uid": uid,
-                "msg": "الجهاز ما بيعطي عدد الوجوه (أو الوجه كان مسجّل وانستبدل)، فما قدرت أتأكد إن الوجه انسجّل. جرّب البصم بالوجه للتأكد." + hint}
+                "msg": "الجهاز لا يُرجع عدد الوجوه (أو أن الوجه كان مسجّلاً واستُبدل)، لذلك تعذّر التأكد من تسجيل الوجه. جرّب البصم بالوجه للتأكد." + hint}
     return {"ok": ok, "uid": uid, "msg": "" if ok else "ما وصلت بصمة خلال المهلة (دقيقة)، أو انلغى التسجيل على الجهاز." + hint}
 
 
@@ -546,7 +546,7 @@ def _enroll_face(c, uid, code, wait=60, step=3.0, sleep=None, replace=False):
         if (r or {}).get("status"):
             started = True; break
     if not started:
-        raise RuntimeError("الجهاز رفض يفتح شاشة تسجيل الوجه — غالباً الموديل ما بيدعم تسجيل الوجه عن بُعد. سجّل الوجه من الجهاز وبعدين اسحب المستخدمين.")
+        raise RuntimeError("رفض الجهاز فتح شاشة تسجيل الوجه، وغالباً لا يدعم هذا الطراز تسجيل الوجه عن بُعد. سجّل الوجه من الجهاز ثم اسحب المستخدمين.")
     t0 = time.time(); sleep = sleep or time.sleep
     while time.time() - t0 < wait:
         sleep(step)
@@ -636,14 +636,14 @@ def _set_device_card_impl(repo, dev, emp, factory=None):
         from . import hikdevice
         return hikdevice.set_card(dev, emp, card, factory)
     if card and int(card) > CARD_MAX:
-        return {"ok": False, "sent": 0, "msg": "رقم الكارت أطول من اللي بيقبله الجهاز (أكبر رقم %d)." % CARD_MAX}
+        return {"ok": False, "sent": 0, "msg": "رقم البطاقة أطول مما يقبله الجهاز (أكبر رقم %d)." % CARD_MAX}
     try:
         res = push_users(repo, dev, factory, [emp["code"]])
     except Exception as e:
         return {"ok": False, "sent": 0, "msg": _friendly(e)}
     res["ok"] = bool(res.get("sent"))
     if not res["ok"]:
-        res["msg"] = "الموظف ما إله رقم بصمة صالح على الجهاز."
+        res["msg"] = "الموظف ليس له رقم بصمة صالح على الجهاز."
     return res
 
 
@@ -653,7 +653,7 @@ def capture_card(dev, wait=30, factory=None):
     if _is_hikvision(dev):
         from . import hikdevice
         return hikdevice.capture_card(dev, wait, factory)
-    return {"ok": False, "unsupported": True, "msg": "أجهزة ZKTeco ما بتسمح للبرنامج يقرأ الكارت عن بعد — اكتب الرقم المطبوع على الكارت، أو امسحه بقارئ كروت USB."}
+    return {"ok": False, "unsupported": True, "msg": "أجهزة ZKTeco لا تسمح بقراءة البطاقة عن بُعد. اكتب الرقم المطبوع على البطاقة، أو امسحها بقارئ بطاقات USB."}
 
 
 def set_time(dev, factory=None):

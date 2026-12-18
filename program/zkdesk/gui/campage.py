@@ -102,16 +102,16 @@ class FoundRow(QFrame):
 
 class CamerasPage(Page):
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "كاميرات الأقسام", "بث مباشر داخل البرنامج بلا تسجيل ولا حفظ — مدير النظام بس بيربط الكاميرات")
+        super().__init__(repo, lc, "كاميرات الأقسام", "بث مباشر داخل البرنامج دون تسجيل أو حفظ، ويربط مدير النظام وحده الكاميرات")
         self.win = win; self.user = (getattr(win, "user", None) or {}); self.cams = []; self.depts = []; self.status = {}; self.thumbs = {}
         self.edit_id = None; self._busy = False; self._grab = None
         if not C.is_admin(self.user):                                   # الصفحة نفسها بترفض (مش بس القائمة)
-            lb = QLabel(T("إدارة الكاميرات لمدير النظام بس")); lb.setObjectName("hint"); self.v.addWidget(lb); self.v.addStretch(); return
+            lb = QLabel(T("إدارة الكاميرات لمدير النظام فقط")); lb.setObjectName("hint"); self.v.addWidget(lb); self.v.addStretch(); return
         from .empui import Toggle
         top = QHBoxLayout(); top.setSpacing(10)
         self.on_tg = Toggle(T("الكاميرات مفعّلة"), "#16A34A"); self.on_tg.setMinimumWidth(190); self.on_tg.setChecked(C.enabled(repo))
         self.on_tg.toggled.connect(self.set_global); top.addWidget(self.on_tg)
-        note = QLabel(T("مطفية = ما حدا بيشوف أي كاميرا، ولا بتظهر أزرار «مباشر» بالمداومين الآن."))
+        note = QLabel(T("غير مفعّلة = لا يطّلع أحد على أي كاميرا، ولا تظهر أزرار «مباشر» في «المداومون الآن»."))
         note.setObjectName("hint"); note.setWordWrap(True); top.addWidget(note, 1); self.v.addLayout(top)
         body = QHBoxLayout(); body.setSpacing(14); self.v.addLayout(body, 1)
         # ---- القائمة
@@ -123,7 +123,7 @@ class CamerasPage(Page):
         add.setStyleSheet("QPushButton{color:#8A6A1E;background:#FFFBEB;border:1.5px dashed #D6A93E;border-radius:14px;font-size:15px;font-weight:900}"
                           "QPushButton:hover{background:#FEF3C7}")
         add.clicked.connect(self.new); self.lp.body.addWidget(add)
-        who = QLabel(T("مين بيشوف الكاميرا: مدير النظام، ومين انعطى «مشاهدة كاميرات الأقسام» من المستخدمين — وبحدود أقسامه بس."))
+        who = QLabel(T("من يطّلع على الكاميرا: مدير النظام، والمستخدمون الممنوحون صلاحية «مشاهدة كاميرات الأقسام» ضمن حدود أقسامهم فقط."))
         who.setObjectName("hint"); who.setWordWrap(True); self.lp.body.addWidget(who); self.lp.body.addStretch()
         # ---- 100.43.0: كاميرات الشبكة (اكتشاف تلقائي بلا كلمة سر)
         self.dp = uikit.panel(T("كاميرات الشبكة"))
@@ -133,7 +133,7 @@ class CamerasPage(Page):
         self.b_scan.clicked.connect(lambda: self.discover(True)); self.dp.head.addWidget(self.b_scan)
         self.fw = QWidget(); self.fv = QVBoxLayout(self.fw); self.fv.setContentsMargins(0, 0, 0, 0); self.fv.setSpacing(6)
         self.dp.body.addWidget(self.fw)
-        fh = QLabel(T("بيدوّر على كاميرات ONVIF وأي جهاز فاتح منفذ بث على نفس شبكة هالجهاز — بلا اسم مستخدم ولا كلمة سر. اكبس «ربط» وبتتعبّى الماركة والعنوان والمنافذ لحالها."))
+        fh = QLabel(T("يبحث عن كاميرات ONVIF وأي جهاز يفتح منفذ بث على شبكة هذا الجهاز نفسها، دون اسم مستخدم أو كلمة سر. اضغط «ربط» فتُملأ الماركة والعنوان والمنافذ تلقائياً."))
         fh.setObjectName("hint"); fh.setWordWrap(True); self.dp.body.addWidget(fh)
         col = QWidget(); cv = QVBoxLayout(col); cv.setContentsMargins(0, 0, 0, 0); cv.setSpacing(14)
         cv.addWidget(self.dp); cv.addWidget(self.lp, 1)
@@ -175,7 +175,7 @@ class CamerasPage(Page):
         self.f_tpl = QLineEdit(); self.f_snap = QLineEdit()
         for w in (self.f_tpl, self.f_snap):
             w.setLayoutDirection(Qt.LeftToRight)
-        self.f_tpl.setToolTip(T("بيقبل {ip} {port} {ch} {s} — {s} = رمز الجودة حسب الماركة"))
+        self.f_tpl.setToolTip(T("يقبل {ip} {port} {ch} {s}، و{s} = رمز الجودة حسب الماركة"))
         av.addWidget(lab("رابط البث RTSP"), 0, 0); av.addWidget(self.f_tpl, 1, 0); av.addWidget(lab("مسار الصورة (snapshot) عبر HTTP"), 0, 1); av.addWidget(self.f_snap, 1, 1)
         self.url_hint = QLabel(""); self.url_hint.setObjectName("hint"); self.url_hint.setWordWrap(True); av.addWidget(self.url_hint, 2, 0, 1, 2)
         av.setColumnStretch(0, 3); av.setColumnStretch(1, 2)
@@ -223,7 +223,7 @@ class CamerasPage(Page):
         run_bg(self, self._load, done)
 
     def _fill_depts(self):
-        cur = self.f_dept.currentData(); self.f_dept.blockSignals(True); self.f_dept.clear(); self.f_dept.addItem(T("— بلا قسم —"), None)
+        cur = self.f_dept.currentData(); self.f_dept.blockSignals(True); self.f_dept.clear(); self.f_dept.addItem(T("بلا قسم"), None)
         for d in self.depts:
             self.f_dept.addItem(d["name_ar"], d["id"])
         i = self.f_dept.findData(cur); self.f_dept.setCurrentIndex(max(0, i)); self.f_dept.blockSignals(False)
@@ -231,13 +231,14 @@ class CamerasPage(Page):
     def _paint_list(self):
         while self.lv.count():
             it = self.lv.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+            wd = it.widget()
+            if wd is not None:                                  # 100.53.0: إخفاء فوري (كان القديم يضل ظاهر تحت الجديد فيتراكب النص)
+                wd.hide(); wd.deleteLater()
         names = {d["id"]: d["name_ar"] for d in self.depts}
         for c in self.cams:
             self.lv.addWidget(CamCard(self, c, names.get(c["dept_id"], ""), self.status.get(c["id"]) if c["enabled"] else None))
         if not self.cams:
-            e = QLabel(T("لسا ما في كاميرات — اربط أول كاميرا من الزر تحت.")); e.setObjectName("hint"); self.lv.addWidget(e)
+            e = QLabel(T("لا توجد كاميرات بعد: اربط أول كاميرا من الزر بالأسفل.")); e.setObjectName("hint"); self.lv.addWidget(e)
         self.count.setText(str(len(self.cams)))
         try:
             theme.restyle_tree(self.listw)
@@ -274,7 +275,7 @@ class CamerasPage(Page):
     def _preview(self, *_):
         d = self._data()
         try:
-            note = {"provision": "صيغ Provision-ISR بتختلف حسب الموديل — جرّب شكل المسار التاني أو اكتب الرابط بإيدك.",
+            note = {"provision": "تختلف صيغ Provision-ISR حسب الطراز، جرّب شكل المسار الآخر أو اكتب الرابط يدوياً.",
                     "onvif": "كاميرا ONVIF: اعمل «فحص الاتصال» أول لحتى نجيب رابط البث من الكاميرا"}.get(d.get("brand"), "")
             self.url_hint.setText(T("الرابط (خفيفة):") + " " + (C.rtsp_url(d, "sub") or "—") + "   ·   " + T("الصورة:") + " " + (C.snapshot_url(d) or "—")
                                   + (("\n" + T(note)) if note else ""))
@@ -306,7 +307,7 @@ class CamerasPage(Page):
         try:
             self.fp.title.setText(T("تعديل كاميرا") + " — " + c["name"])
             self.f_name.setText(c["name"]); self.f_ip.setText(c["ip"]); self.f_user.setText(c.get("username") or "")
-            self.f_pw.clear(); self.f_pw.setPlaceholderText(T("محفوظة ومشفّرة — اتركها فاضية لتضل نفسها") if c.get("has_pass") else "")
+            self.f_pw.clear(); self.f_pw.setPlaceholderText(T("محفوظة ومشفّرة: اتركها فاضية لتضل نفسها") if c.get("has_pass") else "")
             self.f_brand.setCurrentIndex(max(0, self.f_brand.findData(c["brand"]))); self._brand_changed()
             self.f_path.setCurrentIndex(max(0, self.f_path.findData(c.get("path"))))
             self.f_rtsp.setValue(int(c["rtsp_port"] or 554)); self.f_http.setValue(int(c["http_port"] or 80)); self.f_ch.setValue(int(c["channel"] or 1))
@@ -333,7 +334,7 @@ class CamerasPage(Page):
         if fresh and getattr(self, "_test_img", None) is not None:
             self.thumbs[cid] = self._test_img
         self.f_pw.clear(); self.edit_id = cid; self._test_sig = self._sig(); self.refresh(); self._paint_found()
-        say(self, T("انحفظت الكاميرا — كلمة السر مشفّرة."), False, T("الكاميرات"))
+        say(self, T("انحفظت الكاميرا: كلمة السر مشفّرة."), False, T("الكاميرات"))
 
     def toggle_cam(self, cid, on):
         try:
@@ -374,7 +375,7 @@ class CamerasPage(Page):
             old = next((x for x in self.cams if x["id"] == self.edit_id), None) or {}
             if (str(old.get("ip") or "").strip() != str(d["ip"]).strip() or (old.get("username") or "") != (d.get("username") or "")):
                 # 100.43.0: كلمة السر المحفوظة ما بتنبعت لعنوان أو مستخدم جديد
-                return say(self, T("غيّرت العنوان أو اسم المستخدم — اكتب كلمة السر من جديد للفحص."), True, T("الكاميرات"))
+                return say(self, T("غيّرت العنوان أو اسم المستخدم، اكتب كلمة السر من جديد للفحص."), True, T("الكاميرات"))
             try:
                 pw = C.secret(self.repo, self.user, self.edit_id)
             except Exception:
@@ -410,13 +411,13 @@ class CamerasPage(Page):
         model = res.get("model") or ""
         det = " · ".join(x for x in (C.BRAND_LABELS.get(d["brand"], "") + ((" " + model) if model else ""),
                                      "%s \u2066%d×%d\u2069" % (T("صورة"), img.width(), img.height()), via, "\u2066%d ms\u2069" % res.get("ms", 0)) if x)
-        self._show_res(True, "✓ " + T("الاتصال ناجح"), det + "\n" + T("كلمة السر بتنحفظ مشفّرة · ما في تسجيل"), img)
+        self._show_res(True, "✓ " + T("الاتصال ناجح"), det + "\n" + T("تُحفظ كلمة السر مشفّرة · لا يوجد تسجيل"), img)
 
     def _grab_rtsp(self, d, pw, res):
         from . import camlive
         if not camlive.multimedia_ok():
-            return self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("ما في مسار صورة — الصورة بتبيّن بالبث المباشر."), None)
-        self._show_res(None, T("المنفذ مفتوح — عم نجيب إطار من البث…"), "", None)
+            return self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("لا يوجد مسار صورة: تظهر الصورة في البث المباشر."), None)
+        self._show_res(None, T("المنفذ مفتوح: عم نجيب إطار من البث…"), "", None)
         src = self._grab = camlive.RtspSource(C.rtsp_url(d, "sub", pw), self)
 
         def got(img):
@@ -429,7 +430,7 @@ class CamerasPage(Page):
                 if C.auth_failed(why):
                     C.mark_bad_auth(d, pw)
                     return self._show_res(False, T("الاتصال فشل"), T(C.AUTH_ERR), None)
-                self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("بس ما وصلت صورة من البث خلال 6 ثواني — تأكّد من اسم المستخدم وكلمة السر والرابط.") + "\n" + C.redact(why), None)
+                self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("لكن لم تصل صورة من البث خلال 6 ثوانٍ. تأكّد من اسم المستخدم وكلمة السر والرابط.") + "\n" + C.redact(why), None)
         src.frame.connect(got); src.failed.connect(bad)
         try:
             src.start()
@@ -472,12 +473,12 @@ class CamerasPage(Page):
         while self.fv.count():
             it = self.fv.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         linked = {str(c.get("ip") or "").strip() for c in self.cams}
         for f in self.found[:40]:
             self.fv.addWidget(FoundRow(self, f, f["ip"] in linked))
         if not self.found and not self._scanning and self._searched:
-            e = QLabel(T("ما لقينا كاميرات على هالشبكة — تأكّد إن الكاميرا والجهاز على نفس الشبكة، أو اربطها بإيدك.")); e.setObjectName("hint")
+            e = QLabel(T("لم يُعثر على كاميرات في هذه الشبكة. تأكّد أن الكاميرا والجهاز على الشبكة نفسها، أو اربطها يدوياً.")); e.setObjectName("hint")
             e.setWordWrap(True); self.fv.addWidget(e)
         self.found_n.setText(T("جاري البحث…") if self._scanning else (str(len(self.found)) if self._searched else "…"))
         try:

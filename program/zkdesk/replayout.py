@@ -50,7 +50,7 @@ def roles():
     """[(المفتاح، الاسم)] للأدوار اللي ممكن تشوف تقرير."""
     from . import perms
     out = [(k, v[0]) for k, v in perms.ROLES.items() if k != "custom"]
-    return out + [(ROLE_SCOPED, "مدير القسم (قسمه بس)")]
+    return out + [(ROLE_SCOPED, "مدير القسم (قسمه فقط)")]
 
 
 def set_user(user):
@@ -281,7 +281,7 @@ def data(repo, key, month):
             rows.append((names.get(l["emp_id"], "؟"), "%.2f" % l["amount"], "%.2f" % l["installment"], l["start_month"], "%.2f" % paid, "%.2f" % left,
                          "موقوفة" if l["stopped"] else ("مسدّدة" if left <= 0 else "جارية"), l["note"]))
         return "السلف والقروض", list(r[6]), rows
-    raise ValueError("التقرير ما بيدعم الإرسال التلقائي")
+    raise ValueError("التقرير لا يدعم الإرسال التلقائي")
 
 
 # ------------------------------------------------------------------ الجدولة
@@ -327,7 +327,7 @@ def send_pdf(repo, key, render, opener=None, now=None, mark=True):
     from . import tgreport
     c = tgreport.conf(repo)
     if not (c["token"] and c["chat"]):
-        raise tgreport.SendError("أدخل توكن البوت ورقم المحادثة أولاً (من «تقارير آلية»)")
+        raise tgreport.SendError("أدخل توكن البوت ورقم المحادثة أولاً (من «الأجهزة ‹ إعدادات الأجهزة»)")
     now = now or datetime.now()
     s = schedules(repo).get(key) or {}
     month = _month_for(s.get("freq", "monthly"), now.date())

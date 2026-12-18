@@ -15,23 +15,21 @@ from . import theme
 GOLD, GOLD_L, NAVY = "#C99A2E", "#F3D98B", "#0E1838"
 # تقسيم صفحات كل مجموعة: (العنوان، مفاتيح الصفحات). صفحة غير مذكورة تنضاف لآخر قسم بمجموعتها تلقائياً.
 CATS = (("الأساسي", ("liveboard", "employees", "departments", "files")),
-        ("المستندات والعقود", ("esign", "letters", "contracts")),
+        ("المستندات والعقود", ("contracts", "letters")),
         ("الانضباط والتقييم", ("warnings", "custody", "reviews")),
-        ("الذكاء والتوقع", ("ask", "predict", "roster")),
-        ("الورديات والإجازات", ("shifts", "schedule", "leaves")),
-        ("الحضور والتقارير", ("reports", "attsearch", "followup", "charts")),
+        ("الحضور والتقارير", ("reports", "followup", "charts")),
+        ("الورديات والإجازات", ("shifts", "schedule", "roster", "leaves")),
         ("الرقابة والاعتماد", ("overtime", "discipline", "tamper")),
         ("الرواتب الشهرية", ("payroll", "payclose", "paycost")),
         ("الحسابات والسلف", ("ledger", "loans", "adjust")),
-        ("التغييرات والقواعد", ("raises", "rules", "eos")),
-        ("ربط الجوالات", ("emplink", "mgrlink", "appctl")),
-        ("الأجهزة والشبكة", ("devices", "doors", "network", "netdiag", "secsrv", "ports")),
-        ("الحماية والمتابعة", ("shield", "status", "bcast", "auto")),
-        ("المستخدمون والفروع", ("users", "units", "audit", "changes")),
-        ("البيانات والترخيص", ("backup", "dbsettings", "license")),
-        ("المساعدة والتحديث", ("update", "guide", "help", "support")),
-        ("الإعدادات", ("settings", "appearance", "company", "reportdesign")),
-        ("النظام والدعم", ("health", "sqlserver", "contactus")))
+        ("التغييرات ونهاية الخدمة", ("raises", "eos")),
+        ("الأجهزة والبوابات", ("devices", "doors", "cameras")),
+        ("الجوال والتعاميم", ("emplink", "bcast")),
+        ("المستخدمون والسجلات", ("users", "audit", "units")),
+        ("البيانات والشبكة", ("backup", "network", "shield")),
+        ("الترخيص والتحديث", ("license", "update", "health", "guide")),
+        ("إعدادات القسم", ("attset", "rules", "devset")),
+        ("الإعدادات", ("settings",)))
 _CAT_OF = {k: n for n, ks in CATS for k in ks}
 TILE_W, TILE_H, ICON = 118, 158, 72
 TILE_H_MAX = 236                     # 100.39.1: البلاطة بتطول على قد نصّها (لحد هالحد) بدل ما ينقصّ الشرح
@@ -168,7 +166,7 @@ class RoyalNav(QFrame):
         self.gicon.setStyleSheet("background:%s;border-radius:14px" % ("#1D2D6B" if d else NAVY))
         self.gtitle = QLabel(""); self.gtitle.setStyleSheet("color:%s;font-size:24px;font-weight:900;background:transparent" % ink)
         top.addWidget(self.gicon); top.addWidget(self.gtitle); top.addStretch()
-        self.q = QLineEdit(); self.q.setPlaceholderText("🔍  " + T("ابحث عن صفحة…")); self.q.setFixedWidth(320); self.q.setClearButtonEnabled(True)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث عن صفحة…")); self.q.setFixedWidth(320); self.q.setClearButtonEnabled(True)
         self.q.setStyleSheet("QLineEdit{background:%s;border:1.5px solid %s;border-radius:14px;padding:9px 14px;color:%s;font-weight:700}"
                              "QLineEdit:focus{border-color:#C99A2E}" % (("#0B1430", "#33447F", "#F8FAFC") if d else ("#FFFFFF", "#E9E3D3", NAVY)))
         self.q.textChanged.connect(self._filter); self.q.returnPressed.connect(self._enter); top.addWidget(self.q)
@@ -266,7 +264,7 @@ class RoyalNav(QFrame):
             acts += [(T("إضافة موظف"), lambda: self._run("employees", "on_add")), (T("استيراد من Excel"), lambda: self._run("employees", "on_import_xlsx"))]
         if "reports" in keys or "leaves" in keys:
             acts += [(T("حضور اليوم"), lambda: self._open("liveboard" if self.win.can_sec("liveboard") else "reports")),
-                     (T("مين إجازة بكرة؟"), lambda: (self.close(), self.win.notify.open_panel() if hasattr(self.win, "notify") else None))]
+                     (T("من في إجازة غداً؟"), lambda: (self.close(), self.win.notify.open_panel() if hasattr(self.win, "notify") else None))]
         if "payroll" in keys:
             acts += [(T("إقفال رواتب الشهر"), lambda: self._open("payclose")), (T("كشف حساب الموظفين"), lambda: self._open("ledger"))]
         if "devices" in keys:
@@ -274,7 +272,7 @@ class RoyalNav(QFrame):
         if "users" in keys:
             acts += [(T("مستخدم جديد"), lambda: self._run("users", "on_add")), (T("نسخة احتياطية الآن"), lambda: self._open("backup"))]
         if "settings" in keys:
-            acts += [(T("مركز الإعدادات"), lambda: self._open("settings")), (T("فحص النظام"), lambda: self._open("health"))]
+            acts += [(T("الإعدادات"), lambda: self._open("settings")), (T("فحص النظام"), lambda: self._open("health"))]
         acts.append((T("بحث سريع"), lambda: (self.close(), self.win._open_search())))
         for k, (txt, fn) in enumerate(acts[:4]):
             b = QPushButton(txt); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(42); b.clicked.connect(fn); b.setObjectName("nqa%d" % k)

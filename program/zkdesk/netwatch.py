@@ -22,6 +22,10 @@ SQLITE = ("CREATE TABLE IF NOT EXISTS net_quality(id INTEGER PRIMARY KEY AUTOINC
 SQLITE_IX = "CREATE INDEX IF NOT EXISTS ix_netq_ts ON net_quality(ts, host)"
 
 
+def _esc(s):                                   # 100.51.1: اسم جهاز/فرع فيه «&» أو «<» كان يرفضه تيليجرام
+    return str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
 def ensure(db):
     ms = db.kind == "mssql"
     db.x(MSSQL if ms else SQLITE)
@@ -147,7 +151,7 @@ class Alerts:
         try:                                                     # 100.21.0: نفس التنبيه يصل لجوال المدير كإشعار
             import re as _re
             from . import events
-            plain = _re.sub(r"<[^>]+>", "", text)
+            import html as _h; plain = _h.unescape(_re.sub(r"<[^>]+>", "", text))   # 100.51.1: «R&amp;D» → «R&D» بإشعار الجوال
             title, _, rest = plain.partition("\n")
             events.push(self.repo, "server", title.strip(" 🔴🟠🟡✅⚠️🛠"), rest.strip(), now)
         except Exception:
@@ -200,7 +204,7 @@ class Alerts:
                     continue
                 if ls.date() == now.date() and (now - ls).total_seconds() <= 30 * 60:      # كان شغّالاً اليوم وانقطع حديثاً
                     if self._send("off:" + c["host"], "🟠 <b>جهاز فرعي انقطع عن السيرفر</b>: %s%s\nآخر اتصال %s" % (
-                            c["host"], (" (%s)" % c["site"]) if c.get("site") else "", str(c["last_seen"])[11:16]), now):
+                            _esc(c["host"]), (" (%s)" % _esc(c["site"])) if c.get("site") else "", str(c["last_seen"])[11:16]), now):
                         out.append("off:" + c["host"])
         since = (now - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
         try:
@@ -209,7 +213,7 @@ class Alerts:
             rows = []
         for r in rows:
             if r["a"] is not None and float(r["a"]) > SLOW_MS and int(r["n"] or 0) >= 2:
-                if self._send("slow:" + r["host"], "🟡 <b>بطء في الشبكة</b>: الجهاز %s — متوسط رد القاعدة %.0f ms آخر 15 دقيقة.\nافتح «فحص الشبكة وقاعدة SQL» لمعرفة السبب." % (r["host"], float(r["a"])), now):
+                if self._send("slow:" + r["host"], "🟡 <b>بطء في الشبكة</b>: الجهاز %s — متوسط رد القاعدة %.0f ms آخر 15 دقيقة.\nافتح «فحص الشبكة وقاعدة SQL» لمعرفة السبب." % (_esc(r["host"]), float(r["a"])), now):
                     out.append("slow:" + r["host"])
         return out
 

@@ -378,13 +378,13 @@ def _check_tail(db, key, out):
         anc = _anchor_get(db, key)
         if anc is None:
             if db.one("SELECT TOP 1 id FROM change_log WHERE mac<>''" if db.kind == "mssql" else "SELECT id FROM change_log WHERE mac<>'' LIMIT 1"):
-                out["broken"].append((0, "مرساة السجل محذوفة — ممكن آخر الأسطر انحذفت"))
+                out["broken"].append((0, "مرساة السجل محذوفة، وقد تكون آخر الأسطر حُذفت"))
             return
         if anc is False:
             out["broken"].append((0, "مرساة السجل متلاعب فيها"))
             return
         x = db.one("SELECT mac FROM change_log WHERE id=?", (anc[0],))
         if not x or not hmac.compare_digest(str(x["mac"] or ""), anc[1]):
-            out["broken"].append((anc[0], "آخر الأسطر انحذفت أو انعدّلت"))
+            out["broken"].append((anc[0], "آخر الأسطر حُذفت أو عُدّلت"))
     except Exception:
         pass

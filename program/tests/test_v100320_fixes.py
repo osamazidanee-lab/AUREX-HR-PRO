@@ -101,7 +101,7 @@ def test_export_bar_unifies_and_previews(tmp_path, monkeypatch):
     pages.SYNC = True
     root = QWidget(); v = QVBoxLayout(root); row = QHBoxLayout(); v.addLayout(row)
     hd, rows = ["الرقم", "الاسم"], [["1", "أحمد"], ["2", "سارة"]]
-    row.addWidget(pages.btn("🖨 طباعة", lambda: pages.print_table(root, "تقرير", hd, rows)))
+    row.addWidget(pages.btn("طباعة", lambda: pages.print_table(root, "تقرير", hd, rows)))
     row.addWidget(pages.btn("📄 PDF", lambda: pages.export_pdf(root, "تقرير", hd, rows)))
     row.addWidget(pages.btn("📊 Excel", lambda: pages.export_xlsx(root, "تقرير", hd, rows)))
     assert exportbar.unify(root, "تقرير") == 1
@@ -121,7 +121,7 @@ def test_export_bar_from_print_only_source(tmp_path, monkeypatch):
     pages.SYNC = True
     root = QWidget(); row = QHBoxLayout(root)
     hd, rows = ["الرقم"], [["1"]]
-    row.addWidget(pages.btn("🖨 طباعة", lambda: pages.print_table(root, "جدول", hd, rows)))
+    row.addWidget(pages.btn("طباعة", lambda: pages.print_table(root, "جدول", hd, rows)))
     row.addWidget(pages.btn("📊 Excel", lambda: pages.export_xlsx(root, "جدول", hd, rows)))
     pdf = exportbar.capture_print(root.findChildren(pages.QPushButton)[0])
     assert pdf and exportbar._is_pdf(pdf)

@@ -152,7 +152,8 @@ def test_schema_upgrade_adds_everything_and_is_idempotent(kind):
     assert schema.create(r.db, force=True) is True                 # مرة تانية: ولا خطأ
     assert schema.up_to_date(r.db)
     for t, rows in FIX["tables"].items():                          # ولا صف ضاع
-        assert int(r.db.one("SELECT COUNT(*) AS n FROM %s" % t)["n"]) == len(rows), t
+        extra = " WHERE k <> 'cfg_lone_rest_from'" if t == "meta" else ""   # 100.51.1: تاريخ بدء قاعدة «بصمة يوم الراحة» يُحفظ عند أول فتح
+        assert int(r.db.one("SELECT COUNT(*) AS n FROM %s%s" % (t, extra))["n"]) == len(rows), t
     u = r.db.one("SELECT field_perms FROM users WHERE username='hruser'")
     assert u["field_perms"] == ""                                  # فارغ = نفس السلوك القديم
     c = r.db.one("SELECT pc, reason, undo_of, meta, prev, mac FROM change_log WHERE id=1")
@@ -265,7 +266,7 @@ def test_approval_limits_after_upgrade(kind):
     assert finrules.user_limit(r, us["payonly"]) == 1500                                # حدّه الشخصي أعلى: بيضل
     assert perms.over_limit(us["acc"], 1200, r) and not perms.over_limit(us["acc"], 1200)
     msg = finrules.limit_msg(r, finrules.user_limit(r, us["acc"]))
-    assert "حد الاعتماد" in msg and "النظام المالي" in msg and "1000.00" in msg
+    assert "حد الاعتماد" in msg and "إعدادات الرواتب" in msg and "1000.00" in msg
     assert "لحسابك" in finrules.limit_msg(r, 500) and "النظام المالي" not in finrules.limit_msg(r, 500)
     # ومدير مستخدمين تحت الحد العام ما بيعطي غيره حد أكبر منه
     actor = dict(us["acc"], perms=us["acc"]["perms"] + ",users")

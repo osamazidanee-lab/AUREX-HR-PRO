@@ -310,7 +310,7 @@ class Onvif:
         try:
             root = ET.fromstring(data)
         except ET.ParseError:
-            raise OnvifError("رد ONVIF مش مفهوم (HTTP %s)" % r.status_code)
+            raise OnvifError("رد ONVIF غير مفهوم (HTTP %s)" % r.status_code)
         if _find(root, "Fault") is not None:
             raise OnvifError("ONVIF: " + (_text(root, "Text") or _text(root, "Value") or "Fault")[:120])
         return root

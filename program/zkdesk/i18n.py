@@ -52,6 +52,19 @@ def T(ar, lang=None):
     return v
 
 
+# أسماء مختصرة للإنجليزي بأماكن ضيقة (مربعات الرئيسية وعناوين بطاقاتها) بدل ما تنقص «On lea…».
+SHORT_EN = {"في إجازة": "Leave", "في مهمة عمل": "Errand", "لم يبصموا": "No punch", "طلبات معلّقة": "Requests",
+            "غياب بدون إذن": "Unexcused", "بصمات ناقصة": "Missing punches", "العطل القادمة": "Holidays",
+            "الآن من البوابات": "From the gates", "مباشر من البوابات": "From the gates", "النظام": "System"}
+
+
+def Ts(ar, lang=None):
+    """مثل T() بس بالاسم الإنجليزي المختصر إذا إله اختصار (للمربعات الضيقة)."""
+    if (lang or get_lang()) == "en" and ar in SHORT_EN:
+        return SHORT_EN[ar]
+    return T(ar, lang)
+
+
 STRINGS = {
     # الشريط العلوي والعناصر العامة
     "  الرئيسية": "  Home",
@@ -256,6 +269,12 @@ for _k in list(STRINGS):                      # صيغة بلا الرموز/ا�
         _mv = _LEAD.match(STRINGS[_k])
         STRINGS.setdefault(_m.group(2), _mv.group(2) if _mv and _mv.group(2) else STRINGS[_k])
 
+try:                                          # 100.52.0: نصوص الواجهة الموحّدة (بلا رموز تعبيرية وبفصحى) تلاقي نفس ترجمتها القديمة
+    from . import langfix as _langfix
+    _langfix.extend(STRINGS)
+except Exception:                             # pragma: no cover
+    pass
+
 
 def _exact(s):
     v = STRINGS.get(s) or STRINGS.get(s.strip())
@@ -320,6 +339,14 @@ def _words(s):
         if head:
             return head + m.group(2) + _WORD_RE.sub(lambda x: STRINGS.get(x.group(1), x.group(1)), m.group(3))
     return s
+
+
+HEAD_EN = {"اليوم": "Day"}                       # عنوان عمود: «اليوم» = اسم اليوم، مش «Today»
+
+
+def th(s):
+    """ترجمة عنوان عمود جدول (نفس tr مع استثناءات معنى العنوان)."""
+    return HEAD_EN.get(s, s) if get_lang() == "en" and s in HEAD_EN else tr(s)
 
 
 def tr(s):
@@ -401,8 +428,8 @@ def install_auto(app):
         elif isinstance(w, QTableWidget):
             for j in range(w.columnCount()):
                 it = w.horizontalHeaderItem(j)
-                if it is not None and tr(it.text()) != it.text():
-                    it.setText(tr(it.text()))
+                if it is not None and th(it.text()) != it.text():
+                    it.setText(th(it.text()))
     from PySide6.QtCore import QTimer
 
     def paint_attrs(w):
@@ -450,3 +477,19 @@ def install_auto(app):
     flt = _Auto(app); app.installEventFilter(flt); app._auto_tr = flt
     flt.sweep = sweep; flt.timer = QTimer(flt); flt.timer.timeout.connect(sweep); flt.timer.start(1500)
     return flt
+
+
+def export_tr(title, headers, rows):
+    """100.51.1: ملفات التصدير (Excel/PDF/CSV) بالوضع الإنجليزي كانت تطلع عربي بالكامل (العنوان والأعمدة و«راحة»/«عطلة رسمية»...)
+    — نفس قاعدة الشاشة: العنوان والأعمدة تُترجم، والخلايا القصيرة المطابقة لمصطلح معروف فقط."""
+    if get_lang() != "en":
+        return title, headers, rows
+
+    def cell(v):
+        if isinstance(v, str) and v and len(v) < 60 and _AR.search(v):
+            n = _cache.get("\0" + v)
+            if n is None:
+                n = _one(v) or _words(v); _cache["\0" + v] = n
+            return n
+        return v
+    return tr(title), [th(h) if isinstance(h, str) else h for h in headers], [tuple(cell(c) for c in r) for r in rows]

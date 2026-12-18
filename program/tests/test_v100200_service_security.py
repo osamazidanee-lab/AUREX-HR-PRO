@@ -203,7 +203,7 @@ def test_settings_one_roundtrip_on_sql_server():
 
         def insert(self, t, d):
             self.meta[d["k"]] = d["v"]
-    db = FakeDb(); r = Repo(db, KEY)
+    db = FakeDb(); r = Repo(db, KEY); db.n = 0          # 100.53.0: قراءة تاريخ «بصمة يوم الراحة» مرة عند الفتح، والعدّ للإعدادات بعدها
     assert r.setting("a") == "1" and r.setting("b") == "x" and r.setting("zz", "d") == "d" and db.n == 1
     r.set_setting("a", "2"); assert r.setting("a") == "2"
     r.set_setting("new", "v"); assert r.setting("new") == "v"

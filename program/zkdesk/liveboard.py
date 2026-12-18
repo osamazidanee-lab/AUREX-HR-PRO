@@ -256,7 +256,7 @@ def notify(repo, items, now=None, opener=None):
     c = tgreport.conf(repo)
     if not (c["token"] and c["chat"]):
         return 0
-    tgreport.send(c["token"], c["chat"], "⏱ <b>لوحة الدوام المباشرة — AUREX HR PRO</b>\n" + "\n".join("• %s" % t for t in ev[:30]), opener)
+    tgreport.send(c["token"], c["chat"], "⏱ <b>لوحة الدوام المباشرة — AUREX HR PRO</b>\n" + "\n".join("• %s" % tgreport.esc(t) for t in ev[:30]), opener)
     repo.set_setting("live_notified", json.dumps(seen))
     return len(ev)
 

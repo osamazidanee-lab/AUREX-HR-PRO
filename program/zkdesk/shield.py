@@ -25,7 +25,7 @@ LOG_MAX = 600
 SAFE_NETS = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16", "::1/128", "fc00::/7", "fe80::/10")
 
 # البورتات الخطِرة التي تُغلق من الإنترنت (تبقى مفتوحة للشبكة الداخلية فقط)
-DANGEROUS = (("RDP", "سطح المكتب البعيد", "3389", "لا يلزم من الإنترنت — أكثر بورت يُهاجَم"),
+DANGEROUS = (("RDP", "سطح المكتب البعيد", "3389", "لا يلزم من الإنترنت: أكثر بورت يُهاجَم"),
              ("SMB", "مشاركة الملفات", "445,139", "هدف الفيروسات والفدية الأول"),
              ("RPC", "خدمات ويندوز البعيدة", "135", "لا يلزم من الإنترنت"),
              ("SQL", "قاعدة البيانات SQL", "1433,1434", "للأجهزة الفرعية داخل الشبكة فقط"),
@@ -173,16 +173,16 @@ class Shield:
             self.fails[ip] = lst
             n = len(lst)
         if self.is_safe(ip):
-            self.log(kind, ip, what, "تسجيل فقط", "عنوان من الشبكة الداخلية/موثوق — لا يُحظر", n="%d/%d" % (n, c["max"]))
+            self.log(kind, ip, what, "تسجيل فقط", "عنوان من الشبكة الداخلية/موثوق: لا يُحظر", n="%d/%d" % (n, c["max"]))
             return {"action": "safe", "n": n, "max": c["max"], "left": max(0, c["max"] - n)}
         if kind in INSTANT or n >= c["max"]:
             secs = max(1, int(lst[-1][0] - lst[0][0])) if n > 1 else 0
-            reason = ("%s — حظر فوري" % KINDS[kind]) if kind in INSTANT else ("%d محاولات (%s) خلال %d ثانية" % (n, KINDS[kind], secs))
+            reason = ("%s، حظر فوري" % KINDS[kind]) if kind in INSTANT else ("%d محاولات (%s) خلال %d ثانية" % (n, KINDS[kind], secs))
             info = self.ban(ip, kind, reason, by="تلقائي")
             with self.lock:
                 self.fails.pop(ip, None)
             return {"action": "ban", "n": n, "max": c["max"], "left": 0, "dur": info.get("dur", "")}
-        self.log(kind, ip, what, "مراقبة — تحذير", "يُحظر عند المحاولة رقم %d" % c["max"], n="%d/%d" % (n, c["max"]))
+        self.log(kind, ip, what, "مراقبة: تحذير", "يُحظر عند المحاولة رقم %d" % c["max"], n="%d/%d" % (n, c["max"]))
         return {"action": "watch", "n": n, "max": c["max"], "left": c["max"] - n}
 
     def ban(self, ip, kind="manual", reason="", by="تلقائي", step=None):
@@ -195,7 +195,7 @@ class Shield:
             hist[ip] = k + 1; self.repo.set_setting("shield_hist", json.dumps(hist))
             secs = STEPS[st]; dur = STEP_AR[st]
             if k and step is None:
-                reason += " · المرة %d لهذا العنوان — تصاعد المدة" % (k + 1)
+                reason += " · المرة %d لهذا العنوان، تصاعد المدة" % (k + 1)
             b = self.bans()
             b[ip] = {"until": (t + secs) if secs else 0, "since": t, "kind": kind, "reason": reason, "dur": dur, "times": k + 1, "by": by}
             self._save_bans(b)
@@ -297,7 +297,7 @@ def _netsh_del(name, runner=None):
 
 def win_rules(mobile_port):
     """القواعد التي يطبّقها البرنامج: (الاسم، الإجراء، البورت، النطاق، الوصف، السبب)."""
-    out = [("%s Mobile" % RULE_PREFIX, "allow", str(mobile_port), "", "خادم الجوال AUREX", "مفتوح لتطبيق الجوال فقط — كل طلب مشفّر وموقّع")]
+    out = [("%s Mobile" % RULE_PREFIX, "allow", str(mobile_port), "", "خادم الجوال AUREX", "مفتوح لتطبيق الجوال فقط: كل طلب مشفّر وموقّع")]
     for key, ar, ports, why in DANGEROUS:
         out.append(("%s Close %s" % (RULE_PREFIX, key), "block", ports, "internet", ar, why))
     return out
@@ -313,7 +313,7 @@ def win_apply(repo, mobile_port, runner=None, shield=None, by="المدير"):
             _netsh_del(name + " UDP", runner); _netsh_add(name + " UDP", "in", "block", "UDP", port, pub, runner)
         res.append((ar, rc == 0, "" if rc == 0 else _short(out)))
         if shield:
-            shield.log("port", "", "%s البورت %s — %s" % ("فتح" if act == "allow" else "إغلاق", port, ar), "فُتح" if act == "allow" else "أُغلق من الإنترنت",
+            shield.log("port", "", "%s البورت %s، %s" % ("فتح" if act == "allow" else "إغلاق", port, ar), "فُتح" if act == "allow" else "أُغلق من الإنترنت",
                        why if rc == 0 else "فشل: " + _short(out), by=by, where=["جدار ويندوز"])
     if shield:
         ok, msg = win_sync_blocklist(shield, runner=runner)
@@ -411,7 +411,7 @@ HARDEN = ["/ip service disable telnet,ftp,www,api", "/ip service set winbox addr
 
 def mt_script(lan_net, server, int_port, ext_port, opts=None, harden=True):
     """أوامر جاهزة للّصق في Winbox ← New Terminal (لمن لا يريد الربط التلقائي)."""
-    lines = ["# AUREX HR PRO — قواعد حماية المايكروتك (%s)" % _now_s(), "# السيرفر %s:%s ← البورت الخارجي %s" % (server, int_port, ext_port),
+    lines = ["# AUREX HR PRO: قواعد حماية المايكروتك (%s)" % _now_s(), "# السيرفر %s:%s ← البورت الخارجي %s" % (server, int_port, ext_port),
              '/ip firewall nat remove [find comment~"AUREX"]', '/ip firewall filter remove [find comment~"AUREX"]', '/ip firewall raw remove [find comment~"AUREX"]']
     cur = ""
     for path, f, why in mt_rules(lan_net, server, int_port, ext_port, opts):
@@ -558,12 +558,12 @@ class MikroTik:
         except Exception:
             der = None
         if not der:
-            raise MikroTikPinError("تعذّر قراءة شهادة الراوتر — لم تُرسل كلمة السر")
+            raise MikroTikPinError("تعذّر قراءة شهادة الراوتر: لم تُرسل كلمة السر")
         fp, pin = _fp(der), _pin_get()
         if pin is None:
             return fp, True                 # يُثبَّت بعد نجاح الدخول
         if pin.get("fp") != fp or str(pin.get("host", "")).strip().lower() != self.host.lower() or int(pin.get("port") or 0) != self.port:
-            raise MikroTikPinError("⚠️ شهادة الراوتر أو عنوانه تغيّر عن المثبّت على هذا الجهاز (%s:%s) — لم تُرسل كلمة السر. "
+            raise MikroTikPinError("شهادة الراوتر أو عنوانه تغيّر عن المثبّت على هذا الجهاز (%s:%s)، لم تُرسل كلمة السر. "
                                    "إن كنت غيّرت الراوتر أو شهادته بنفسك اضغط «إعادة ضبط تثبيت الشهادة» في إعدادات المايكروتك، "
                                    "وإلا فقد يكون هناك جهاز ينتحل الراوتر." % (pin.get("host", ""), pin.get("port", "")))
         return fp, False
@@ -578,14 +578,14 @@ class MikroTik:
         try:
             conn = self._open()
         except Exception as e:
-            raise ValueError("تعذّر الوصول للمايكروتك (%s) — فعّل خدمة www-ssl على الراوتر" % e)
+            raise ValueError("تعذّر الوصول للمايكروتك (%s)، فعّل خدمة www-ssl على الراوتر" % e)
         try:
             fp, first = self._check_pin(conn)
             try:
                 conn.request(method, "/rest/" + path, body=data, headers=headers)
                 r = conn.getresponse(); raw = r.read(); code = r.status
             except Exception as e:
-                raise ValueError("تعذّر الوصول للمايكروتك (%s) — فعّل خدمة www-ssl على الراوتر" % e)
+                raise ValueError("تعذّر الوصول للمايكروتك (%s)، فعّل خدمة www-ssl على الراوتر" % e)
         finally:
             try:
                 conn.close()
@@ -665,7 +665,7 @@ def mt_sync(shield, mt):
         kind = "trap" if "TRAP" in cm.upper() or not cm else ("scan" if "SCAN" in cm.upper() else "flood")
         with shield.lock:
             bb = shield.bans(); bb[ip] = {"until": 0 if not b["timeout"] else shield.now() + _ros_secs(b["timeout"]), "since": shield.now(), "kind": kind,
-                                         "reason": "%s — كشفه المايكروتك" % KINDS[kind], "dur": b["timeout"] or "دائم", "times": 1, "by": "المايكروتك"}
+                                         "reason": "%s، كشفه المايكروتك" % KINDS[kind], "dur": b["timeout"] or "دائم", "times": 1, "by": "المايكروتك"}
             shield._save_bans(bb)
         shield.log(kind, ip, KINDS[kind], "حُظر (المايكروتك)", "كشفه المايكروتك ومزامنته مع البرنامج", by="المايكروتك", where=["المايكروتك"]); n += 1
     return n

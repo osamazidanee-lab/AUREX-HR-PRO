@@ -62,7 +62,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
             n, until = _fails.get(d["id"], (0, 0))
         if auto and n >= BACKOFF_AFTER and tnow < until:
             from .i18n import T
-            slot[i] = (d["name"], False, T("متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s")
+            slot[i] = (d["name"], False, T("متوقف مؤقتاً بعد %d محاولات فاشلة متتالية، والمحاولة التالية الساعة %s")
                        % (n, datetime.fromtimestamp(until).strftime("%H:%M")))
         else:
             todo.append(i)
@@ -96,7 +96,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
             if t - _alerted.get(n, 0) > ALERT_EVERY:
                 _alerted[n] = t
                 try:
-                    tgreport.send(c["token"], c["chat"], "⚠️ <b>تعذّر الاتصال بجهاز البصمة</b>: %s\n%s" % (n.replace("<", ""), m.replace("<", "")), opener)
+                    tgreport.send(c["token"], c["chat"], "⚠️ <b>تعذّر الاتصال بجهاز البصمة</b>: %s\n%s" % (tgreport.esc(n), tgreport.esc(m)), opener)
                 except tgreport.SendError:
                     pass
     for n, o, _ in res:

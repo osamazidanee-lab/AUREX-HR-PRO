@@ -215,7 +215,7 @@ def test_new_strings_have_english():
             if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs and AR.search(n.value) and AR.search(i18n.T(n.value, "en")):
                 missing.append((rel, n.value))
     for s in _t_literals(os.path.join(HERE, "zkdesk/gui/app.py")):
-        if AR.search(s) and AR.search(i18n.T(s, "en")) and s not in ("تغيير اللغة / Switch language", "الاتصال بالسيرفر منقطع — يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"):
+        if AR.search(s) and AR.search(i18n.T(s, "en")) and s not in ("تغيير اللغة / Switch language", "الاتصال بالسيرفر منقطع: يعيد المحاولة تلقائياً، والبيانات المحفوظة سليمة"):
             missing.append(("app.py", s))
     assert not missing, missing[:10]
 

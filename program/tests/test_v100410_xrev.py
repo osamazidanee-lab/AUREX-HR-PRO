@@ -185,13 +185,13 @@ def test_settings_search_finds_duty_page_and_field_permissions():
     qa, r, w = _win()
     try:
         b = setcenter.SettingsBody(w, r)
-        home, sec = b.keys.index("home"), b.keys.index("security")
+        # 100.53.0: صلاحيات الحقول مكانها «النظام ‹ المستخدمون والصلاحيات» بس؛ الإعدادات العامة بتلاقي أقسامها بالاسم والشرح
+        home, sec = b.keys.index("home"), b.keys.index("company")
         b._search("المداومون")
         assert not b.nav.item(home).isHidden()
-        b._search("صلاحيات الحقول")
+        b._search("الشعار")
         assert not b.nav.item(sec).isHidden()
-        tiles = [t for t in b.pages[sec].findChildren(setcenter.LinkTile) if not t.isHidden()]
-        assert tiles and all("صلاحيات الحقول" in t.kw_ for t in tiles)
+        assert not b.findChildren(setcenter.LinkTile)                     # ولا بطاقة بتطلّع برّا الإعدادات
         b._search("")
         assert not b.nav.item(home).isHidden() and not b.nav.item(sec).isHidden()
         b.deleteLater()

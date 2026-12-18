@@ -8,6 +8,8 @@ import json
 from collections import defaultdict
 from datetime import datetime
 
+from .i18n import T as _T
+
 KINDS = {"buddy": "بصمة عن زميل", "teleport": "تنقّل مستحيل بين جهازين", "excessive": "بصمات كثيرة غير منطقية"}
 MIN_RATIO, HIGH_RATIO = 0.25, 0.5          # نسبة أيام التزامن إلى أيام الحضور المشترك
 DEFAULTS = {"buddy_sec": 15, "teleport_min": 3, "max_per_day": 6, "pair_repeat": 3}
@@ -71,7 +73,7 @@ def detect(punches, names=None, devices=None, buddy_sec=15, teleport_min=3, max_
         for t, dev, gap in hits:
             cases.append({"kind": "buddy", "level": level, "ts": t.strftime("%Y-%m-%d %H:%M:%S"), "codes": list(key),
                           "names": [names.get(c, c) for c in key], "device": devices.get(dev, str(dev)),
-                          "detail": "فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)" % (gap, len(days), len(both), ratio * 100)})
+                          "detail": _T("فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)") % (gap, len(days), len(both), ratio * 100)})
     pair_summary.sort(key=lambda x: (x["level"] != "high", -x["ratio"], -x["days"]))
     detect.noise = noise
     # 2) تنقّل مستحيل + 3) بصمات كثيرة
@@ -120,7 +122,11 @@ def alert_new(repo, now=None, opener=None):
     if not (c["token"] and c["chat"]):
         return []
     now = now or datetime.now(); day = now.date()
-    cases, _ = scan(repo, day, day)
+    # 100.51.1: «بصمة عن زميل» ما بتنعرض إلا إذا تكررت pair_repeat أيام (3) — فحص يوم واحد كان مستحيل يلاقيها،
+    # فالتنبيه ما كان يطلع أبداً. بنفحص آخر 30 يوم وبننبّه بس على حالات اليوم.
+    from datetime import timedelta
+    cases, _ = scan(repo, day - timedelta(days=30), day)
+    cases = [x for x in cases if str(x.get("ts", ""))[:10] == day.isoformat()]
     try:
         sent = json.loads(repo.setting("tamper_sent", "{}"))
     except ValueError:
@@ -136,7 +142,7 @@ def alert_new(repo, now=None, opener=None):
             sent["keys"].append(key); new.append(x)
     if new:
         esc = lambda t: str(t).replace("&", "&amp;").replace("<", "&lt;")
-        text = "🛡 <b>تنبيه: نمط بصمة مشبوه</b>\n" + "\n".join("• %s — %s (%s) %s" % (KINDS[x["kind"]], esc(" و ".join(x["names"])), x["ts"][11:16], esc(x["detail"])) for x in new[:15])
+        text = "<b>تنبيه: نمط بصمة مشبوه</b>\n" + "\n".join("• %s — %s (%s) %s" % (KINDS[x["kind"]], esc(" و ".join(x["names"])), x["ts"][11:16], esc(x["detail"])) for x in new[:15])
         try:
             tgreport.send(c["token"], c["chat"], text, opener)
         except tgreport.SendError:

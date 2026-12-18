@@ -251,9 +251,9 @@ def publish_update(db, path, version, sha256, notes="", forced=False, slot=1, ur
     100.29.2: يحفظ معه رابط وتوقيع latest.json؛ الأجهزة الفرعية ترفض أي مثبّت غير موقّع بمفتاح التحديثات."""
     data = open(path, "rb").read()
     if hashlib.sha256(data).hexdigest().lower() != (sha256 or "").lower():
-        raise ValueError("بصمة ملف التحديث غير مطابقة — لن يُنشر")
+        raise ValueError("بصمة ملف التحديث غير مطابقة، لن يُنشر")
     if not is_signed(version, sha256, url, sig):
-        raise ValueError("ملف التحديث غير موقّع بمفتاح البرنامج — لن يُنشر للأجهزة الفرعية")
+        raise ValueError("ملف التحديث غير موقّع بمفتاح البرنامج، لن يُنشر للأجهزة الفرعية")
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     db.x("DELETE FROM net_update WHERE id=?", (slot,))
     db.x("INSERT INTO net_update(id, version, sha256, notes, size, published, forced, data, url, sig) VALUES(?,?,?,?,?,?,?,?,?,?)",
@@ -295,15 +295,15 @@ def fetch_update(db, dest_dir=None, build=None, newer_than=None):
     try:
         r = db.one("SELECT version, sha256, data, url, sig FROM net_update WHERE id=?", (_slot(build),))
     except Exception:
-        raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج — رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
+        raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج، رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
     if not r or not r["data"]:
         raise ValueError("لا يوجد تحديث منشور من الجهاز الرئيسي")
     if not is_signed(r["version"], r["sha256"], r["url"], r["sig"]):
-        raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج — رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
+        raise ValueError("التحديث المنشور غير موقّع بمفتاح البرنامج، رُفض لحمايتك. أعد النشر من الجهاز الرئيسي بعد تحديثه")
     if newer_than:                                    # 100.30.1: لا تخفيض — الصف قد يُبدَّل بنسخة موقّعة أقدم بين العرض والتنزيل
         from .selfupdate import is_newer
         if not is_newer(str(r["version"]), str(newer_than)):
-            raise ValueError("التحديث المنشور ليس أحدث من نسختك (%s) — لن يُثبَّت" % newer_than)
+            raise ValueError("التحديث المنشور ليس أحدث من نسختك (%s)، لن يُثبَّت" % newer_than)
     data = bytes(r["data"])
     sha = hashlib.sha256(data).hexdigest().lower()
     if sha != str(r["sha256"]).lower():
@@ -331,7 +331,7 @@ def branch_needs_update(db, my_version):
 # ------------------------------------------------------------------ رمز ربط الجهاز الفرعي
 def _kdf(pin, salt, logn=15):
     if not 14 <= int(logn) <= 20:
-        raise ValueError("رمز الربط تالف أو ناقص — انسخه كاملاً")
+        raise ValueError("رمز الربط تالف أو ناقص، انسخه كاملاً")
     return hashlib.scrypt(str(pin).encode("utf-8"), salt=salt, n=2 ** int(logn), r=8, p=1, dklen=32, maxmem=2 ** (int(logn) + 11))
 
 
@@ -343,7 +343,7 @@ def make_join_code(conn_file, master_key, pin, addresses=None, public=None):
         raise ValueError("الرقم السري للربط %d خانات على الأقل" % JOIN_MIN_PIN)
     cfg = read_conf(conn_file)
     if cfg.get("kind") == "sqlite" or "cred" not in cfg:
-        raise ValueError("هذا الجهاز ليس سيرفراً بعد — حوّله إلى «جهاز رئيسي» أولاً")
+        raise ValueError("هذا الجهاز ليس سيرفراً بعد، حوّله إلى «جهاز رئيسي» أولاً")
     cred = json.loads(crypto.unseal(crypto.subkey(master_key, "sqlpw"), cfg["cred"], b"conn"))
     servers = list(addresses or server_addresses(conf_port(conn_file)))
     for p in public or []:                                  # عنوان خارجي/VPN للفروع البعيدة — يُجرَّب بعد العناوين المحلية
@@ -378,7 +378,7 @@ def read_join_code(code, pin):
     except InvalidTag:
         raise ValueError("الرقم السري غير صحيح") from None
     except Exception:
-        raise ValueError("رمز الربط تالف أو ناقص — انسخه كاملاً") from None
+        raise ValueError("رمز الربط تالف أو ناقص، انسخه كاملاً") from None
     data["master"] = base64.b64decode(data.pop("key"))
     return data
 
@@ -711,7 +711,7 @@ def require_microsoft_signed(path, runner=None, what="الملف"):
         os.remove(path)
     except OSError:
         pass
-    raise ValueError("%s الذي نُزّل ليس موقّعاً توقيعاً صالحاً من مايكروسوفت (الحالة: %s%s) — لم يُشغَّل لحمايتك. "
+    raise ValueError("%s الذي نُزّل ليس موقّعاً توقيعاً صالحاً من مايكروسوفت (الحالة: %s%s)، لم يُشغَّل لحمايتك. "
                      "قد يكون هناك وسيط على الشبكة يعدّل التنزيلات؛ جرّب شبكة أخرى." % (what, status or "—", ("، الموقّع: " + subj[:80]) if subj else ""))
 
 
@@ -761,7 +761,7 @@ def install_script(work, ssei, odbc_msi, sa_pwd, admin_account, status_file, por
             ("    '/SQLSVCSTARTUPTYPE=Automatic','/BROWSERSVCSTARTUPTYPE=Automatic','/AZUREEXTENSIONENABLED=0','/UPDATEENABLED=0')" if sql_ver == "2025" else
              "    '/SQLSVCSTARTUPTYPE=Automatic','/BROWSERSVCSTARTUPTYPE=Automatic','/UPDATEENABLED=0','/SKIPRULES=RebootRequiredCheck')"),
             "  $p = Start-Process (Join-Path '%s' 'SETUP.EXE') -ArgumentList $sqlArgs -Wait -PassThru" % q(ext),
-            "  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('SQL setup exit ' + $p.ExitCode + ' — راجع السجل: C:\\Program Files\\Microsoft SQL Server\\*\\Setup Bootstrap\\Log') }",
+            "  if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('SQL setup exit ' + $p.ExitCode + '، راجع السجل: C:\\Program Files\\Microsoft SQL Server\\*\\Setup Bootstrap\\Log') }",
             "  S 85 'ضبط منفذ الشبكة %d'" % port,
             "  $inst = (Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\Instance Names\\SQL').%s" % INSTANCE,
             "  $tcp = 'HKLM:\\SOFTWARE\\Microsoft\\Microsoft SQL Server\\' + $inst + '\\MSSQLServer\\SuperSocketNetLib\\Tcp'",

@@ -110,7 +110,7 @@ def test_employee_added_at_device_panel_is_not_duplicated(fast):
 def test_two_enrolments_on_same_device_blocked(fast):
     r = _repo(); zkdevice._BUSY.add("1:None")
     res = zkdevice.enroll_employee(r, {"ip": "1"}, _emp(r), 0, ZK())
-    assert not res["ok"] and "شغّال" in res["msg"]
+    assert not res["ok"] and "جارية" in res["msg"]
 
 
 def test_timeout_message_is_arabic(fast):
@@ -229,7 +229,7 @@ def test_hik_unsupported_model_message(fast):
         def post_raw(self, *a, **k):
             ex = RuntimeError("404"); ex.response = NS(status_code=404); raise ex
     r = _repo(); res = zkdevice.enroll_employee(r, HDEV, _emp(r, "11"), 0, Old())
-    assert not res["ok"] and "ما بيدعم" in res["msg"]
+    assert not res["ok"] and "لا يدعم" in res["msg"]
 
 
 # ---------------------------------------------------------------- الواجهة

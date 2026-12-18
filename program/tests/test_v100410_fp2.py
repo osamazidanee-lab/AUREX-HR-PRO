@@ -105,7 +105,7 @@ def test_end_of_service_page(qt):
     shown = " ".join([p.summary.text(), p.h_eos.big.text(), p.h_net.big.text()] + [c.big.text() for c in p.c])
     assert "%.2f" % p.res["eos"] not in shown and "%.2f" % p.res["net"] not in shown and "3777" not in shown and LOAN not in shown
     assert p.h_eos.big.text() == "—" and p.h_net.big.text() == "—"
-    p.on_print(); assert any("مش ظاهرة" in m for m in qt.msgs)                               # المستند ما بيطلع
+    p.on_print(); assert any("غير ظاهرة" in m for m in qt.msgs)                               # المستند ما بيطلع
     r.fields = None; p2 = xp.EndOfServicePage(r, None); p2.emp.setCurrentIndex(p2.emp.findData(1)); p2.load_emp()
     assert p2.wage.value() == 3777 and not p2.wage.isReadOnly() and p2.h_eos.big.text() == "%.2f" % p2.res["eos"]
 
@@ -116,8 +116,8 @@ def test_letters_page(qt):
     r = mk(); r.fields = restricted()
     p = xp.LettersPage(r, None)
     p.emp.setCurrentIndex(p.emp.findData(1)); p.kind.setCurrentIndex(p.kind.findData("salary")); p.build()
-    assert p.html == "" and "3777" not in p.view.toPlainText() and "مش ظاهرة" in p.view.toPlainText()
-    p.pdf(); assert any("مش ظاهرة" in m for m in qt.msgs)
+    assert p.html == "" and "3777" not in p.view.toPlainText() and "غير ظاهرة" in p.view.toPlainText()
+    p.pdf(); assert any("غير ظاهرة" in m for m in qt.msgs)
     p.kind.setCurrentIndex(p.kind.findData("work")); p.build()
     assert p.html and NID not in p.html                                                       # الهوية المقنّعة ما بتنكتب بالخطاب
     r.fields = None; p.kind.setCurrentIndex(p.kind.findData("salary")); p.build()
@@ -187,7 +187,7 @@ def test_assistant_answers(qt):
     assert "{:,.0f}".format(net) not in a["text"] and a["kind"] == "denied"
     a = assistant.local_answer(r, "قديش صافي الرواتب هالشهر؟", True, lv=dict(lv, net_pay=FP.MASK))
     assert FP.MASKED in a["text"] and "{:,.0f}".format(net) not in a["text"]
-    ot = assistant.local_answer(r, "قديش رح يكلّفنا الإضافي آخر الشهر؟", True, lv=lv)["text"]
+    ot = assistant.local_answer(r, "كم ستبلغ تكلفة الإضافي في نهاية الشهر؟", True, lv=lv)["text"]
     assert "₪" not in ot and "التوقّع" in ot
     assert "ot_cost" not in assistant.context(r, True, lv=lv)
     full = assistant.local_answer(r, "قديش صافي الرواتب هالشهر؟", True, lv={})
@@ -219,7 +219,7 @@ def test_settings_sample_preview(qt):
     r = mk(); r.fields = restricted()
     p = settingsplus.ReportDesignPage(r, None)
     p.which.setCurrentIndex(p.which.findData("slip")); h = p.html()
-    assert "3,325" not in h and "3,200" not in h and "مش ظاهرة" in h
+    assert "3,325" not in h and "3,200" not in h and "غير ظاهرة" in h
     p.which.setCurrentIndex(p.which.findData("payroll")); h = p.html()
     assert "3,325" not in h and "إجمالي الصافي" not in h and "3,200" not in h
     r.fields = None; p.which.setCurrentIndex(p.which.findData("slip")); assert "3,325" in p.html()

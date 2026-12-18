@@ -51,7 +51,7 @@ def move(repo, emp_id, action, now=None):
     if action not in allowed:
         raise ValueError("إجراء غير معروف")
     if not r or r["status"] not in allowed[action]:
-        raise ValueError("لا يمكن تنفيذ ذلك الآن — حدّث الشاشة")
+        raise ValueError("لا يمكن تنفيذ ذلك الآن، حدّث الشاشة")
     if action == "start":
         repo.db.x("UPDATE errands SET status='out', out_ts=? WHERE id=?", (_ts(now), r["id"]))
     elif action == "back":

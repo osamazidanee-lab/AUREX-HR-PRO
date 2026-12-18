@@ -639,7 +639,7 @@ def test_unreachable_device_fails_fast_with_clear_message(monkeypatch):
     monkeypatch.setattr(zkdevice, "_factory", lambda d: pytest.fail("ما لازم نحاول الاتصال الكامل"))
     t0 = time.monotonic()
     res = automation.sync_all(r)
-    assert time.monotonic() - t0 < 1 and res[0][1] is False and "ما بيرد" in res[0][2] and seen == ["10.255.255.1"]
+    assert time.monotonic() - t0 < 1 and res[0][1] is False and "لا يستجيب" in res[0][2] and seen == ["10.255.255.1"]
     assert zkdevice.PRECHECK_SEC <= 3
 
 
@@ -722,8 +722,11 @@ def test_new_strings_translated():
     from zkdesk import i18n_en
     blk = getattr(i18n_en, "_P391_NET", "")
     keys = {l.partition("|")[0] for l in blk.strip("\n").splitlines()}
-    for k in ("جاري اعتماد الجدول وحفظه… لحظات", "ما زبط حفظ الجدول: %s", sqlsrv.BUSY_MSG):
-        assert k in keys and i18n_en.EXTRA.get(k), k
+    assert "ما زبط حفظ الجدول: %s" in keys and sqlsrv.BUSY_MSG                # الكتلة الأصلية باقية للتوافق
+    import re
+    from zkdesk import i18n
+    for k in ("جاري اعتماد الجدول وحفظه… لحظات", "تعذّر حفظ الجدول: %s", sqlsrv.BUSY_MSG):   # 100.52: النص صار بالفصحى
+        assert not re.search(r"[؀-ۿ]", i18n.T(k, "en")), k
     assert any("ما بيرد على" in k for k in keys) and any("متوقف مؤقتاً" in k for k in keys)
     for k in keys:
         assert i18n_en.EXTRA[k].count("%") == k.count("%"), k

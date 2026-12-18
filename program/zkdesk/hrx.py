@@ -195,15 +195,19 @@ def next_month(today=None):
     return "%04d-%02d" % ((d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1))
 
 
+_LOAN_LOCK = __import__("threading").RLock()
+
+
 def decide_loan_request(repo, rid, approve, by="", today=None):
     """عند الموافقة تُنشأ سلفة تبدأ أقساطها من الشهر القادم."""
-    r = next((x for x in loan_requests(repo) if x["id"] == rid), None)
-    if not r:
-        raise ValueError("الطلب غير موجود أو بُتّ فيه")
-    if approve:
-        installment = math.ceil(round(r["amount"] * 100 / r["months"], 6)) / 100
-        repo.add_loan(r["emp_id"], r["amount"], installment, next_month(today), "طلب من الجوال: " + r["note"], by=by)
-    repo.db.x("UPDATE hr_loan_requests SET status=?, decided_by=? WHERE id=?", ("approved" if approve else "rejected", by, rid))
+    with _LOAN_LOCK:                                   # 100.51.1: موافقتان بنفس اللحظة (جوال + تيليجرام / ضغطتين) كانتا تنشئان سلفتين
+        r = next((x for x in loan_requests(repo) if x["id"] == rid), None)
+        if not r or str(r.get("status") or "pending") != "pending":
+            raise ValueError("الطلب غير موجود أو بُتّ فيه")
+        if approve:
+            installment = math.ceil(round(r["amount"] * 100 / r["months"], 6)) / 100
+            repo.add_loan(r["emp_id"], r["amount"], installment, next_month(today), "طلب من الجوال: " + r["note"], by=by)
+        repo.db.x("UPDATE hr_loan_requests SET status=?, decided_by=? WHERE id=?", ("approved" if approve else "rejected", by, rid))
     if not approve:
         repo.log_change(by, "loan", rid, r["emp_id"], "طلب سلفة من الجوال", "معلّق · %g" % float(r["amount"] or 0), "مرفوض")
 
