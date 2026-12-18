@@ -120,7 +120,11 @@ def alert_new(repo, now=None, opener=None):
     if not (c["token"] and c["chat"]):
         return []
     now = now or datetime.now(); day = now.date()
-    cases, _ = scan(repo, day, day)
+    # 100.51.1: «بصمة عن زميل» ما بتنعرض إلا إذا تكررت pair_repeat أيام (3) — فحص يوم واحد كان مستحيل يلاقيها،
+    # فالتنبيه ما كان يطلع أبداً. بنفحص آخر 30 يوم وبننبّه بس على حالات اليوم.
+    from datetime import timedelta
+    cases, _ = scan(repo, day - timedelta(days=30), day)
+    cases = [x for x in cases if str(x.get("ts", ""))[:10] == day.isoformat()]
     try:
         sent = json.loads(repo.setting("tamper_sent", "{}"))
     except ValueError:

@@ -17,7 +17,9 @@ def _date(d=None):
 
 
 def _emp_combo(repo):
-    c = QComboBox()
+    # 100.51.1: PickCombo — الموظف المكتوب هو اللي بينحسب/بيتطبع/بيتعتمد (كانت كتابة «سارة» تعتمد مخالصة أحمد وتوقفه)
+    from .hr_pages import PickCombo
+    c = PickCombo()
     for e in repo.emp_brief():                   # 100.39.1: قائمة خفيفة (بلا فك تشفير 123 عمود)
         c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
     c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
@@ -92,7 +94,7 @@ class EndOfServicePage(Page):
         self.c = [card("—", t, "#2563EB") for t in ("سنوات الخدمة", "نسبة الاستحقاق", "المبلغ المستحق")]
         for c in self.c:
             c.hide()
-        self.emp.currentIndexChanged.connect(self.load_emp)
+        self.emp.currentIndexChanged.connect(self.load_emp); self.emp.lineEdit().editingFinished.connect(self.load_emp)
         for sig in (self.hire.dateChanged, self.reason.currentIndexChanged):
             sig.connect(self.calc)
         self.end.dateChanged.connect(self._end_changed)          # 100.39.1: باقي السلفة بيتبع شهر آخر يوم عمل
@@ -139,6 +141,14 @@ class EndOfServicePage(Page):
 
     def load_emp(self, *_):
         e = self._cur_emp()
+        new_id = e["id"] if e else None
+        if new_id != getattr(self, "_loaded_id", None):
+            # 100.51.1: موظف جديد = مخالصة جديدة — المبالغ اليدوية ومربعات إخلاء الطرف كانت تنتقل من الموظف السابق
+            for w in (self.salary_days, self.leave_days, self.other_due, self.custody, self.other_ded):
+                w.blockSignals(True); w.setValue(0); w.blockSignals(False)
+            for c in self.checks:
+                c.setChecked(False)
+            self._loaded_id = new_id
         if e:
             d = QDate.fromString(e.get("hire_date") or "", "yyyy-MM-dd")
             self.hire.setDate(d if d.isValid() else QDate.currentDate())
@@ -217,7 +227,11 @@ class EndOfServicePage(Page):
             return say(self, "تأكد من التواريخ أولاً", True)
         if not pages.doc_ok(self, ("base_salary", "loans", "net_pay")):     # 100.41.0: نموذج المخالصة مستند كامل
             return
-        e = self._cur_emp() or {"code": "x"}
+        e = self._cur_emp()
+        if not e:                                                # 100.51.1: كان يطبع نموذج فاضي بلا موظف
+            return say(self, "اختر الموظف أولاً", True)
+        if e["id"] != getattr(self, "_loaded_id", None):
+            self.load_emp(); return say(self, "تغيّر الموظف — راجع أرقام المخالصة قبل الطباعة.", True)
         path, _ = QFileDialog.getSaveFileName(self, "نموذج المخالصة", "settlement_%s.pdf" % e["code"], "PDF (*.pdf)")
         if path:
             from . import pdf
@@ -227,6 +241,8 @@ class EndOfServicePage(Page):
         e = self._cur_emp()
         if not e or not self.res:
             return say(self, "اختر الموظف وتأكد من التواريخ أولاً", True)
+        if e["id"] != getattr(self, "_loaded_id", None):        # 100.51.1: الأرقام المعروضة لموظف تاني
+            self.load_emp(); return say(self, "تغيّر الموظف — راجع أرقام المخالصة قبل الاعتماد.", True)
         if not self.need("employees.edit"):
             return
         left = [c.text() for c in self.checks if not c.isChecked()]
@@ -511,7 +527,7 @@ class FilesPage(Page):
         row.addWidget(action_tile("إضافة ملف", self.on_add, "upload", perm="employees.edit", primary=True))
         row.addWidget(action_tile("حفظ نسخة", self.on_save, "download", perm="export"))
         row.addWidget(action_tile("حذف", self.on_del, "trash", perm="employees.edit")); row.addStretch(); self.v.addLayout(row)
-        self.emp = _emp_combo(repo); self.emp.currentIndexChanged.connect(self.show_files); self.v.addWidget(self.emp)
+        self.emp = _emp_combo(repo); self.emp.currentIndexChanged.connect(self.show_files); self.emp.lineEdit().editingFinished.connect(self.show_files); self.v.addWidget(self.emp)
         self.t = make_table(["الملف", "الحجم (ك.ب)", "تاريخ الإضافة"]); self.v.addWidget(self.t, 1); self.rows = []; self.show_files()
 
     def refresh(self):
@@ -578,6 +594,7 @@ class LettersPage(Page):
         # 100.37.1: الكتابة بخانة «الجهة» تعيد بناء الخطاب بعد توقّف قصير (مرة وحدة) بدل كل حرف
         self._deb = QTimer(self); self._deb.setSingleShot(True); self._deb.setInterval(250); self._deb.timeout.connect(self.build)
         self.emp.currentIndexChanged.connect(self.build); self.kind.currentIndexChanged.connect(self.build); self.to.textChanged.connect(self._deb.start)
+        self.emp.lineEdit().editingFinished.connect(self.build)
         self.build()
 
     def refresh(self):
@@ -613,8 +630,7 @@ class LettersPage(Page):
 
     def _flush(self):
         """100.37.1: لو في كتابة بخانة الجهة لسا ما انبنت — نبني الخطاب فوراً قبل الحفظ/الطباعة."""
-        if self._deb.isActive():
-            self._deb.stop(); self.build()
+        self._deb.stop(); self.build()          # 100.51.1: دايماً — الموظف المكتوب ممكن يكون تغيّر بلا اختيار من القائمة
 
     def pdf(self):
         self._flush()

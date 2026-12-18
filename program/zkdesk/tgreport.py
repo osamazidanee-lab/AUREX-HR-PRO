@@ -10,8 +10,42 @@ class SendError(Exception):
     pass
 
 
+def esc(s):
+    """100.51.1: نص داخل رسالة HTML لتيليجرام — «&» أو «<» باسم موظف/جهاز («R&D») كان يخلّي تيليجرام يرفض التنبيه كله بصمت."""
+    return str(s if s is not None else "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def split_html(text, lim=3900):
+    """100.51.1: تيليجرام بيقبل 4096 حرف. القص القديم text[:4000] كان يقطع جدول <pre> بالنص فيضيع «</pre>»
+    وتيليجرام يرفض الرسالة كلها (Can't parse entities) — فتقرير شركة فوق ~100 موظف ما كان يوصل أبداً.
+    هلّق بنقسم على حدود الأسطر لعدة رسائل، وبنسكّر <pre> بآخر كل جزء ونرجع نفتحه بالجزء اللي بعده."""
+    if len(text) <= lim:
+        return [text]
+    out, cur, inpre = [], "", False
+    for line in text.split("\n"):
+        while len(line) > lim - 20:                       # سطر أطول من رسالة (نادر): يُقص بلا وسوم
+            line = line[:lim - 20]
+        cand = cur + ("\n" if cur else "") + line
+        if len(cand) + (6 if inpre else 0) > lim and cur:
+            out.append(cur + ("</pre>" if inpre else ""))
+            cur = ("<pre>" if inpre else "") + line
+        else:
+            cur = cand
+        if "<pre>" in line or "</pre>" in line:
+            inpre = line.rfind("<pre>") > line.rfind("</pre>")
+    if cur:
+        out.append(cur)
+    return out
+
+
 def send(token, chat_id, text, opener=None):
-    """يرسل رسالة HTML. opener(req) للاختبار. يرمي SendError برسالة واضحة."""
+    """يرسل رسالة HTML (طويلة = عدة رسائل). opener(req) للاختبار. يرمي SendError برسالة واضحة."""
+    for part in split_html(text):
+        _send_one(token, chat_id, part, opener)
+    return True
+
+
+def _send_one(token, chat_id, text, opener=None):
     req = urllib.request.Request("https://api.telegram.org/bot%s/sendMessage" % token,
                                  json.dumps({"chat_id": chat_id, "text": text[:4000], "parse_mode": "HTML", "disable_web_page_preview": True}).encode("utf-8"),
                                  {"Content-Type": "application/json"})
@@ -157,6 +191,20 @@ def poll_commands(repo, opener=None):
             continue
         parts = (m.get("text") or "").strip().split()
         cmd = parts[0].split("@")[0].lower() if parts else ""
+        # 100.51.1: بمجموعة المدير، أوامر البيانات (رواتب/بطاقة موظف/طلبات...) لمشرفي المجموعة بس — متل أزرار الاعتماد.
+        # قبل كان أي عضو بالمجموعة يكتب /payroll ويطلع كشف الرواتب كامل
+        if (cmd in COMMANDS or cmd in ("/emp", "/requests")) and str(c["chat"]).strip().startswith("-"):
+            uid = str((m.get("from") or {}).get("id", ""))
+            try:
+                ok = tgreq._may_decide(c["token"], str(c["chat"]).strip(), uid, opener)
+            except Exception:
+                ok = False
+            if not ok:
+                try:
+                    send(c["token"], c["chat"], "⛔ هذا الأمر لمشرفي المجموعة فقط.", opener); n += 1
+                except SendError:
+                    pass
+                continue
         try:
             if cmd == "/emp":
                 txt = summary.employee_card_text(repo, parts[1] if len(parts) > 1 else "", None, c["company"], fieldperms.channel(repo)) if len(parts) > 1 else "اكتب رقم الموظف: /emp 12"

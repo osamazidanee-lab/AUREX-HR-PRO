@@ -474,10 +474,12 @@ class AutoPage(Page):
         from .. import tgreport
         if not self.save():
             return
-        try:
-            tgreport.send_report(self.repo, kind, mark=False); say(self, "أُرسل التقرير. تحقق من تيليجرام.", False, "تيليجرام")
-        except tgreport.SendError as e:
-            say(self, str(e), True, "تيليجرام")
+        def done(_r, e):                          # 100.51.1: بالخلفية — بلا إنترنت كانت النافذة تعلق 20 ثانية وأكتر
+            if e is None:
+                say(self, "أُرسل التقرير. تحقق من تيليجرام.", False, "تيليجرام")
+            else:
+                say(self, str(e) if isinstance(e, tgreport.SendError) else "تعذّر الإرسال: %s" % str(e)[:120], True, "تيليجرام")
+        run_bg(self, lambda: tgreport.send_report(self.repo, kind, mark=False), done)
 
     def sync_now(self):
         from .. import automation

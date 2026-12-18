@@ -34,12 +34,13 @@ def occasions_dialog(parent, repo):
     return _list_dialog(parent, "مناسبات قريبة", "gift", ["متى", "التاريخ", "الموظف", "المناسبة"], rows, "خلال 14 يوماً")
 
 
-def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_approve=lambda: True):
-    names = {e["id"]: e["name"] for e in repo.employees(False)}
+def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_approve=lambda: True, limit=0.0):
+    names = {e["id"]: e["name"] for e in repo.employees(False)}     # بحدود أقسام المستخدم
     d = _list_dialog(parent, "طلبات السلف من الجوال", "wallet", ["الموظف", "المبلغ", "الأشهر", "السبب", "تاريخ الطلب"], [], "عند الموافقة تبدأ الأقساط من الشهر القادم")
 
     def load():
-        d.reqs = hrx.loan_requests(repo)
+        # 100.51.1: طلبات موظفين برّا أقسام المستخدم كانت تظهر باسم «؟» ويقدر يعتمدها
+        d.reqs = [r for r in hrx.loan_requests(repo) if r["emp_id"] in names]
         from .. import fieldperms as FP
         lv = FP.of(repo)                                     # 100.41.0: مبلغ الطلب = حقل «السلف»
         fill(d.table, [(names.get(r["emp_id"], "؟"), FP.agg(lv, "loans", "%.2f" % r["amount"], ""), r["months"], r["note"], r["created"]) for r in d.reqs])
@@ -52,6 +53,9 @@ def loan_requests_dialog(parent, repo, user="", on_change=lambda: None, can_appr
         r = d.reqs[i]
         if not can_approve():                       # 100.32.1: منع «اعتماد» السلف من نافذة المستخدم يسري هون كمان
             return say(d, "ما عندك صلاحية اعتماد السلف — اطلبها من المدير.", True)
+        if ok and limit and r["amount"] > limit:    # 100.51.1: حد مبلغ الاعتماد للمستخدم (متل نافذة السلفة اليدوية)
+            from .. import finrules
+            return say(d, finrules.limit_msg(repo, limit), True)
         from .. import fieldperms as FP
         if not ask(d, "%s سلفة %s للموظف %s؟" % ("الموافقة على" if ok else "رفض", FP.agg(FP.of(repo), "loans", "%.2f" % r["amount"], FP.MASKED), names.get(r["emp_id"], "؟"))):
             return

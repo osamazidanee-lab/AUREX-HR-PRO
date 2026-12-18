@@ -593,7 +593,7 @@ def telegram_alert(repo, alerts, now=None, opener=None):
             return False
     except ValueError:
         pass
-    text = "⚠️ <b>تنبيه فحص النظام — AUREX HR PRO</b>\n" + "\n".join("• %s" % a for a in alerts) + "\n\nافتح «فحص النظام» واضغط «إصلاح كل المشاكل»."
+    text = "⚠️ <b>تنبيه فحص النظام — AUREX HR PRO</b>\n" + "\n".join("• %s" % tgreport.esc(a) for a in alerts) + "\n\nافتح «فحص النظام» واضغط «إصلاح كل المشاكل»."
     tgreport.send(c["token"], c["chat"], text, opener)
     repo.set_setting("health_tg_last", "%s@%s" % (sig, now.strftime("%Y-%m-%d %H:%M")))
     return True

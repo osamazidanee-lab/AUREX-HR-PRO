@@ -5318,3 +5318,41 @@ for _l in _P10051_PERF.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a, _b)
+
+# 100.51.1: عناوين جداول كانت تضل بالعربي بالوضع الإنجليزي (فحص شامل لعناوين كل الجداول)
+_P10051_HDR = """
+القيمة الجديدة|New value
+القيمة القبلية|Old value
+الموضوع|Subject
+مع|With
+"""
+for _l in _P10051_HDR.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a, _b)
+
+# 100.51.1: رسائل الفحص الشامل
+_P10051_AUDIT = """
+البيانات المشفّرة تالفة|The encrypted data is damaged
+%s: قيمة سالبة بعمود الراتب تم تجاهلها|%s: negative value in the salary column was ignored
+%s: ما عندك صلاحية إضافة موظفين|%s: you don't have permission to add employees
+اختر الموظف أولاً|Choose the employee first
+تغيّر الموظف — راجع أرقام المخالصة قبل الطباعة.|The employee changed — review the settlement figures before printing.
+تغيّر الموظف — راجع أرقام المخالصة قبل الاعتماد.|The employee changed — review the settlement figures before approving.
+تاريخ نهاية العقد قبل تاريخ بدايته|The contract end date is before its start date
+اكتب اسم الموظف|Enter the employee's name
+ما بينفع تحذف الوردية «%s» لأنها مستعملة عند: %s.|Can't delete the shift «%s» because it is used by: %s.
+انقلهم لوردية تانية أولاً.|Move them to another shift first.
+حذف الوردية «%s»؟|Delete the shift «%s»?
+%d موظف (%s%s)|%d employees (%s%s)
+نظام التناوب: %s|Rotation: %s
+ و | and 
+هذا الطلب خارج أقسامك|This request is outside your departments
+تعذّر الإرسال: %s|Could not send: %s
+غياب (لم يبصم)|Absent (no punch)
+داخل الآن|In now
+"""
+for _l in _P10051_AUDIT.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))

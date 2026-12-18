@@ -122,7 +122,7 @@ class OvertimePage(Page):
         al = self._all
         self.h_pend.big.setText(str(sum(1 for r in al if r["status"] == "pending")))
         self.h_none.big.setText(str(sum(1 for r in al if r["status"] == "none")))
-        self.h_appr.big.setText(_fmt_h(sum(min(r["approved"], r["worked"]) if r["worked"] else 0 for r in al)) or "0")
+        self.h_appr.big.setText(_fmt_h(sum(min(r["approved"], r["worked"]) if r["worked"] else 0 for r in al)).replace("—", "0"))   # 100.51.1: صفر ساعات = «0» مش «—»
         wait = sum(max(0.0, r["worked"] - r["approved"]) for r in al if r["status"] in ("pending", "none"))
         self.h_wait.big.setText(_fmt_h(wait) if wait else "0")
 
@@ -240,7 +240,7 @@ class DisciplinePage(Page):
         self.h_top.big.setText(str(sm["grades"].get("ممتاز", 0))); self.h_low.big.setText(str(sm["grades"].get("ضعيف", 0)))
         if best:
             self.star.setText(T("🏆 <b>موظف الشهر: %s</b> — درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وطلع بكير %d مرة.")
-                              % (best["name"], best["score"], best["grade"], best["present"], best["days"], best["late_days"], best["early_days"]))
+                              % (best["name"], best["score"], T(best["grade"]), best["present"], best["days"], best["late_days"], best["early_days"]))
         else:
             self.star.setText(T("ما في أيام دوام كفاية بهالشهر لاختيار موظف الشهر."))
 

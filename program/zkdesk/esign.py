@@ -33,8 +33,22 @@ def _all(repo):
         return []
 
 
+KEEP_PENDING = 2000
+
+
 def _save(repo, docs):
-    repo.set_setting("esign_docs", json.dumps(docs[-2000:], ensure_ascii=False))
+    """100.51.1: كان يحتفظ بآخر 2000 مستند بس — فعقد موقّع (مع توقيعه وبصمته) كان ينمسح بصمت بعد كم تعميم لشركة كبيرة.
+    المستند الموقّع أو المرفوض سجل قانوني ما بينحذف أبداً؛ اللي بينقص (لو زاد العدد) أقدم المعلّق بس."""
+    extra = len(docs) - KEEP_PENDING
+    if extra > 0:
+        drop = set()
+        for d in docs:                                  # بالترتيب: الأقدم أول
+            if len(drop) >= extra:
+                break
+            if d.get("status") == "pending":
+                drop.add(id(d))
+        docs = [d for d in docs if id(d) not in drop]
+    repo.set_setting("esign_docs", json.dumps(docs, ensure_ascii=False))
 
 
 def digest(doc, sig_b64, signer, ts, dev):
@@ -117,6 +131,6 @@ def verify(doc):
 
 def listing(repo, status=None):
     names = {e["id"]: e.get("name_ar") or e.get("name", "") for e in repo.employees()}
-    rows = [d for d in _all(repo) if not status or d["status"] == status]
+    rows = [d for d in _all(repo) if (not status or d["status"] == status) and (not repo.scope or d["emp_id"] in repo.employee_names())]   # 100.51.1: بحدود الأقسام
     return [{**{k: d.get(k) for k in ("id", "emp_id", "title", "kind", "created", "status", "signed_at", "hash")}, "name": names.get(d["emp_id"], "#%s" % d["emp_id"]),
              "valid": verify(d) if d["status"] == "signed" else None} for d in sorted(rows, key=lambda x: x["id"], reverse=True)]

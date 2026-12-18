@@ -528,8 +528,13 @@ def QApplication_restore():
 # ------------------------------------------------------------------ تصدير
 def _table_html(title, headers, rows, widths=None):
     from . import pdf
-    total = bool(rows) and "الإجمالي" in [str(c) for c in rows[-1][:3]]
+    total = bool(rows) and bool({"الإجمالي", "Total"} & {str(c) for c in rows[-1][:3]})   # 100.51.1: + الإنجليزي
     return pdf.page(title, pdf.table(headers, rows, total, widths=widths))
+
+
+def _i18n_export(title, headers, rows):
+    from ..i18n import export_tr
+    return export_tr(title, headers, rows)
 
 
 def save_pdf(path, title, headers, rows, widths=None):
@@ -653,6 +658,7 @@ def print_table(parent, title, headers, rows):
     if lay is None:
         return None
     headers, rows, wd = lay
+    title, headers, rows = _i18n_export(title, headers, rows)
     from PySide6.QtPrintSupport import QPrintDialog, QPrinter
     doc = QTextDocument(); doc.setHtml(_table_html(title, headers, rows, wd))
     pr = QPrinter(QPrinter.HighResolution); pick_printer(pr); pr.setPageOrientation(QPageLayout.Landscape if len(headers) > 7 else QPageLayout.Portrait)
@@ -673,6 +679,7 @@ def export_pdf(parent, title, headers, rows, name="report"):
     if lay is None:
         IMAGE_MODE[0] = None; return None
     headers, rows, wd = lay
+    title, headers, rows = _i18n_export(title, headers, rows)
     if IMAGE_MODE[0]:
         mode, IMAGE_MODE[0] = IMAGE_MODE[0], None
         from . import hrplus
@@ -704,6 +711,7 @@ def export_xlsx(parent, title, headers, rows, name="report"):
     if lay is None:
         return None
     headers, rows, wd = lay
+    title, headers, rows = _i18n_export(title, headers, rows)
     path, _ = QFileDialog.getSaveFileName(parent, "تصدير Excel", name, "Excel (*.xlsx)")
     if not path:
         return None
@@ -742,6 +750,7 @@ def export_bg(parent, kind, title, headers, fetch, name="report", done=None):
             parent._exporting = False; IMAGE_MODE[0] = None
             return None
         h, rws, wd = lay
+        title_, h, rws = _i18n_export(title, h, rws)
         ext = ".pdf" if kind == "pdf" else ".xlsx"
         path, _ = QFileDialog.getSaveFileName(parent, "تصدير PDF" if kind == "pdf" else "تصدير Excel", name, "PDF (*.pdf)" if kind == "pdf" else "Excel (*.xlsx)")
         if not path:
@@ -751,11 +760,11 @@ def export_bg(parent, kind, title, headers, fetch, name="report", done=None):
         if kind == "pdf":
             from . import pdf
             pdf._refresh()                                   # ألوان الوضع الحالي تُقرأ على الواجهة قبل الخيط
-            work = lambda: save_pdf(path, title, h, rws, wd)
+            work = lambda: save_pdf(path, title_, h, rws, wd)
         else:
             from . import pdf
             comp = pdf.company()
-            work = lambda: export.to_xlsx(path, h, rws, title, comp, wd)
+            work = lambda: export.to_xlsx(path, h, rws, title_, comp, wd)
 
         def written(_r, err2):
             parent._exporting = False
@@ -777,6 +786,7 @@ def export_table(parent, title, headers, rows, name="report"):
     if lay is None:
         return None
     headers, rows, wd = lay
+    title, headers, rows = _i18n_export(title, headers, rows)
     path, flt = QFileDialog.getSaveFileName(parent, "تصدير", name, "Excel (*.xlsx);;PDF (*.pdf);;CSV (*.csv)")
     if not path:
         return None

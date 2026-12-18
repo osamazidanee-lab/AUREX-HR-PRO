@@ -1079,7 +1079,7 @@ class FollowUpPage(Page):
         self.docth = QSpinBox(); self.docth.setRange(7, 365); self.docth.setValue(int(self.repo.num_setting("follow_doc_days", 60)))
         for w, t in ((self.absth, "أيام غياب"), (self.lateth, "مرات تأخير"), (self.docth, "يوماً قبل انتهاء الوثيقة")):
             w.setMinimumHeight(36); w.setMinimumWidth(70); w.setAlignment(Qt.AlignCenter); w.setStyleSheet("font-weight:900;font-size:14px")
-            w.valueChanged.connect(lambda *_: self._t.start()); top.addWidget(w); l_ = QLabel(t); l_.setStyleSheet("font-weight:700;color:#334155"); top.addWidget(l_)
+            w.valueChanged.connect(lambda *_: (setattr(self, "_dirty", True), self._t.start())); top.addWidget(w); l_ = QLabel(t); l_.setStyleSheet("font-weight:700;color:#334155"); top.addWidget(l_)
         top.addStretch()
         top.addWidget(icon_btn("تصدير الكل", self.export_all, "download", "", "", perm="export"))
         bar.body.addLayout(top); self.v.addWidget(bar)
@@ -1104,8 +1104,12 @@ class FollowUpPage(Page):
                 it.widget().deleteLater()
 
     def refresh(self):
-        self.repo.set_setting("follow_absent_th", self.absth.value()); self.repo.set_setting("follow_late_th", self.lateth.value())
-        self.repo.set_setting("follow_doc_days", self.docth.value())
+        # 100.51.1: العتبات إعداد مشترك لكل المستخدمين — ما بتنحفظ إلا إذا غيّرها مستخدم عنده صلاحية الإدارة،
+        # وغير هيك بتضل محلية لهالشاشة بس (كان كل فتح/تحديث للصفحة يكتب فوق إعداد الكل)
+        if getattr(self, "_dirty", False) and (self.can("users") or self.can("automation")):
+            self.repo.set_setting("follow_absent_th", self.absth.value()); self.repo.set_setting("follow_late_th", self.lateth.value())
+            self.repo.set_setting("follow_doc_days", self.docth.value())
+        self._dirty = False
         month = date.today().strftime("%Y-%m"); absth, lateth, docd = self.absth.value(), self.lateth.value(), self.docth.value()
         today = date.today()
 

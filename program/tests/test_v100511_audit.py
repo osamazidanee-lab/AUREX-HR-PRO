@@ -229,3 +229,183 @@ def test_employee_needs_a_name():
     d = pages.EmployeeDialog(r, None); d.code.setText("78"); d.name_ar.setText(""); d.name_en.setText("")
     d.save()
     assert not any(e["code"] == "78" for e in r.employees(active_only=False))
+
+
+# ---------------------------------------------------------------- 6) دفعة الفحص الثانية
+def test_followup_view_does_not_overwrite_shared_thresholds():
+    from zkdesk.gui import hr_pages
+    r, _, _ = _gui_repo()
+    r.set_setting("follow_absent_th", 5)
+    pg = hr_pages.FollowUpPage(r, _Lic()); pg.can = lambda k: False
+    pg.absth.setValue(9); pg.refresh()                               # مستخدم بلا صلاحية غيّر العتبة: محلي بس
+    assert int(r.num_setting("follow_absent_th", 0)) == 5
+    pg.can = lambda k: True; pg.absth.setValue(7); pg.refresh()
+    assert int(r.num_setting("follow_absent_th", 0)) == 7
+
+
+class _GroupTG:
+    def __init__(self, admins):
+        self.sent, self.updates, self.admins = [], [], admins
+
+    def __call__(self, req):
+        url = req.full_url
+        if "getUpdates" in url:
+            ups, self.updates = self.updates, []
+            return json.dumps({"ok": True, "result": ups}).encode()
+        body = json.loads(req.data.decode())
+        if "getChatMember" in url:
+            st = "administrator" if body["user_id"] in self.admins else "member"
+            return json.dumps({"ok": True, "result": {"status": st}}).encode()
+        if "sendMessage" in url:
+            self.sent.append(body["text"])
+        return b'{"ok": true}'
+
+
+def test_group_payroll_command_only_for_admins():
+    from zkdesk import tgreport
+    r = mk(); r.set_secret("tg_token", "T"); r.set_setting("tg_chat", "-100900")
+    fk = _GroupTG(admins={7})
+    fk.updates.append({"update_id": 1, "message": {"chat": {"id": -100900, "type": "supergroup"}, "from": {"id": 55}, "text": "/payroll"}})
+    tgreport.poll_commands(r, fk)
+    assert len(fk.sent) == 1 and "لمشرفي المجموعة" in fk.sent[0]
+    fk.updates.append({"update_id": 2, "message": {"chat": {"id": -100900, "type": "supergroup"}, "from": {"id": 7}, "text": "/payroll"}})
+    tgreport.poll_commands(r, fk)
+    assert len(fk.sent) == 2 and "لمشرفي" not in fk.sent[1]
+
+
+def test_long_telegram_report_is_split_with_valid_html():
+    from zkdesk import tgreport
+    t = "<b>تقرير</b>\n<pre>" + "\n".join("موظف رقم %d — لم يبصم" % i for i in range(400)) + "</pre>\nالنهاية"
+    parts = tgreport.split_html(t)
+    assert len(parts) > 1 and all(len(p) <= 4096 for p in parts)
+    assert all(p.count("<pre>") == p.count("</pre>") for p in parts)
+    assert parts[-1].endswith("النهاية") and "موظف رقم 399" in parts[-1]
+    assert tgreport.esc("R&D <x>") == "R&amp;D &lt;x&gt;"
+
+
+def test_buddy_punching_alert_fires(monkeypatch):
+    from zkdesk import anomalies, tgreport
+    r = mk(); r.set_secret("tg_token", "T"); r.set_setting("tg_chat", "900")
+    r.save_device(None, "باب", "10.0.0.5"); did = r.devices()[0]["id"]
+    rows = []
+    for k in range(8):
+        d = (date(2026, 12, 17) - timedelta(days=k)).isoformat()
+        rows += [("1", d + " 08:00:00", 0, 0), ("2", d + " 08:00:05", 0, 0)]
+    r.add_punches(did, rows, "sync")
+    sent = []
+    monkeypatch.setattr(tgreport, "send", lambda tok, chat, text, opener=None: sent.append(text))
+    out = anomalies.alert_new(r, datetime(2026, 12, 17, 9, 0))
+    assert out and sent
+
+
+def test_corrupt_sealed_value_is_badkey():
+    from zkdesk import crypto
+    k = bytes(range(32))
+    for bad in (crypto.PREFIX + "!!!", crypto.PREFIX + "QUJD", crypto.PREFIX + crypto.seal(k, "x")[len(crypto.PREFIX):-6]):
+        with pytest.raises(crypto.BadKey):
+            crypto.unseal(k, bad)
+
+
+def test_midnight_shift_arrival_before_midnight_counts_for_next_day():
+    sh = {"start_t": "00:00", "end_t": "08:00", "weekend": "", "grace_min": 10}
+    p = ["2026-12-09 23:55:00", "2026-12-10 08:02:00"]
+    rows = A.range_rows(sh, p, date(2026, 12, 9), date(2026, 12, 10), today=date(2026, 12, 18))[0]
+    d10 = next(x for x in rows if x["date"] == "2026-12-10")
+    assert d10["kind"] == "present"
+    # وردية عادية: بصمة 23:55 بتضل لنفس اليوم
+    sh2 = {"start_t": "08:00", "end_t": "16:00", "weekend": "", "grace_min": 10}
+    by = A.range_rows(sh2, ["2026-12-09 23:55:00"], date(2026, 12, 9), date(2026, 12, 10), today=date(2026, 12, 18))[0]
+    assert next(x for x in by if x["date"] == "2026-12-10")["kind"] == "absent"
+
+
+def test_telegram_today_report_counts_absent():
+    r = mk()
+    day = date(2026, 12, 16)                                          # أربعاء (يوم دوام)
+    r.add_punches(0, [("1", "2026-12-16 08:00:00", 0, 0)], "manual")
+    txt = summary.daily_report(r, day, now=datetime(2026, 12, 16, 11, 0))
+    assert "سارة" in txt and "خالد" in txt
+
+
+def test_english_table_headers_translated():
+    from zkdesk import i18n
+    old = i18n.get_lang(); i18n.set_lang("en")
+    try:
+        for s in ("القيمة الجديدة", "القيمة القبلية", "الموضوع", "مع"):
+            assert i18n.tr(s) != s
+    finally:
+        i18n.set_lang(old)
+
+
+# ---------------------------------------------------------------- 7) دفعة الفحص الثالثة (الصلاحيات بالأقسام، المخالصة، التوقيع، التصدير)
+def test_loan_requests_dialog_respects_scope_and_limit(monkeypatch):
+    from zkdesk import hrx
+    from zkdesk.gui import more
+    r, _, _ = _gui_repo()
+    r.add_department("المخازن"); r.db.x("UPDATE employees SET dept_id=2 WHERE code='5'")
+    hrx.add_loan_request(r, 1, 5000, 10, "x"); hrx.add_loan_request(r, 5, 3000, 10, "y")
+    r.scope = {1}
+    monkeypatch.setattr(more, "ask", lambda *a, **k: True); msgs = []
+    monkeypatch.setattr(more, "say", lambda *a, **k: msgs.append(a[1]))
+    d = more.loan_requests_dialog(None, r, "mgr", limit=500.0)
+    assert d.table.rowCount() == 1                                    # طلب قسم تاني ما بيظهر
+    d.table.selectRow(0)
+    btn = [d.buttons.itemAt(i).widget() for i in range(d.buttons.count()) if d.buttons.itemAt(i).widget()][0]
+    btn.click()
+    r.scope = None
+    assert r.loans() == [] and msgs                                   # 5000 > حد 500
+
+
+def test_home_ot_widget_scoped_and_approve_blocked():
+    from zkdesk import homewidgets, otreq
+    r, _, _ = _gui_repo()
+    r.add_department("المخازن"); r.db.x("UPDATE employees SET dept_id=2 WHERE code='5'")
+    r.set_setting("ot_approval", "1")
+    rid = otreq.add(r, r.employee(5), date.today().isoformat(), 2, "x", today=date.today())
+    r.scope = {1}
+    d = homewidgets._load(r, "ot_pending")
+    assert d["items"] == []
+    with pytest.raises(ValueError):
+        homewidgets.approve_ot(r, rid, "mgr")
+    r.scope = None
+    assert otreq.requests(r)[0]["status"] == "pending"
+
+
+def test_signed_esign_document_never_dropped():
+    from zkdesk import esign
+    r = mk()
+    did = esign.send(r, [1], "عقد عمل", "نص العقد", "contract")[0]
+    docs = esign._all(r); docs[0]["status"] = "signed"; esign._save(r, docs)
+    for k in range(5):
+        esign.send(r, [1, 2, 3, 4] * 125, "تعميم %d" % k, "نص")
+    assert any(d["id"] == did and d["status"] == "signed" for d in esign._all(r))
+
+
+def test_settlements_not_trimmed():
+    r = mk()
+    for i in range(520):
+        r.add_settlement({"emp_id": 1, "n": i})
+    assert len(r.settlements()) == 520
+
+
+def test_eos_typed_employee_and_reset_between_employees():
+    from zkdesk.gui import extra_pages
+    r, _, _ = _gui_repo()
+    pg = extra_pages.EndOfServicePage(r, _Lic())
+    pg.emp.setCurrentIndex(0); pg.load_emp()
+    pg.custody.setValue(1500); pg.leave_days.setValue(12)
+    for c in pg.checks:
+        c.setChecked(True)
+    pg.emp.setEditText("سارة"); pg.load_emp()
+    assert pg._cur_emp()["id"] == 2
+    assert pg.custody.value() == 0 and pg.leave_days.value() == 0 and not any(c.isChecked() for c in pg.checks)
+
+
+def test_export_translated_in_english():
+    from zkdesk import i18n
+    old = i18n.get_lang(); i18n.set_lang("en")
+    try:
+        t, h, rows = i18n.export_tr("جدول الدوام", ["الموظف", "الحالة"], [("أ", "راحة"), ("ب", "عطلة رسمية")])
+        assert h == ["Employee", "Status"] and rows[0][1] == "Rest" and rows[1][1] == "Public holiday"
+    finally:
+        i18n.set_lang(old)
+    assert i18n.export_tr("x", ["الموظف"], [("راحة",)]) == ("x", ["الموظف"], [("راحة",)])

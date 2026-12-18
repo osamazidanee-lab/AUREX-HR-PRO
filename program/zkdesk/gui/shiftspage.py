@@ -7,6 +7,7 @@ from PySide6.QtWidgets import QDialog, QHBoxLayout, QLabel, QPushButton, QScroll
 from .. import attendance as A
 from . import fonts, uikit
 from .pages import HolidaysDialog, Page, PatternsDialog, ShiftDialog, ask, say
+from ..i18n import T as _T
 
 TONES = ("#2563EB", "#7C3AED", "#1E293B", "#0D9488", "#D97706", "#DB2777")
 
@@ -155,11 +156,11 @@ class ShiftsPage(Page):
         if pats or emps:
             parts = []
             if emps:
-                parts.append("%d موظف (%s%s)" % (len(emps), "، ".join(emps[:3]), "…" if len(emps) > 3 else ""))
+                parts.append(_T("%d موظف (%s%s)") % (len(emps), "، ".join(emps[:3]), "…" if len(emps) > 3 else ""))
             if pats:
-                parts.append("نظام التناوب: %s" % "، ".join(pats[:3]))
-            return say(self, "ما بينفع تحذف الوردية «%s» لأنها مستعملة عند: %s.\nانقلهم لوردية تانية أولاً." % (s["name"], " و ".join(parts)), True)
-        if ask(self, "حذف الوردية «%s»؟" % s["name"]):
+                parts.append(_T("نظام التناوب: %s") % "، ".join(pats[:3]))
+            return say(self, _T("ما بينفع تحذف الوردية «%s» لأنها مستعملة عند: %s.") % (s["name"], _T(" و ").join(parts)) + "\n" + _T("انقلهم لوردية تانية أولاً."), True)
+        if ask(self, _T("حذف الوردية «%s»؟") % s["name"]):
             try:
                 self.repo.delete_shift(s["id"])
             except Exception as e:

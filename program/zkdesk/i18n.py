@@ -450,3 +450,19 @@ def install_auto(app):
     flt = _Auto(app); app.installEventFilter(flt); app._auto_tr = flt
     flt.sweep = sweep; flt.timer = QTimer(flt); flt.timer.timeout.connect(sweep); flt.timer.start(1500)
     return flt
+
+
+def export_tr(title, headers, rows):
+    """100.51.1: ملفات التصدير (Excel/PDF/CSV) بالوضع الإنجليزي كانت تطلع عربي بالكامل (العنوان والأعمدة و«راحة»/«عطلة رسمية»...)
+    — نفس قاعدة الشاشة: العنوان والأعمدة تُترجم، والخلايا القصيرة المطابقة لمصطلح معروف فقط."""
+    if get_lang() != "en":
+        return title, headers, rows
+
+    def cell(v):
+        if isinstance(v, str) and v and len(v) < 60 and _AR.search(v):
+            n = _cache.get("\0" + v)
+            if n is None:
+                n = _one(v) or _words(v); _cache["\0" + v] = n
+            return n
+        return v
+    return tr(title), [tr(h) if isinstance(h, str) else h for h in headers], [tuple(cell(c) for c in r) for r in rows]

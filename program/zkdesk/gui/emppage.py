@@ -932,7 +932,7 @@ class EmployeesPage(Page):
                             d.pop(num_k, None)
                         else:
                             if d[num_k] < 0:                # 100.51.1: راتب/أجر سالب ما بينكتب
-                                d.pop(num_k, None); neg.append("%s: قيمة سالبة بعمود الراتب تم تجاهلها" % code)
+                                d.pop(num_k, None); neg.append(T("%s: قيمة سالبة بعمود الراتب تم تجاهلها") % code)
                 if "active" in d:
                     d["active"] = 1 if str(d["active"]).strip() in ("1", "1.0", "نشط", "true", "True") else 0
                 d = {k: v for k, v in d.items() if v is not None and v != fieldperms.MASKED}
@@ -946,7 +946,7 @@ class EmployeesPage(Page):
             new = [(c, d) for c, d in parsed.items() if c not in have]
             skipped = []
             if new and not can_add:
-                skipped = ["%s: ما عندك صلاحية إضافة موظفين" % c for c, _d in new]; new = []
+                skipped = [T("%s: ما عندك صلاحية إضافة موظفين") % c for c, _d in new]; new = []
             elif new and max_emp:
                 room = max(0, max_emp - len(have))          # نفس عدّ زر الإضافة (كل الموظفين)
                 skipped = ["%s: بلغت حد الموظفين في ترخيصك (%d)" % (c, max_emp) for c, _d in new[room:]]; new = new[:room]

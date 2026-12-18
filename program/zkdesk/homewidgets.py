@@ -199,7 +199,9 @@ def _load(repo, key, today=None):
         bars = sorted(((names.get(k, "بدون قسم"), round(v)) for k, v in d[prev][1].items()), key=lambda r: -r[1])
         return {"bars": bars, "sub": prev}
     if key == "open_loans":
-        m = today.strftime("%Y-%m"); loans = [x for x in repo.loans() if not x.get("stopped")]
+        # 100.51.1: بحدود أقسام المستخدم (كان يجمع سلف كل الشركة)
+        ok_ = repo.employee_names() if repo.scope else None
+        m = today.strftime("%Y-%m"); loans = [x for x in repo.loans() if not x.get("stopped") and (ok_ is None or x["emp_id"] in ok_)]
         left = inst = 0.0; n = 0
         for ln in loans:
             rem = max(0.0, float(ln["amount"]) - repo.loan_paid(ln, m, inclusive=False))
@@ -210,7 +212,7 @@ def _load(repo, key, today=None):
         from . import hrx
         names = repo.employee_names()
         rows = [("%s · %s" % (names.get(r["emp_id"], "#%s" % r["emp_id"]), _n(r["amount"])), "%d شهر" % int(r.get("months") or 0), "#3B82F6")
-                for r in hrx.loan_requests(repo)]
+                for r in hrx.loan_requests(repo) if r["emp_id"] in names]           # 100.51.1: بحدود الأقسام
         return {"rows": rows, "value": len(rows)}
     if key == "payday":
         from . import homefeed
@@ -224,7 +226,7 @@ def _load(repo, key, today=None):
         from . import otreq
         names = repo.employee_names()
         items = [{"id": r["id"], "text": "%s · %s" % (names.get(r["emp_id"], "#%s" % r["emp_id"]), r["day"][5:]), "right": "%s س" % r["hours"]}
-                 for r in otreq.requests(repo, status="pending")[:20]]
+                 for r in otreq.requests(repo, status="pending") if r["emp_id"] in names][:20]   # 100.51.1: بحدود الأقسام
         return {"items": items, "value": len(items), "off": not otreq.enabled(repo)}
     if key == "leaves_pending":
         names = repo.employee_names()
@@ -234,7 +236,8 @@ def _load(repo, key, today=None):
         return {"rows": rows, "value": len(rows)}
     if key == "esign_pending":
         from . import esign
-        n = sum(1 for x in esign._all(repo) if x.get("status") == "pending")
+        names = repo.employee_names()
+        n = sum(1 for x in esign._all(repo) if x.get("status") == "pending" and (not repo.scope or x.get("emp_id") in names))
         return {"value": str(n), "sub": "بانتظار توقيع الموظف"}
     if key in ("headcount", "by_dept", "new_hires", "birthdays"):
         emps = repo.emp_brief()
@@ -301,6 +304,9 @@ def _load(repo, key, today=None):
 def approve_ot(repo, rid, by):
     """زر «اعتماد» السريع على أداة الإضافي (الصلاحية تُفحص بالواجهة قبل الاستدعاء)."""
     from . import otreq
+    r = next((x for x in otreq.requests(repo) if int(x["id"]) == int(rid)), None)
+    if r is None or r["emp_id"] not in repo.employee_names():      # 100.51.1: طلب موظف برّا أقسام المستخدم
+        raise ValueError("هذا الطلب خارج أقسامك")
     return otreq.decide(repo, int(rid), True, by=by)
 
 

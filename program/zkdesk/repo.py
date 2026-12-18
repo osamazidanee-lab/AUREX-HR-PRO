@@ -1301,7 +1301,7 @@ class Repo:
 
     def add_settlement(self, rec):
         items = self._json_setting("settlements", [])
-        items.append(rec); self._set_json_setting("settlements", items[-500:])
+        items.append(rec); self._set_json_setting("settlements", items)   # 100.51.1: مخالصة نهاية الخدمة سجل دائم (كان بيضل آخر 500 بس)
 
     def settlements(self):
         return self._json_setting("settlements", [])

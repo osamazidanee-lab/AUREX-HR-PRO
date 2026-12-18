@@ -71,13 +71,41 @@ def _days_rows(repo, d_from, d_to, today):
     return acc
 
 
-def daily_report(repo, day=None, company=""):
+def _overdue(repo, day, now=None):
+    """100.51.1: دالة (موظف، صف اليوم) ← True إن كان «لم يبصم بعد» وقد فات بداية ورديته + السماح — يُعدّ غائباً بتقارير اليوم.
+    كانت تقارير تيليجرام لليوم الحالي لا تعدّ أي غائب أبداً (كل من لم يبصم = «لم يبصم بعد»)."""
+    now = now or datetime.now()
+    if day != now.date():
+        return lambda emp, row: False
+    shifts = {x["id"]: x for x in repo.shifts()}; dflt = next((x for x in shifts.values() if x.get("active", 1)), None)
+    pats = {x["id"]: x for x in repo.patterns()}
+    mins = now.hour * 60 + now.minute
+
+    def f(emp, row):
+        if row.get("kind") != "pending":
+            return False
+        try:
+            sh = A.resolver(emp, shifts, pats, dflt)(day)
+        except Exception:
+            sh = None
+        if not sh:
+            return False
+        sh = {**A.DEFAULT_SHIFT, **{k: v for k, v in sh.items() if v is not None}}
+        return mins >= A._m(sh["start_t"]) + int(sh.get("grace_min") or 0)   # الوردية الليلية: بدايتها مساءً، فما بتنعدّ قبلها
+    return f
+
+
+def daily_report(repo, day=None, company="", now=None):
     """جدول اليوم: الموظف | دخول | خروج | الحالة (HTML جاهز لتيليجرام)."""
     day = day or date.today()
-    acc = _days_rows(repo, day, day, day)
+    acc = _days_rows(repo, day, day, day); due = _overdue(repo, day, now)
     rows, cnt = [], {"present": 0, "late": 0, "absent": 0, "other": 0}
     for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
         r = drs[0]
+        if due(emp, r):
+            r = dict(r, kind="absent", status="غياب (لم يبصم)")
+        elif r["kind"] == "incomplete" and r["first"] and day == (now or datetime.now()).date():
+            r = dict(r, kind="late" if r.get("late") else "present", status="داخل الآن")   # بصمة دخول اليوم = حاضر
         if r["kind"] in ("off", "offwork") and not r["first"]:
             continue
         rows.append((emp["name"], r["first"] or "-", r["last"] if r["last"] != r["first"] else "-", r["status"]))
@@ -105,14 +133,14 @@ def weekly_report(repo, end=None, company=""):
     return head + "<pre>" + _esc(body) + "</pre>\n" + "Σ أيام دوام: %d   غياب: %d   تأخير: %d د   إضافي: %.2f س" % tuple(tot)
 
 
-def now_report(repo, day=None, company="", absent_only=False):
+def now_report(repo, day=None, company="", absent_only=False, now=None):
     """الآن: عدد الموجودين (بصموا دخولاً) والغائبين مع الأسماء."""
     day = day or date.today()
-    acc = _days_rows(repo, day, day, day)
+    acc = _days_rows(repo, day, day, day); due = _overdue(repo, day, now)
     inside, left, absent, late = [], [], [], []
     for emp, drs in sorted(acc.values(), key=lambda x: x[0]["code"]):
         r = drs[0]
-        if r["kind"] == "absent":
+        if r["kind"] == "absent" or due(emp, r):
             absent.append(emp["name"])
         elif r["first"]:
             (inside if r["last"] == r["first"] else left).append(emp["name"])

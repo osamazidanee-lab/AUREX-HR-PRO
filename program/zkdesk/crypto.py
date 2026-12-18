@@ -24,10 +24,12 @@ def seal(key, text, aad=b""):
 def unseal(key, token, aad=b""):
     if not token.startswith(PREFIX):
         return token                      # قيمة قديمة غير مشفّرة
-    raw = base64.urlsafe_b64decode(token[len(PREFIX):])
-    try:
+    try:                                  # 100.51.1: قيمة مقطوعة/تالفة = BadKey (مش ValueError/binascii بيوقّع الشاشة)
+        raw = base64.urlsafe_b64decode(token[len(PREFIX):])
+        if len(raw) < 28:
+            raise BadKey("البيانات المشفّرة تالفة")
         return AESGCM(key).decrypt(raw[:12], raw[12:], aad).decode("utf-8")
-    except InvalidTag:
+    except (InvalidTag, ValueError, UnicodeDecodeError):
         raise BadKey("المفتاح غير صحيح أو البيانات تالفة")
 
 

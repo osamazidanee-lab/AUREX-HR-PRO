@@ -2389,7 +2389,7 @@ class MainWindow(QMainWindow):
     def _loan_requests(self):
         def changed():
             self._refresh_alerts(); self.pages["loans"].refresh()
-        more.loan_requests_dialog(self, self.repo, self.user["username"], changed, lambda: perms.act_ok(self.granted, "loans", "approve")).exec()
+        more.loan_requests_dialog(self, self.repo, self.user["username"], changed, lambda: perms.act_ok(self.granted, "loans", "approve"), self.max_amount).exec()
 
     def _daily_pdf(self):
         if not self.can("export"):

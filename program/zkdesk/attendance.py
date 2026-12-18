@@ -175,6 +175,23 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
         if str(day.weekday()) in wk or cs >= 720 or cs <= pe:
             return 720
         return (pe + cs) / 2.0
+    def early(nd, tm):
+        """100.51.1: وردية بتبلش بين 00:00 و02:00 (مثلاً 00:00 → 08:00): بصمة الدخول 23:55 بتصير بتاريخ الأمس فكانت
+        تنحسب بصمة يتيمة للأمس واليوم الصح غياب. بتنسب لليوم التالي إذا كانت قبل بدايته بساعتين أو أقل،
+        واليوم الحالي ما عنده دوام بيمتد لهالوقت (مش ليلي ونهايته قبل البصمة بساعة على الأقل)."""
+        if holidays.get(nd.isoformat()):
+            return False
+        nsh = shift(nd) if callable(shift) else shift
+        if not nsh or not nsh.get("start_t"):
+            return False
+        ns = _m(nsh["start_t"])
+        if ns >= 120 or (1440 - tm) + ns > 120:
+            return False
+        cd = nd - timedelta(days=1)
+        if overnight(cd):
+            return False
+        csh = shift(cd) if callable(shift) else shift
+        return not (csh and csh.get("end_t") and _m(csh["end_t"]) > tm - 60)
     for ts in punches:
         t = ts if isinstance(ts, datetime) else _parse_ts(ts)
         k = t.date()
@@ -184,6 +201,8 @@ def range_rows(shift, punches, a, b, holidays=None, today=None, leaves=None, err
             c_ = over[k]
             if c_ is not None and t.hour * 60 + t.minute + t.second / 60.0 < c_:
                 k = k - timedelta(days=1)
+        elif t.hour >= 22 and early(k + timedelta(days=1), t.hour * 60 + t.minute):
+            k = k + timedelta(days=1)                 # 100.51.1: دخول قبل وردية بتبلش بعد نص الليل → لليوم التالي
         by.setdefault(k, []).append(t)
     # 100.30.1 (5000 موظف): الوردية المدموجة تُحسب مرة لكل كائن وردية (لا لكل يوم)، ونص التاريخ مرة لكل يوم،
     # و«اليوم» مرة واحدة، والملخص بمرور واحد على الأيام — نفس الأرقام حرفياً (نفس ترتيب الجمع).
