@@ -146,8 +146,10 @@ class PortsPage(_Elevated, Page):
     def apply(self):
         if not self.need("dbsettings"):
             return
+        if not getattr(self, "combos", None):                # قبل أول فحص ما في قائمة بورتات (كان يطلع خطأ)
+            return say(self, "اضغط «فحص البورتات الآن» أولاً، ثم اختر الإجراء لكل بورت.", False, "تطبيق التغييرات")
         acts = []
-        for it, cb in getattr(self, "combos", []):          # قبل أول فحص ما في قائمة بورتات (كان يطلع خطأ)
+        for it, cb in self.combos:
             op = cb.currentData()
             if op == "keep":
                 continue

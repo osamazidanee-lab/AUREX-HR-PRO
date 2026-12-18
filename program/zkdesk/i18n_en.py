@@ -5457,6 +5457,7 @@ _P10051_AUDIT = """
 الموظف ليس له رقم بصمة صالح على الجهاز.|The employee has no valid fingerprint number on the device.
 المبلغ أكبر من «حد الاعتماد» العام (%.2f) من الإعدادات ← النظام المالي. ليس لحسابك حد خاص، فيُطبَّق عليه الحد العام: يحتاج اعتماد مدير النظام.|The amount is above the general «approval limit» (%.2f) from Settings → Finance. Your account has no limit of its own, so the general limit applies: it needs the system admin's approval.
 تعذّر حفظ الجدول: %s|Couldn't save the roster: %s
+اضغط «فحص البورتات الآن» أولاً، ثم اختر الإجراء لكل بورت.|Press "Scan ports now" first, then choose an action for each port.
 أيام بلا أجر|Unpaid days
 %s شهرياً|%s / month
 %s بالساعة|%s / hour

@@ -86,7 +86,7 @@ def test_pull_stores_fingerprints_and_employee_column(tmp_path, monkeypatch):
     cache = json.loads(r.setting("devmeth_%s" % did, ""))
     assert cache["pulled"] and cache["users"]["1"]["fingers"] == 2
     st = {pg.mt.item(i, 1).text(): pg.mt.item(i, 7).text() for i in range(pg.mt.rowCount())}
-    assert "على الجهاز" in st["أحمد"] and "ما إله بصمة" in st["سارة"]
+    assert "على الجهاز" in st["أحمد"] and "ليس له بصمة" in st["سارة"]
     fp = emppage.fp_on_devices(r)
     assert fp["_known"] and fp["1"] == 2 and fp["2"] == 0
 

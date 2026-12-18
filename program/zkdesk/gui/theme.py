@@ -96,7 +96,7 @@ QFrame#dialoghead QLabel#dialogheadsub { color: #DBEAFE; font-size: 10.5px; }
 QWidget#loginwin { background: #1E293B; }
 QLabel#logintitle { color: #F5F8FF; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #1E293B; }
-QLabel#hint { color: #64748B; }
+QLabel#hint { color: #556274; }
 QLabel#clock { font-size: 20px; font-weight: 700; color: #2563EB; }
 QLabel#date { font-size: 11px; color: #64748B; }
 QTabWidget::pane { border: 1px solid rgba(37, 99, 235,0.25); border-radius: 12px; background: rgba(255,255,255,0.78); top: -1px; }
