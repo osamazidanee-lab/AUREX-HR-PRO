@@ -8,11 +8,11 @@ from datetime import date
 
 from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QColor, QLinearGradient, QPainter
-from PySide6.QtWidgets import (QComboBox, QDateEdit, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
+from PySide6.QtWidgets import (QComboBox, QDateEdit, QHeaderView, QDialog, QDoubleSpinBox, QFileDialog, QFormLayout, QFrame, QHBoxLayout, QLabel, QLineEdit,
                                QPushButton, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .. import attendance as A, export, fieldperms as FP
-from ..i18n import T
+from ..i18n import T, get_lang
 from . import theme
 from .pages import (Page, emp_names, export_table, fill, hero_stat, make_table, month_choices, page_levels, run_bg, rtl_form, say,
                     table_fields)
@@ -70,6 +70,9 @@ class LedgerPage(Page):
         self.st_title = QLabel(T("اختر موظفاً لعرض كشف حسابه")); self.st_title.setStyleSheet("font-size:15px;font-weight:900"); rv.addWidget(self.st_title)
         self.st_bal = QLabel(""); rv.addWidget(self.st_bal)
         self.st = make_table([T(h) for h in self.SHEAD]); rv.addWidget(self.st, 1)
+        _hh = self.st.horizontalHeader()                       # 100.53.0: «البيان» ياخد المساحة والباقي على قد محتواه (كان العنوان مقصوص)
+        for _c in range(len(self.SHEAD)):
+            _hh.setSectionResizeMode(_c, QHeaderView.Stretch if _c == 1 else QHeaderView.ResizeToContents)
         sb = QHBoxLayout()
         b1 = QPushButton(T("إضافة حركة للموظف")); b1.setProperty("perm", "payroll"); b1.clicked.connect(lambda: self.on_add(self._cur_emp()))
         b2 = QPushButton(T("حذف الحركة")); b2.setProperty("perm", "payroll"); b2.clicked.connect(self.on_del_move)
@@ -542,7 +545,10 @@ class CloseMonthPage(Page):
         lv = page_levels(self)
         for ok, text, note in checks:
             note = _check_note(lv, text, note)                      # 100.41.0: مبالغ الفحص حسب درجة حقلها
-            row = QLabel("%s  %s%s" % ("✅" if ok else "⚠️", T(text), ("   ·   " + T(note)) if note else ""))
+            import html as _h                             # 100.53.0: علامة ملوّنة بدل الإيموجي
+            mark = "<span style='color:#15803D'>&#10003;</span>" if ok else "<span style='color:#B45309'>!</span>"
+            row = QLabel("%s&nbsp;&nbsp;%s%s" % (mark, _h.escape(T(text)), ("&nbsp;&nbsp;·&nbsp;&nbsp;" + _h.escape(T(note))) if note else ""))
+            row.setTextFormat(Qt.RichText)
             row.setWordWrap(True)                         # 100.39.1: بلا royal_fixed — كان سطر أبيض بنص فاتح بالليلي
             row.setStyleSheet("padding:10px 12px;border-radius:12px;font-weight:800;font-size:13.5px;color:#0B1430;border:1px solid %s;background:%s" %
                               (("#EEF1F7", "#FFFFFF") if ok else ("#FDE68A", "#FFFBEB")))
@@ -595,7 +601,7 @@ def month_checks(repo, month, res):
     """فحص قبل الاعتماد: [(سليم؟، النص، ملاحظة)] + المجاميع."""
     out = []
     emps = [e for e in repo.employees() if e.get("active", 1)]
-    out.append((len(res) >= len(emps), "كل الموظفين إلهم راتب محسوب", "%d من %d" % (len(res), len(emps))))
+    out.append((len(res) >= len(emps), "كل الموظفين إلهم راتب محسوب", T("%d من %d") % (len(res), len(emps))))
     a, b = A.month_range(month)
     miss = 0
     for x in res:
@@ -613,7 +619,7 @@ def month_checks(repo, month, res):
     jumps = [(x["emp"]["name"], x["pay"]["net"], prev.get(x["emp"]["id"])) for x in res if prev.get(x["emp"]["id"])]
     big = [(n, now, old) for n, now, old in jumps if old and abs(now - old) / max(1.0, abs(old)) > .30]
     for n, now, old in big[:4]:
-        out.append((False, T("راتب «%s» تغيّر %d%% عن الشهر الماضي") % (n, round((now - old) * 100 / max(1.0, abs(old)))), "%s ← %s" % (_money(old), _money(now))))
+        out.append((False, T("راتب «%s» تغيّر %d%% عن الشهر الماضي") % (n, round((now - old) * 100 / max(1.0, abs(old)))), ("%s → %s" if get_lang() == "en" else "%s ← %s") % (_money(old), _money(now))))
     if not big:
         out.append((True, "لا توجد رواتب تغيّرت كثيراً عن الشهر الماضي", ""))
     pend = [lv for lv in repo.leaves() if lv.get("status") == "pending" and lv.get("start_d", "") <= b.isoformat() and lv.get("end_d", "") >= a.isoformat()]

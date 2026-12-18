@@ -1123,7 +1123,7 @@ _P4 = """
 لا توجد طلبات استرجاع الآن|No recovery requests now
 كود استرجاع للمحدد|Recovery code for selected
 طلب استرجاع كلمة السر|Password recovery request
-افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود.|Open «Users & permissions» ← «Password recovery requests» to issue the code.
+افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود.|Open «Users & permissions» → «Password recovery requests» to issue the code.
 لا يوجد كود استرجاع صالح لهذا المستخدم — اطلب كوداً جديداً من مدير النظام|No valid recovery code for this user — ask the system admin for a new one
 محاولات كثيرة خاطئة — أُلغي الكود. اطلب كوداً جديداً من مدير النظام|Too many wrong attempts — the code was cancelled. Ask the system admin for a new one
 الكود غير صحيح (المحاولة # من #)|Wrong code (attempt # of #)
@@ -1400,7 +1400,7 @@ _P4 = """
 بوابات|Gates
 مرة فتح اليوم|Openings today
 شخص مختلف|Different people
-لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط».|No device is currently set as «Door only». To add a gate: open «Fingerprint devices» ← add/edit a device ← choose the purpose «Door only».
+لا يوجد أي جهاز مضبوط كـ «فتح أبواب فقط» حالياً. لإضافة بوابة: افتح «أجهزة البصمة» ← أضف/عدّل جهاز ← اختر الغرض «فتح أبواب فقط».|No device is currently set as «Door only». To add a gate: open «Fingerprint devices» → add/edit a device → choose the purpose «Door only».
 مدى بالتواريخ|Date range
 كل الموظفين (ملخص)|All employees (summary)
 # يوم حضور|# attendance days
@@ -1485,7 +1485,7 @@ _P4 = """
 صفحة الويب (بلا تطبيق) — على نفس شبكة الواي فاي|Web page (no app) — on the same Wi-Fi network
 📊 لوحة المدير على الجوال — حضور اليوم، المتأخرون، الغياب، الأقسام وحالة الأجهزة لحظياً. الدخول بحساب مستخدم البرنامج (مدير أو صلاحية التقارير).|📊 Manager dashboard on the phone — today's attendance, late employees, absence, departments and device status live. Sign in with a program user account (admin or reports permission).
 QR لوحة المدير|Manager dashboard QR
-أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.|First time: the employee enters his number and personal PIN (from his card ← «Attendance phone»). The «connection is not private» warning is expected because the server certificate is self-signed.
+أول مرة: يدخل الموظف رقمه ورمزه الشخصي (من بطاقته ← «جوال الحضور»). تحذير «الاتصال غير خاص» متوقّع لأن شهادة الخادم ذاتية التوقيع.|First time: the employee enters his number and personal PIN (from his card → «Attendance phone»). The «connection is not private» warning is expected because the server certificate is self-signed.
 تطبيق الحضور (APK)|Attendance app (APK)
 QR داخلي|Internal QR
 QR خارجي|External QR
@@ -2482,7 +2482,7 @@ _P321 = """
 آخر مزامنة|Last sync
 سيريال|Serial
 الاجتماعية والتعليم|Social & education
-الأقدم ←|Older ←
+الأقدم ←|Older →
 → الأحدث|→ Newer
 🔐 فحص سلامة السجل|🔐 Check log integrity
 اختيار الموظفين|Select employees
@@ -2692,8 +2692,8 @@ _P340 = """
 بتستنى يومها|Waiting for its date
  /س| /h
 إقفال رواتب الشهر|Close the month's payroll
-مراجعة ← اعتماد ← دفع ← إقفال|Review ← Approve ← Pay ← Close
-مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الكشف بيضل زي ما انقفل، وأي تعديل على الشهر بيحتاج «فتح» بصلاحية|Review ← Approve ← Pay ← Close — after closing the sheet stays as closed; changes need "reopen" with permission
+مراجعة ← اعتماد ← دفع ← إقفال|Review → Approve → Pay → Close
+مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الكشف بيضل زي ما انقفل، وأي تعديل على الشهر بيحتاج «فتح» بصلاحية|Review → Approve → Pay → Close — after closing the sheet stays as closed; changes need "reopen" with permission
 مراجعة البيانات|Review data
 الاعتماد|Approval
 الدفع|Payment
@@ -2750,7 +2750,7 @@ _P340 = """
 آخر شهر مكتمل|Last full month
 🏢 حسب القسم (آخر شهر مكتمل)|🏢 By department (last full month)
 ما في كلمة سر للنسخ — اضبطها من النسخ الاحتياطي|No backup password — set it in Backup
-مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الشهر بيتعلّم «مقفل» وبتنحفظ نسخة من أرقامه، والرجوع بيحتاج صلاحية|Review ← Approve ← Pay ← Close — closing marks the month "closed" and saves a copy of its figures; going back needs permission
+مراجعة ← اعتماد ← دفع ← إقفال — بعد الإقفال الشهر بيتعلّم «مقفل» وبتنحفظ نسخة من أرقامه، والرجوع بيحتاج صلاحية|Review → Approve → Pay → Close — closing marks the month "closed" and saves a copy of its figures; going back needs permission
 راتب «%s» تغيّر %d%% عن الشهر الماضي|Salary of "%s" changed %d%% from last month
 ملء العرض|Fit width
 السابقة|Previous
@@ -3142,7 +3142,7 @@ _P390 = """
 افتراضي للجميع|Default for all
 طريقة العرض|View mode
 تقليب الصفحات|Page rotation
-→ قبل|← Earlier
+→ قبل|→ Earlier
 بعد ←|Later →
 إظهار البطاقة|Show card
 تعديل البطاقة|Edit card
@@ -5534,6 +5534,11 @@ PDF على تيليجرام المدير (من «إعدادات الأجهزة»
 إصلاح ذاتي: إذا حُذفت قاعدة من المايكروتك يعيدها البرنامج|Self-repair: if a MikroTik rule is deleted, the program restores it
 رُفض اسم المستخدم أو كلمة السر قبل قليل. صحّحهما (أو انتظر %d دقيقة) حتى لا تُقفل الكاميرا|The username or password was just rejected. Correct them (or wait %d minutes) so the camera does not lock
 لم يُلتقط وجه خلال المهلة. اطلب من الموظف الوقوف أمام الكاميرا بإضاءة جيدة.|No face was captured in time. Ask the employee to stand in front of the camera in good light.
+أجهزة البصمة وسحب المستخدمين|Fingerprint devices and user pull
+طرق التسجيل (إصبع/كف/كلمة مرور)|Sign-in methods (finger, palm, password)
+تقارير الدوام|Attendance reports
+تصدير Excel / PDF|Excel / PDF export
+تعدد المستخدمين والصلاحيات|Multiple users and permissions
 أيام بلا أجر|Unpaid days
 %s شهرياً|%s / month
 %s بالساعة|%s / hour

@@ -1733,7 +1733,7 @@ class GenericPage(Page):
             self.grid.removeWidget(c); c.setParent(None); c.deleteLater()
         self.cards = []
         for i, (_, data, raw) in enumerate(self.rows):
-            lines = ["%s: %s" % (h, v) for h, v in zip(self._headers[1:], data[1:]) if str(v) != ""]
+            lines = ["%s: %s" % (T(h), v) for h, v in zip(self._headers[1:], data[1:]) if str(v) != ""]
             c = RecordCard(self.card_icon, str(data[0]), lines, raw.get("color") if isinstance(raw, dict) else "")
             c.double = lambda k=i: (self.cards[k].setChecked(True), self.on_edit())
             self.grid.addWidget(c, i // 4, i % 4); self.cards.append(c)
