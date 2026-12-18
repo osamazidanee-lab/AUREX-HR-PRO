@@ -144,12 +144,12 @@ class DockItem(QAbstractButton):
         super().__init__(parent)
         self.key, self.title, self.hint, self.icon_name, self.color, self.action = key, title, hint, icon, QColor(color), action
         self.value = "—"; self.hover = 0.0; self.target = 0.0
-        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(52 if self.LIGHT else 72); self.setMinimumWidth((112 if action else 108) if self.LIGHT else (98 if action else 104))
+        self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(52 if self.LIGHT else 72); self.setMinimumWidth((104 if action else 92) if self.LIGHT else (98 if action else 104))
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setToolTip("%s — %s" % (title, hint) if hint else title)
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
 
     def set_value(self, v):
-        self.value = str(v); self.setAccessibleName("%s %s" % (self.title, self.value)); self.update()
+        self.value = str(v); self.setAccessibleName("%s %s" % (self.title, self.value)); self.updateGeometry(); self.update()
 
     def enterEvent(self, e):
         self.target = 1.0; self.timer.start(16); super().enterEvent(e)
@@ -169,7 +169,11 @@ class DockItem(QAbstractButton):
             return super().sizeHint()
         from PySide6.QtGui import QFontMetricsF
         f = QFont(self.font()); f.setBold(True); f.setPixelSize(14)
-        w = QFontMetricsF(f).horizontalAdvance(self.title) + (64 if self.action else 100)
+        if self.action:
+            f.setPixelSize(13); w = QFontMetricsF(f).horizontalAdvance(self.title) + 60
+        else:                                                   # 100.52.0: الاسم تحت الرقم لما يضيق المكان
+            f.setPixelSize(12); fv = QFont(f); fv.setPixelSize(19)
+            w = max(QFontMetricsF(f).horizontalAdvance(self.title), QFontMetricsF(fv).horizontalAdvance(self.value)) + 62
         return QSize(int(max(self.minimumWidth(), min(230, w))), 52)
 
     def _paint_light(self, p):
@@ -190,14 +194,34 @@ class DockItem(QAbstractButton):
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         f = QFont(self.font()); f.setBold(True)
         if self.action:
-            f.setPixelSize(14); p.setFont(f); p.setPen(QColor("#0D1834")); p.drawText(QRectF(tx.x(), tx.y() + 6, tx.width(), 22), al, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tx.width()))
-            f.setPixelSize(10.5 if False else 11); f.setBold(False); p.setFont(f); p.setPen(QColor("#5B6B82"))
-            p.drawText(QRectF(tx.x(), tx.y() + 26, tx.width(), 18), al, theme_tr(self.SUB.get(self.key, self.hint)))
+            for px in (14, 13, 12, 11):
+                f.setPixelSize(px)
+                if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width():
+                    break
+            p.setFont(f); p.setPen(QColor("#0D1834")); p.drawText(QRectF(tx.x(), tx.y() + 6, tx.width(), 22), al, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tx.width()))
+            f.setPixelSize(11); f.setBold(False); p.setFont(f); p.setPen(QColor("#5B6B82"))
+            sub = theme_tr(self.SUB.get(self.key, self.hint))
+            p.drawText(QRectF(tx.x(), tx.y() + 26, tx.width(), 18), al, QFontMetricsF(f).elidedText(sub, Qt.ElideRight, tx.width()))
             if self.key == "live":
                 d = QPointF(R.left() + 10, R.top() + 10) if rtl else QPointF(R.right() - 10, R.top() + 10)
                 p.setPen(Qt.NoPen); p.setBrush(QColor(34, 197, 94, 70)); p.drawEllipse(d, 6, 6); p.setBrush(QColor("#22C55E")); p.drawEllipse(d, 3.5, 3.5)
             return
         fv = QFont(f); fv.setPixelSize(22); vw = QFontMetricsF(fv).horizontalAdvance(self.value) + 6
+        f12 = QFont(f); f12.setPixelSize(12)
+        if QFontMetricsF(f12).horizontalAdvance(self.title) > tx.width() - vw - 6:
+            # 100.52.0: مكان ضيق (لابتوب 1366 أو أصغر): الرقم فوق والاسم كاملاً تحته بدل ما ينقصّ «تأ…»
+            fv.setPixelSize(19); p.setFont(fv)
+            vc = QColor("#16244A" if on else "#0D1834")
+            if not on and self.key in ("late", "absent") and self.value not in ("0", "—"):
+                vc = QColor("#EA580C" if self.key == "late" else "#DC2626")
+            p.setPen(vc); p.drawText(QRectF(tx.x(), tx.y() + 3, tx.width(), 26), al, self.value)
+            for px in (12, 11.5, 11, 10.5):
+                f.setPixelSize(int(px)) if px == int(px) else f.setPointSizeF(px * 0.75)
+                if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width():
+                    break
+            p.setFont(f); p.setPen(QColor("#3A2A05" if on else "#475569"))
+            p.drawText(QRectF(tx.x(), tx.y() + 27, tx.width(), 20), al, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tx.width()))
+            return
         for px in (15, 14, 13, 12, 11):
             f.setPixelSize(px)
             if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width() - vw - 6:
@@ -263,7 +287,7 @@ class StatusDock(QFrame):
         super().__init__(parent)
         from PySide6.QtWidgets import QHBoxLayout
         self.setObjectName("statusdock"); self.setFixedHeight(66 if DockItem.LIGHT else 92)
-        self.lay = QHBoxLayout(self); m = 7 if DockItem.LIGHT else 10; self.lay.setContentsMargins(m, m, m, m); self.lay.setSpacing(6 if DockItem.LIGHT else 8)
+        self.lay = QHBoxLayout(self); m = 7 if DockItem.LIGHT else 10; self.lay.setContentsMargins(m, m, m, m); self.lay.setSpacing(4 if DockItem.LIGHT else 8)
 
     def add(self, w):
         self.lay.addWidget(w)

@@ -58,6 +58,9 @@ def _merged(shift):
 _ALL_OFF_M = None
 
 
+LONE_REST_FROM = None      # 100.51.1: تاريخ سريان قاعدة «بصمة واحدة في يوم الراحة» (يضبطه Repo من الإعدادات)
+
+
 def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, away=None, _pre=None, _iso=None):
     """times: بصمات اليوم (datetime). leave: (kind, paid) لإجازة معتمدة. rest: يوم راحة بنظام التناوب.
     _pre/_iso (100.30.1، داخلي لـ range_rows): الوردية المدموجة مسبقاً (_merged) ونص التاريخ — نفس النتيجة بلا إعادة الحساب لكل يوم."""
@@ -95,6 +98,10 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
     f, l = times[0], times[-1]
     r["first"], r["last"] = f.strftime("%H:%M"), l.strftime("%H:%M")
     if (l - f).total_seconds() < 60:
+        if off and LONE_REST_FROM is not None and d >= LONE_REST_FROM:
+            # 100.51.1: بصمة واحدة في يوم راحة الموظف (حسب ورديته أو ملفه أو التناوب) أو عطلة رسمية: لا تُعدّ يوم عمل
+            # (كانت تُنقص أجر اليوم فيقل خصم الغياب). تبقى ظاهرة في التقرير ليراجعها المسؤول.
+            r.update(status="%s: بصمة واحدة" % ("عطلة رسمية" if holiday else "يوم راحة"), kind="off", lone=True); return r
         r.update(status="بصمة ناقصة", kind="incomplete"); return r
     start, end = _m(sh["start_t"]), _m(sh["end_t"])
     if end <= start:                                  # وردية ليلية تعبر منتصف الليل

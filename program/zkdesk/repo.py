@@ -75,6 +75,21 @@ class Repo:
         if master_key and not getattr(db, "audit_key", None):      # 100.30.1: سجل التدقيق يُوقَّع بمفتاح مشتق من مفتاح القاعدة
             auditchain.attach(db, master_key)
         self._dec_cache = {}
+        self._lone_rest_init()
+
+    def _lone_rest_init(self):
+        """100.51.1: بصمة واحدة في يوم راحة الموظف لا تُحتسب يوم عمل — تسري من أول الشهر التالي لأول تشغيل لهذه النسخة،
+        فرواتب الأشهر السابقة لا تتغيّر إطلاقاً."""
+        from datetime import date
+        from . import attendance
+        try:
+            v = self.setting("lone_rest_from", "")
+            if not v:
+                t = date.today(); v = ("%04d-%02d-01" % ((t.year + 1, 1) if t.month == 12 else (t.year, t.month + 1)))
+                self.set_setting("lone_rest_from", v)
+            attendance.LONE_REST_FROM = date.fromisoformat(v)
+        except Exception:
+            pass
 
     # ---------------- أقسام
     # ألوان افتراضية مريحة للعين تُسند تلقائياً للأقسام الجديدة التي لا تحدد لوناً (دورية).

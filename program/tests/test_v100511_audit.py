@@ -409,3 +409,53 @@ def test_export_translated_in_english():
     finally:
         i18n.set_lang(old)
     assert i18n.export_tr("x", ["الموظف"], [("راحة",)]) == ("x", ["الموظف"], [("راحة",)])
+
+
+def _lone_month(m, rest_day, A):
+    from datetime import date, timedelta
+    d0 = date.fromisoformat(m + "-01"); d = d0; p = []
+    while d.month == d0.month:
+        if d.weekday() not in (4, 5) and d.day != 10:
+            p += [d.isoformat() + " 08:00:00", d.isoformat() + " 16:00:00"]
+        d += timedelta(days=1)
+    return p
+
+
+def test_lone_punch_on_rest_day_not_work_day_from_cutover():
+    from datetime import date
+    from zkdesk import attendance as A
+    old = A.LONE_REST_FROM
+    A.LONE_REST_FROM = date(2027, 1, 1)
+    try:
+        sh = {"start_t": "08:00", "end_t": "16:00", "weekend": "4,5"}
+        # قبل تاريخ السريان: بلا تغيير (الأشهر القديمة تبقى كما هي)
+        p = _lone_month("2026-11", None, A) + ["2026-11-13 09:00:00"]
+        rows, s = A.month_rows(sh, p, "2026-11", today=date(2027, 3, 1))
+        assert [x["status"] for x in rows if x["date"] == "2026-11-13"] == ["بصمة ناقصة"]
+        base_wd = s["work_days"]
+        # بعد تاريخ السريان: بصمة وحيدة يوم الراحة لا تُعدّ يوم عمل
+        p = _lone_month("2027-01", None, A) + ["2027-01-15 09:00:00"]
+        rows, s = A.month_rows(sh, p, "2027-01", today=date(2027, 3, 1))
+        fri = [x for x in rows if x["date"] == "2027-01-15"][0]
+        assert fri["status"] == "يوم راحة: بصمة واحدة" and fri["kind"] == "off" and s["incomplete"] == 0
+        # دوام كامل يوم الراحة ما زال يُحتسب دواماً
+        p2 = _lone_month("2027-01", None, A) + ["2027-01-15 08:00:00", "2027-01-15 16:00:00"]
+        rows2, s2 = A.month_rows(sh, p2, "2027-01", today=date(2027, 3, 1))
+        fri2 = [x for x in rows2 if x["date"] == "2027-01-15"][0]
+        assert fri2["kind"] == "offwork" and fri2["ot"] == 8.0
+        assert base_wd == 23 and s["work_days"] == 21
+        # موظف يداوم كل الأيام (بلا عطلة): بصمة وحيدة تبقى «بصمة ناقصة»
+        sh7 = {"start_t": "08:00", "end_t": "16:00", "weekend": ""}
+        rows3, _ = A.month_rows(sh7, ["2027-01-15 09:00:00"], "2027-01", today=date(2027, 3, 1))
+        assert [x["status"] for x in rows3 if x["date"] == "2027-01-15"] == ["بصمة ناقصة"]
+    finally:
+        A.LONE_REST_FROM = old
+
+
+def test_lone_rest_cutover_saved_once():
+    r = mk()
+    v = r.setting("lone_rest_from", "")
+    assert v.endswith("-01")
+    from zkdesk.repo import Repo
+    Repo(r.db, bytes(range(32)))
+    assert r.setting("lone_rest_from", "") == v

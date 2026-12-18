@@ -744,7 +744,8 @@ class SettingsBody(QWidget):
                 QuickRow("bars", "حجم الخط والواجهة", "", _mirror_combo(p.scale)),
                 QuickRow("globe", "لغة البرنامج", "العربية / English", lang),
                 QuickRow("timer", "ساعة 12 ساعة", "ص / م بدل 24 ساعة", _mirror_switch(p.h12)),
-                QuickRow("bell", "صوت التنبيهات", "", _mirror_switch(a.n_sound))]
+                QuickRow("bell", "صوت التنبيهات", "", _mirror_switch(a.n_sound)),
+                QuickRow("speed", "شريط أداء الجهاز", "الذاكرة والمعالج وسرعة البرنامج والشبكة بأعلى الرئيسية", self._sysbar_switch())]
         for n, r in enumerate(rows):
             mv.addWidget(r)
             if n < len(rows) - 1:
@@ -773,6 +774,24 @@ class SettingsBody(QWidget):
         self.last_lbl = QLabel(""); lh.addWidget(self.last_lbl, 1); lb = _ghost("تراجع"); lb.setMinimumHeight(30); lb.clicked.connect(self._undo_last); lh.addWidget(lb)
         self.last_bar.hide(); col.addWidget(self.last_bar)
         return w
+
+    def _sysbar_switch(self):
+        """100.52.0: يُحفظ فوراً لهذا المستخدم ويتطبّق على الرئيسية مباشرة."""
+        from .. import uiprefs
+        user = getattr(self.win, "user", None)
+        sw = Switch(uiprefs.sysbar_on(self.repo, user)); sw.setObjectName("sysbar_sw")
+
+        def flip(on):
+            uiprefs.set_sysbar(self.repo, user, on)
+            bar = getattr(self.win, "sysbar", None)
+            if bar is not None:
+                bar.setVisible(on)
+                try:
+                    self.win._fit_home()
+                except Exception:
+                    pass
+        sw.toggled.connect(flip)
+        return sw
 
     def _rec_row(self, mark, title, sub, color, btn="", fn=None):
         dk = _dark(); f = QFrame(); f.setObjectName("recrow"); f.setProperty("royal_fixed", True)

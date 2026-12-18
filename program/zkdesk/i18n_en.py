@@ -5351,6 +5351,8 @@ _P10051_AUDIT = """
 تعذّر الإرسال: %s|Could not send: %s
 غياب (لم يبصم)|Absent (no punch)
 داخل الآن|In now
+يوم راحة: بصمة واحدة|Rest day: single punch
+عطلة رسمية: بصمة واحدة|Public holiday: single punch
 """
 for _l in _P10051_AUDIT.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

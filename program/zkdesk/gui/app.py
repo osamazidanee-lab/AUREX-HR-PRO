@@ -614,12 +614,15 @@ SECTIONS = {
     "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
-GROUPS = [("👥 الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
-          ("🕒 الدوام والحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
-          ("💰 الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
-          ("🔌 الأجهزة والربط", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "cameras", "appctl", "bcast", "auto", "status")),
-          ("🛡 الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
-          ("⚙️ الإعدادات العامة", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files", "esign", "letters", "warnings", "custody", "reviews", "contracts")),
+          ("الحضور", ("ask", "predict", "shifts", "schedule", "roster", "leaves", "reports", "attsearch", "followup", "overtime", "discipline", "tamper", "charts")),
+          ("الرواتب", ("payroll", "payclose", "ledger", "raises", "paycost", "rules", "loans", "adjust", "eos")),
+          ("الأجهزة", ("emplink", "mgrlink", "shield", "devices", "network", "netdiag", "secsrv", "ports", "doors", "cameras", "appctl", "bcast", "auto", "status")),
+          ("الإدارة", ("users", "units", "audit", "changes", "backup", "dbsettings", "license", "support", "guide", "update", "help")),
+          ("الإعدادات", ("settings", "appearance", "company", "reportdesign", "health", "sqlserver", "contactus"))]
+# 100.52.0: «الإعدادات» تبويب مباشر يفتح مركز الإعدادات (صفحة واحدة بكل البرنامج) بدل قائمة منسدلة؛
+# باقي صفحاتها (المظهر، الشركة، تصميم التقارير…) أقسام وروابط داخل المركز نفسه.
+DIRECT_GROUPS = {"الإعدادات": "settings"}
 
 
 NAV_ICONS = ("users", "clockin", "wallet", "net", "shield", "settings")      # 100.29.0: أيقونة كل مجموعة بالشريط العائم (بنفس ترتيب GROUPS)
@@ -891,7 +894,9 @@ class MainWindow(QMainWindow):
             if not visible:
                 continue
             gi = len(self.nav_tabs)
-            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(T(gname)).replace("&", "&&") + "  ▾"); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            direct = DIRECT_GROUPS.get(gname) if any(k == DIRECT_GROUPS.get(gname) for k, *_x in visible) else None
+            tab = _NavTab(); tab.setObjectName("navtab"); tab.setText(_plain(T(gname)).replace("&", "&&") + ("" if direct else "  ▾")); tab.setCheckable(True); tab.setCursor(Qt.PointingHandCursor)
+            tab.setProperty("direct_key", direct or "")
             tab.setIcon(design2.nav_icon(NAV_ICONS[min(len(NAV_ICONS) - 1, len(self.nav_tabs))])); tab.setIconSize(QSize(30, 30)); tab.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)   # 100.28.0: «&&» حتى لا يظهر «&» خطاً سفلياً (اختصار) بالإنجليزي
             tab.clicked.connect(lambda _=False, i=gi: self._drop_group(i)); tabs.addWidget(tab)
             holder = QWidget(); nv = FlowLayout(holder, hspacing=4, vspacing=4); nbox.addWidget(holder); holder.hide()   # صف الأيقونات القديم: مخفي دائماً
@@ -1026,6 +1031,8 @@ class MainWindow(QMainWindow):
                 old, sc = sc, self._scrollable(w)
                 self.stack.insertWidget(i, sc); self.stack.removeWidget(old); old.deleteLater()
         w.setAutoFillBackground(False)
+        if getattr(w, "FILL", False):                       # 100.52.0: صفحة بتمريرها الداخلي (مركز الإعدادات): بلا شريط تمرير ثاني برّا
+            sc.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)
         theme.restyle_tree(w)
         # 100.32.0: فوق صلاحية القسم، المدير يقدر يمنع عملية بعينها داخله (إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)
         w.can = (lambda k, _s=key: k == "guide" or (perms.page_can(self.granted, _s, k) and perms.act_ok(self.granted, _s, perms.action_of(k))))
@@ -1063,6 +1070,9 @@ class MainWindow(QMainWindow):
         """الضغط على اسم مجموعة: تنزل تحته لوحة أيقونات أقسامها؛ التبويب يبقى مضاءً لمجموعة القسم المفتوح."""
         cur = self.nav_group_of.get(self.cur, -1)
         self._show_group(cur)
+        direct = self.nav_tabs[gi][0].property("direct_key")
+        if direct:                                                 # 100.52.0: «الإعدادات» يفتح المركز مباشرة
+            return self.open_settings()
         name, items = self.nav_items[gi]
         if not items:
             return
@@ -1126,6 +1136,9 @@ class MainWindow(QMainWindow):
             hb.apply_prefs(p, self)
         for key, tile in getattr(self, "status_tiles", {}).items():
             tile.setVisible(bool(p.get("dock", {}).get(key, True)))
+        sb = getattr(self, "sysbar", None)
+        if sb is not None:
+            sb.setVisible(uiprefs.sysbar_on(self.repo, self.user))
         self._fit_home()
         return p
 
@@ -1162,6 +1175,17 @@ class MainWindow(QMainWindow):
         self.open(key)
 
     def open_settings(self, start="overview"):
+        """100.52.0: كل الإعدادات بمكان واحد — صفحة «الإعدادات» داخل البرنامج (زر ⚙ وتبويب الإعدادات وقائمة الحساب).
+        النافذة المنفصلة تبقى فقط لمستخدم ما إلو صلاحية الصفحة."""
+        if "settings" in self.index and self.can_sec("settings"):
+            self.open("settings")
+            try:
+                body = self.page("settings").body
+                if start in body.keys and body.keys[body.stack.currentIndex()] != start:
+                    body.nav.setCurrentRow(body.keys.index(start))
+            except (KeyError, AttributeError, RuntimeError):
+                pass
+            return
         syscenter.SettingsCenter(self, self.repo, start).exec()
 
     def _drop_hidden_pages(self):
@@ -1889,6 +1913,8 @@ class MainWindow(QMainWindow):
         # لوحة الإحصائيات القديمة تبقى (مخفية) لأن «تقرير اليوم PDF» واختبارات البرنامج تعتمد عليها.
         self.dash = pages.DashboardPage(self.repo, self.lc, compact=True, mini=True); self.dash.hide(); v.addWidget(self.dash)
         self.status_tiles = {}
+        from . import sysbar as _sysbar                         # 100.52.0: شريط أداء الجهاز (يُخفى من الإعدادات)
+        self.sysbar = _sysbar.SysBar(); v.addWidget(self.sysbar)
         if self.can("reports"):
             # 100.14.0: شريط الحالات بنمط «Dock» الماك بالأعلى — أيقونات زجاجية فخمة والرقم كاملاً بجانب كل حالة،
             # وبنهايته (بعد فاصل) الزرّان السريعان كأيقونتين.
@@ -1956,6 +1982,9 @@ class MainWindow(QMainWindow):
             return
         dock = getattr(self, "dock", None)
         used = (dock.sizeHint().height() + 8) if dock is not None and dock.isVisible() else 0
+        sb = getattr(self, "sysbar", None)
+        if sb is not None and not sb.isHidden():
+            used += sb.height() + 8
         hb.fit(sc.viewport().height() - used)
 
     def _status_data(self):

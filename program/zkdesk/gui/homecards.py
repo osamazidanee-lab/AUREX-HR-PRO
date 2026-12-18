@@ -581,7 +581,7 @@ class AlertStrip(QWidget):
         super().__init__(); h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(12)
         self.missing = MiniCard("بصمات ناقصة", "finger", "دخول بلا خروج (نسي البصمة؟)", "#E5484D")
         self.missing.add_btn("تصحيح", "attsearch"); self.missing.add_btn("الدوام المباشر", "liveboard", False)
-        self.requests = MiniCard("طلبات بانتظار موافقتك", "bell", "إجازات وسلف وإضافي ومستندات", "#3A6EE8")
+        self.requests = MiniCard("طلبات معلّقة", "bell", "إجازات وسلف وإضافي ومستندات", "#3A6EE8")
         self.requests.add_btn("الإجازات", "leaves"); self.requests.add_btn("السلف", "loans", False)
         self.absent = MiniCard("غياب بدون إذن", "alert", "متوقَّعون اليوم ولم يبصموا", "#F59E0B")
         self.absent.add_btn("عرض", "liveboard"); self.absent.add_btn("المتابعة", "followup", False)
@@ -1831,7 +1831,13 @@ class _AttWeekView(QWidget):
                     name = T("اليوم") if last else days[datetime.strptime(dd, "%Y-%m-%d").weekday()]
                 except ValueError:
                     name = ""
-                p.setPen(QColor(_ink() if last else _muted())); p.setFont(_f(9, last)); p.drawText(QRectF(x - 6, base + 2, bw + 12, 14), Qt.AlignCenter, name)
+                f9 = _f(9, last); p.setFont(f9)
+                if not last and p.fontMetrics().horizontalAdvance(name) > bw + gap - 2:
+                    # 100.52.0: الأعمدة ضيقة — الحرف الأول من اسم اليوم بدل ما تتداخل الأسماء
+                    name = name[:1] if name else name
+                if last and p.fontMetrics().horizontalAdvance(name) > bw + gap + 10:
+                    name = ""
+                p.setPen(QColor(_ink() if last else _muted())); p.drawText(QRectF(x - gap / 2, base + 2, bw + gap, 14), Qt.AlignCenter, name)
         p.end()
 
 
@@ -1840,7 +1846,7 @@ class AttWeekMini(Card):
     open_section = Signal(str)
 
     def __init__(self):
-        super().__init__("نسبة الحضور اليوم والأسبوع", "chart"); self.title.setStyleSheet("font-size:14px")
+        super().__init__("نسبة الحضور", "chart"); self.title.setStyleSheet("font-size:14px")
         self.view = _AttWeekView(); self.body.addWidget(self.view, 1); self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(220)
 
     def fill(self, items, week):

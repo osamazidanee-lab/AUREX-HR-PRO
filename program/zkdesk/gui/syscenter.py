@@ -755,13 +755,15 @@ class AppearancePage(Page):
 
 class SettingsHubPage(Page):
     """مركز الإعدادات كصفحة — 100.35.0: نفس المركز الجديد (بطاقات بمفاتيح) داخل الصفحة."""
+    FILL = True                                             # 100.52.0: المركز بيملا الصفحة وبيتمرّر من جوّا
+
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "مركز الإعدادات", "كل إعدادات AUREX HR PRO بمكان واحد")
         self.win = win
         from .setcenter import SettingsBody
         self.body = SettingsBody(win, repo, "overview", go=lambda key: win.settings_go(key) if win else None)
         self._head.hide()                                   # رأس المركز الأبيض فيه العنوان والأزرار
-        self.body.setMinimumHeight(560); self.v.addWidget(self.body, 1)
+        self.body.setMinimumHeight(420); self.v.addWidget(self.body, 1)
         if win is not None:                                 # 100.39.0: زر «رجوع» داخل رأس المركز نفسه
             from . import backnav
             b = backnav.BackButton(); b.setProperty("on_light", True); b.clicked.connect(win.go_back); b.menu_requested.connect(lambda: backnav.history_menu(win, b))

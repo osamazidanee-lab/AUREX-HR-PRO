@@ -283,3 +283,16 @@ def remove_custom(prefs, cid):
     for r, o in list(prefs.get("order", {}).items()):
         prefs["order"][r] = [k for k in o if k != cid]
     return prefs
+
+
+# 100.52.0 — شريط «أداء الجهاز» بأعلى الرئيسية: مفتاح لكل مستخدم (مستقل عن مستوى التخصيص)، ظاهر افتراضياً.
+def sysbar_on(repo, user):
+    try:
+        return (repo.setting("sysbar_%d" % _uid(user), "1") or "1") != "0"
+    except Exception:
+        return True
+
+
+def set_sysbar(repo, user, on):
+    repo.set_setting("sysbar_%d" % _uid(user), "1" if on else "0")
+
