@@ -370,7 +370,7 @@ class NetworkPage(Page):
         while self.act_box.count():
             w = self.act_box.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.deleteLater()
         if r == "single":
             self._info("هذا الجهاز يعمل بقاعدة محلية. لتشغيل البرنامج على أكثر من جهاز: اجعل جهازاً واحداً «رئيسياً» (يبقى شغّالاً طوال الدوام)، ثم اربط الباقي كأجهزة فرعية.")
             self._btn("تحويل هذا الجهاز إلى سيرفر رئيسي", self.promote, True, "تنزيل وتثبيت SQL Server Express المناسب لنظامك ونقل كل البيانات")

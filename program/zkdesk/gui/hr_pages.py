@@ -1101,7 +1101,7 @@ class FollowUpPage(Page):
         while lay.count():
             it = lay.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
 
     def refresh(self):
         # 100.51.1: العتبات إعداد مشترك لكل المستخدمين — ما بتنحفظ إلا إذا غيّرها مستخدم عنده صلاحية الإدارة،

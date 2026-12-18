@@ -223,7 +223,7 @@ class CamerasPage(Page):
         run_bg(self, self._load, done)
 
     def _fill_depts(self):
-        cur = self.f_dept.currentData(); self.f_dept.blockSignals(True); self.f_dept.clear(); self.f_dept.addItem(T("— بلا قسم —"), None)
+        cur = self.f_dept.currentData(); self.f_dept.blockSignals(True); self.f_dept.clear(); self.f_dept.addItem(T("بلا قسم"), None)
         for d in self.depts:
             self.f_dept.addItem(d["name_ar"], d["id"])
         i = self.f_dept.findData(cur); self.f_dept.setCurrentIndex(max(0, i)); self.f_dept.blockSignals(False)
@@ -231,8 +231,9 @@ class CamerasPage(Page):
     def _paint_list(self):
         while self.lv.count():
             it = self.lv.takeAt(0)
-            if it.widget():
-                it.widget().deleteLater()
+            wd = it.widget()
+            if wd is not None:                                  # 100.53.0: إخفاء فوري (كان القديم يضل ظاهر تحت الجديد فيتراكب النص)
+                wd.hide(); wd.deleteLater()
         names = {d["id"]: d["name_ar"] for d in self.depts}
         for c in self.cams:
             self.lv.addWidget(CamCard(self, c, names.get(c["dept_id"], ""), self.status.get(c["id"]) if c["enabled"] else None))
@@ -472,7 +473,7 @@ class CamerasPage(Page):
         while self.fv.count():
             it = self.fv.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         linked = {str(c.get("ip") or "").strip() for c in self.cams}
         for f in self.found[:40]:
             self.fv.addWidget(FoundRow(self, f, f["ip"] in linked))

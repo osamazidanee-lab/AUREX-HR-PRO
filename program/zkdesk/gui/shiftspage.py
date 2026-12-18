@@ -63,7 +63,7 @@ class ShiftsPage(Page):
         while lay.count():
             it = lay.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
 
     def refresh(self):
         self._clear(self.left); self._clear(self.right)

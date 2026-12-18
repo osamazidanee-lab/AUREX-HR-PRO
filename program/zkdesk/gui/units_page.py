@@ -121,7 +121,7 @@ class UnitsPage(Page):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.deleteLater()
         units = workunits.load(self.repo)
         emps, devs = self.repo.employees_unscoped(True), self.repo.db.q("SELECT * FROM devices ORDER BY name")
         depts = {d["id"]: d["name_ar"] for d in self.repo.departments()}

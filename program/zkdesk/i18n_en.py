@@ -518,8 +518,8 @@ Hikvision (عبر ISAPI — بصمة/وجه/بطاقة)|Hikvision (via ISAPI —
 كلمة مرور|Password
 بطاقة|Card
 وجه|Face
-— بلا تناوب (وردية ثابتة) —|— No rotation (fixed shift) —
-— بلا قسم —|— No department —
+بلا تناوب (وردية ثابتة)|No rotation (fixed shift)
+بلا قسم|No department
 — الوردية الافتراضية —|— Default shift —
 موظف نشط|Active employee
 شهري ثابت|Fixed monthly
@@ -2462,7 +2462,7 @@ _P320 = """
 التوقيع الإلكتروني|E-signature
 اسأل AUREX|Ask AUREX
 التحليلات التنبؤية|Predictive analytics
-الجدول الذكي|Smart roster
+الجدول الذكي|Automatic shift roster
 الفروع المستقلة|Independent branches
 جدار الحماية|Firewall
 حماية السيرفر وتشغيله|Server protection & startup
@@ -2491,7 +2491,7 @@ _P321 = """
 حذف المجموعة|Delete group
 حفظ كمجموعة|Save as group
 كشف الدوام|Attendance sheet
-— مجموعاتي المحفوظة —|— My saved groups —
+مجموعاتي المحفوظة|My saved groups
 ما في محتوى للحفظ|Nothing to save
 الجهاز هذا ما بيدعم هاي الطريقة.|This device doesn't support this method.
 رقم الكارت أرقام فقط.|The card number must be digits only.
@@ -2561,7 +2561,7 @@ _P330 = """
 المستخدمون|Users
 الغرض|Purpose
 آخر سحب|Last pull
-— (اسحب أو اقرأ)|— (pull or read)
+غير معروف (اسحب أو اقرأ)|Unknown (pull or read)
 لم يتم بعد|Not yet
 البصمة على الجهاز|Fingerprint on device
 مش موجود على الجهاز|Not on the device
@@ -3570,7 +3570,7 @@ RDP · SMB · SQL مغلقة|RDP · SMB · SQL closed
 ✂ فصل|✂ Unlink
 🌐  ① الاتصال والبورتات|🌐  ① Connection and ports
 🔗  ② الربط والجوالات|🔗  ② Linking and phones
-— أي حساب (يكتبه المدير على الجوال) —|— Any account (the manager types it on the phone) —
+أي حساب (يكتبه المدير على الجوال)|Any account (the manager types it on the phone)
 الصلاحيات تُختار أدناه|Permissions are chosen below
 مدير عام · كل الصلاحيات|General manager · all permissions
 صلاحيات محددة|Specific permissions
@@ -3766,7 +3766,7 @@ QR + كود|QR + code
 الأكثر تأخيراً|Most late
 موظفون بخطر الاستقالة|Employees at risk of resigning
 مؤشرات: ارتفاع الغياب والتأخير عن عادته، إنذارات، توقف الإضافي، أقدمية قصيرة|Signals: rising absence and lateness compared with their usual, warnings, overtime stopping, short tenure
-الجدول الذكي للورديات|Smart shift roster
+الجدول الذكي للورديات|Automatic shift roster
 توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة|Automatic planning of a full week that respects the minimum per shift, leave, rest between shifts and fairness
 اعتماد الجدول|Approve roster
 الحد الأدنى من الموظفين لكل وردية|Minimum staff per shift
@@ -4345,7 +4345,7 @@ _P391_USERS = """
 هالحساب انحذف من جهاز تاني.|This account was deleted from another computer.
 تعارض مع تعديل من جهاز تاني بنفس اللحظة — جرّب كمان مرة.|Conflict with a change made from another computer at the same moment — try again.
 هذا حسابك: بتقدر تغيّر اسمك وكلمة سرك بس. الصلاحيات والقيود بيغيّرها مدير النظام.|This is your own account: you can change only your name and password. Permissions and restrictions are changed by the system administrator.
-حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.|Your account was disabled or deleted by the system administrator, so the program is locked. Contact the system administrator.
+أوقف مدير النظام حسابك أو حذفه، فأُقفل البرنامج. راجع مدير النظام.|Your account was disabled or deleted by the system administrator, so the program was locked. Contact the system administrator.
 كلمة سر حسابك تغيّرت من جهاز تاني — ادخل بكلمة السر الجديدة لتكمل.|Your account password was changed from another computer — sign in with the new password to continue.
 صلاحياتك تحدّثت من مدير النظام (الأقسام الجديدة بتظهر بالقائمة بعد تسجيل دخول جديد)|Your permissions were updated by the system administrator (new sections appear in the menu after signing in again)
 الحساب|Account
@@ -4361,7 +4361,7 @@ _P391_NET = """
 جاري اعتماد الجدول وحفظه… لحظات|Approving and saving the roster… one moment
 ما زبط حفظ الجدول: %s|Couldn't save the roster: %s
 الجهاز ما بيرد على %s:%s (فحص سريع %d ثواني) — تأكد إنه شغّال وموصول بالشبكة|The device isn't answering at %s:%s (quick %d-second check) — make sure it's on and connected to the network
-متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s|Paused after %d failed attempts in a row — next try at %s
+متوقف مؤقتاً بعد %d محاولات فاشلة متتالية، والمحاولة التالية الساعة %s|Paused after %d failed attempts in a row, next try at %s
 """
 for _l in _P391_NET.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
@@ -4823,7 +4823,7 @@ _P41_AUDIT = """
 تراجع|Undo
 اختر بصمة من «سجل البصمات» أولاً.|Select a punch in “Punch log” first.
 هاد التعديل ما بيدعم التراجع أو انعمل تراجع عنه من قبل.|This change can't be undone or was already undone.
-البصمة غير موجودة (ربما انحذفت من جهاز آخر).|The punch no longer exists (maybe deleted from another computer).
+البصمة غير موجودة (ربما حُذفت من جهاز آخر).|The punch no longer exists (maybe deleted from another computer).
 اكتب سبب التعديل — إجباري|Write the reason for the change — required
 اكتب سبب الحذف — إجباري|Write the reason for deleting — required
 تعذّر الفحص: %s|Couldn't check: %s
@@ -4835,11 +4835,11 @@ _P41_AUDIT = """
 ما في تغيير|Nothing changed
 البصمة غير موجودة|The punch doesn't exist
 البصمة موجودة أصلاً|The punch already exists
-البصمة ما عادت موجودة|The punch no longer exists
-الوردية ما عادت موجودة|The shift no longer exists
-السلفة ما عادت موجودة|The loan no longer exists
-الإجازة ما عادت موجودة|The leave no longer exists
-السطر ما عاد موجود|The row no longer exists
+البصمة لم تعد موجودة|The punch no longer exists
+الوردية لم تعد موجودة|The shift no longer exists
+السلفة لم تعد موجودة|The loan no longer exists
+الإجازة لم تعد موجودة|The leave no longer exists
+السطر لم يعد موجوداً|The row no longer exists
 السطر غير موجود|Row not found
 الموظف غير موجود|Employee not found
 بصمة|Punch
@@ -5047,9 +5047,9 @@ _P10041_SEC = """
 البصمة لموظف خارج أقسامك|This punch belongs to an employee outside your departments
 ليس لديك صلاحية لهذه الأداة.|You do not have permission for this tool.
 نشر اللوحات المقفلة لمدير النظام بس.|Only the system administrator can publish locked dashboards.
-مرساة السجل محذوفة — ممكن آخر الأسطر انحذفت|The log anchor is missing — the latest rows may have been deleted
+مرساة السجل محذوفة، وقد تكون آخر الأسطر حُذفت|The log anchor is missing, the latest rows may have been deleted
 مرساة السجل متلاعب فيها|The log anchor was tampered with
-آخر الأسطر انحذفت أو انعدّلت|The latest rows were deleted or changed
+آخر الأسطر حُذفت أو عُدّلت|The latest rows were deleted or changed
 سطر محذوف قبله|A row before it was deleted
 تعديل أو تزوير|Modified or forged
 تحذير:|Warning:
@@ -5525,6 +5525,15 @@ PDF على تيليجرام المدير (من «إعدادات الأجهزة»
 العملة، الضريبة، الإضافي، السلف، الاعتماد|Currency, tax, overtime, loans, approvals
 العملة، الضريبة والضمان، الإضافي، السلف والاعتماد|Currency, tax and social security, overtime, loans and approvals
 الرصيد السنوي وطريقة العدّ|Annual balance and counting method
+توزيع الورديات تلقائياً|Automatic shift roster
+يجيب عن أسئلة الدوام والموظفين بالعربي|Answers attendance and employee questions
+فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)|%d s apart · together on %d of %d days both attended (%d%%)
+لم يُحدَّد بعد|Not set yet
+الموظفون|Employees
+الوردية الافتراضية · من 08:00 إلى 16:00|Default shift · from 08:00 to 16:00
+إصلاح ذاتي: إذا حُذفت قاعدة من المايكروتك يعيدها البرنامج|Self-repair: if a MikroTik rule is deleted, the program restores it
+رُفض اسم المستخدم أو كلمة السر قبل قليل. صحّحهما (أو انتظر %d دقيقة) حتى لا تُقفل الكاميرا|The username or password was just rejected. Correct them (or wait %d minutes) so the camera does not lock
+لم يُلتقط وجه خلال المهلة. اطلب من الموظف الوقوف أمام الكاميرا بإضاءة جيدة.|No face was captured in time. Ask the employee to stand in front of the camera in good light.
 أيام بلا أجر|Unpaid days
 %s شهرياً|%s / month
 %s بالساعة|%s / hour

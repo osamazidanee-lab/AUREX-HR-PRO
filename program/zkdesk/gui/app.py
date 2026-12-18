@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.51.0"
+VERSION = "100.53.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -538,12 +538,16 @@ class LicensePage(pages.Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "الترخيص", "معلومات ترخيص هذا الجهاز")
         i = lc.info or {}
-        feats = "، ".join(dict(lf.FEATURES).get(k, k) for k in i.get("features", [])) or "—"
+        from ..i18n import get_lang
+        feats = (", " if get_lang() == "en" else "، ").join(T(dict(lf.FEATURES).get(k, k)) for k in i.get("features", [])) or "—"
         mx = lc.limits()
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        w = QLabel("<table cellpadding='6'><tr><td>رقم الجهاز</td><td><b>%s</b></td></tr><tr><td>المرخّص له</td><td><b>%s</b></td></tr><tr><td>الانتهاء</td><td>%s</td></tr>"
-                   "<tr><td>الميزات</td><td>%s</td></tr><tr><td>حد الموظفين / الأجهزة</td><td>%s / %s</td></tr><tr><td>رقم الكود (تسلسلي)</td><td><b>%s</b></td></tr><tr><td>بصمة مفتاح البرنامج</td><td><b>%s</b></td></tr></table>" %
-                   (lic.machine_id(), i.get("name", ""), i.get("exp") or "دائم", feats, mx[0] or "بلا حد", mx[1] or "بلا حد", i.get("serial", ""), lf.pub_key_id(lic._pub()) if lic._pub() else "—"))
+        rows = [("رقم الجهاز", "<b>%s</b>" % lic.machine_id()), ("المرخّص له", "<b>%s</b>" % i.get("name", "")),
+                ("الانتهاء", i.get("exp") or T("دائم")), ("الميزات", feats),
+                ("حد الموظفين / الأجهزة", "%s / %s" % (mx[0] or T("بلا حد"), mx[1] or T("بلا حد"))),
+                ("رقم الكود (تسلسلي)", "<b>%s</b>" % i.get("serial", "")),
+                ("بصمة مفتاح البرنامج", "<b>%s</b>" % (lf.pub_key_id(lic._pub()) if lic._pub() else "—"))]
+        w = QLabel("<table cellpadding='6'>%s</table>" % "".join("<tr><td>%s</td><td>%s</td></tr>" % (T(a), b) for a, b in rows))   # 100.53.0: مترجمة
         w.setTextFormat(Qt.RichText); w.setWordWrap(True); v.addWidget(w); self.v.addWidget(f); self.v.addStretch()
 
 
@@ -610,7 +614,7 @@ SECTIONS = {
     "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام، 4 طبقات حماية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
     "roster": ("توزيع الورديات تلقائياً", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
-    "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
+    "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "يجيب عن أسئلة الدوام والموظفين بالعربي"),
     "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
     "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
@@ -1470,7 +1474,7 @@ class MainWindow(QMainWindow):
         if base is None or getattr(self, "_locked", False):
             return
         if row is None or not int(row.get("active") or 0):
-            return self._acct_lock("حسابك انوقف أو انحذف من مدير النظام، فالبرنامج انقفل. راجع مدير النظام.",
+            return self._acct_lock("أوقف مدير النظام حسابك أو حذفه، فأُقفل البرنامج. راجع مدير النظام.",
                                    "قفل الجلسة: الحساب موقوف أو محذوف")
         if not own and self._acct_val(row, "pass_hash") != self._acct_val(base, "pass_hash"):
             return self._acct_lock("تغيّرت كلمة سر حسابك من جهاز آخر، سجّل الدخول بكلمة السر الجديدة للمتابعة.", "قفل الجلسة: كلمة السر تغيّرت")

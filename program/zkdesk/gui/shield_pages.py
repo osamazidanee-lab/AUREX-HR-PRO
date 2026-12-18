@@ -75,7 +75,7 @@ class CodeBox(QFrame):
 
 def arrow():
     """سهم «الطريق» بين الطبقات: لليسار بالعربي ولليمين بالإنجليزي (الاتجاه ينقلب مع الواجهة)."""
-    return "➡" if get_lang() == "en" else "⬅"
+    return "→" if get_lang() == "en" else "←"
 
 
 def chip(text, fg="#1F7A55", bg="#E3F4EC"):
@@ -399,8 +399,8 @@ class ShieldPage(_Base):
         on = r.setting("ext_on", "0") == "1"
         set_chip(self.ext_chip, "● مفعّل ويعمل من الخارج" if on else "○ داخل الشركة فقط", "ok" if on else "gray")
         lan = "%s:%d" % (__import__("zkdesk.mobile", fromlist=["x"]).lan_ip(), int(r.num_setting("mobile_port", 8787)))
-        ext = r.setting("mobile_external", "") or "—"
-        self.addr_l.setText("🌐 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span> &nbsp;<span style='color:%s'>%s</span>&nbsp; 🖥 <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span>"
+        ext = r.setting("mobile_external", "") or T("لم يُحدَّد بعد")
+        self.addr_l.setText("<b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span> &nbsp;<span style='color:%s'>%s</span>&nbsp; <b>%s</b> <span style='font-family:Consolas;font-size:16px'>%s</span>"
                             % (T("عنوان الجوالات"), ext, GOLD, arrow(), T("السيرفر"), lan))
         self.k_try.set(stt["attempts"]); self.k_ban.set(stt["banned"])
         self.k_port.set(len(SH.DANGEROUS) if r.setting("shield_win_applied", "") else 0)
@@ -1032,7 +1032,7 @@ class MgrLinkPage(_Base):
         self.tm = theme.vis_timer(self, 1000, self.tick)
 
     def refresh(self):
-        cur = self.user.currentData(); self.user.blockSignals(True); self.user.clear(); self.user.addItem(T("— أي حساب (يكتبه المدير على الجوال) —"), "")
+        cur = self.user.currentData(); self.user.blockSignals(True); self.user.clear(); self.user.addItem(T("أي حساب (يكتبه المدير على الجوال)"), "")
         for u in self.repo.db.q("SELECT username, full_name, role FROM users WHERE active=1 ORDER BY full_name"):
             u = dict(u); self.user.addItem("%s — %s" % (u.get("full_name") or u["username"], u["username"]), u["username"])
         if cur and self.user.findData(cur) >= 0:
@@ -1205,7 +1205,7 @@ class MgrLinkPage(_Base):
         go.setMinimumHeight(44); v2.addWidget(go)
         v2.addWidget(QLabel("<b>%s</b>" % T("التحديث التلقائي")))
         self.t_ipw = toggle("متابعة الـ IP الخارجي كل 5 دقائق، وعند تغيّره يتحدث كل شيء", "nl_ipwatch", r)
-        self.t_heal = toggle("إصلاح ذاتي: إذا انحذفت قاعدة من المايكروتك يرجعها البرنامج", "nl_heal", r)
+        self.t_heal = toggle("إصلاح ذاتي: إذا حُذفت قاعدة من المايكروتك يعيدها البرنامج", "nl_heal", r)
         self.t_nnote = toggle("إشعار للمدير عند أي تغيير أو فشل", "nl_notify", r)
         for t in (self.t_ipw, self.t_heal, self.t_nnote):
             t.toggled.connect(lambda val, tt=t: self.repo.set_setting(tt._key, "1" if val else "0")); v2.addWidget(t)

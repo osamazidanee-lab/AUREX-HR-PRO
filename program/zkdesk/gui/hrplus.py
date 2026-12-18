@@ -533,7 +533,7 @@ class EmployeePickerDialog(QDialog):
         v = QVBoxLayout(self)
         self.repo = repo
         self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); v.addWidget(self.q)
-        grow = QHBoxLayout(); self.grp = QComboBox(); self.grp.addItem(T("— مجموعاتي المحفوظة —"), None)
+        grow = QHBoxLayout(); self.grp = QComboBox(); self.grp.addItem(T("مجموعاتي المحفوظة"), None)
         for nm in self._groups():
             self.grp.addItem(nm, nm)
         self.grp.activated.connect(self._load_group); grow.addWidget(self.grp, 1)

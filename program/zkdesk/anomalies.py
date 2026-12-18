@@ -8,6 +8,8 @@ import json
 from collections import defaultdict
 from datetime import datetime
 
+from .i18n import T as _T
+
 KINDS = {"buddy": "بصمة عن زميل", "teleport": "تنقّل مستحيل بين جهازين", "excessive": "بصمات كثيرة غير منطقية"}
 MIN_RATIO, HIGH_RATIO = 0.25, 0.5          # نسبة أيام التزامن إلى أيام الحضور المشترك
 DEFAULTS = {"buddy_sec": 15, "teleport_min": 3, "max_per_day": 6, "pair_repeat": 3}
@@ -71,7 +73,7 @@ def detect(punches, names=None, devices=None, buddy_sec=15, teleport_min=3, max_
         for t, dev, gap in hits:
             cases.append({"kind": "buddy", "level": level, "ts": t.strftime("%Y-%m-%d %H:%M:%S"), "codes": list(key),
                           "names": [names.get(c, c) for c in key], "device": devices.get(dev, str(dev)),
-                          "detail": "فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)" % (gap, len(days), len(both), ratio * 100)})
+                          "detail": _T("فارق %d ثانية · تزامنا %d من %d يوم حضرا فيه (%d%%)") % (gap, len(days), len(both), ratio * 100)})
     pair_summary.sort(key=lambda x: (x["level"] != "high", -x["ratio"], -x["days"]))
     detect.noise = noise
     # 2) تنقّل مستحيل + 3) بصمات كثيرة

@@ -135,7 +135,7 @@ class RosterPage(Page):
     PAL = ["#DBEAFE", "#EDE9FE", "#FCE7F3", "#E0F2FE", "#FFEDD5", "#ECFCCB"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "توزيع الورديات تلقائياً للورديات", "توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة")
+        super().__init__(repo, lc, "توزيع الورديات تلقائياً", "توزيع تلقائي لأسبوع كامل يحترم الحد الأدنى لكل وردية والإجازات والراحة بين الورديات والعدالة")
         self.plan = None
         top = QHBoxLayout()
         self.day = QDateEdit(date.today() + timedelta(days=7)); self.day.setCalendarPopup(True); self.day.setDisplayFormat("yyyy-MM-dd")

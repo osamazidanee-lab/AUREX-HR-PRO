@@ -240,14 +240,14 @@ class LiveStatus(QWidget):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.deleteLater()
         for i, c in enumerate(cards):
             self.grid.addWidget(StatusCard(*c), i // 4, i % 4)
         self.sub.setText(sub)
         while self.ev.count():
             w = self.ev.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.deleteLater()
         t = QLabel("آخر الأحداث"); t.setStyleSheet("font-size:15px;font-weight:900;color:#0B1B3F"); self.ev.addWidget(t, 0, 0, 1, 4)
         for i, (ok, text, when) in enumerate(events[:8]):
             a = QLabel("<span style='color:%s'>●</span>&nbsp; %s" % ("#10B981" if ok else "#EF4444", text)); a.setStyleSheet("font-size:12px;color:#1E293B")

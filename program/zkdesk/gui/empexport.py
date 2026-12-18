@@ -313,7 +313,7 @@ class EmpExportDialog(QDialog):
         while self.tpl_row.count():
             it = self.tpl_row.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         self.tpl_btns = {}
         items = [(k, ("★ " if k == "full" else "") + _T(n)) for k, n in X.PRESETS] + [("u:" + n, n) for n in X.user_templates(self.repo, self.user)]
         for k, n in items:
@@ -596,7 +596,7 @@ class EmpExportDialog(QDialog):
         while self.thumbs.count():
             it = self.thumbs.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         for i in range(self._built.n):
             img = empdoc.page_image(self._built, i, 0.09)
             b = QPushButton(); b.setObjectName("thumb"); b.setCheckable(True); b.setChecked(i == self.cur_page); b.setCursor(Qt.PointingHandCursor)

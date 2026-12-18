@@ -177,7 +177,7 @@ def watch(repo, shield=None, public=None, mt_factory=None, notify=None):
             mt = _mt(repo, mt_factory); fwd, hp = mt_nat_ok(repo, mt)
             if not (fwd and hp):
                 res = mt_apply(repo, mt); ok = all(x[1] for x in res)
-                txt = "قاعدة %s انحذفت أو تغيّرت على المايكروتك ← %s" % ("تحويل البورت" if not fwd else "الـ hairpin", "أُعيدت تلقائياً" if ok else "تعذّرت الإعادة")
+                txt = "قاعدة %s حُذفت أو تغيّرت على المايكروتك ← %s" % ("تحويل البورت" if not fwd else "الـ hairpin", "أُعيدت تلقائياً" if ok else "تعذّرت الإعادة")
                 log(repo, None if ok else False, txt); (out["healed"] if ok else out["failed"]).append(txt)
                 if notify:
                     notify("المايكروتك", txt)

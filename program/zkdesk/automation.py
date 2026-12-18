@@ -62,7 +62,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
             n, until = _fails.get(d["id"], (0, 0))
         if auto and n >= BACKOFF_AFTER and tnow < until:
             from .i18n import T
-            slot[i] = (d["name"], False, T("متوقف مؤقتاً بعد %d محاولات فاشلة ورا بعض — المحاولة الجاية الساعة %s")
+            slot[i] = (d["name"], False, T("متوقف مؤقتاً بعد %d محاولات فاشلة متتالية، والمحاولة التالية الساعة %s")
                        % (n, datetime.fromtimestamp(until).strftime("%H:%M")))
         else:
             todo.append(i)

@@ -538,7 +538,7 @@ class CloseMonthPage(Page):
         while self.cv.count() > 1:
             it = self.cv.takeAt(1)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         lv = page_levels(self)
         for ok, text, note in checks:
             note = _check_note(lv, text, note)                      # 100.41.0: مبالغ الفحص حسب درجة حقلها
@@ -713,7 +713,7 @@ class PayCostPage(Page):
             while self.v2.count() > 1:
                 it = self.v2.takeAt(1)
                 if it.widget():
-                    it.widget().deleteLater()
+                    it.widget().hide(); it.widget().deleteLater()
             deps = sorted(last[4].items(), key=lambda kv: -kv[1]); mx = max([v for _, v in deps] or [1]) or 1
             for did, v in deps:
                 w = QWidget(); h = QVBoxLayout(w); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(2)

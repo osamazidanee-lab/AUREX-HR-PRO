@@ -206,16 +206,21 @@ class BackupPage(Page):
 class GuidePage(Page):
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "دليل الاستخدام", "شرح كل أقسام البرنامج خطوة بخطوة")
-        h = QHBoxLayout(); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setMaximumWidth(230)
+        h = QHBoxLayout(); self.lst = QListWidget(); self.lst.setObjectName("side"); self.lst.setFixedWidth(270)
+        self.lst.setWordWrap(True); self.lst.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)          # 100.53.0: العناوين الطويلة بسطرين بدل شريط أفقي
         self.tb = QTextBrowser(); self.tb.setOpenExternalLinks(True)
-        for t, _ in guide.TOPICS:
+        self.tb.document().setDefaultStyleSheet("h2{color:#13244F;margin-top:14px;margin-bottom:6px} li{margin-bottom:7px} p{margin-bottom:8px}")
+        self.tb.document().setDocumentMargin(18)
+        self.topics = guide.topics()                                     # 100.53.0: الدليل بلغة الواجهة
+        for t, _ in self.topics:
             self.lst.addItem(t)
         self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1); self.v.addLayout(h, 1)
         self.lst.setCurrentRow(0)
 
     def show_topic(self, i):
-        if 0 <= i < len(guide.TOPICS):
-            self.tb.setHtml("<body dir='rtl' style='font-size:11pt;line-height:150%%'>%s</body>" % guide.TOPICS[i][1])
+        if 0 <= i < len(self.topics):
+            d = "ltr" if self.topics is guide.TOPICS_EN else "rtl"
+            self.tb.setHtml("<body dir='%s' style='font-size:11pt;line-height:150%%'>%s</body>" % (d, self.topics[i][1]))
 
 
 class AutoPage(Page):
@@ -626,7 +631,7 @@ class DoorGatesPage(Page):
         while lay.count():
             it = lay.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
 
     def _load(self):
         """100.37.1: القراءة من القاعدة (بخيط خلفي): بوابات الأبواب، سجل التدقيق، وأسماء الموظفين — الأسماء بس لو في بوابات."""

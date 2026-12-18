@@ -91,7 +91,7 @@ def test_bad_password_remembered_no_second_login(fake_hik):
     r1 = C.test(cam, "wrong")
     assert r1["auth"] and not r1["ok"] and srv.failed_logins == 1
     r2 = C.test(cam, "wrong")                                                     # نفس الكلمة: ولا طلب للكاميرا
-    assert r2["auth"] and srv.failed_logins == 1 and "انرفضوا قبل شوي" in r2["error"]
+    assert r2["auth"] and srv.failed_logins == 1 and "رُفض اسم المستخدم" in r2["error"]
     assert C.fetch_snapshot(cam, "wrong")[0] is None and srv.failed_logins == 1
     assert C.auth_blocked(cam, "wrong") > 0 and not C.auth_blocked(cam, fake_hik["password"])
     r3 = C.test(cam, fake_hik["password"])                                        # كلمة جديدة صح: بتشتغل فوراً
@@ -109,7 +109,7 @@ def test_live_window_skips_known_bad_password(monkeypatch):
     C.mark_bad_auth(cam, "bad")
     w = camlive.LiveWindow(None, ADMIN, {"id": 1, "name": "قسم"}, [cam], {5: "bad"})
     w._logged.add(5); w.start()
-    assert w.src is None and not made and "انرفضوا قبل شوي" in w.view.msg
+    assert w.src is None and not made and "رُفض اسم المستخدم" in w.view.msg
     w.close(); camlive.OPEN.clear()
 
 

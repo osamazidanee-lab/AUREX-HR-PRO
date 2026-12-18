@@ -309,7 +309,7 @@ def _undo(repo, cid, by, can):
     if op == "punch_edit":
         p = repo.db.one("SELECT * FROM punches WHERE id=?", (int(m["id"]),))
         if not p:
-            raise ValueError("البصمة ما عادت موجودة")
+            raise ValueError("البصمة لم تعد موجودة")
         if repo._punch_text(p["ts"], p["punch"]) != r.get("new_val"):
             raise ValueError(STALE)
         repo.edit_punch(p["id"], m["ts"], m.get("punch"), reason, by, undo_of=int(cid))
@@ -321,20 +321,20 @@ def _undo(repo, cid, by, can):
     if op == "punch_add":
         p = repo.db.one("SELECT id FROM punches WHERE code=? AND ts=? AND source IN ('manual','manager-mobile','mobile-fix')", (m["code"], m["ts"]))
         if not p:
-            raise ValueError("البصمة ما عادت موجودة")
+            raise ValueError("البصمة لم تعد موجودة")
         repo.delete_punch(p["id"], reason, by, undo_of=int(cid))
         return int(cid)
     if op == "leave_add":
         l = repo.db.one("SELECT id FROM leaves WHERE id=?", (int(m["id"]),))
         if not l:
-            raise ValueError("الإجازة ما عادت موجودة")
+            raise ValueError("الإجازة لم تعد موجودة")
         with _undo_ctx(repo, reason, cid):
             repo.delete_leave(l["id"], by)
         return int(cid)
     if op == "leave_status":
         cur = repo.db.one("SELECT * FROM leaves WHERE id=?", (int(m["id"]),))
         if not cur:
-            raise ValueError("الإجازة ما عادت موجودة")
+            raise ValueError("الإجازة لم تعد موجودة")
         if repo._leave_text(cur) != r.get("new_val"):
             raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
@@ -347,7 +347,7 @@ def _undo(repo, cid, by, can):
         return log("", repo._leave_text(row), lid)
     if op == "loan_add":
         if not repo.db.one("SELECT id FROM loans WHERE id=?", (int(m["id"]),)):
-            raise ValueError("السلفة ما عادت موجودة")
+            raise ValueError("السلفة لم تعد موجودة")
         with _undo_ctx(repo, reason, cid):
             repo.delete_loan(int(m["id"]), by)
         return int(cid)
@@ -359,7 +359,7 @@ def _undo(repo, cid, by, can):
     if op == "loan_stop":
         cur = repo.db.one("SELECT stopped FROM loans WHERE id=?", (int(m["id"]),))
         if not cur:
-            raise ValueError("السلفة ما عادت موجودة")
+            raise ValueError("السلفة لم تعد موجودة")
         if bool(int(cur["stopped"] or 0)) == bool(m.get("v")):
             raise ValueError(STALE)
         with _undo_ctx(repo, reason, cid):
@@ -367,7 +367,7 @@ def _undo(repo, cid, by, can):
         return int(cid)
     if op == "adj_add":
         if not repo.db.one("SELECT id FROM adjustments WHERE id=?", (int(m["id"]),)):
-            raise ValueError("السطر ما عاد موجود")
+            raise ValueError("السطر لم يعد موجوداً")
         with _undo_ctx(repo, reason, cid):
             repo.delete_adjustment(int(m["id"]), by)
         return int(cid)
@@ -379,7 +379,7 @@ def _undo(repo, cid, by, can):
     if op == "shift":
         cur = repo.db.one("SELECT * FROM shifts WHERE id=?", (int(m["id"]),))
         if not cur:
-            raise ValueError("الوردية ما عادت موجودة")
+            raise ValueError("الوردية لم تعد موجودة")
         if m.get("k") not in repo.SHIFT_COLS:
             raise ValueError("هذا النوع من التعديلات لا يدعم التراجع")
         if not _same(repo._chg_s(cur.get(m["k"])), r.get("new_val")):

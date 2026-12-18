@@ -185,7 +185,7 @@ def test_session_follows_account_changes():
         del pages.LAST_MSG[:]
         r.db.x("UPDATE users SET active=0 WHERE id=?", (uid,))
         w.acct_recheck()
-        assert w._locked and any("انوقف" in m[1] for m in pages.LAST_MSG)
+        assert w._locked and any("أوقف مدير النظام حسابك" in m[1] for m in pages.LAST_MSG)
     finally:
         _done(w)
 

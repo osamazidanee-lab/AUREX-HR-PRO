@@ -666,7 +666,7 @@ def tab_bank(dlg, e, pg):
         add(a)
     ab = QPushButton("＋ " + _T("إضافة حساب بنكي")); ab.setProperty("ghost", "1"); ab.setCursor(Qt.PointingHandCursor); ab.clicked.connect(lambda: add({"pct": 0})); s2.box.addWidget(ab)
     s3 = section("محفظة إلكترونية", "device")
-    prov = R.combo("wallet_provider", (("— بلا —", ""), ("جوال باي", "jawwal"), ("بال باي", "palpay"), ("محفظة أخرى", "other")), "")
+    prov = R.combo("wallet_provider", (("بلا", ""), ("جوال باي", "jawwal"), ("بال باي", "palpay"), ("محفظة أخرى", "other")), "")
     for lbl, w in (("المزوّد", prov), ("رقم المحفظة", R.line("wallet_no"))):
         s3.form.addRow(_T(lbl), w)
     dlg._wpct = QDoubleSpinBox(); dlg._wpct.setRange(0, 100); dlg._wpct.setSuffix(" %"); dlg._wpct.setValue(float(first.get("wallet_pct", 0) or 0))

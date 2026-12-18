@@ -377,7 +377,7 @@ def _enroll_face(c, code, wait, sleep=None):
             break
         sleep(1)
     if not url:
-        return {"ok": False, "msg": "ما انلقط وجه خلال المهلة، خلّي الموظف يوقف قدّام الكاميرا بإضاءة منيحة."}
+        return {"ok": False, "msg": "لم يُلتقط وجه خلال المهلة. اطلب من الموظف الوقوف أمام الكاميرا بإضاءة جيدة."}
     j = _json(c.post("/ISAPI/Intelligent/FDLib/FaceDataRecord?format=json",
                      {"faceLibType": "blackFD", "FDID": "1", "FPID": code, "faceURL": url}))
     st = j.get("statusCode")

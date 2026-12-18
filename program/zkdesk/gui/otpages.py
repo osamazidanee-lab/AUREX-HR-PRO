@@ -5,7 +5,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QWidget
 from .. import attendance as A, discipline, otreq
 from ..i18n import T
-from .pages import Page, ask, debounce, export_table, fill, fill_progressive, hero_stat, icon_btn, make_table, run_bg, say
+from .pages import Page, ask, debounce, export_table, fill, fill_progressive, hero_stat, icon_btn, make_table, run_bg, say, two_line
 
 ST_COLOR = {"pending": "#B45309", "none": "#7C3AED", "approved": "#15803D", "rejected": "#B91C1C"}
 ST_AR = {"none": "اشتغله بدون طلب", **otreq.STATUS_AR}
@@ -208,6 +208,7 @@ class DisciplinePage(Page):
         self.v.addWidget(bar)
         p = uikit.panel("الترتيب")
         self.t = make_table(self.H); p.body.addWidget(self.t, 1)
+        self.t.setHorizontalHeaderLabels([two_line(T(h)) for h in self.H])     # 100.53.0: عناوين طويلة بسطرين بدل القصّ
         how = QLabel(T("<b>طريقة الاحتساب:</b> الحضور 50 نقطة (البصمة الناقصة بنصف يوم)، الوصول في الوقت 30 نقطة (كل ساعة تأخير في الشهر تُنقص نقطة حتى 10)، "
                        "والانصراف دون خروج مبكر 20 نقطة. لا تُحتسب العطل والراحة والإجازات المعتمدة. ويجب أن يكون موظف الشهر قد عمل نصف أيام الدوام على الأقل."))
         how.setWordWrap(True); how.setObjectName("hint"); p.body.addWidget(how)

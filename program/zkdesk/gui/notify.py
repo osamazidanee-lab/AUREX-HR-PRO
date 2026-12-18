@@ -322,7 +322,7 @@ class PanelDialog(QDialog):
         while self.lv.count():
             it = self.lv.takeAt(0)
             if it.widget():
-                it.widget().deleteLater()
+                it.widget().hide(); it.widget().deleteLater()
         items = list(reversed(self.c.store.load()))
         if not items:
             e = QLabel(T("لا توجد إشعارات.")); e.setObjectName("hint"); self.lv.addWidget(e)

@@ -140,7 +140,7 @@ class CheckHeader(QHeaderView):
 
 
 def make_table(headers, stretch=True):
-    t = QTableWidget(0, len(headers)); t.setHorizontalHeaderLabels(headers)
+    t = QTableWidget(0, len(headers)); t.setHorizontalHeaderLabels([T(h) for h in headers])
     t.setEditTriggers(QAbstractItemView.NoEditTriggers); t.setSelectionBehavior(QAbstractItemView.SelectRows); t.setSelectionMode(QAbstractItemView.SingleSelection)
     t.setAlternatingRowColors(True); t.setShowGrid(False)
     t.setSelectionMode(QAbstractItemView.ExtendedSelection)          # تحديد واحد أو أكثر (Ctrl/Shift أو أيقونة «تحديد»)
@@ -1108,12 +1108,12 @@ class EmployeeDialog(QDialog):
         if emp is not None:
             self.code.setToolTip("رقم الموظف هو نفسه كود البصمة بجهاز الحضور، تأكد أن الرقم الجديد مطابق لما سُجِّل بالجهاز قبل حفظ التعديل.")
         self.dept, self.shift = QComboBox(), QComboBox()
-        self.pat = QComboBox(); self.pat.addItem("— بلا تناوب (وردية ثابتة) —", None); [self.pat.addItem(x["name"], x["id"]) for x in repo.patterns()]
+        self.pat = QComboBox(); self.pat.addItem("بلا تناوب (وردية ثابتة)", None); [self.pat.addItem(x["name"], x["id"]) for x in repo.patterns()]
         self.pat_start = QDateEdit(QDate.fromString(g("pattern_start") or QDate.currentDate().toString("yyyy-MM-dd"), "yyyy-MM-dd")); self.pat_start.setCalendarPopup(True); self.pat_start.setDisplayFormat("yyyy-MM-dd")
-        self.dept.addItem("— بلا قسم —", None); [self.dept.addItem(d["name_ar"], d["id"]) for d in self._depts]
+        self.dept.addItem("بلا قسم", None); [self.dept.addItem(d["name_ar"], d["id"]) for d in self._depts]
         shs = self._shifts = repo.shifts(); d0 = next((x for x in shs if x.get("active", 1)), None)
         # 100.32.0: «الوردية الافتراضية» صار يُظهر أي وردية فعلاً (أول وردية مفعّلة — نفس ما يحسب عليه الحضور)
-        self.shift.addItem(("— %s: %s · %s %s %s %s —" % (T("الافتراضية"), d0["name"], T("من"), d0["start_t"], T("لـ"), d0["end_t"])) if d0 else "— الوردية الافتراضية · من 08:00 لـ 16:00 —", None)
+        self.shift.addItem(("%s: %s · %s %s %s %s" % (T("الافتراضية"), d0["name"], T("من"), d0["start_t"], T("إلى"), d0["end_t"])) if d0 else T("الوردية الافتراضية · من 08:00 إلى 16:00"), None)
         [self.shift.addItem("%s  ·  %s %s %s %s" % (s["name"], T("من"), s["start_t"], T("لـ"), s["end_t"]), s["id"]) for s in shs]
         for cb, key in ((self.dept, "dept_id"), (self.shift, "shift_id"), (self.pat, "pattern_id")):
             cb.setCurrentIndex(max(cb.findData(e.get(key)), 0))
@@ -1582,7 +1582,7 @@ class EmployeeCardDialog(QDialog):
         while self.grid.count():
             w = self.grid.takeAt(0).widget()
             if w:
-                w.deleteLater()
+                w.hide(); w.deleteLater()
         c = self.summary.employee_card(self.repo, self.emp["id"], self.m.currentText())
         if not c:
             return
@@ -2073,7 +2073,7 @@ class DeviceCard(QFrame):
         top.addWidget(icon_lbl); top.addLayout(meta, 1); v.addLayout(top)
         users = info.get("users"); cap = info.get("users_cap")
         rows = ((T("الموديل"), ("Hikvision" if is_hik else "ZKTeco") + ((" · " + str(dev.get("serial"))) if dev.get("serial") else "")),
-                (T("المستخدمون"), ("%s%s" % (users, (" / %s" % cap) if cap else "")) if users is not None else T("— (اسحب أو اقرأ)")),
+                (T("المستخدمون"), ("%s%s" % (users, (" / %s" % cap) if cap else "")) if users is not None else T("غير معروف (اسحب أو اقرأ)")),
                 (T("الغرض"), T("فتح أبواب") if is_door else T("حضور وانصراف")),
                 (T("آخر سحب"), dev.get("last_sync") or T("لم يتم بعد")))
         for k_, v_ in rows:
@@ -2813,9 +2813,9 @@ class ReportsPage(Page):
         top.addWidget(QLabel("الشهر")); top.addWidget(self.m)
         from . import hrplus
         self.rng = hrplus.RangeBar(self.m); self.rng.changed.connect(self.refresh); top.addWidget(self.rng)
-        self.e.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); self.e.setMinimumContentsLength(8)   # 100.53.0: ما يدفش أزرار الصف برّا الشاشة
+        self.e.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); self.e.setMinimumContentsLength(7)   # 100.53.0: ما يدفش أزرار الصف برّا الشاشة
         top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMinimumWidth(145); self.q.setMaximumWidth(210); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث بالاسم أو الرقم")); self.q.setClearButtonEnabled(True); self.q.setMinimumWidth(125); self.q.setMaximumWidth(210); debounce(self.q, self._filter, 250, lambda: len(self.cur_rows[1]) <= 300); top.addWidget(self.q)
         top.addWidget(btn("إضافة بصمة يدوية", self.manual, perm="punch.manual"))
         top.addWidget(btn("طباعة", self.print_, perm="export")); top.addWidget(btn("📄 PDF", self.pdf, perm="export")); top.addWidget(btn("📊 Excel", self.xlsx, perm="export"))
         from . import uikit
@@ -2921,7 +2921,7 @@ class ReportsPage(Page):
             while self.late_box.count():
                 w = self.late_box.takeAt(0).widget()
                 if w:
-                    w.deleteLater()
+                    w.hide(); w.deleteLater()
             for x in sorted((x for x in res if x["s"]["late_min"]), key=lambda x: -x["s"]["late_min"])[:5]:
                 f = QFrame(); f.setStyleSheet("QFrame{background:#FFFBEB;border-radius:10px}QLabel{background:transparent}"); h = QHBoxLayout(f); h.setContentsMargins(10, 6, 10, 6)
                 a = QLabel(x["emp"]["name"]); a.setStyleSheet("font-weight:800;color:#0B1B3F"); h.addWidget(a); h.addStretch()

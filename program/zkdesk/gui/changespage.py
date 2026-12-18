@@ -552,7 +552,7 @@ def edit_punch(owner, repo, pid, name, mode="edit", by=""):
     """يفتح نافذة السبب وينفّذ. يرجع True لو تمّ."""
     p = repo.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
     if not p:
-        say(owner, "البصمة غير موجودة (ربما انحذفت من جهاز آخر).", True); return False
+        say(owner, "البصمة غير موجودة (ربما حُذفت من جهاز آخر).", True); return False
     d = PunchEditDialog(owner, p, name, mode)
     if d.exec() != QDialog.Accepted:
         return False
