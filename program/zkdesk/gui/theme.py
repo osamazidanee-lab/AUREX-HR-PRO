@@ -1009,7 +1009,16 @@ def apply(app, dark=False):
     base = royal(QSS + PAGE_QSS.replace("@TICK@", '"%s"' % _TICK[0]) + LIGHT_QSS) + ROYAL_QSS
     from . import scrollfx                      # 100.32.0: شريط تمرير ذهبي + «↑ للأعلى» بكل الصفحات الطويلة
     scrollfx.install(app)
-    qss = (darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK)
+    from . import fieldstyle                    # 100.54.0: القوائم وحقول التاريخ والأرقام بالتصميم الأبيض
+    try:
+        from ..i18n import get_lang
+        rtl = get_lang() != "en"
+    except Exception:
+        rtl = True
+    if fieldstyle.on_show not in _ON_SHOW:
+        _ON_SHOW.append(fieldstyle.on_show)
+    qss = ((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK)
+           + fieldstyle.qss(os.path.dirname(_TICK[0]), DARK, rtl))
     from . import titlebar                      # 100.41.0: شريط عنوان ويندوز غامق بالليلي
     titlebar.follow(app, DARK)
     if qss == app.styleSheet() and app.property("_aurex_dark") == DARK:

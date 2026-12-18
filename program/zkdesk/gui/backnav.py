@@ -1,5 +1,6 @@
-"""100.39.0 — زر «رجوع» المعتمد: كبسولة بإطار ذهبي ودائرة ذهبية بسهم، تظهر فقط داخل الصفحات (بجانب اسم الصفحة
-بشريط عنوانها) ومخفية تماماً بالشاشة الرئيسية. السهم الصغير ▾ يعرض آخر الصفحات المفتوحة.
+"""100.39.0 — زر «رجوع»: يظهر فقط داخل الصفحات (بجانب اسم الصفحة بشريط عنوانها) ومخفي تماماً بالشاشة الرئيسية.
+100.54.0: التصميم المعتمد «كبسولة بيضاء»: على الصفحات الفاتحة زر أبيض بإطار رمادي خفيف وسهم كحلي بدائرة زرقاء فاتحة،
+وعلى شريط العنوان الكحلي نفس الشكل شفافاً بإطار أبيض. السهم الصغير ▾ يعرض آخر الصفحات المفتوحة.
 اختصارات: Alt+← / Alt+→ ، زر الرجوع بالماوس ، Backspace (خارج حقول الكتابة)."""
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
@@ -29,7 +30,7 @@ class BackButton(QAbstractButton):
     def sizeHint(self):
         f = QFont(fonts.family()); f.setPixelSize(15); f.setBold(True)
         from PySide6.QtGui import QFontMetrics
-        return QSize(QFontMetrics(f).horizontalAdvance(T("رجوع")) + 86, 46)
+        return QSize(QFontMetrics(f).horizontalAdvance(T("رجوع")) + 86, 42)
 
     minimumSizeHint = sizeHint
 
@@ -50,22 +51,31 @@ class BackButton(QAbstractButton):
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); p.setLayoutDirection(Qt.LayoutDirectionAuto)
-        rtl = self.layoutDirection() == Qt.RightToLeft; r = QRectF(self.rect()).adjusted(4, 4, -4, -4); rad = r.height() / 2
-        glow = QColor(243, 217, 139, 70 if self._hov else 38); p.setPen(QPen(glow, 4)); p.setBrush(Qt.NoBrush); p.drawRoundedRect(r.adjusted(-1.5, -1.5, 1.5, 1.5), rad + 1.5, rad + 1.5)
-        g = QLinearGradient(r.topLeft(), r.bottomRight()); g.setColorAt(0, QColor(255, 255, 255, 64 if self._hov else 46)); g.setColorAt(1, QColor(255, 255, 255, 16))
-        path = QPainterPath(); path.addRoundedRect(r, rad, rad); p.fillPath(path, QColor(14, 24, 56, 120)); p.fillPath(path, g)
-        p.setPen(QPen(QColor(243, 217, 139, 235), 1.5)); p.drawPath(path)
-        d = r.height() - 8; cx = r.right() - 4 - d / 2 if rtl else r.left() + 4 + d / 2; c = QPointF(cx, r.center().y())
-        cg = QLinearGradient(QPointF(cx - d / 2, c.y() - d / 2), QPointF(cx + d / 2, c.y() + d / 2)); cg.setColorAt(0, QColor("#FDE68A")); cg.setColorAt(.6, QColor("#D4A843")); cg.setColorAt(1, QColor("#B8892E"))
-        p.setPen(Qt.NoPen); p.setBrush(QColor(0, 0, 0, 60)); p.drawEllipse(QPointF(c.x(), c.y() + 1.5), d / 2, d / 2); p.setBrush(cg); p.drawEllipse(c, d / 2, d / 2)
+        rtl = self.layoutDirection() == Qt.RightToLeft; light = bool(self.property("on_light"))
+        r = QRectF(self.rect()).adjusted(3, 3, -3, -3); rad = r.height() / 2
+        path = QPainterPath(); path.addRoundedRect(r, rad, rad)
+        if light:
+            p.fillPath(path, QColor("#F1F5FF" if self._hov else "#FFFFFF"))
+            p.setPen(QPen(QColor("#2563EB" if self._hov else "#CBD5E1"), 1.3)); p.drawPath(path)
+            circ, arrow, text, divc, chev = QColor("#DBE6FF" if self._hov else "#EEF2FF"), QColor("#1E3A8A"), QColor("#0F172A"), QColor("#E2E8F0"), QColor("#475569")
+        else:
+            p.fillPath(path, QColor(255, 255, 255, 46 if self._hov else 30))
+            p.setPen(QPen(QColor(255, 255, 255, 140 if self._hov else 90), 1.3)); p.drawPath(path)
+            circ, arrow, text, divc, chev = QColor(255, 255, 255, 60), QColor("#FFFFFF"), QColor("#FFFFFF"), QColor(255, 255, 255, 70), QColor(255, 255, 255, 210)
+        d = r.height() - 10; cx = r.right() - 5 - d / 2 if rtl else r.left() + 5 + d / 2; c = QPointF(cx, r.center().y())
+        p.setPen(Qt.NoPen); p.setBrush(circ); p.drawEllipse(c, d / 2, d / 2)
         s = 1 if rtl else -1                                        # السهم باتجاه «الرجوع»: يمين بالعربي، يسار بالإنجليزي
-        pen = QPen(QColor("#0E1838"), 2.4); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin); p.setPen(pen)
-        p.drawLine(QPointF(c.x() - 7 * s, c.y()), QPointF(c.x() + 7 * s, c.y()))
-        p.drawLine(QPointF(c.x() + 7 * s, c.y()), QPointF(c.x() + 1.5 * s, c.y() - 5.5)); p.drawLine(QPointF(c.x() + 7 * s, c.y()), QPointF(c.x() + 1.5 * s, c.y() + 5.5))
-        f = QFont(fonts.family()); f.setPixelSize(15); f.setBold(True); p.setFont(f); p.setPen(QColor("#FFFFFF"))
+        pen = QPen(arrow, 2.3); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin); p.setPen(pen)
+        p.drawLine(QPointF(c.x() - 6 * s, c.y()), QPointF(c.x() + 6 * s, c.y()))
+        p.drawLine(QPointF(c.x() + 6 * s, c.y()), QPointF(c.x() + 1.5 * s, c.y() - 4.5)); p.drawLine(QPointF(c.x() + 6 * s, c.y()), QPointF(c.x() + 1.5 * s, c.y() + 4.5))
+        f = QFont(fonts.family()); f.setPixelSize(15); f.setBold(True); p.setFont(f); p.setPen(text)
         tr = QRectF(r.left() + 26, r.top(), r.width() - 26 - d - 12, r.height()) if rtl else QRectF(r.left() + d + 12, r.top(), r.width() - 26 - d - 12, r.height())
         p.drawText(tr, Qt.AlignCenter, T("رجوع"))
-        mz = self._menu_zone(); f.setPixelSize(10); p.setFont(f); p.setPen(QColor("#F3D98B")); p.drawText(mz.adjusted(4 if rtl else -4, 0, 4 if rtl else -4, 0), Qt.AlignCenter, "▾")
+        mz = self._menu_zone(); dx = mz.right() if rtl else mz.left()
+        p.setPen(QPen(divc, 1)); p.drawLine(QPointF(dx, r.top() + 9), QPointF(dx, r.bottom() - 9))
+        cc = QPointF(mz.center().x() + (2 if rtl else -2), r.center().y() + 1)       # سهم صغير ﹀ لقائمة آخر الصفحات
+        pen = QPen(chev, 1.8); pen.setCapStyle(Qt.RoundCap); pen.setJoinStyle(Qt.RoundJoin); p.setPen(pen)
+        p.drawLine(QPointF(cc.x() - 4, cc.y() - 2), QPointF(cc.x(), cc.y() + 2)); p.drawLine(QPointF(cc.x(), cc.y() + 2), QPointF(cc.x() + 4, cc.y() - 2))
         p.end()
 
 
@@ -105,9 +115,7 @@ def attach(win, page, title=""):
                     lb.setToolTip(T("الرئيسية") + " › " + title); break
     else:
         row = QWidget(); row.setProperty("royal_fixed", True); h = QHBoxLayout(row); h.setContentsMargins(0, 0, 0, 0)
-        h.addWidget(b); h.addStretch(); b.setProperty("on_light", True)
-        cap = QFrame(row); cap.setObjectName("backrow"); cap.setStyleSheet("QFrame#backrow{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #1D2D6B,stop:1 #0E1838);border-radius:23px}")
-        cap.lower(); row._cap = cap; row.resizeEvent = lambda e, c=cap, bb=b: c.setGeometry(bb.geometry())
+        h.addWidget(b); h.addStretch(); b.setProperty("on_light", True)      # 100.54.0: بلا المربع الكحلي حوله
         page.layout().insertWidget(0, row)
     page._backbtn = b
     return b

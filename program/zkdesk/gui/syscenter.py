@@ -767,10 +767,7 @@ class SettingsHubPage(Page):
         if win is not None:                                 # 100.39.0: زر «رجوع» داخل رأس المركز نفسه
             from . import backnav
             b = backnav.BackButton(); b.setProperty("on_light", True); b.clicked.connect(win.go_back); b.menu_requested.connect(lambda: backnav.history_menu(win, b))
-            cap = QFrame(); cap.setObjectName("backhost"); cap.setProperty("royal_fixed", True)
-            cap.setStyleSheet("QFrame#backhost{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #1D2D6B,stop:1 #0E1838);border-radius:23px}")
-            cl = QHBoxLayout(cap); cl.setContentsMargins(0, 0, 0, 0); cl.addWidget(b)
-            self.body.hdr.layout().insertWidget(2, cap); self._backbtn = b
+            self.body.hdr.layout().insertWidget(2, b); self._backbtn = b          # 100.54.0: كبسولة بيضاء بلا مربع كحلي
 
     def refresh(self):
         self.body.reload()
