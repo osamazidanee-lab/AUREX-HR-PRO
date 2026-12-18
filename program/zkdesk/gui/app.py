@@ -607,7 +607,7 @@ SECTIONS = {
     "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف"),
     "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام، 4 طبقات حماية"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
-    "roster": ("الجدول الذكي", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
+    "roster": ("توزيع الورديات تلقائياً", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
     "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "مساعد ذكي يجيب عن الدوام والموظفين بالعربي"),
     "esign": ("التوقيع الإلكتروني", "list", "#0F766E", "#C9A227", "employees.edit", "عقود وإنذارات يوقّعها الموظف من الجوال"),
     "units": ("الفروع المستقلة", "customers", "#0EA5E9", "#1D4ED8", "users", "مكان عمل ثاني بموظفيه وأجهزته ومستخدميه ورواتبه"),
@@ -1921,7 +1921,7 @@ class MainWindow(QMainWindow):
             DockItem.LIGHT = True                                     # 100.50.1: شريط الأرقام بالرمادي الفضي، بالنص وأنحف
             self.dock = StatusDock()
             for key, title, hint, ic, col in self.STATUS:
-                tile = DockItem(key, T(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
+                tile = DockItem(key, i18n.Ts(title), T(hint), ic, col); tile.clicked.connect(lambda _=False, k=key: self._status_dialog(k))
                 self.dock.add(tile); self.status_tiles[key] = tile
             self.dock.separator()
             for key, text, ic, col, fn in ((("live", "الدوام المباشر", "shift", "#059669", lambda: self.open("liveboard")),) if self.can_sec("liveboard") else ()) + (

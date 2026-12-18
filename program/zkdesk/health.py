@@ -284,7 +284,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     res.append(_item("db_stats", "قاعدة البيانات", "إحصائيات الاستعلامات", INFO, "تحديثها يسرّع التقارير الكبيرة", "stats"))
     if sizes.get("audit", 0) > th["alert_audit_rows"]:
         res.append(_item("audit_rows", "قاعدة البيانات", "سجل التدقيق كبير", WARN,
-                         "{:,} سجل: يمكن أرشفة ما هو أقدم من سنتين".format(sizes["audit"]), "trim_audit"))
+                         "{:,} سجل، يمكن أرشفة ما هو أقدم من سنتين".format(sizes["audit"]), "trim_audit"))
     for it in audit_chain_items(db):
         res.append(it)
     age = last_backup_age_days()

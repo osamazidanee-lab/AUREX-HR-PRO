@@ -51,7 +51,7 @@ def _dash(s, en=False):
             return " "
         if not tail.strip():
             return ": "
-        short = len(seg.split()) <= 4 and not re.search(r"[%\d]", seg)
+        short = len(seg.split()) <= 4 and not re.search(r"[%\d]", seg) and ":" not in head.split("\n")[-1]   # سطر فيه «:» من قبل: فاصلة
         if short and ":" not in tail.split("\n")[0] and not head.rstrip().endswith(":"):
             return ": "
         return ", " if en else "، "

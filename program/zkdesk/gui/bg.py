@@ -3,6 +3,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QAbstractButton, QFrame, QSizePolicy, QWidget
 from . import theme
+from .. import i18n as _i18n
 
 # لوحات ألوان لكل قسم: [الأساس، 4 كرات لونية]
 PALETTES = {
@@ -200,7 +201,7 @@ class DockItem(QAbstractButton):
                     break
             p.setFont(f); p.setPen(QColor("#0D1834")); p.drawText(QRectF(tx.x(), tx.y() + 6, tx.width(), 22), al, QFontMetricsF(f).elidedText(self.title, Qt.ElideRight, tx.width()))
             f.setPixelSize(11); f.setBold(False); p.setFont(f); p.setPen(QColor("#5B6B82"))
-            sub = theme_tr(self.SUB.get(self.key, self.hint))
+            sub = self.SUB.get(self.key); sub = _i18n.Ts(sub) if sub else theme_tr(self.hint)
             p.drawText(QRectF(tx.x(), tx.y() + 26, tx.width(), 18), al, QFontMetricsF(f).elidedText(sub, Qt.ElideRight, tx.width()))
             if self.key == "live":
                 d = QPointF(R.left() + 10, R.top() + 10) if rtl else QPointF(R.right() - 10, R.top() + 10)

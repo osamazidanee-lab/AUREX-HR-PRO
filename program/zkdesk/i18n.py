@@ -52,6 +52,19 @@ def T(ar, lang=None):
     return v
 
 
+# أسماء مختصرة للإنجليزي بأماكن ضيقة (مربعات الرئيسية وعناوين بطاقاتها) بدل ما تنقص «On lea…».
+SHORT_EN = {"في إجازة": "Leave", "في مهمة عمل": "Errand", "لم يبصموا": "No punch", "طلبات معلّقة": "Requests",
+            "غياب بدون إذن": "Unexcused", "بصمات ناقصة": "Missing punches", "العطل القادمة": "Holidays",
+            "الآن من البوابات": "From the gates", "مباشر من البوابات": "From the gates"}
+
+
+def Ts(ar, lang=None):
+    """مثل T() بس بالاسم الإنجليزي المختصر إذا إله اختصار (للمربعات الضيقة)."""
+    if (lang or get_lang()) == "en" and ar in SHORT_EN:
+        return SHORT_EN[ar]
+    return T(ar, lang)
+
+
 STRINGS = {
     # الشريط العلوي والعناصر العامة
     "  الرئيسية": "  Home",

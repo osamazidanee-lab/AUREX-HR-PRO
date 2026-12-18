@@ -619,7 +619,7 @@ class EmpLinkPage(_Base):
     def __init__(self, repo, lc, win=None):
         super().__init__(repo, lc, "ربط جوال الموظف", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف")
         self.win = win; self._head.hide(); self.v.setSpacing(10); self.token = None; self.exp = 0; self.eid = None; self.known = set()
-        self.v.addWidget(glassui.banner("ربط جوال الموظف", "شاشة كاملة لكل الموظفين: من مربوط ومن لا: الربط بالرمز + كود 8 أحرف، وما يُفتح لكل جوال", "phone"))
+        self.v.addWidget(glassui.banner("ربط جوال الموظف", "شاشة كاملة لكل الموظفين: من مربوط ومن لا، الربط بالرمز + كود 8 أحرف، وما يُفتح لكل جوال", "phone"))
         kr = QHBoxLayout()
         self.k_on = glassui.Stat("phone", "جوال مربوط", "#1F7A55"); self.k_no = glassui.Stat("emp", "موظف بدون جوال", "#4B5563")
         self.k_pause = glassui.Stat("pending", "متوقف مؤقتاً", "#2F5FA8"); self.k_rej = glassui.Stat("ban", "محاولة ربط مرفوضة اليوم", "#C0362C")

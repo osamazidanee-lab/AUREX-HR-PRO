@@ -209,7 +209,7 @@ class RosterPage(Page):
         try:
             self.plan = roster.generate(self.repo, self.day.date().toPython(), mins, self.rest.value())
         except Exception as e:
-            return say(self, str(e), True, "الجدول الذكي")
+            return say(self, str(e), True, "توزيع الورديات تلقائياً")
         self._render(self.plan["names"], self.plan["grid"], self.plan["days"], self.plan["shifts"])
         ok = not self.plan["warnings"]
         self.warn.setStyleSheet("color:%s;font-weight:800" % ("#047857" if ok else "#B45309"))
@@ -234,23 +234,23 @@ class RosterPage(Page):
                 self.apply_b.setEnabled(self.plan is not None)
                 self.foot.setText("")
                 if isinstance(err, ValueError):
-                    return say(self, str(err), True, "الجدول الذكي")
-                return say(self, T("ما زبط حفظ الجدول: %s") % str(err)[:200], True, "الجدول الذكي")
+                    return say(self, str(err), True, "توزيع الورديات تلقائياً")
+                return say(self, T("تعذّر حفظ الجدول: %s") % str(err)[:200], True, "توزيع الورديات تلقائياً")
             try:
                 self.repo.audit(getattr(self.repo, "user", "") or "", "اعتماد جدول أسبوع %s (%d خانة)" % (plan["days"][0], n))
             except Exception:
                 pass
             self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
-            say(self, T("تم اعتماد الجدول ✓"), False, "الجدول الذكي"); self.show_saved()
+            say(self, T("تم اعتماد الجدول ✓"), False, "توزيع الورديات تلقائياً"); self.show_saved()
         run_bg(self, work, done)
 
     def clear(self):
         days = [d.isoformat() for d in self._week()]
-        if ask(self, T("مسح جدول الأسبوع %s؟ يرجع كل موظف لورديته المعتادة.") % days[0], "الجدول الذكي"):
+        if ask(self, T("مسح جدول الأسبوع %s؟ يرجع كل موظف لورديته المعتادة.") % days[0]):   # ask بتاخد النص بس (كان الزر يطلع خطأ دايماً)
             try:
                 self.repo.clear_roster(days[0], days[-1])
             except ValueError as ex:
-                return say(self, str(ex), True, "الجدول الذكي")
+                return say(self, str(ex), True, "توزيع الورديات تلقائياً")
             self.show_saved()
 
 
@@ -273,7 +273,7 @@ class AskPage(Page):
         h = QHBoxLayout()
         self.inp = QLineEdit(); self.inp.setPlaceholderText(T("اكتب سؤالك… مثلاً: من أكثر 3 موظفين تأخراً هذا الشهر؟")); self.inp.returnPressed.connect(lambda: self.send(self.inp.text()))
         h.addWidget(self.inp, 1); h.addWidget(icon_btn("إرسال", lambda: self.send(self.inp.text()), "upload", "", "")); self.v.addLayout(h)
-        kc, kcv = _card("الذكاء الاصطناعي (اختياري)", "بدون مفتاح: يجيب على الأسئلة الشائعة محلياً مجاناً. مع مفتاح Claude: يجيب على أي سؤال: يُرسل ملخص أرقام فقط بلا هويات ولا هواتف، ولكل سؤال تكلفة بسيطة من حساب المفتاح.")
+        kc, kcv = _card("الذكاء الاصطناعي (اختياري)", "بدون مفتاح: يجيب على الأسئلة الشائعة محلياً مجاناً. مع مفتاح Claude: يجيب على أي سؤال، يُرسل ملخص أرقام فقط بلا هويات ولا هواتف، ولكل سؤال تكلفة بسيطة من حساب المفتاح.")
         kh = QHBoxLayout()
         self.key = QLineEdit(); self.key.setEchoMode(QLineEdit.Password); self.key.setPlaceholderText("sk-ant-…")
         self.state = _chip("مفعّل" if self._key() else "محلي فقط", "#047857" if self._key() else "#334155", "#DCFCE7" if self._key() else "#F1F5F9")

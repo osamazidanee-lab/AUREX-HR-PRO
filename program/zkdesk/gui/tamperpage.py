@@ -14,7 +14,7 @@ class TamperPage(Page):
     PH = ["الموظفان", "مرات", "أيام التزامن", "نسبة التزامن", "الخطورة"]
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "كشف التلاعب بالبصمة", "أنماط مشبوهة من سجل البصمات: بصمة عن زميل، تنقّل مستحيل بين جهازين، وبصمات كثيرة غير منطقية: للمراجعة لا للحكم")
+        super().__init__(repo, lc, "كشف التلاعب بالبصمة", "أنماط مشبوهة من سجل البصمات: بصمة عن زميل، تنقّل مستحيل بين جهازين، وبصمات كثيرة غير منطقية، للمراجعة لا للحكم")
         from . import uikit
         self._head.setStyleSheet("QFrame#pagehead{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #0F172A,stop:.55 #1E3A8A,stop:1 #B91C1C);border:none;border-radius:22px}")
         self.h_all, self.h_high, self.h_buddy, self.h_tele = (hero_stat(self, "حالات"), hero_stat(self, "عالية الخطورة"),

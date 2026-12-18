@@ -3060,8 +3060,16 @@ class GroupHeader(QHeaderView):
         p.fillRect(top, QColor(g[3]) if g and g[3] else QColor("#F1F4FA"))
         p.fillRect(low, QColor("#8A6A1E") if net else QColor("#F1F4FA"))
         p.setPen(QColor("#E3E8F2")); p.drawLine(low.topLeft(), low.topRight())
-        f = p.font(); f.setBold(True); p.setFont(f); p.setPen(QColor("#FFFFFF") if net else QColor("#1E3A8A"))
+        f = p.font(); f.setBold(True); p.setPen(QColor("#FFFFFF") if net else QColor("#1E3A8A"))
         txt = self.model().headerData(idx, Qt.Horizontal) if self.model() else ""
+        # كلمة وحدة أعرض من العمود («Allowances»): يصغر الخط لحد 9 بدل ما تنقص الكلمة من طرفيها
+        from PySide6.QtGui import QFontMetrics
+        words = str(txt or "").split() or [""]
+        if f.pointSizeF() <= 0:
+            f.setPointSizeF(max(8.0, f.pixelSize() * .75))
+        while f.pointSizeF() > 7 and max(QFontMetrics(f).horizontalAdvance(w) for w in words) > low.width() - 8:
+            f.setPointSizeF(f.pointSizeF() - .5)
+        p.setFont(f)
         p.drawText(low.adjusted(4, 0, -4, 0), Qt.AlignCenter | Qt.TextWordWrap, str(txt or ""))
         p.restore()
 
@@ -3091,7 +3099,7 @@ class PayrollPage(Page):
     _eb_split = True
 
     def __init__(self, repo, lc):
-        super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب: يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
+        super().__init__(repo, lc, "كشف الرواتب", "بالساعة: الساعات × الأجر | شهري: الأساسي − خصم الغياب، يضاف الإضافي (بسعره الخاص إن وُجد) والبدلات والمكافآت، ويُخصم الخصومات والسلفة والتأمين والضريبة")
         self.c_n = hero_stat(self, "موظفين"); self.c_gross = hero_stat(self, "المستحقات"); self.c_ded = hero_stat(self, "الخصومات"); self.c_net = hero_stat(self, "إجمالي الصافي")
         from .app import FlowLayout                      # 100.35.4: الأزرار بتلتف لسطر تاني بدل ما الصفحة تطلع أعرض من الشاشة
         top_w = QWidget(); top = FlowLayout(top_w, hspacing=8, vspacing=6)
@@ -3129,6 +3137,15 @@ class PayrollPage(Page):
         self.v.addWidget(hint_)
         self.data = []; self.res = []; self.loading = Loading(self)        # 100.11.1: لافتة القسم ظاهرة (التصميم المتفق عليه: لافتة بكل قسم)
 
+    def _fit_name(self):
+        """عمود اسم الموظف بعرض أطول كلمة بالأسماء، عشان «Mohammed» ما تنقص لـ«Moham…»؛ باقي الأعمدة بتتوزع."""
+        from PySide6.QtGui import QFontMetrics
+        hh = self.t.horizontalHeader(); col = 1; fm = QFontMetrics(self.t.font())
+        words = [w for r in range(self.t.rowCount()) for w in ((self.t.item(r, col).text() if self.t.item(r, col) else "").split())]
+        need = max([fm.horizontalAdvance(w) for w in words] + [60]) + 26
+        if need > hh.sectionSize(col):
+            hh.setSectionResizeMode(col, QHeaderView.Fixed); hh.resizeSection(col, min(need, 220))
+
     def refresh(self):
         """حساب رواتب كل الموظفين (شهر كامل × كل الموظفين) عملية ثقيلة حسابياً — كانت تُنفَّذ مباشرة على
         خيط الواجهة في كل مرة تُفتح هذه الصفحة أو يتغيّر الشهر، فتُجمِّد النافذة (علامة "لا يستجيب" +
@@ -3151,7 +3168,7 @@ class PayrollPage(Page):
             money = lambda v: "{:,.2f}".format(float(v or 0)) if isinstance(v, (int, float)) else v
             hrs = lambda v: ("{:,.2f}".format(float(v)).rstrip("0").rstrip(".") or "0") if isinstance(v, (int, float)) else v
             view = [r[:3] + tuple(hrs(v) for v in r[3:6]) + tuple(money(v) for v in r[6:]) for r in self.data]
-            fill(self.t, view); self._paint_cols(); self._apply_fields()
+            fill(self.t, view); self._paint_cols(); self._apply_fields(); self._fit_name()
             lock = ""
             try:
                 st = self.repo.payroll_state(month)["status"] if hasattr(self.repo, "payroll_state") else "open"

@@ -8,10 +8,11 @@ import time
 from datetime import datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QPalette, QPen
+from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QFontMetrics, QPalette, QPen
 from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
 
 from .. import fieldperms as FP
+from .. import i18n
 from ..i18n import T
 from . import design2, fonts, theme
 
@@ -54,6 +55,13 @@ class ElideLabel(QLabel):
         if e is None:
             return super().paintEvent(ev)
         p = QPainter(self)
+        if getattr(self, "shrink", False):        # عنوان البطاقة: يصغر الخط شوي قبل ما ينقص بـ«…»
+            f = QFont(self.font()); room = self.contentsRect().width()
+            px = f.pixelSize() if f.pixelSize() > 0 else int(f.pointSizeF() * 4 / 3)
+            for n in range(px - 1, 10, -1):
+                f.setPixelSize(n)
+                if QFontMetrics(f).horizontalAdvance(self.text()) <= room:
+                    p.setFont(f); e = self.text(); break
         self.style().drawItemText(p, self.contentsRect(), int(self.alignment()), self.palette(), self.isEnabled(), e, QPalette.WindowText)
         p.end()
 
@@ -124,7 +132,7 @@ class Card(QFrame):
         v = QVBoxLayout(self); v.setContentsMargins(18, 12, 18, 12); v.setSpacing(8)
         h = QHBoxLayout(); h.setSpacing(8)
         self.ic = QLabel(); self.ic.setPixmap(design2.pix(icon, 22, "#B8901F", 2.0)); h.addWidget(self.ic)
-        self.title = ElideLabel(T(title)); self.title.setObjectName("cardtitle"); h.addWidget(self.title)
+        self.title = ElideLabel(i18n.Ts(title)); self.title.setObjectName("cardtitle"); self.title.shrink = True; h.addWidget(self.title)
         self.sub = ElideLabel(T(sub) if sub else ""); self.sub.setObjectName("cardmuted"); h.addWidget(self.sub); h.addStretch()
         self.head = h; v.addLayout(h)
         self.body = QVBoxLayout(); self.body.setSpacing(6); v.addLayout(self.body, 1)

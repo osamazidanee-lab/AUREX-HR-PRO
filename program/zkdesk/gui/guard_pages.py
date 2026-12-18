@@ -147,7 +147,7 @@ class PortsPage(_Elevated, Page):
         if not self.need("dbsettings"):
             return
         acts = []
-        for it, cb in self.combos:
+        for it, cb in getattr(self, "combos", []):          # قبل أول فحص ما في قائمة بورتات (كان يطلع خطأ)
             op = cb.currentData()
             if op == "keep":
                 continue
