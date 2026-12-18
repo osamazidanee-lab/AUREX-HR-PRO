@@ -5550,3 +5550,85 @@ for _l in _P10051_AUDIT.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))
+
+# 100.54.0: تطبيق المدير على الآيفون
+_P10054_IPHONE = """
+تطبيق الآيفون|iPhone app
+تطبيق المدير على الآيفون|Manager app on iPhone
+تطبيق المدير على الآيفون من Safari: دخول بالوجه أو البصمة وإشعارات|Manager app on iPhone via Safari: Face ID or Touch ID sign-in and notifications
+تطبيق المدير على الآيفون من Safari: دخول بالوجه أو البصمة وإشعارات فورية|Manager app on iPhone via Safari: Face ID or Touch ID sign-in and instant notifications
+يفتح من Safari من أي مكان، بدون App Store، بشهادة أمان موثوقة ودخول بالوجه أو البصمة|Opens in Safari from anywhere, without the App Store, with a trusted certificate and Face ID or Touch ID
+الخادم: —|Server: —
+شهادة الأمان: —|Certificate: —
+الأجهزة: 0|Devices: 0
+الأجهزة: %d|Devices: %d
+الخادم: يعمل|Server: running
+الخادم: متوقف|Server: stopped
+الخادم: لم يبدأ|Server: not started
+شهادة الأمان: موثوقة حتى %s|Certificate: trusted until %s
+شهادة الأمان: لم تصدر بعد|Certificate: not issued yet
+① الإعداد والاتصال من الخارج|① Setup and outside access
+مرة واحدة فقط|One time only
+مثال: alnoor-hr|Example: alnoor-hr
+محفوظ|Saved
+رمز DuckDNS (token)|DuckDNS token
+الاسم الثابت (DuckDNS):|Fixed name (DuckDNS):
+رمز DuckDNS:|DuckDNS token:
+البورت الخارجي:|External port:
+بورت البرنامج:|Program port:
+المقترح: 443|Recommended: 443
+داخل الشبكة|Inside the network
+الدخول بالوجه أو البصمة إلزامي بعد الربط|Face ID or Touch ID required after linking
+إشعارات فورية بالطلبات الجديدة والتنبيهات|Instant notifications for new requests and alerts
+حفظ وتشغيل|Save and start
+إيقاف|Stop
+خطوات التشغيل تظهر هنا: تحديث الاسم الثابت، فتح البورت على الراوتر، وإصدار شهادة الأمان.|Startup steps appear here: updating the fixed name, opening the router port, and issuing the certificate.
+③ أجهزة الآيفون المربوطة|③ Linked iPhones
+الجهاز|Device
+الحساب|Account
+الوجه أو البصمة|Face ID / Touch ID
+الإشعارات|Notifications
+آخر دخول|Last sign-in
+العنوان|Address
+إلغاء الربط|Unlink
+② إضافة آيفون|② Add an iPhone
+لكل مدير رمزه|Each manager gets their own code
+الحساب:|Account:
+إنشاء رمز الربط|Create link code
+الرمز يظهر هنا|The code appears here
+1. افتح الكاميرا على الآيفون وامسح الرمز، فيفتح Safari.\\n2. اكتب كلمة سر الحساب مرة واحدة.\\n3. فعّل الدخول بالوجه أو البصمة.\\n4. من زر المشاركة اختر «إضافة إلى الشاشة الرئيسية».\\n5. افتح التطبيق من أيقونته وفعّل الإشعارات من «المزيد».|1. Open the iPhone camera and scan the code; Safari opens.\\n2. Enter the account password once.\\n3. Turn on Face ID or Touch ID sign-in.\\n4. From the Share button choose "Add to Home Screen".\\n5. Open the app from its icon and turn on notifications from "More".
+طبقات الحماية|Security layers
+رابط HTTPS بشهادة موثوقة من Let's Encrypt|HTTPS link with a trusted Let's Encrypt certificate
+رمز ربط لمرة واحدة صالح 15 دقيقة|One-time link code valid for 15 minutes
+مفتاح الوجه أو البصمة لا يخرج من الآيفون|The Face ID / Touch ID key never leaves the iPhone
+الجلسة تنتهي بعد 30 دقيقة دون استعمال|The session ends after 30 minutes without use
+نفس صلاحيات الحساب ونطاق أقسامه|Same account permissions and department scope
+حظر تلقائي بعد محاولات خاطئة وإشعار عند كل ربط|Automatic block after failed attempts and an alert on every link
+مفعّل|On
+غير مفعّل|Off
+مفعّلة|On
+متوقفة|Off
+صالح لمدة %d:%02d|Valid for %d:%02d
+انتهت صلاحية الرمز|The code has expired
+اكتب الاسم الثابت من DuckDNS أولاً (مثل: alnoor-hr).|Enter the DuckDNS fixed name first (for example: alnoor-hr).
+اكتب رمز DuckDNS أولاً. تجده في موقع duckdns.org بعد تسجيل الدخول.|Enter the DuckDNS token first. You find it on duckdns.org after signing in.
+✓ تحديث الاسم الثابت|✓ Fixed name updated
+✗ تعذّر تحديث الاسم الثابت: تأكد من الاسم والرمز|✗ Could not update the fixed name: check the name and token
+✗ الاسم الثابت: %s|✗ Fixed name: %s
+• فتح البورت: %s|• Opening the port: %s
+✓ شهادة الأمان موثوقة حتى %s|✓ Certificate trusted until %s
+✓ صدرت شهادة الأمان، صالحة حتى %s|✓ Certificate issued, valid until %s
+✗ شهادة الأمان: %s|✗ Certificate: %s
+✗ خطأ: %s|✗ Error: %s
+✓ الخادم يعمل على %s|✓ Server running at %s
+إيقاف تطبيق الآيفون؟ الأجهزة المربوطة لن تتمكن من الدخول حتى تشغّله من جديد.|Stop the iPhone app? Linked iPhones cannot sign in until you start it again.
+لا يوجد حساب يملك صلاحيات تطبيق المدير.|No account has manager app permissions.
+شغّل تطبيق الآيفون أولاً من «حفظ وتشغيل».|Start the iPhone app first with "Save and start".
+اختر الجهاز من الجدول أولاً.|Choose the device from the table first.
+إلغاء ربط «%s»؟ سيحتاج رمز ربط جديد للدخول.|Unlink "%s"? It will need a new link code to sign in.
+الحساب غير موجود أو موقوف|The account does not exist or is disabled
+"""
+for _l in _P10054_IPHONE.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))

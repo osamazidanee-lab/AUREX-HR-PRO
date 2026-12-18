@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.53.0"
+VERSION = "100.54.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
 
@@ -612,6 +612,7 @@ SECTIONS = {
     "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
     "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف"),
     "mgrlink": ("ربط جوال المدير", "shield", "#0B1530", "#E3C77F", "automation", "تطبيق المدير من خارج النظام، 4 طبقات حماية"),
+    "iphone": ("تطبيق الآيفون", "phone", "#0B1530", "#2563EB", "automation", "تطبيق المدير على الآيفون من Safari: دخول بالوجه أو البصمة وإشعارات"),
     "predict": ("التحليلات التنبؤية", "chart", "#B45309", "#0F172A", "reports", "توقّع الإضافي وتكلفته، أوقات التأخير، وخطر الاستقالة"),
     "roster": ("توزيع الورديات تلقائياً", "list", "#7C3AED", "#B45309", "shifts", "توزيع تلقائي للورديات بالعدل مع احترام الإجازات والراحة"),
     "ask": ("اسأل AUREX", "chart", "#0B1530", "#C9A227", "reports", "يجيب عن أسئلة الدوام والموظفين بالعربي"),
@@ -620,6 +621,11 @@ SECTIONS = {
     "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
+def _iphone_page(repo, lc, win):
+    from .iphone_page import IPhonePage                                # 100.54.0
+    return IPhonePage(repo, lc, win)
+
+
 # 100.53.0: كل شي بمكانه وبلا تكرار — كل قسم فيه صفحاته وآخرها «إعدادات القسم»، و«الإعدادات» للبرنامج العام بس.
 GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files", "contracts", "letters", "warnings", "custody", "reviews")),
           ("الحضور", ("reports", "shifts", "schedule", "roster", "leaves", "overtime", "discipline", "followup", "tamper", "charts", "attset")),
@@ -629,7 +635,7 @@ GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files"
           ("الإعدادات", ("settings",))]
 # صفحات متقاربة صارت صفحة وحدة بتبويبات فوق (القائمة بتعرض أولها باسم العائلة)
 FAMILIES = {"contracts": ("contracts", "esign"), "reports": ("reports", "attsearch"), "charts": ("charts", "predict", "ask"),
-            "emplink": ("emplink", "mgrlink"), "audit": ("audit", "changes"), "backup": ("backup", "dbsettings", "sqlserver"),
+            "emplink": ("emplink", "mgrlink", "iphone"), "audit": ("audit", "changes"), "backup": ("backup", "dbsettings", "sqlserver"),
             "network": ("network", "netdiag", "status"), "shield": ("shield", "ports", "secsrv"), "guide": ("guide", "help", "support", "contactus")}
 FAMILY_TITLES = {"contracts": "العقود والتوقيع الإلكتروني", "reports": "الحضور والتقارير", "charts": "الرسوم والتحليلات", "emplink": "ربط الجوال",
                  "audit": "السجلات", "backup": "النسخ وقاعدة البيانات", "network": "الشبكة والسيرفر", "shield": "الحماية والبورتات",
@@ -906,6 +912,7 @@ class MainWindow(QMainWindow):
                    "secsrv": lambda: secsrv_page.SecSrvPage(repo, lc, self, CONN_FILE),
                    "ports": lambda: guard_pages.PortsPage(repo, lc, self, CONN_FILE),
                    "shield": lambda: shield_pages.ShieldPage(repo, lc, self), "emplink": lambda: shield_pages.EmpLinkPage(repo, lc, self), "mgrlink": lambda: shield_pages.MgrLinkPage(repo, lc, self),
+                   "iphone": lambda: _iphone_page(repo, lc, self),
                    "settings": lambda: syscenter.SettingsHubPage(repo, lc, self), "appearance": lambda: syscenter.AppearancePage(repo, lc, self),
                    "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc), "support": lambda: cloud_ui.SupportPage(repo, lc),
                    "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
@@ -999,7 +1006,7 @@ class MainWindow(QMainWindow):
         from .. import svcmode                                         # 100.20.0: وضع الخدمة (بدون تسجيل دخول ويندوز)
         self.service_mode = svcmode.is_service()
         self.automation_off = (not self.service_mode) and self.net_role != "branch" and svcmode.service_running()
-        self.mobile = None
+        self.mobile = None; self.iphone = None
         self.apply_mobile()
         self._auto_busy = False
         self._auto_timer = QTimer(self); self._auto_timer.timeout.connect(self._auto_tick); self._auto_timer.start(60000)
@@ -1406,6 +1413,34 @@ class MainWindow(QMainWindow):
         except Exception as e:
             self.mobile = None
             return "تعذّر تشغيل خادم الجوال (قد يكون المنفذ مستخدماً): %s" % str(e)[:80]
+        finally:
+            self.apply_iphone()
+
+    def apply_iphone(self):
+        """100.54.0: خادم تطبيق المدير على الآيفون (Safari) — على الجهاز الرئيسي فقط ← نص الخطأ إن فشل."""
+        from .. import iphone
+        if getattr(self, "net_role", "single") == "branch" or getattr(self, "automation_off", False):
+            self.stop_iphone(); return ""
+        try:
+            on = iphone.setting(self.repo, "iphone_enabled") == "1" and bool(iphone.domain(self.repo))
+            port = int(float(iphone.setting(self.repo, "iphone_port") or 8790))
+            cur = getattr(self, "iphone", None)
+            if cur and (not on or cur.port != port):
+                self.stop_iphone(); cur = None
+            if on and not cur:
+                self.iphone = iphone.Server(self.repo, port); self.iphone.start()
+            return ""
+        except Exception as e:
+            self.iphone = None
+            return "تعذّر تشغيل خادم الآيفون (قد يكون المنفذ %s مستخدماً): %s" % (iphone.setting(self.repo, "iphone_port"), str(e)[:80])
+
+    def stop_iphone(self):
+        cur = getattr(self, "iphone", None); self.iphone = None
+        if cur:
+            try:
+                cur.stop()
+            except Exception:
+                pass
 
     def can(self, key):
         return key == "guide" or perms.can(self.granted, key)
@@ -1914,6 +1949,7 @@ class MainWindow(QMainWindow):
         try:
             if self.mobile:
                 self.mobile.stop(); self.mobile = None
+            self.stop_iphone()
         except Exception:
             pass
         need_backup = (not getattr(self, "_closing_restore", False) and not getattr(self, "_backup_done", False)
@@ -2800,6 +2836,11 @@ class MainWindow(QMainWindow):
                 extaccess.renew(self.repo)                  # تجديد UPnP والاسم الثابت — تغيّر الـ IP يتابعه netlink كل 5 دقائق
             except Exception:
                 pass
+            try:
+                from .. import iphone
+                iphone.router_renew(self.repo)              # 100.54.0: بورت الآيفون (443) على الراوتر
+            except Exception:
+                pass
 
         def run():
             with automation.job(self.repo, "ports"):                # 100.41.0
@@ -2892,6 +2933,7 @@ class MainWindow(QMainWindow):
         try:
             if self.mobile:
                 self.mobile.stop(); self.mobile = None
+            self.stop_iphone()
         except Exception:
             pass
         try:
@@ -2915,6 +2957,7 @@ class MainWindow(QMainWindow):
         try:
             if self.mobile:
                 self.mobile.stop(); self.mobile = None
+            self.stop_iphone()
         except Exception:
             pass
         try:

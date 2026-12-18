@@ -8,6 +8,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from test_v100410_duty import _app, _items  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 DEPTS = tuple("قسم %d" % k for k in range(1, 14))
 
@@ -81,9 +82,11 @@ def test_rail_respects_permissions_and_badges():
     got = []; r.activated.connect(got.append); r.btns["page:employees"].click()
     assert got == [{"action": "page:employees"}]
     full = QuickRail(); assert len(full.btns) == 12
-    full.fit(500)
-    assert all(b.compact for b in full.btns.values())                         # شاشة قصيرة: أيقونات بس
-    full.fit(1000); assert not any(b.compact for b in full.btns.values())
+    full.resize(112, 500); full.fit(500)                                     # 100.54.0: شاشة قصيرة: الأسماء بتضل والشريط بيتمرّر
+    assert not any(b.compact for b in full.btns.values()) and all(b.isVisibleTo(full) for b in full.btns.values())
+    full.show(); QApplication.processEvents()
+    assert full.scroll.verticalScrollBar().maximum() > 0
+    full.resize(112, 1000); QApplication.processEvents(); assert full.scroll.verticalScrollBar().maximum() == 0
 
 
 def test_home_body_single_bottom_row():

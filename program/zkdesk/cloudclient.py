@@ -16,7 +16,7 @@ from datetime import date, datetime
 from zkapp import cloudctl as cc, license as lic
 
 RAW = "https://raw.githubusercontent.com/osamazidanee-lab/AUREX-HR-PRO-Releases/main/" + cc.CONTROL_FILE
-SECTION_FEATURE = {"ask": "ask", "predict": "predict", "roster": "roster", "esign": "esign", "units": "units", "emplink": "mobile", "mgrlink": "mobile",
+SECTION_FEATURE = {"ask": "ask", "predict": "predict", "roster": "roster", "esign": "esign", "units": "units", "emplink": "mobile", "mgrlink": "mobile", "iphone": "mobile",
                    "appctl": "mobile", "network": "network", "netdiag": "network"}
 
 

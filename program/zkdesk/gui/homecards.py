@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFont, QLinearGradient, QPainter, QPainterPath, QFontMetrics, QPalette, QPen
-from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
 from .. import fieldperms as FP
 from .. import i18n
@@ -1892,28 +1892,37 @@ class HolidayMini(MiniCard):
 
 
 class _RailBtn(QPushButton):
-    """زر الشريط الجانبي: أيقونة بمربع فاتح والاسم تحتها، وشارة حمراء بعدد (أو نقطة حمراء)."""
+    """100.54.0 — زر الشريط الجانبي: أيقونة بيضاء كبيرة فوق مربع ملوّن (لكل زر لونه) والاسم ظاهر دائماً تحتها،
+    والزر المفتوح ذهبي، مع شارة حمراء بعدد (أو نقطة حمراء)."""
+    H = 64
+
     def __init__(self, title, icon, color):
-        super().__init__(); self.title, self.icon_name, self.color = T(title), icon, color; self.badge = 0; self.dot = False; self.on = False; self.compact = False
-        self.setCursor(Qt.PointingHandCursor); self.setFixedSize(86, 76); self.setToolTip(self.title); self.setObjectName("railbtn")
+        super().__init__(); self.title, self.icon_name, self.color = T(title), icon, color; self.badge = 0; self.dot = False; self.on = False
+        self.compact = False                                       # للتوافق: الأسماء ما عادت تنخفي، الشريط بيتمرّر بدلها
+        self.setCursor(Qt.PointingHandCursor); self.setFixedSize(96, self.H); self.setToolTip(self.title); self.setObjectName("railbtn")
 
     def paintEvent(self, _):
-        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(3, 2, -3, -2)
+        p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(2, 1, -2, -1)
         hov = self.underMouse()
         if self.on or hov:
-            path = QPainterPath(); path.addRoundedRect(r, 14, 14); p.fillPath(path, QColor("#FDF6E3" if self.on else "#EEF1F6"))
-        ic = QRectF(r.center().x() - 19, (r.center().y() - 17) if self.compact else r.y() + 4, 38, 34); ip = QPainterPath(); ip.addRoundedRect(ic, 11, 11)
+            path = QPainterPath(); path.addRoundedRect(r, 14, 14)
+            p.fillPath(path, QColor("#FDF6E3" if self.on else "#F1F5FB"))
+            if self.on:
+                p.setPen(QPen(QColor("#E8C86A"), 1)); p.drawPath(path)
+        ic = QRectF(r.center().x() - 19, r.y() + 4, 38, 34); ip = QPainterPath(); ip.addRoundedRect(ic, 11, 11)
+        g = QLinearGradient(ic.topLeft(), ic.bottomRight())
         if self.on:
-            g = QLinearGradient(ic.topLeft(), ic.bottomRight()); g.setColorAt(0, QColor("#F3D98A")); g.setColorAt(1, QColor("#D9B14F")); p.fillPath(ip, g)
+            g.setColorAt(0, QColor("#F3D98A")); g.setColorAt(1, QColor("#D9B14F"))
         else:
-            p.fillPath(ip, QColor("#E6EAF1"))
-        pm = design2.pix(self.icon_name, 20, "#3A2A05" if self.on else self.color, 2.0)
-        p.drawPixmap(QRectF(ic.center().x() - 10, ic.center().y() - 10, 20, 20), pm, QRectF(0, 0, pm.width(), pm.height()))
-        p.setPen(QColor("#8A6A12" if self.on else "#334155")); p.setFont(_f(10.5))
-        if not self.compact:
-            p.drawText(QRectF(r.x() - 1, ic.bottom() + 1, r.width() + 2, r.bottom() - ic.bottom() - 1), Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
+            c = QColor(self.color); g.setColorAt(0, c.lighter(125)); g.setColorAt(1, c)
+        p.fillPath(ip, g)
+        pm = design2.pix(self.icon_name, 22, "#3A2A05" if self.on else "#FFFFFF", 2.1)
+        p.drawPixmap(QRectF(ic.center().x() - 11, ic.center().y() - 11, 22, 22), pm, QRectF(0, 0, pm.width(), pm.height()))
+        f = _f(11.5); f.setBold(True); p.setFont(f); p.setPen(QColor("#8A6A12" if self.on else "#1E293B"))
+        p.drawText(QRectF(r.x() - 1, ic.bottom() + 2, r.width() + 2, r.bottom() - ic.bottom() - 2),
+                   Qt.AlignHCenter | Qt.AlignTop | Qt.TextWordWrap, self.title)
         if self.badge or self.dot:
-            d = 17.0 if self.badge else 9.0; c = QPointF(ic.right() - 1 if self.layoutDirection() == Qt.LeftToRight else ic.left() + 1, ic.top() + 2)
+            d = 18.0 if self.badge else 10.0; c = QPointF(ic.right() - 1 if self.layoutDirection() == Qt.LeftToRight else ic.left() + 1, ic.top() + 2)
             p.setPen(QPen(QColor("#FFFFFF"), 2)); p.setBrush(QColor("#E5484D")); p.drawEllipse(c, d / 2, d / 2)
             if self.badge:
                 p.setPen(QColor("#FFFFFF")); p.setFont(_f(10)); p.drawText(QRectF(c.x() - d / 2, c.y() - d / 2, d, d), Qt.AlignCenter, str(min(99, self.badge)))
@@ -1921,19 +1930,26 @@ class _RailBtn(QPushButton):
 
 
 class QuickRail(QFrame):
-    """100.50.1 — الشريط الجانبي المعتمد: الخيارات الأساسية أيقونة تحت أيقونة على جنب البرنامج (أبيض/فضي)."""
+    """100.50.1 — الشريط الجانبي المعتمد: الخيارات الأساسية أيقونة تحت أيقونة على جنب البرنامج.
+    100.54.0: أيقونات أكبر وملوّنة والاسم دائماً ظاهر؛ لو الشاشة قصيرة الشريط بيتمرّر بدل ما يخبّي الأسماء."""
     activated = Signal(dict)
-    ITEMS = (("report:daily", "طلب تقرير", "report", "#1E3A8A"), ("page:employees", "الموظفين", "users", "#2563EB"),
+    ITEMS = (("report:daily", "طلب تقرير", "report", "#1E40AF"), ("page:employees", "الموظفين", "users", "#2563EB"),
              ("act:new_emp", "موظف جديد", "useradd", "#16A34A"), ("page:liveboard", "الدوام المباشر", "live", "#059669"), ("-", "", "", ""),
-             ("page:leaves", "الإجازات", "leave", "#0F766E"), ("act:loan_req", "السلف", "bank", "#B8901F"), ("page:payroll", "الرواتب", "wallet", "#7C3AED"),
-             ("page:attsearch", "تصحيح بصمة", "edit", "#EA580C"), ("-", "", "", ""), ("act:pull", "سحب البصمات", "sync", "#0B1430"),
-             ("page:cameras", "الكاميرات", "camera", "#334155"), ("page:reports", "التقارير", "chart", "#1E3A8A"), ("act:customize", "تخصيص", "settings", "#64748B"))
+             ("page:leaves", "الإجازات", "leave", "#0D9488"), ("act:loan_req", "السلف", "bank", "#CA8A04"), ("page:payroll", "الرواتب", "wallet", "#7C3AED"),
+             ("page:attsearch", "تصحيح بصمة", "edit", "#EA580C"), ("-", "", "", ""), ("act:pull", "سحب البصمات", "sync", "#0F172A"),
+             ("page:cameras", "الكاميرات", "camera", "#475569"), ("page:reports", "التقارير", "chart", "#DB2777"), ("act:customize", "تخصيص", "settings", "#64748B"))
 
     def __init__(self, allowed=lambda action: True):
         super().__init__(); self.setObjectName("quickrail"); self.btns = {}
-        self.setStyleSheet("QFrame#quickrail{background:#E6EAF1;border:1px solid #C9D2DF;border-radius:20px}"
-                           "QFrame#railsep{background:#C9D2DF;border:none}")
-        v = QVBoxLayout(self); v.setContentsMargins(6, 10, 6, 10); v.setSpacing(2)
+        self.setStyleSheet("QFrame#quickrail{background:#FFFFFF;border:1px solid #DCE3EE;border-radius:22px}"
+                           "QFrame#railsep{background:#E2E8F0;border:none}"
+                           "QScrollArea#railscroll, QWidget#railbody{background:transparent;border:none}"
+                           "QScrollArea#railscroll QScrollBar:vertical{width:4px;background:transparent}"
+                           "QScrollArea#railscroll QScrollBar::handle:vertical{background:#CBD5E1;border-radius:2px;min-height:20px}")
+        outer = QVBoxLayout(self); outer.setContentsMargins(4, 10, 4, 10); outer.setSpacing(0)
+        sc = self.scroll = QScrollArea(); sc.setObjectName("railscroll"); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame)
+        sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); sc.setProperty("no_scrollfx", True)
+        body = QWidget(); body.setObjectName("railbody"); v = QVBoxLayout(body); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(3)
         for action, title, icon, color in self.ITEMS:
             if action == "-":
                 sp = QFrame(); sp.setObjectName("railsep"); sp.setFixedHeight(1); v.addWidget(sp); continue
@@ -1941,23 +1957,14 @@ class QuickRail(QFrame):
                 continue
             b = _RailBtn(title, icon, color); b.clicked.connect(lambda _=False, a=action: self.activated.emit({"action": a})); v.addWidget(b, 0, Qt.AlignHCenter)
             self.btns[action] = b
-        v.addStretch(); self.setFixedWidth(98); self.setMinimumHeight(0)
+        v.addStretch(); sc.setWidget(body); outer.addWidget(sc)
+        self.setFixedWidth(112); self.setMinimumHeight(0)
         self.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Ignored)            # ما بيطوّل النافذة: بيتأقلم مع ارتفاع الشاشة
 
-    def resizeEvent(self, e):
-        """الأزرار بتصغر لما يقلّ الارتفاع (بلا أسماء، الاسم بالتلميح)، وآخرها بيختفي لو ما ضل مكان."""
-        super().resizeEvent(e); self.fit(self.height())
-
     def fit(self, height):
-        bs = list(self.btns.values()); n = max(1, len(bs)); avail = height - 20 - 4 * 2 - n * 2
-        per = avail / n; h = int(max(44, min(76, per))); compact = per < 64
-        shown = n if per >= 44 else max(1, int(avail // 46))
-        key = (h, compact, shown)
-        if key == getattr(self, "_fit_key", None):
-            return
-        self._fit_key = key
-        for k, b in enumerate(bs):
-            b.compact = compact; b.setFixedSize(86, 46 if compact else h); b.setVisible(k < shown); b.update()
+        """100.54.0: ما في تصغير ولا إخفاء — كل الأزرار ظاهرة بأسمائها، وشريط تمرير رفيع لما ما تكفي الشاشة."""
+        for b in self.btns.values():
+            b.setVisible(True)
 
     def set_counts(self, leaves=0, loans=0, dev_off=False):
         for k, n in (("page:leaves", leaves), ("act:loan_req", loans)):
