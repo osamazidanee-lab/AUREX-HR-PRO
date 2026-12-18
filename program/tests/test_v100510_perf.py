@@ -126,5 +126,5 @@ def test_version_and_notes():
     from zkdesk.gui import app
     assert app.VERSION == "100.54.0"                                # 100.54.0: رقم الإصدار الحالي
     notes = open(os.path.join(root, "RELEASE_NOTES.txt"), encoding="utf-8").read()
-    assert notes.startswith("إصدار 100.53.0") and "دليل الاستخدام" in notes and "—" not in notes
-    assert '#define AppVer "100.53.0"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
+    assert notes.startswith("إصدار 100.54.0") and "دليل الاستخدام" in notes and "—" not in notes
+    assert '#define AppVer "100.54.0"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
