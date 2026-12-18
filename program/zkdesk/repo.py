@@ -83,7 +83,8 @@ class Repo:
         from datetime import date
         from . import attendance
         try:
-            v = self.setting("lone_rest_from", "")
+            r0 = self.db.one("SELECT v FROM meta WHERE k=?", ("cfg_lone_rest_from",))   # 100.53.0: قراءة مباشرة بلا تعبئة مخزن الإعدادات
+            v = (r0 or {}).get("v") or ""
             if not v:
                 t = date.today(); v = ("%04d-%02d-01" % ((t.year + 1, 1) if t.month == 12 else (t.year, t.month + 1)))
                 try:                                        # الإعدادات انقرت للتو كلها: إدخال مباشر بلا رحلة فحص إضافية

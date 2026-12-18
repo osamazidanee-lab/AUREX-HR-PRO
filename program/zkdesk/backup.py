@@ -315,16 +315,21 @@ def restore(repo, blob, pw, tables=None, admin=True):
                 cur.execute("DELETE FROM meta WHERE k=?", ("chg_anchor",))
             if full:
                 # 100.51.1: كود المالك وسجل استرجاع كلمات السر يبقيان كما هما على هذا الجهاز (لا يُمسحان ولا يُستبدلان من النسخة)
+                cur.execute("SELECT v FROM meta WHERE k=?", ("cfg_lone_rest_from",)); _lr = cur.fetchone()
                 cur.execute("DELETE FROM meta WHERE k LIKE 'cfg\\_%%' ESCAPE '\\' AND k NOT IN (%s)" % ",".join("?" * len(BACKUP_SKIP_CFG)), tuple(sorted(BACKUP_SKIP_CFG)))
+                keys = set()
                 for r in data.get("cfg", []):
                     if str(r.get("k", "")).startswith("cfg_") and r.get("k") not in BACKUP_SKIP_CFG:     # 100.29.2: إعدادات cfg_ فقط (لا مفاتيح/أسرار أخرى)
-                        cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"]))
+                        cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", (r["k"], r["v"])); keys.add(r["k"])
+                if _lr and "cfg_lone_rest_from" not in keys:      # 100.53.0: نسخة أقدم بلا هالتاريخ: يضل تاريخ هالجهاز (رواتب الأشهر القديمة ما بتتغيّر)
+                    cur.execute("INSERT INTO meta(k,v) VALUES(?,?)", ("cfg_lone_rest_from", _lr[0]))
             raw.commit()
         except Exception:
             raw.rollback(); raise
         finally:
             if db.kind == "sqlite":
                 cur.execute("PRAGMA foreign_keys=ON")
+    repo.__dict__.pop("_cfg", None)                          # 100.53.0: على SQL Server الإعدادات مخزّنة 15 ثانية: بعد الاسترجاع تنقرا من جديد فوراً
     if "change_log" in tables:                               # 100.41.0: نختم أسطر السجل المسترجعة بمفتاح هالقاعدة
         try:
             from . import auditchain
