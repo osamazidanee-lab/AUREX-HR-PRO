@@ -133,7 +133,7 @@ def test_month_all_custom_range_same_rows_and_bounded_fetch(monkeypatch):
     orig = Repo.punches
     monkeypatch.setattr(Repo, "punches", lambda self, s, e: seen.append((s, e)) or orig(self, s, e))
     part = A.month_all(r, "2026-11", today=today, d_from=a, d_to=b)
-    assert seen == [("2026-11-09 00:00:00", "2026-11-13 12:00:00")]   # المدى فقط + 12 ساعة للوردية الليلية
+    assert seen == [("2026-11-08 22:00:00", "2026-11-13 12:00:00")]   # المدى + 12 ساعة لليلة آخر يوم، و101.1: من 22:00 ليلة أول يوم
     for x in part:
         want = [row for row in full[x["emp"]["id"]]["rows"] if a.isoformat() <= row["date"] <= b.isoformat()]
         assert x["rows"] == want
