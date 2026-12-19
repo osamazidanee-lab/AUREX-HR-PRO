@@ -644,20 +644,141 @@ class Server:
 
 # ---------------------------------------------------------------- فتح البورت على الراوتر
 def router_open(repo, ops=None):
-    """يفتح البورت الخارجي (443) على الراوتر ويوجّهه لخادم الآيفون (UPnP) ← رسالة."""
-    from . import extaccess, netsys
+    """يفتح البورت الخارجي على الراوتر ويوجّهه لخادم الآيفون ← (نجح، رسالة).
+    101.0.1: إذا كان المايكروتك مربوطاً بالبرنامج تُطبَّق القواعد عليه (بدل UPnP)، وعند تغيير البورت يُحذف التحويل القديم."""
+    from . import extaccess, netsys, netlink
     ops = ops or {}
     ext = int(float(setting(repo, "iphone_ext_port") or 443)); internal = int(float(setting(repo, "iphone_port") or 8790))
     lan = (netsys.lan_ips() or [""])[0]
+    if netlink.mt_on(repo):
+        try:
+            res = (ops.get("mt_apply") or netlink.mt_apply)(repo)
+            bad = [x for x in res if not x[1]]
+            if bad:
+                return False, "المايكروتك: تعذّر تطبيق %d قاعدة: %s" % (len(bad), bad[0][2][:100])
+            return True, "المايكروتك: تحويل البورت %d ← %s:%d مع قواعد الحماية" % (ext, repo.setting("mt_server", "") or lan, internal)
+        except ValueError as e:
+            return False, "تعذّر الدخول على المايكروتك: %s" % str(e)[:120]
+    try:
+        old = json.loads(repo.setting("iphone_upnp", "") or "{}")
+    except ValueError:
+        old = {}
     desc = (ops.get("discover") or extaccess.discover)()
     if not desc:
         return False, "الراوتر لا يدعم الفتح التلقائي (UPnP). افتح من الراوتر: البورت %d (TCP) ← %s البورت %d" % (ext, lan, internal)
     url, st = (ops.get("control_url") or extaccess.control_url)(desc)
     if not url:
         return False, "الراوتر لا يعرض خدمة فتح البورتات. افتح يدوياً: البورت %d ← %s:%d" % (ext, lan, internal)
+    if old.get("port") and int(old["port"]) != ext and old.get("url"):
+        try:
+            (ops.get("delete") or extaccess.delete_mapping)(old["url"], old.get("st", st), int(old["port"]))
+        except Exception:
+            pass                                                   # يسقط وحده بعد انتهاء مدته (ساعتان)
     (ops.get("add") or extaccess.add_mapping)(url, st, ext, lan, internal)
     repo.set_setting("iphone_upnp", json.dumps({"url": url, "st": st, "port": ext, "lan": lan}))
     return True, "تم فتح البورت %d على الراوتر ← %s:%d" % (ext, lan, internal)
+
+
+def win_open(repo, runner=None):
+    """101.0.1: يفتح بورت خادم الآيفون على جدار حماية ويندوز (مع باقي قواعد البرنامج) ← (نجح، رسالة)."""
+    from . import netsys, netlink, shield as SH
+    if not (netsys.is_windows() or runner):
+        return None, "ليس ويندوز"
+    port = int(float(setting(repo, "iphone_port") or 8790))
+    res = SH.win_apply(repo, netlink.int_port(repo), runner=runner)
+    row = next((x for x in res if x[0] == "خادم تطبيق الآيفون"), None)
+    if row and row[1]:
+        return True, "جدار حماية ويندوز: البورت %d مفتوح" % port
+    msg = (row[2] if row else "") or "تعذّر فتح البورت"
+    return False, "جدار حماية ويندوز: %s. أو نفّذ في PowerShell كمسؤول: netsh advfirewall firewall add rule name=\"AUREX iPhone\" dir=in action=allow protocol=TCP localport=%d" % (msg, port)
+
+
+def diagnose(repo, server_running=False, ops=None):
+    """101.0.1: فحص الاتصال خطوة بخطوة ← [(الحالة ok/warn/bad/info، العنوان، التفصيل)]."""
+    import socket
+    from . import extaccess, netsys, netlink, shield as SH
+    ops = ops or {}
+    rows = []
+    add = lambda st, t, d="": rows.append((st, t, d))
+    on = setting(repo, "iphone_enabled") == "1"
+    ext = int(float(setting(repo, "iphone_ext_port") or 443)); internal = int(float(setting(repo, "iphone_port") or 8790))
+    add("ok" if on else "bad", "تطبيق الآيفون مفعّل", "" if on else "اضغط «حفظ وتشغيل»")
+    listening = server_running
+    if not listening:
+        try:
+            (ops.get("connect") or (lambda h, p: socket.create_connection((h, p), timeout=2).close()))("127.0.0.1", internal)
+            listening = True
+        except Exception:
+            listening = False
+    add("ok" if listening else "bad", "الخادم يستقبل على البورت %d" % internal,
+        "" if listening else "البورت %d قد يكون مستعملاً من برنامج آخر: غيّر «بورت البرنامج» ثم «حفظ وتشغيل»" % internal)
+    runner = ops.get("runner")
+    if netsys.is_windows() or runner:
+        try:
+            st = SH.win_status(netlink.int_port(repo), runner=runner, iphone_port=internal)
+            row = next((x for x in st if x[0] == "خادم تطبيق الآيفون"), None)
+            okw = bool(row and row[2] == "مفتوح")
+            add("ok" if okw else "bad", "جدار حماية ويندوز يسمح بالبورت %d" % internal, "" if okw else "اضغط «حفظ وتشغيل» والبرنامج يعمل كمسؤول")
+        except Exception as e:
+            add("warn", "جدار حماية ويندوز", str(e)[:100])
+    d = domain(repo)
+    pub = (ops.get("public_ip") or extaccess.public_ip)()
+    add("ok" if pub else "bad", "عنوان الإنترنت للشركة", pub or "تعذّر معرفته: تحقق من الإنترنت")
+    if d:
+        try:
+            resolved = (ops.get("resolve") or socket.gethostbyname)(d)
+        except Exception:
+            resolved = ""
+        if not resolved:
+            add("bad", "الاسم %s" % d, "لا يشير لأي عنوان: تأكد من الاسم والرمز في DuckDNS")
+        elif pub and resolved != pub:
+            add("bad", "الاسم %s" % d, "يشير إلى %s وعنوان الشركة %s: اضغط «حفظ وتشغيل» لتحديثه" % (resolved, pub))
+        else:
+            add("ok", "الاسم %s" % d, "يشير إلى %s" % resolved)
+    else:
+        add("bad", "الاسم الثابت", "اكتب الاسم الثابت من DuckDNS")
+    wan = ""
+    if netlink.mt_on(repo):
+        try:
+            mt = netlink._mt(repo, ops.get("mt_factory"))
+            okm = netlink.mt_iphone_ok(repo, mt)
+            add("ok" if okm else "bad", "تحويل البورت %d على المايكروتك" % ext, "" if okm else "اضغط «حفظ وتشغيل» فيُضاف التحويل")
+            try:
+                addrs = mt._req("GET", "ip/address") or []
+                wan = next((str(a.get("address", "")).split("/")[0] for a in addrs if extaccess.classify_ip(str(a.get("address", "")).split("/")[0]) != "private"), "")
+            except Exception:
+                wan = ""
+        except ValueError as e:
+            add("bad", "الدخول على المايكروتك", str(e)[:120])
+    else:
+        try:
+            u = json.loads(repo.setting("iphone_upnp", "") or "{}")
+        except ValueError:
+            u = {}
+        if u.get("port") and int(u["port"]) == ext:
+            add("ok", "تحويل البورت %d على الراوتر" % ext, "فُتح تلقائياً (UPnP)")
+            try:
+                wan = (ops.get("router_ip") or extaccess.router_external_ip)(u["url"], u["st"])
+            except Exception:
+                wan = ""
+        else:
+            add("warn", "تحويل البورت %d على الراوتر" % ext, "لم يُفتح تلقائياً: تأكد أنه محوّل يدوياً إلى %s:%d" % ((netsys.lan_ips() or ["عنوان السيرفر"])[0], internal))
+    kind = extaccess.classify_ip(wan) if wan else ""
+    if kind == "cgnat" or (kind == "private" and wan):
+        add("bad", "عنوان الراوتر من الإنترنت %s" % wan,
+            "ليس عنواناً حقيقياً (إنترنت مشترك أو راوتر قبل الراوتر): لا يصل أي اتصال من الخارج. اطلب من مزوّد الإنترنت عنوان IP حقيقياً أو حوّل البورت على الراوتر الأول")
+    elif wan and pub and wan != pub:
+        add("warn", "عنوان الراوتر %s يختلف عن عنوان الإنترنت %s" % (wan, pub), "قد يكون هناك راوتر آخر قبل هذا الراوتر")
+    ci = cert_info(repo)
+    add("ok" if ci["trusted"] else "bad", "شهادة الأمان", ("موثوقة حتى %s" % ci["expires"]) if ci["trusted"] else "لم تصدر بعد: اضغط «حفظ وتشغيل»")
+    if d:
+        try:
+            okr, ms = (ops.get("reach") or extaccess.test_reach)("%s:%d" % (d, ext))
+        except Exception:
+            okr, ms = False, None
+        add("ok" if okr else "warn", "الوصول إلى %s:%d" % (d, ext),
+            ("وصل خلال %s ms" % ms) if okr else "لم يصل من داخل الشبكة. جرّب الرابط من آيفون على بيانات الجوال: بعض الراوترات لا تسمح بالوصول للعنوان الخارجي من الداخل")
+    return rows
 
 
 def router_renew(repo):

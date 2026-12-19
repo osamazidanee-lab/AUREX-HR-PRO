@@ -53,8 +53,10 @@ class IPhonePage(Page):
         sv.addWidget(self.bio); sv.addWidget(self.push)
         bb = QHBoxLayout()
         self.b_go = icon_btn("حفظ وتشغيل", self.save_run, "check", "", "", perm="automation", primary=True); bb.addWidget(self.b_go)
-        self.b_stop = icon_btn("إيقاف", self.stop, "ban", "", "", perm="automation"); bb.addWidget(self.b_stop); bb.addStretch(); sv.addLayout(bb)
-        self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(130)
+        self.b_stop = icon_btn("إيقاف", self.stop, "ban", "", "", perm="automation"); bb.addWidget(self.b_stop)
+        self.b_diag = icon_btn("فحص الاتصال", self.diagnose, "refresh", "", "", perm="automation"); bb.addWidget(self.b_diag)
+        bb.addStretch(); sv.addLayout(bb)
+        self.log = QPlainTextEdit(); self.log.setReadOnly(True); self.log.setMaximumHeight(190)
         self.log.setPlaceholderText(T("خطوات التشغيل تظهر هنا: تحديث الاسم الثابت، فتح البورت على الراوتر، وإصدار شهادة الأمان."))
         sv.addWidget(self.log)
         left.addWidget(sf)
@@ -75,7 +77,7 @@ class IPhonePage(Page):
         self.qr.setStyleSheet("background:#fff;border:2px solid #CBD5E1;border-radius:18px;color:#94A3B8;font-size:13px")
         self.qr.setText(T("الرمز يظهر هنا")); av.addWidget(self.qr, 0, Qt.AlignCenter)
         self.exp_l = QLabel(""); self.exp_l.setAlignment(Qt.AlignCenter); self.exp_l.setStyleSheet("font-weight:800;color:#B45309"); av.addWidget(self.exp_l)
-        steps = QLabel(T("1. افتح الكاميرا على الآيفون وامسح الرمز، فيفتح Safari.\n2. اكتب كلمة سر الحساب مرة واحدة.\n"
+        steps = QLabel(T("1. افتح الكاميرا على الآيفون وامسح الرمز، فيفتح Safari.\n2. اكتب كلمة مرور الحساب مرة واحدة.\n"
                          "3. فعّل الدخول بالوجه أو البصمة.\n4. من زر المشاركة اختر «إضافة إلى الشاشة الرئيسية».\n5. افتح التطبيق من أيقونته وفعّل الإشعارات من «المزيد»."))
         steps.setWordWrap(True); steps.setStyleSheet("font-size:13px;line-height:150%;color:#14223F"); av.addWidget(steps)
         right.addWidget(af)
@@ -168,16 +170,22 @@ class IPhonePage(Page):
                 out.append(T("الاسم الثابت: %s") % str(e)[:120])
             try:
                 ok, m = iphone.router_open(r)
-                out.append(("✓ " if ok else "• ") + T(m))
+                out.append(T(m))
             except Exception as e:
-                out.append(T("• فتح البورت: %s") % str(e)[:120])
+                out.append(T("فتح البورت: %s") % str(e)[:120])
+            try:
+                ok, m = iphone.win_open(r)
+                if ok is not None:
+                    out.append(T(m))
+            except Exception as e:
+                out.append(T("جدار حماية ويندوز: %s") % str(e)[:120])
             ci = iphone.cert_info(r)
             if ci["trusted"] and (ci["days"] or 0) >= 30:
                 out.append(T("شهادة الأمان موثوقة حتى %s") % ci["expires"])
             else:
                 try:
                     exp = iphone.obtain_cert(r, log=lambda s: None)
-                    out.append(T("صدرت شهادة الأمان، صالحة حتى %s") % (exp.strftime("%Y-%m-%d") if exp else "—"))
+                    out.append(T("صدرت شهادة الأمان، صالحة حتى %s") % exp.strftime("%Y-%m-%d") if exp else T("صدرت شهادة الأمان"))
                 except Exception as e:
                     out.append(T("شهادة الأمان: %s") % str(e)[:160])
             return out
@@ -189,9 +197,30 @@ class IPhonePage(Page):
             if err:
                 self._say(T("خطأ: %s") % str(err)[:160])
             e = self.win.apply_iphone() if self.win else ""
-            self._say(("✗ " + e) if e else T("الخادم يعمل على %s") % iphone.link(r))
+            self._say(e if e else T("الخادم يعمل على %s") % iphone.link(r))
             self.refresh()
         run_bg(self, job, done)
+
+    def diagnose(self):
+        """101.0.1: يفحص كل خطوة بين الآيفون والسيرفر ويكتب أين المشكلة."""
+        if self._busy:
+            return
+        self._busy = True; self.b_diag.setEnabled(False); self.log.clear(); self._say(T("جارٍ فحص الاتصال…"))
+        r, running = self.repo, bool(self._srv())
+        word = {"ok": "سليم", "warn": "انتبه", "bad": "مشكلة", "info": "معلومة"}
+
+        def done(rows, err):
+            self._busy = False; self.b_diag.setEnabled(True); self.log.clear()
+            if err:
+                self._say(T("تعذّر الفحص: %s") % str(err)[:160]); return
+            for st, title, detail in rows or []:
+                self._say("[%s] %s%s" % (T(word.get(st, st)), T(title), (": " + T(detail)) if detail else ""))
+            bad = [x for x in rows or [] if x[0] == "bad"]
+            self._say("")
+            self._say(T("النتيجة: لا توجد مشكلة من جهة السيرفر. جرّب الرابط من آيفون على بيانات الجوال.") if not bad
+                      else T("النتيجة: %d مشكلة، أصلحها بالترتيب من الأعلى.") % len(bad))
+            self.log.verticalScrollBar().setValue(0)                  # النتيجة تُقرأ من أول خطوة
+        run_bg(self, lambda: iphone.diagnose(r, running), done)
 
     def stop(self):
         if not ask(self, "إيقاف تطبيق الآيفون؟ الأجهزة المربوطة لن تتمكن من الدخول حتى تشغّله من جديد."):

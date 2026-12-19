@@ -443,7 +443,7 @@ class ShieldPage(_Base):
 
     def win_check(self):
         r = self.repo
-        run_bg(self, lambda: SH.win_status(int(r.num_setting("mobile_port", 8787))),
+        run_bg(self, lambda: SH.win_status(int(r.num_setting("mobile_port", 8787)), iphone_port=(SH.iphone_ports(r) or (None,))[0]),
                lambda res, err: put_rows(self.win_t, [("✓" if "مفتوح" == st else ("✗" if "مغلق" in st else "○"), T(ar), port, T(st), T(why)) for ar, port, st, why in (res or [])]) if not err else None)
 
     def win_remove(self):
@@ -1344,7 +1344,7 @@ class MgrLinkPage(_Base):
         self._save_mt(); r = self.repo
         from .. import mobile
         lan = mobile.lan_ip()
-        txt = SH.mt_script(netlink._lan_net(r, lan), r.setting("mt_server", "") or lan, self.p_int.value(), self.p_ext.value(), None, True)
+        txt = SH.mt_script(netlink._lan_net(r, lan), r.setting("mt_server", "") or lan, self.p_int.value(), self.p_ext.value(), None, True, SH.iphone_ports(r))
         QGuiApplication.clipboard().setText(txt)
         d = QDialog(self); d.setWindowTitle(T("أوامر المايكروتك")); d.resize(820, 560); vv = QVBoxLayout(d)
         vv.addWidget(QLabel(T("نُسخت للحافظة ✓، الصقها في Winbox ← New Terminal:")))

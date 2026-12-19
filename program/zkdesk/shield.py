@@ -295,9 +295,25 @@ def _netsh_del(name, runner=None):
     return _run(["netsh", "advfirewall", "firewall", "delete", "rule", "name=" + name], runner)
 
 
-def win_rules(mobile_port):
+def iphone_ports(repo):
+    """101.0.1: بورتا تطبيق الآيفون (الداخلي، الخارجي) إذا كان مفعّلاً، وإلا None.
+    كانت قواعد ويندوز والمايكروتك تسمح ببورت الجوال وحده، فتمنع اتصالات الآيفون."""
+    try:
+        if repo is None or repo.setting("iphone_enabled", "0") != "1":
+            return None
+        return int(float(repo.setting("iphone_port", "8790") or 8790)), int(float(repo.setting("iphone_ext_port", "443") or 443))
+    except (TypeError, ValueError):
+        return None
+
+
+IPHONE_RULE = "%s iPhone" % RULE_PREFIX
+
+
+def win_rules(mobile_port, iphone_port=None):
     """القواعد التي يطبّقها البرنامج: (الاسم، الإجراء، البورت، النطاق، الوصف، السبب)."""
     out = [("%s Mobile" % RULE_PREFIX, "allow", str(mobile_port), "", "خادم الجوال AUREX", "مفتوح لتطبيق الجوال فقط: كل طلب مشفّر وموقّع")]
+    if iphone_port:
+        out.append((IPHONE_RULE, "allow", str(iphone_port), "", "خادم تطبيق الآيفون", "مفتوح لتطبيق المدير على الآيفون: اتصال مشفّر ودخول بالوجه أو البصمة"))
     for key, ar, ports, why in DANGEROUS:
         out.append(("%s Close %s" % (RULE_PREFIX, key), "block", ports, "internet", ar, why))
     return out
@@ -306,7 +322,10 @@ def win_rules(mobile_port):
 def win_apply(repo, mobile_port, runner=None, shield=None, by="المدير"):
     """يفتح بورت الجوال ويغلق البورتات الخطِرة من الإنترنت ويطبّق قائمة الحظر. يرجع [(اسم, نجح, رسالة)]."""
     pub = public_ranges(); res = []
-    for name, act, port, scope, ar, why in win_rules(mobile_port):
+    ip = iphone_ports(repo)
+    if not ip:
+        _netsh_del(IPHONE_RULE, runner)                       # الآيفون متوقف: لا يبقى بورته مفتوحاً
+    for name, act, port, scope, ar, why in win_rules(mobile_port, ip[0] if ip else None):
         _netsh_del(name, runner)
         rc, out = _netsh_add(name, "in", act, "TCP", port, pub if scope == "internet" else "", runner)
         if act == "block":                                   # نفس البورتات على UDP (مثل SQL Browser 1434)
@@ -330,7 +349,7 @@ def win_close_mobile(repo, runner=None, shield=None, by="المدير", reason="
 
 
 def win_remove(repo, runner=None, shield=None, by="المدير"):
-    names = ["%s Mobile" % RULE_PREFIX, "%s Block-List" % RULE_PREFIX] + ["%s Close %s" % (RULE_PREFIX, k) for k, *_ in DANGEROUS] + ["%s Close %s UDP" % (RULE_PREFIX, k) for k, *_ in DANGEROUS]
+    names = ["%s Mobile" % RULE_PREFIX, IPHONE_RULE, "%s Block-List" % RULE_PREFIX] + ["%s Close %s" % (RULE_PREFIX, k) for k, *_ in DANGEROUS] + ["%s Close %s UDP" % (RULE_PREFIX, k) for k, *_ in DANGEROUS]
     for n in names:
         _netsh_del(n, runner)
     if shield:
@@ -350,10 +369,10 @@ def win_sync_blocklist(shield, runner=None):
     return rc == 0, ("%d عنوان" % len(ips)) if rc == 0 else _short(out)
 
 
-def win_status(mobile_port, runner=None):
+def win_status(mobile_port, runner=None, iphone_port=None):
     """[(الوصف، البورت، الحالة، السبب)] — الحالة: مفتوح/مغلق/غير مطبّق."""
     out = []
-    for name, act, port, scope, ar, why in win_rules(mobile_port):
+    for name, act, port, scope, ar, why in win_rules(mobile_port, iphone_port):
         rc, txt = _run(["netsh", "advfirewall", "firewall", "show", "rule", "name=" + name], runner)
         applied = rc == 0 and name.lower() in (txt or "").lower()
         st = ("مفتوح" if act == "allow" else "مغلق من الإنترنت") if applied else "غير مطبّق"
@@ -372,8 +391,9 @@ def _short(s):
 MT_LIST = "aurex_black"
 
 
-def mt_rules(lan_net, server, int_port, ext_port, opts=None):
-    """نموذج واحد للقواعد: يُستخدم للتطبيق عبر REST ولتوليد الأوامر اليدوية. كل قاعدة: (المسار, الحقول, الشرح)."""
+def mt_rules(lan_net, server, int_port, ext_port, opts=None, iphone=None):
+    """نموذج واحد للقواعد: يُستخدم للتطبيق عبر REST ولتوليد الأوامر اليدوية. كل قاعدة: (المسار, الحقول, الشرح).
+    iphone = (البورت الداخلي، الخارجي) لتطبيق الآيفون إن كان مفعّلاً (101.0.1)."""
     o = {"nat": True, "black": True, "trap": True, "scan": True, "limit": True, **(opts or {})}
     out = []
     if o["nat"]:
@@ -381,6 +401,11 @@ def mt_rules(lan_net, server, int_port, ext_port, opts=None):
                                         "to-addresses": server, "to-ports": str(int_port), "comment": "AUREX-NAT"}, "تحويل البورت الخارجي إلى السيرفر"))
         out.append(("ip/firewall/nat", {"chain": "srcnat", "src-address": lan_net, "dst-address": server, "protocol": "tcp", "dst-port": str(int_port),
                                         "action": "masquerade", "comment": "AUREX-hairpin"}, "يعمل العنوان الخارجي من داخل الشركة أيضاً"))
+        if iphone:
+            out.append(("ip/firewall/nat", {"chain": "dstnat", "dst-address-type": "local", "protocol": "tcp", "dst-port": str(iphone[1]), "action": "dst-nat",
+                                            "to-addresses": server, "to-ports": str(iphone[0]), "comment": "AUREX-NAT-iPhone"}, "تحويل بورت الآيفون الخارجي إلى السيرفر"))
+            out.append(("ip/firewall/nat", {"chain": "srcnat", "src-address": lan_net, "dst-address": server, "protocol": "tcp", "dst-port": str(iphone[0]),
+                                            "action": "masquerade", "comment": "AUREX-hairpin-iPhone"}, "الآيفون يعمل بالرابط من داخل الشركة أيضاً"))
     if o["black"]:
         out.append(("ip/firewall/raw", {"chain": "prerouting", "src-address-list": MT_LIST, "action": "drop", "comment": "AUREX: blacklist"}, "قطع المحظورين من أول نقطة"))
     if o["trap"]:
@@ -400,6 +425,9 @@ def mt_rules(lan_net, server, int_port, ext_port, opts=None):
                                            "dst-limit": "30/1m,15,src-address/1m", "action": "accept", "comment": "AUREX: normal rate"}, "السماح بالمعدل الطبيعي"))
         out.append(("ip/firewall/filter", {**base, "protocol": "tcp", "dst-port": str(int_port), "connection-state": "new", "connection-nat-state": "dstnat",
                                            "action": "add-src-to-address-list", "address-list": MT_LIST, "address-list-timeout": "1d", "comment": "AUREX: flood"}, "إغراق = حظر يوم"))
+        if iphone:
+            out.append(("ip/firewall/filter", {**base, "protocol": "tcp", "dst-port": str(iphone[0]), "connection-state": "new", "connection-nat-state": "dstnat",
+                                               "dst-limit": "60/1m,30,src-address/1m", "action": "accept", "comment": "AUREX: iPhone"}, "السماح لتطبيق الآيفون بالمعدل الطبيعي"))
         out.append(("ip/firewall/filter", {**base, "connection-state": "new", "action": "drop", "comment": "AUREX: nothing else to server"}, "لا شيء آخر يصل للسيرفر"))
     return out
 
@@ -409,12 +437,14 @@ HARDEN = ["/ip service disable telnet,ftp,www,api", "/ip service set winbox addr
           "/ip neighbor discovery-settings set discover-interface-list=LAN", "/ip proxy set enabled=no", "/ip socks set enabled=no"]
 
 
-def mt_script(lan_net, server, int_port, ext_port, opts=None, harden=True):
+def mt_script(lan_net, server, int_port, ext_port, opts=None, harden=True, iphone=None):
     """أوامر جاهزة للّصق في Winbox ← New Terminal (لمن لا يريد الربط التلقائي)."""
     lines = ["# AUREX HR PRO: قواعد حماية المايكروتك (%s)" % _now_s(), "# السيرفر %s:%s ← البورت الخارجي %s" % (server, int_port, ext_port),
              '/ip firewall nat remove [find comment~"AUREX"]', '/ip firewall filter remove [find comment~"AUREX"]', '/ip firewall raw remove [find comment~"AUREX"]']
     cur = ""
-    for path, f, why in mt_rules(lan_net, server, int_port, ext_port, opts):
+    if iphone:
+        lines.insert(2, "# الآيفون: %s ← السيرفر %s:%s" % (iphone[1], server, iphone[0]))
+    for path, f, why in mt_rules(lan_net, server, int_port, ext_port, opts, iphone):
         p = "/" + path.replace("/", " ")
         if p != cur:
             lines.append(p); cur = p
@@ -639,10 +669,10 @@ class MikroTik:
                     self._req("DELETE", "%s/%s" % (path, x[".id"])); n += 1
         return n
 
-    def apply(self, lan_net, server, int_port, ext_port, opts=None):
+    def apply(self, lan_net, server, int_port, ext_port, opts=None, iphone=None):
         """يحذف قواعد AUREX القديمة ثم يضيف الجديدة. يرجع [(الشرح، نجح، رسالة)]."""
         self.remove_rules(); res = []
-        for path, f, why in mt_rules(lan_net, server, int_port, ext_port, opts):
+        for path, f, why in mt_rules(lan_net, server, int_port, ext_port, opts, iphone):
             f = dict(f)
             if f.pop("place-before", None) is not None:
                 first = (self._req("GET", path) or [])
