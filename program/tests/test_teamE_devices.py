@@ -31,3 +31,19 @@ def test_clock_sync_real_dahua_was_failing_before():
     import pytest
     with pytest.raises(RuntimeError):
         zkdevice.set_time({"brand": "dahua", "ip": "10.0.0.2", "port": 80})
+
+
+def test_zk_door_offline_uses_quick_precheck(monkeypatch):
+    """جهاز ZKTeco مطفأ: الحالة/الفتح يرجعان «غير متصل» بعد فحص سريع بمهلة الأبواب، بلا اتصال كامل بمهلة 30 ثانية."""
+    seen = []
+    monkeypatch.setattr(zkdevice, "reachable", lambda dev, timeout=3: seen.append(timeout) or False)
+
+    def no_full_connect(dev):
+        raise AssertionError("full 30s connect attempted")
+    monkeypatch.setattr(zkdevice, "_factory", no_full_connect)
+    dev = {"brand": "zkteco", "ip": "10.0.0.9", "port": 4370, "punch_mode": "door"}
+    st = doors.status(dev)
+    assert st["online"] is False and st["state"] == "offline"
+    res = doors.open_door(dev)
+    assert res["ok"] is False and res["msg"] == doors.MSG_OFFLINE
+    assert seen and all(t == doors.TIMEOUT for t in seen)
