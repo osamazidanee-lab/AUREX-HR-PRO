@@ -65,3 +65,67 @@ def test_close_page_totals_include_late_deduction():
     assert any(x["pay"]["late_ded"] > 0 for x in res)
     _, tot = month_checks(r, "2026-11", res)
     assert tot["earn"] - tot["ded"] == pytest.approx(tot["net"], abs=0.011)
+
+
+def _nov_salary(r):
+    eid = r.add_employee(code="9", name_ar="S", salary_type="monthly", base_salary=1000)
+    e = r._employee_any(eid)
+    # salary edited from the employee file during November 2026 (1000 -> 1500), then November closed
+    r.db.insert("salary_changes", {"emp_id": eid, "day": "2026-11-01", "old_val": r.f.enc("sal_old", 1000.0), "new_val": r.f.enc("sal_new", 1500.0),
+                                   "kind": "edit", "reason": "", "applied": 1, "created": "2026-11-05 10:00", "by_user": "admin"})
+    r.update_employee(eid, base_salary=1500)
+    r.log_emp_edit(e, {"base_salary": 1500}, "admin")
+    r.payroll_set_state("2026-11", "closed", "admin")
+    return eid
+
+
+def _nov_base(r, eid):
+    a, b = date(2026, 11, 1), date(2026, 11, 30)
+    return r.salary_at(r._employee_any(eid), a, b)
+
+
+def test_undo_salary_edit_keeps_closed_month():
+    from zkdesk import changelog
+    r = _repo(); eid = _nov_salary(r)
+    assert _nov_base(r, eid) == 1500
+    cid = next(c["id"] for c in r.change_log(eid) if (c.get("field") or "") and "1500" in str(c.get("new_val")))
+    changelog.undo(r, cid, "admin")
+    assert float(r._employee_any(eid)["base_salary"]) == 1000
+    assert _nov_base(r, eid) == 1500                # closed month keeps the salary it was paid with
+
+
+def test_undo_salary_edit_refused_when_current_month_closed():
+    from zkdesk import changelog
+    r = _repo(); eid = _nov_salary(r)
+    cur = date.today().strftime("%Y-%m")
+    r.payroll_set_state(cur, "closed", "admin")
+    cid = next(c["id"] for c in r.change_log(eid) if "1500" in str(c.get("new_val")))
+    with pytest.raises(ValueError):
+        changelog.undo(r, cid, "admin")
+    assert float(r._employee_any(eid)["base_salary"]) == 1500
+
+
+def test_excel_import_salary_change_keeps_closed_month(tmp_path, monkeypatch):
+    """Changing the salary by Excel import is recorded in salary history, so a closed month keeps its salary."""
+    from PySide6.QtWidgets import QApplication
+    from zkdesk import export
+    from zkdesk.gui import emppage, pages
+    qa = QApplication.instance() or QApplication([])
+    r = _repo()
+    eid = r.add_employee(code="5", name_ar="X", salary_type="monthly", base_salary=1000)
+    r.payroll_set_state("2026-11", "closed", "admin")
+    p = emppage.EmployeesPage(r, None); p.username = "admin"
+    full = str(tmp_path / "full.xlsx")
+    monkeypatch.setattr(pages.QFileDialog, "getSaveFileName", lambda *a, **k: (full, "Excel (*.xlsx)"))
+    monkeypatch.setattr(pages, "say", lambda *a, **k: None)
+    p.on_export_full(); qa.processEvents()
+    hs, rows = export.from_xlsx(full)
+    ib = next(i for i, h in enumerate(hs) if "الراتب الأساسي" in str(h))
+    rows = [list(x) for x in rows]; rows[0][ib] = 1800
+    src = str(tmp_path / "in.xlsx"); export.to_xlsx(src, hs, rows)
+    monkeypatch.setattr(emppage.QFileDialog, "getOpenFileName", lambda *a, **k: (src, "Excel (*.xlsx)"))
+    monkeypatch.setattr(emppage, "say", lambda *a, **k: None, raising=False)
+    monkeypatch.setattr(emppage, "run_bg", lambda o, fn, cb: cb(fn(), None))
+    p.on_import_xlsx(); qa.processEvents()
+    assert float(r._employee_any(eid)["base_salary"]) == 1800
+    assert r.salary_at(r._employee_any(eid), date(2026, 11, 1), date(2026, 11, 30)) == 1000
