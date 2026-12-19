@@ -1977,7 +1977,8 @@ class HolidaysDialog(QDialog):
 
 # ------------------------------------------------------------------ الأجهزة
 BRANDS = (("ZKTeco (بروتوكول مباشر: بصمة/وجه/بطاقة)", "zkteco"),
-          ("Hikvision (عبر ISAPI: بصمة/وجه/بطاقة)", "hikvision"))
+          ("Hikvision (عبر ISAPI: بصمة/وجه/بطاقة)", "hikvision"),
+          ("Dahua (لفتح الأبواب: وجه/بصمة/بطاقة)", "dahua"))
 
 
 class DeviceDialog(QDialog):
@@ -1992,7 +1993,7 @@ class DeviceDialog(QDialog):
         self.brand = QComboBox()
         for label, val in BRANDS:
             self.brand.addItem(label, val)
-        self.brand.setCurrentIndex(1 if (d.get("brand") or "zkteco") == "hikvision" else 0)
+        self.brand.setCurrentIndex({"hikvision": 1, "dahua": 2}.get((d.get("brand") or "zkteco"), 0))
         self.port = QSpinBox(); self.port.setRange(1, 65535); self.port.setValue(int(d.get("port") or 4370))
         self.pw = QSpinBox(); self.pw.setMaximum(999999); self.pw.setValue(int(d.get("password") or 0))
         self.http_user = QLineEdit(d.get("http_user", "")); self.http_user.setLayoutDirection(Qt.LeftToRight)
@@ -2044,7 +2045,7 @@ class DeviceDialog(QDialog):
 
     def _sync_brand(self):
         """يبدّل الحقول الظاهرة حسب نوع الجهاز، ويقترح المنفذ الشائع لكل نوع (دون الكتابة فوق قيمة أدخلها المستخدم يدوياً)."""
-        is_hik = self._cur_brand() == "hikvision"
+        is_hik = self._cur_brand() in ("hikvision", "dahua")
         if self._first_sync:
             self._first_sync = False
         elif int(self.port.value()) in (4370, 80, 443):
@@ -2052,6 +2053,10 @@ class DeviceDialog(QDialog):
         self.pw_lab.setVisible(not is_hik); self.pw.setVisible(not is_hik)
         for w in (self.user_lab, self.http_user, self.pass_lab, self.http_pass):
             w.setVisible(is_hik)
+        dahua = self._cur_brand() == "dahua"
+        if dahua:
+            self.purpose.setCurrentIndex(1)
+        self.purpose.setEnabled(not dahua)
 
     def pull_name(self):
         """يسحب اسم الجهاز كما هو مضبوط عليه نفسه (بدل كتابته يدوياً) ويعبّئ حقل الاسم به."""

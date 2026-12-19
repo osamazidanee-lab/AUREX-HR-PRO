@@ -5714,3 +5714,48 @@ EXTRA.setdefault('السابق', 'Previous')
 EXTRA.setdefault('التالي', 'Next')
 EXTRA.setdefault('إنهاء', 'Finish')
 EXTRA.setdefault('الخطوة %d من %d', 'Step %d of %d')
+
+# 101.0.0: صفحة الأبواب والتحكم بالدخول
+for _a, _e in (
+        ("الأبواب والتحكم بالدخول", "Doors & Access Control"),
+        ("فتح الأبواب عن بُعد وحالتها وسجل الدخول", "Remote door opening, status and entry log"),
+        ("فتح الأبواب والتحكم بها عن بُعد", "Open and control doors remotely"),
+        ("فتح الأبواب وحالتها", "Open doors and view their status"),
+        ("Dahua (لفتح الأبواب: وجه/بصمة/بطاقة)", "Dahua (doors: face/fingerprint/card)"),
+        ("أجهزة Dahua مدعومة حالياً لفتح الأبواب فقط: استخدم صفحة «الأبواب والتحكم بالدخول».", "Dahua devices are currently supported for door control only: use the Doors & Access Control page."),
+        ("أبواب متصلة", "Doors online"),
+        ("أوامر أخرى", "More commands"),
+        ("إعادة الباب للوضع العادي", "Return door to normal"),
+        ("باب", "Door"),
+        ("جارٍ إرسال الأمر إلى الجهاز…", "Sending the command to the device…"),
+        ("دخول اليوم", "Entries today"),
+        ("قفل دائم", "Always locked"),
+        ("لا توجد حركات على الأبواب اليوم بعد.", "No door activity today yet."),
+        ("لا يوجد جهاز تحكم بالأبواب حتى الآن. لإضافة باب: افتح «أجهزة البصمة» ثم أضف الجهاز أو عدّله واختر الغرض «فتح أبواب فقط»، أو اختر الماركة Dahua.",
+         "No door controller yet. To add a door: open Fingerprint Devices, add or edit the device and set its purpose to Doors only, or choose the Dahua brand."),
+        ("محاولات مرفوضة", "Denied attempts"),
+        ("مفتوحة الآن", "Open now"),
+):
+    EXTRA.setdefault(_a, _e)
+for _a, _e in (
+        ("جارٍ فحص حالة الباب…", "Checking door status…"), ("فتح الباب", "Open door"), ("إبقاء مفتوح", "Keep open"),
+        ("قفل", "Lock"), ("إعادة الاتصال", "Reconnect"), ("فحص الاتصال", "Test connection"),
+        ("فتح الأبواب عن بُعد ومتابعة حالتها ومن دخل اليوم، لأجهزة Hikvision وDahua وZKTeco", "Open doors remotely, follow their status and who entered today, for Hikvision, Dahua and ZKTeco devices"),
+        ("طرق فتح الباب", "Ways to open the door"), ("تعمل حسب ما يدعمه كل جهاز", "Depends on what each device supports"),
+        ("سجل الأبواب المباشر", "Live door log"), ("يتحدّث كل 15 ثانية", "Refreshes every 15 seconds"),
+        ("مرفوض", "Denied"), ("فتح عن بُعد", "Remote open"), ("دخول", "Entry"), ("الأبواب", "Doors"),
+        ("جارٍ إعادة الاتصال بالجهاز…", "Reconnecting to the device…"), ("نجح فحص الاتصال.", "Connection test passed."),
+        ("يوجد خلل في الاتصال، راجع تفاصيل الفحص.", "There is a connection problem, see the test details."),
+        ("تسجيل الدخول للجهاز", "Device sign-in"), ("قفل الباب", "Lock door"), ("إبقاء الباب مفتوحاً", "Keep door open"),
+        ("مغلق", "Closed"), ("مفتوح", "Open"), ("مفتوح دائماً", "Always open"), ("يوجد خلل في الباب", "Door fault"),
+        ("غير متصل", "Offline"), ("الحالة غير معروفة", "Status unknown"), ("الوجه", "Face"), ("البصمة", "Fingerprint"),
+        ("كف اليد", "Palm"), ("الكرت", "Card"), ("الرمز السري", "PIN"), ("رمز QR", "QR code"),
+        ("تم فتح الباب.", "Door opened."), ("تم قفل الباب.", "Door locked."), ("الباب الآن مفتوح دائماً.", "The door is now always open."),
+        ("الباب الآن مقفل دائماً.", "The door is now always locked."), ("عاد الباب للوضع العادي.", "The door is back to normal."),
+        ("الباب مغلق.", "The door is closed."), ("الباب مفتوح الآن.", "The door is open now."),
+        ("تعذّر الاتصال بالجهاز. تأكد أنه يعمل ومتصل بالشبكة ثم أعد المحاولة.", "Could not reach the device. Make sure it is on and connected to the network, then try again."),
+        ("ليس لديك صلاحية التحكم بالأبواب. اطلبها من مدير النظام.", "You do not have permission to control doors. Ask the system admin."),
+        ("قراءة حالة الباب", "Read door status"), ("تجربة فتح الباب", "Test opening the door"),
+        ("تم الاتصال وتسجيل الدخول بنجاح.", "Connected and signed in successfully."), ("تم الاتصال بالجهاز.", "Connected to the device."),
+):
+    EXTRA.setdefault(_a, _e)

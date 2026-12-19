@@ -33,7 +33,7 @@ BAN_FAILS, BAN_WINDOW, BAN_SECS = 8, 15 * 60, 30 * 60
 DEV_COOKIE, SES_COOKIE = "axd", "axs"
 # مسارات تطبيق المدير المسموحة من الآيفون (الباقي، مثل تنزيل APK أو تغيير PIN الأندرويد، مش إله معنى هون)
 ALLOWED = ("me", "now", "live", "alerts", "events", "inbox", "employees", "reports/monthly", "analytics", "system", "devices", "devices/pull",
-           "requests", "errands", "announce", "punch", "backup", "ask")
+           "requests", "errands", "announce", "punch", "backup", "ask", "doors", "doors/open")
 
 
 def setting(repo, k):

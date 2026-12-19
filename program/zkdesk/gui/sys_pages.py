@@ -219,7 +219,8 @@ class GuidePage(Page):
 
     def show_topic(self, i):
         if 0 <= i < len(self.topics):
-            d = "ltr" if self.topics is guide.TOPICS_EN else "rtl"
+            from ..i18n import get_lang
+            d = "ltr" if get_lang() == "en" else "rtl"
             self.tb.setHtml("<body dir='%s' style='font-size:11pt;line-height:150%%'>%s</body>" % (d, self.topics[i][1]))
 
 

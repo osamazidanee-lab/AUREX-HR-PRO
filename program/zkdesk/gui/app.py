@@ -574,7 +574,7 @@ SECTIONS = {
     "letters": ("الخطابات", "print", "#2563EB", "#DBEAFE", "employees.salary", "تعريف راتب وخبرة"),
     "schedule": ("جدول الدوام", "cal", "#2563EB", "#DBEAFE", "shifts", "أسبوع كامل"),
     "devices": ("أجهزة البصمة", "device", "#06b6d4", "#2563EB", "devices", "سحب وإرسال"),
-    "doors": ("بوابات الدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب فقط: بلا ارتباط بالدوام"),
+    "doors": ("الأبواب والتحكم بالدخول", "lock", "#55636F", "#1B3D5C", "devices", "فتح الأبواب عن بُعد وحالتها وسجل الدخول"),
     "cameras": ("الكاميرات", "camera", "#C9973A", "#0B1F3A", "cameras.manage", "كاميرات الأقسام: بث مباشر بلا تسجيل (مدير النظام)"),
     "reports": ("الحضور والتقارير", "chart", "#0ea5e9", "#2563EB", "reports", "تأخير وغياب"),
     "attsearch": ("فهرس الحضور", "finger", "#2563EB", "#2563EB", "reports", "بحث باسم الموظف ومتى حضر وانصرف"),
@@ -894,7 +894,7 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self._home_page()); self.index["home"] = 0
         factory = {"liveboard": lambda: livepage.LivePage(repo, lc, self), "employees": lambda: emppage.EmployeesPage(repo, lc), "departments": lambda: pages.departments_page(repo, lc), "shifts": lambda: shiftspage.ShiftsPage(repo, lc),
                    "leaves": lambda: hr.LeavesPage(repo, lc), "loans": lambda: hr.LoansPage(repo, lc), "adjust": lambda: hr.AdjustPage(repo, lc), "devices": lambda: pages.DevicesPage(repo, lc),
-                   "doors": lambda: sys_pages.DoorGatesPage(repo, lc), "cameras": lambda: campage.CamerasPage(repo, lc, self), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
+                   "doors": lambda: __import__("zkdesk.gui.doors_page", fromlist=["x"]).DoorsPage(repo, lc), "cameras": lambda: campage.CamerasPage(repo, lc, self), "reports": lambda: pages.ReportsPage(repo, lc), "attsearch": lambda: attsearch.AttendanceSearchPage(repo, lc),
                    "followup": lambda: hr.FollowUpPage(repo, lc), "payroll": lambda: pages.PayrollPage(repo, lc),
                    "ledger": lambda: paypages.LedgerPage(repo, lc), "raises": lambda: paypages.RaisesPage(repo, lc),
                    "payclose": lambda: paypages.CloseMonthPage(repo, lc), "paycost": lambda: paypages.PayCostPage(repo, lc),

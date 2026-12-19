@@ -746,11 +746,13 @@ class Repo:
     def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance", name_lang="auto"):
         name, ip = name.strip(), ip.strip()
         brand = (brand or "zkteco").strip().lower()
-        if brand not in ("zkteco", "hikvision"):
+        if brand not in ("zkteco", "hikvision", "dahua"):
             brand = "zkteco"
         punch_mode = (punch_mode or "attendance").strip().lower()
         if punch_mode not in ("attendance", "door"):
             punch_mode = "attendance"
+        if brand == "dahua":
+            punch_mode = "door"                      # 101.0.0: أجهزة Dahua لفتح الأبواب فقط
         name_lang = (name_lang or "auto").strip().lower()
         if name_lang not in ("auto", "ar", "en"):
             name_lang = "auto"

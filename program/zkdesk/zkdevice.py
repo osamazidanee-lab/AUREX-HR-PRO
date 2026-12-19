@@ -68,7 +68,16 @@ def _fix_mojibake(nm):
     return nm
 
 
+def _is_dahua(dev):
+    return (dev.get("brand") or "").strip().lower() == "dahua"
+
+
+DAHUA_ONLY_DOORS = "أجهزة Dahua مدعومة حالياً لفتح الأبواب فقط: استخدم صفحة «الأبواب والتحكم بالدخول»."
+
+
 def _conn(dev, factory=None):
+    if _is_dahua(dev) and factory is None:
+        raise RuntimeError(DAHUA_ONLY_DOORS)
     return (factory or _factory)(dev).connect()
 
 
@@ -88,6 +97,9 @@ def test(dev, factory=None):
     if _is_hikvision(dev):
         from . import hikdevice
         return hikdevice.test(dev, factory)
+    if _is_dahua(dev) and factory is None:
+        from . import doors
+        return doors.test(dev)
     steps = []
     t = time.time()
     if factory is None:

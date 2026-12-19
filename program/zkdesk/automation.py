@@ -55,7 +55,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
     """يسحب بصمات كل الأجهزة النشطة (أو الأجهزة only فقط). يرجع [(الجهاز، نجح؟، رسالة)] ويحفظ الحالة، ويرسل تنبيهاً عند الفشل.
     100.39.1: الأجهزة بتنسحب بالتوازي (لحد PULL_WORKERS)، وجهاز ما بيرد بينكشف بفحص سريع، والسحب التلقائي (auto)
     بيأجّل الجهاز اللي فشل كذا مرة ورا بعض بدل ما يحاول فيه كل دورة (السحب اليدوي دايماً بيجرّب)."""
-    devs = [d for d in repo.devices() if d.get("active", 1) and (only is None or d["id"] in only)]
+    devs = [d for d in repo.devices() if d.get("active", 1) and (d.get("brand") or "").lower() != "dahua" and (only is None or d["id"] in only)]
     slot, todo, tnow = {}, [], time.time()
     for i, d in enumerate(devs):
         with _fails_lock:

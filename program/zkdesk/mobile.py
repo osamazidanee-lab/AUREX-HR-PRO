@@ -946,7 +946,8 @@ MGR_PERMS = (("live", "لوحة الدوام المباشرة"), ("employees", "
              ("payroll", "مبالغ الرواتب والسلف"), ("announce", "إرسال التعاميم"), ("limits", "تعديل حد ساعات الموظف"),
              # 100.21.0: كل ما عند المدير على الجوال
              ("server", "حالة السيرفر والشبكة وإشعاراتها"), ("security", "تنبيهات الحماية والاختراق"), ("devices", "أجهزة البصمة وسحب البصمات الآن"),
-             ("punch", "إضافة بصمة يدوية لموظف"), ("backup", "نسخة احتياطية الآن"))
+             ("punch", "إضافة بصمة يدوية لموظف"), ("backup", "نسخة احتياطية الآن"),
+             ("doors", "فتح الأبواب وحالتها"))
 _MGR_KEYS = tuple(k for k, _ in MGR_PERMS)
 
 
@@ -954,7 +955,8 @@ _MGR_KEYS = tuple(k for k, _ in MGR_PERMS)
 # يبدأ بما يقابل صلاحيات ذلك الحساب فقط.
 MGR_FROM_ACCOUNT = {"live": ("reports",), "employees": ("employees",), "requests": ("leaves.approve",), "reports": ("reports",),
                     "payroll": ("payroll", "employees.salary"), "announce": ("automation",), "limits": ("employees.hours",),
-                    "server": ("dbsettings",), "security": ("automation",), "devices": ("devices.ops",), "punch": ("punch.manual",), "backup": ("backup",)}
+                    "server": ("dbsettings",), "security": ("automation",), "devices": ("devices.ops",), "punch": ("punch.manual",), "backup": ("backup",),
+                    "doors": ("doors.control",)}
 # جوال بلا حساب مرتبط (طبقة كلمة سر الحساب مطفأة ولا حساب محدد للكود): عرض الدوام واستقبال الطلبات والبت فيها فقط —
 # بلا مبالغ ولا عمليات نظام. المالك يضيف غيرها صراحةً قبل الموافقة أو بعدها.
 SAFE_MGR_PERMS = ("live", "requests")
@@ -1101,6 +1103,47 @@ def system_data(repo):
     out["external"] = repo.setting("ext_on", "0") == "1"
     out["busy"] = dict(_jobs)
     return out
+
+
+def doors_data(repo, factory=None):
+    """101.0.0: قائمة الأبواب وحالة كل باب لجوال المدير (الآيفون والأندرويد)."""
+    from . import doors
+    from concurrent.futures import ThreadPoolExecutor
+    items = []
+    for d in doors.door_devices(repo):
+        for n in range(1, doors.door_count(repo, d) + 1):
+            items.append((d, n))
+
+    def one(it):
+        d, n = it
+        st = doors.status(d, n, factory=factory)
+        state = st.get("state") or "unknown"
+        name = d.get("name") or d.get("ip") or ""
+        return {"id": int(d["id"]), "door": n, "name": name if n == 1 else "%s (%d)" % (name, n),
+                "brand": {"hikvision": "Hikvision", "dahua": "Dahua"}.get(doors.brand_of(d), "ZKTeco"), "state": state, "online": bool(st.get("online")),
+                "label": doors.STATES.get(state, "غير معروف"), "detail": st.get("detail") or "", "last": ""}
+    if not items:
+        return {"doors": [], "can_open": True}
+    with ThreadPoolExecutor(max_workers=min(8, len(items))) as ex:
+        out = list(ex.map(one, items))
+    return {"doors": out, "can_open": True}
+
+
+def door_action(repo, data, by, factory=None):
+    from . import doors
+    try:
+        did, n = int(data.get("id")), int(data.get("door") or 1)
+    except (TypeError, ValueError):
+        raise ApiError(400, "طلب غير صالح")
+    act = data.get("action") or "open"
+    if act not in doors.MODES:
+        raise ApiError(400, "طلب غير صالح")
+    dev = next((d for d in doors.door_devices(repo) if int(d["id"]) == did), None)
+    if not dev or not (1 <= n <= doors.door_count(repo, dev)):
+        raise ApiError(404, "الباب غير موجود")
+    who = "%s (الجوال)" % by
+    r = doors.open_door(dev, n, repo=repo, user=who, factory=factory) if act == "open" else doors.set_mode(dev, act, n, repo=repo, user=who, factory=factory)
+    return {"ok": bool(r.get("ok")), "msg": r.get("msg") or ""}
 
 
 def devices_data(repo):
@@ -2540,6 +2583,10 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         dev_need(dev, "server"); return J(system_data(repo))
     if method == "GET" and path == API + "/devices":
         dev_need(dev, "devices"); return J(devices_data(repo))
+    if method == "GET" and path == API + "/doors":
+        dev_need(dev, "doors"); return J(doors_data(repo))
+    if method == "POST" and path == API + "/doors/open":
+        dev_need(dev, "doors"); return J(door_action(repo, data, by))
     if method == "POST" and path == API + "/devices/pull":
         dev_need(dev, "devices"); return J(start_pull(repo, by))
     if method == "POST" and path == API + "/punch":
