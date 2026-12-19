@@ -175,7 +175,8 @@ def sync_clocks(repo, factory=None, opener=None, now=None):
     """يضبط ساعة كل الأجهزة النشطة على ساعة هذا الكمبيوتر. يرجع [(الجهاز، نجح؟، رسالة)] ويرسل تنبيهاً بالفاشلة."""
     now = now or datetime.now(); res = []
     for d in repo.devices():
-        if not d.get("active", 1):
+        # أجهزة Dahua مدعومة لفتح الأبواب فقط (zkdevice يرفضها)، فكانت تظهر «لم يرد» وتنبيه تيليجرام كل يوم
+        if not d.get("active", 1) or (d.get("brand") or "").strip().lower() == "dahua":
             continue
         try:
             zkdevice.set_time(d, factory); res.append((d["name"], True, "ضُبطت"))
