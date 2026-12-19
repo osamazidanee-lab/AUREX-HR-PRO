@@ -5950,3 +5950,23 @@ for _a, _e in (
     ("بيانات الحساب", "Account details"),
 ):
     EXTRA.setdefault(_a, _e)
+# 5.1: help center topics for approvals and permissions
+for _a, _e in (
+    ("تعديلات المستخدمين التي تنتظر قرار المدير، وكيف توافق أو ترفض.", "User changes awaiting the manager's decision, and how to approve or reject them."),
+    ("المستخدمون والصلاحيات", "Users and permissions"),
+    ("ما يراه كل مستخدم وما يعدّله مباشرة أو بموافقة المدير.", "What each user sees, and what they change directly or with the manager's approval."),
+    ("عند تعديل يحتاج موافقة المدير (إضافة بصمة أو تعديلها أو حذفها، أو تعديل بيانات موظف أو إيقافه) يكتب المستخدم السبب ويُرسَل التعديل طلباً، ولا يُحفظ قبل الموافقة.",
+     "When a change needs the manager's approval (adding, editing or deleting a punch, or editing or deactivating an employee), the user enters a reason and the change is sent as a request. It is not saved before it is approved."),
+    ("تظهر للمدير بطاقة الطلب في زاوية البرنامج تحت الجرس: «موافقة» يحفظ التعديل، و«رفض» يُبقي القيمة السابقة، و«لاحقاً» يعيد الطلب بعد 10 دقائق أو ساعة أو نهاية الدوام أو صباح الغد.",
+     "The manager sees the request card in the corner under the bell: «Approve» saves the change, «Reject» keeps the previous value, and «Later» brings the request back in 10 minutes, in an hour, at the end of the shift or tomorrow morning."),
+    ("كل الطلبات في «الحضور ‹ طلبات الموافقة»، ويمكن الموافقة على عدة طلبات أو رفضها معاً.", "All requests are in «Attendance › Approval requests», where several can be approved or rejected at once."),
+    ("يرى مقدّم الطلب حالة طلبه: بانتظار موافقة المدير، أو تمت الموافقة، أو الرفض مع سببه.", "The requester sees the status: awaiting manager approval, approved, or rejected with the reason."),
+    ("افتح «النظام ‹ المستخدمون»، واختر المستخدم ثم اضغط «تعديل / صلاحيات».", "Open «System › Users», select the user and press «Edit / permissions»."),
+    ("اختر القائمة من البطاقات في الأعلى، ثم الصفحة: ظاهرة أو مخفية.", "Choose the menu from the cards at the top, then the page: shown or hidden."),
+    ("لكل بيان داخل الصفحة: مشاهدة أو إخفاء، وطريقة التعديل: مباشر أو بموافقة المدير أو ممنوع. ولكل زر: مباشر أو بموافقة المدير أو ممنوع.",
+     "For each item of data on the page: view or hide, and how it is edited: direct, with manager approval, or not allowed. Each button: direct, with manager approval, or not allowed."),
+    ("من «طبيعة العمل» اختر دوراً جاهزاً أو «نسخ من مستخدم»، ومن تبويب «طبيعة العمل والقيود» حدّد المعتمد الأساسي والاحتياطي، ثم «حفظ التغييرات».",
+     "Under «Job role» pick a ready role or «Copy from user». In the «Job role and limits» tab set the main and backup approver, then «Save changes»."),
+    ("دليل الاستخدام فيه شرح جديد لطلبات الموافقة وصفحة الصلاحيات.", "The user guide has new help on approval requests and the permissions page."),
+):
+    EXTRA.setdefault(_a, _e)
