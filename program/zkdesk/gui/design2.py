@@ -20,6 +20,7 @@ from . import fonts
 NAVY, NAVY2, GOLD, GOLD_L, GOLD_D = "#0B1430", "#1B2A5E", "#D4AF37", "#F3D98B", "#B8901F"
 
 ICONS = {
+    "trash": '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>',
  'chart': '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/>',
  'sync': '<path d="M21 12a9 9 0 01-15.5 6.3L3 16"/><path d="M3 12a9 9 0 0115.5-6.3L21 8"/><path d="M21 3v5h-5M3 21v-5h5"/>',
  'phone': '<rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/>',
@@ -105,6 +106,28 @@ def pix(name, size, color, sw=1.8, dpr=2.0):
         QSvgRenderer(QByteArray(svg.encode("utf-8"))).render(p, QRectF(0, 0, n, n)); p.end()
         pm.setDevicePixelRatio(dpr); _PIX[key] = pm
     return pm
+
+
+# 100.56.0: الرموز التعبيرية القديمة ← أيقونات البرنامج الخطية (نفس المعنى، شكل رسمي)
+EMO_ICON = {"🔒": "lock", "🔓": "lock", "🔑": "lock", "❓": "alert", "💾": "db", "🖥": "server", "🖥️": "server", "✨": "star",
+            "🕐": "timer", "⏱": "timer", "⏱️": "timer", "⌛": "timer", "🏠": "home", "🔤": "edit", "🩺": "pulse", "💱": "money",
+            "🐢": "speed", "📦": "db", "📜": "scroll", "🔊": "bell", "🔔": "bell", "🌙": "moon", "🔁": "sync", "🔄": "sync",
+            "🤫": "bell", "✋": "finger", "👆": "finger", "✈️": "phone", "📱": "phone", "📶": "net", "🧱": "shield", "🛡": "shield",
+            "🛡️": "shield", "🌐": "globe", "🔳": "grid", "✅": "check", "🗣": "users", "1️⃣": "check", "⛔": "x", "👤": "users",
+            "⭐": "star", "🏢": "building", "📊": "chart", "📈": "chart", "👥": "users", "💰": "wallet", "💵": "money", "📣": "bell",
+            "✍️": "edit", "🚶": "door", "☕": "timer", "🏖": "leave", "📅": "cal", "🛠": "settings", "✉️": "note", "📴": "phone",
+            "🏷": "flag", "🗄": "db", "👨\u200d💻": "cpu", "☀️": "sun", "☀": "sun", "⚠️": "alert", "⚠": "alert", "📄": "report",
+            "🖨️": "report", "🖼️": "shot", "🔧": "settings", "☁️": "server"}
+
+
+def emo_set(label, emoji, size=22, color="#16244F"):
+    """يحط أيقونة خطية مكان الرمز التعبيري إذا له مقابل، وإلا يكتب النص كما هو."""
+    name = EMO_ICON.get(emoji) or (emoji if emoji in ICONS else None)
+    if name:
+        label.setText(""); label.setPixmap(pix(name, size, color))
+    else:
+        label.setText(emoji)
+    return label
 
 
 def disc(name, size, color, bg, icon_frac=.52, sw=1.8):
@@ -321,7 +344,7 @@ class CircleLoader(QDialog):
         self.spin = LogoSpinner(logo, int(self.height() * .19)); v.addWidget(self.spin, 0, Qt.AlignHCenter)
         a = QLabel("AUREX"); a.setAlignment(Qt.AlignCenter); a.setStyleSheet("color:%s;font-size:30px;font-weight:900;letter-spacing:7px;background:transparent" % (GOLD_L if dk else "#13234A")); v.addWidget(a)
         b = QLabel("H R   P R O"); b.setAlignment(Qt.AlignCenter); b.setStyleSheet("color:%s;font-size:10px;font-weight:800;background:transparent" % ("#C9A227" if dk else "#A8781F")); v.addWidget(b)
-        hi = QLabel((tr("أهلاً، %s") % name) if name else tr("جارِ تحميل بياناتك...")); hi.setAlignment(Qt.AlignCenter)
+        hi = QLabel((tr("أهلاً، %s") % name) if name else tr("جارٍ تحميل بياناتك…")); hi.setAlignment(Qt.AlignCenter)
         hi.setStyleSheet("color:%s;font-size:15px;font-weight:700;background:transparent;margin-top:6px" % ("#E6EAF7" if dk else "#13234A")); v.addWidget(hi)
         self.ring = _Ring(int(self.height() * .17)); v.addWidget(self.ring, 0, Qt.AlignHCenter)
         box = QWidget(); box.setFixedWidth(int(self.width() * .5)); box.setStyleSheet("background:transparent")

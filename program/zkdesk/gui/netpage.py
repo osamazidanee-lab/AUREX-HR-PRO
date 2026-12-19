@@ -74,9 +74,9 @@ class InstallDialog(QDialog):
     def _step(self, i, state):
         for k, l in enumerate(self.step_lbl):
             if k < i or (k == i and state == "ok"):
-                l.setText("✅  %d. %s" % (k + 1, T(self.STEPS[k]))); l.setStyleSheet("font-size:13px;color:#047857;font-weight:800")
+                l.setText("%d. %s" % (k + 1, T(self.STEPS[k]))); l.setStyleSheet("font-size:13px;color:#047857;font-weight:800")
             elif k == i:
-                l.setText("⏳  %d. %s" % (k + 1, T(self.STEPS[k]))); l.setStyleSheet("font-size:13px;color:#1D4ED8;font-weight:900")
+                l.setText("%d. %s" % (k + 1, T(self.STEPS[k]))); l.setStyleSheet("font-size:13px;color:#1D4ED8;font-weight:900")
 
     def _msg(self, text, pct):
         self.status.setText(text)
@@ -129,7 +129,7 @@ class InstallDialog(QDialog):
         if finished:
             self.timer.stop()
             if err:
-                return self._finished(None, "فشل التثبيت: %s" % err)
+                return self._finished(None, "تعذّر التثبيت: %s" % err)
             self._step(2, "run"); self._provision()
 
     def _provision(self):
@@ -217,13 +217,13 @@ class JoinDialog(QDialog):
         for w in (self.pin, self.pw, self.pw2):
             w.setEchoMode(QLineEdit.Password)
         self.server.setPlaceholderText(T("اختياري: مثال 192.168.1.10,1433")); self.server.setLayoutDirection(Qt.LeftToRight)
-        for i, (lbl, w) in enumerate((("الرقم السري للربط", self.pin), ("كلمة سر هذا الجهاز", self.pw), ("تأكيد كلمة السر", self.pw2), ("عنوان السيرفر (يدوي)", self.server))):
+        for i, (lbl, w) in enumerate((("الرقم السري للربط", self.pin), ("كلمة سر هذا الجهاز", self.pw), ("تأكيد كلمة المرور", self.pw2), ("عنوان السيرفر (يدوي)", self.server))):
             lb = QLabel(T(lbl)); g.addWidget(lb, i, 0); g.addWidget(w, i, 1)
             if w in (self.pw, self.pw2) and self.auto_pw:
                 lb.hide(); w.hide()
         v.addLayout(g)
         if self.auto_pw:
-            n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة السر»، كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
+            n = QLabel(T("بعد الربط يفتح البرنامج مباشرة على شاشة «اسم المستخدم وكلمة المرور»، كل موظف يدخل بحسابه الذي أنشأه المدير وحسب صلاحياته."))
             n.setWordWrap(True); n.setStyleSheet("color:#047857;font-weight:700;font-size:11.5px"); v.addWidget(n)
         self.err = QLabel(""); self.err.setWordWrap(True); self.err.setStyleSheet("color:#B91C1C;font-weight:700"); v.addWidget(self.err)
         self.test_btn = QPushButton(T("فحص الاتصال بالسيرفر")); self.test_btn.setMinimumHeight(38)
@@ -250,13 +250,13 @@ class JoinDialog(QDialog):
         svs = self._servers()
         if not svs:
             return self._show(T("اكتب عنوان السيرفر، أو الصق رمز الربط مع الرقم السري، ثم اضغط «فحص الاتصال»."), "#B91C1C")
-        self._show(T("جارِ فحص الاتصال…"), "#1D4ED8"); self.test_btn.setEnabled(False)
+        self._show(T("جارٍ فحص الاتصال…"), "#1D4ED8"); self.test_btn.setEnabled(False)
         self._tb = _Bridge(); self._tb.done.connect(self._tested)
         threading.Thread(target=lambda: self._tb.done.emit(netsys.check_servers(svs), None), daemon=True).start()
 
     def _tested(self, res, _e):
         self.test_btn.setEnabled(True)
-        lines = [("✅ " if ok else "❌ ") + sv + "  —  " + T("متصل" if ok else "لا يرد") for sv, ok in res]
+        lines = [("✓ " if ok else "✗ ") + sv + ": " + T("متصل" if ok else "لا يرد") for sv, ok in res]
         if any(ok for _, ok in res):
             self._show(T("السيرفر متاح: يمكنك الربط الآن.") + "\n" + "\n".join(lines), "#047857")
         else:
@@ -276,7 +276,7 @@ class JoinDialog(QDialog):
             data = netsys.read_join_code(self.code.toPlainText(), self.pin.text())
         except ValueError as e:
             return self.err.setText(str(e))
-        self.err.setText(T("جارِ الاتصال بالسيرفر…")); self.ok.setEnabled(False)
+        self.err.setText(T("جارٍ الاتصال بالسيرفر…")); self.ok.setEnabled(False)
         # 100.17.5: الاتصال بخيط خلفي — النافذة لا «تتجمّد» (لا يستجيب)، وتظهر العناوين أثناء تجربتها
         pw, manual = self.local_pw, netsys.normalize_server(self.server.text()) or None
         if manual:
@@ -286,7 +286,7 @@ class JoinDialog(QDialog):
         def work():
             try:
                 res = netsys.join_network(conn_file, key_file, data, pw, manual,
-                                          progress=lambda sv: self._br.msg.emit(T("جارِ تجربة العنوان") + " " + sv + " …", -1),
+                                          progress=lambda sv: self._br.msg.emit(T("جارٍ تجربة العنوان") + " " + sv + " …", -1),
                                           probe=lambda h, p: netsys.test_tcp(h, p, 3))
                 self._br.done.emit(res, None)
             except (ValueError, ConnectionError) as e:
@@ -310,7 +310,7 @@ class JoinDialog(QDialog):
         data = self._data
         self.db, self.key, sv = res
         self.remember_local()
-        say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s\n\nسجّل الدخول الآن باسم المستخدم وكلمة السر." % (sv, data.get("main", "")))
+        say(self, "تم الربط بالسيرفر %s ✓\nالجهاز الرئيسي: %s\n\nسجّل الدخول الآن باسم المستخدم وكلمة المرور." % (sv, data.get("main", "")))
         self.accept()
 
 
@@ -366,7 +366,7 @@ class NetworkPage(Page):
         for k, p in self.role_cards.items():
             on = k == r; fg, bg = ROLE_COL[k]
             p.setStyleSheet(uikit.PANEL_QSS + ("QFrame#panel{border:2px solid %s;background:%s}" % (fg, bg) if on else ""))
-            p.badge.setText(T("هذا الجهاز ✓") if on else ""); p.badge.setStyleSheet("color:%s;font-weight:900" % fg)
+            p.badge.setText(T("هذا الجهاز") if on else ""); p.badge.setStyleSheet("color:%s;font-weight:900" % fg)
         while self.act_box.count():
             w = self.act_box.takeAt(0).widget()
             if w:
@@ -418,7 +418,7 @@ class NetworkPage(Page):
         fill(self.t, data, ["#047857" if r["online"] else "#94A3B8" for r in rows])
         self.h_on.big.setText(str(sum(1 for r in rows if r["online"])))
         old = sorted({r["version"] for r in rows if r["online"] and r["version"] and r["version"] != self.version})
-        self.note.setText(T("أجهزة تعمل بإصدار مختلف (%s)، حدّثها حتى تعمل كل الأجهزة بنفس النسخة.") % "، ".join(old) if old else T("كل الأجهزة المتصلة على نفس الإصدار ✓"))
+        self.note.setText(T("أجهزة تعمل بإصدار مختلف (%s)، حدّثها حتى تعمل كل الأجهزة بنفس النسخة.") % "، ".join(old) if old else T("كل الأجهزة المتصلة على نفس الإصدار"))
 
     def _upd_line(self):
         from PySide6.QtWidgets import QCheckBox
@@ -583,7 +583,7 @@ class NetworkPage(Page):
 
     def check_port(self):
         ok = any(netsys.test_tcp(a.split(",")[0]) for a in netsys.server_addresses(netsys.conf_port(_paths()[0])) if "," in a)
-        say(self, "المنفذ 1433 مفتوح ويستقبل الاتصال ✓" if ok else "المنفذ 1433 لا يستقبل الاتصال، استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.", not ok)
+        say(self, "المنفذ 1433 مفتوح ويستقبل الاتصال" if ok else "المنفذ 1433 لا يستقبل الاتصال، استعمل «تثبيت/إصلاح SQL Server» أو تحقق من الجدار الناري.", not ok)
 
     def check_conn(self):
         conn_file, _ = _paths(); sv = netsys.read_conf(conn_file).get("server", "")

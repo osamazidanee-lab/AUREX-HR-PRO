@@ -743,7 +743,7 @@ class BoardTabs(QWidget):
     def new_menu(self, anchor):
         m = QMenu(self.win); m.setLayoutDirection(self.win.layoutDirection())
         for key, name, desc, _w, _s in homeboards.PRESETS:
-            a = m.addAction("%s — %s" % (T(name), T(desc))); a.triggered.connect(lambda _=False, k=key, nm=name: self.win.new_board(k, T(nm)))
+            a = m.addAction("%s · %s" % (T(name), T(desc))); a.triggered.connect(lambda _=False, k=key, nm=name: self.win.new_board(k, T(nm)))
         m.exec(anchor.mapToGlobal(QPoint(0, -m.sizeHint().height())))
 
     def menu(self, bid, anchor):

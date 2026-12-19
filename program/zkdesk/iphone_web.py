@@ -222,7 +222,7 @@ JS = r"""
 const $=s=>document.querySelector(s), app=$("#app");
 let CSRF="", ME=null, PERMS=[], TAB="home", TIMER=null, COUNT=0;
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const ICON={home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 3h4l1-3h5"/>',
+const ICON={door:'<path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><path d="M15 12h.01"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 3h4l1-3h5"/>',
 users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.3 1.9 5 4.9"/>',
 chart:'<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',grid:'<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
 bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20a2 2 0 0 0 4 0"/>',lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
@@ -278,7 +278,7 @@ async function start(){
 async function enroll(tok){
   let info;try{info=await api("/api/enroll",{token:tok})}catch(e){history.replaceState(null,"","/");authShell('<h2>رمز الربط غير صالح</h2><p class="muted">'+esc(e.message)+'</p>'+secureLine);return}
   authShell('<h2>ربط هذا الآيفون</h2><p class="muted">بحساب «'+esc(info.name)+'». ادخل كلمة سر حسابك بالبرنامج مرة واحدة، وبعدها الدخول بالوجه أو البصمة.</p>'+
-    '<input class="field" id="u" value="'+esc(info.user)+'" readonly autocomplete="username"><input class="field" id="p" type="password" placeholder="كلمة السر" autocomplete="current-password">'+
+    '<input class="field" id="u" value="'+esc(info.user)+'" readonly autocomplete="username"><input class="field" id="p" type="password" placeholder="كلمة المرور" autocomplete="current-password">'+
     '<button class="btn primary" id="go">ربط ودخول</button>'+secureLine);
   $("#p").focus();
   const go=async()=>{const b=$("#go");busy(b,true,"جارٍ الربط…");
@@ -299,7 +299,7 @@ function passkeySetup(){
     catch(e){busy(b,false,ic("face",22)+" تفعيل الآن");toast(e.name==="NotAllowedError"?"تم الإلغاء، جرّب مرة ثانية":e.message)}};
 }
 function lockScreen(st){
-  authShell('<div class="big-ico">'+ic("face",40)+'</div><h2 class="center">'+esc(st.company||"AUREX HR PRO")+'</h2><p class="muted center">ادخل بالوجه أو البصمة</p><button class="btn primary" id="go">'+ic("face",22)+' دخول</button>'+(st.pw_login?'<button class="btn ghost" id="pw">الدخول بكلمة السر</button>':'')+secureLine);
+  authShell('<div class="big-ico">'+ic("face",40)+'</div><h2 class="center">'+esc(st.company||"AUREX HR PRO")+'</h2><p class="muted center">ادخل بالوجه أو البصمة</p><button class="btn primary" id="go">'+ic("face",22)+' دخول</button>'+(st.pw_login?'<button class="btn ghost" id="pw">الدخول بكلمة المرور</button>':'')+secureLine);
   $("#go").onclick=async()=>{const b=$("#go");busy(b,true,"بانتظار الوجه أو البصمة…");
     try{const o=await api("/api/passkey/login-options",{});
       const a=await navigator.credentials.get({publicKey:{challenge:b64uToBuf(o.challenge),rpId:o.rpId,timeout:o.timeout,userVerification:"required",allowCredentials:o.allowCredentials.map(x=>({type:x.type,id:b64uToBuf(x.id)}))}});
@@ -309,7 +309,7 @@ function lockScreen(st){
   if($("#pw"))$("#pw").onclick=()=>pwScreen(st);
 }
 function pwScreen(st){
-  authShell('<h2>تسجيل الدخول</h2><p class="muted">بحساب مستخدم البرنامج نفسه</p><input class="field" id="u" value="'+esc(st.user||"")+'" autocomplete="username" autocapitalize="none"><input class="field" id="p" type="password" placeholder="كلمة السر" autocomplete="current-password"><button class="btn primary" id="go">دخول</button>'+secureLine);
+  authShell('<h2>تسجيل الدخول</h2><p class="muted">بحساب مستخدم البرنامج نفسه</p><input class="field" id="u" value="'+esc(st.user||"")+'" autocomplete="username" autocapitalize="none"><input class="field" id="p" type="password" placeholder="كلمة المرور" autocomplete="current-password"><button class="btn primary" id="go">دخول</button>'+secureLine);
   const go=async()=>{const b=$("#go");busy(b,true,"جارٍ الدخول…");
     try{const r=await api("/api/login",{u:$("#u").value,p:$("#p").value});CSRF=r.csrf;if(r.need_passkey)return passkeySetup();afterLogin()}
     catch(e){busy(b,false,"دخول");toast(e.message);if(e.code==="use_passkey")start()}};
@@ -362,9 +362,9 @@ async function homeLoad(quiet){
     const lateN=it.filter(x=>x.late>0&&(x.state==="in"||x.state==="left")).length||now.late||0;
     const inside=it.filter(x=>x.state==="in").length||now.inside||0, left=it.filter(x=>x.state==="left").length;
     if($("#kp"))$("#kp").innerHTML=kpi(inside,"موجود الآن","k-in","userin")+kpi(lateN,"تأخروا","k-late","alarm")+kpi(now.absent||0,"غائب","k-abs","userx")+kpi(leave||0,"إجازة","k-lv","plane");
-    const Q=[["inbox","الطلبات","inbox",ib.count,"requests"],["sync","سحب البصمات","pull",0,"devices"],["chart","التقارير","reports",0,"reports"],["users","الموظفون","emps",0,"employees"],["dev","الأجهزة","devs",0,"devices"]].filter(q=>has(q[4]));
+    const Q=[["inbox","الطلبات","inbox",ib.count,"requests"],["sync","سحب البصمات","pull",0,"devices"],["chart","التقارير","reports",0,"reports"],["users","الموظفون","emps",0,"employees"],["door","الأبواب","doors",0,"doors"],["dev","الأجهزة","devs",0,"devices"]].filter(q=>has(q[4]));
     if($("#qi")){$("#qi").innerHTML=Q.map(q=>'<button data-q="'+q[2]+'"><span class="qic">'+ic(q[0],23,1.9)+(q[3]?'<em>'+q[3]+'</em>':'')+'</span><small>'+q[1]+'</small></button>').join("");
-      $("#qi").querySelectorAll("button").forEach(b=>b.onclick=async()=>{const k=b.dataset.q;if(k==="inbox"||k==="reports"||k==="emps")return shell(k);if(k==="devs")return devicesView();try{await m("devices/pull",{});toast("بدأ سحب البصمات من الأجهزة")}catch(e){toast(e.message)}})}
+      $("#qi").querySelectorAll("button").forEach(b=>b.onclick=async()=>{const k=b.dataset.q;if(k==="inbox"||k==="reports"||k==="emps")return shell(k);if(k==="devs")return devicesView();if(k==="doors")return doorsView();try{await m("devices/pull",{});toast("بدأ سحب البصمات من الأجهزة")}catch(e){toast(e.message)}})}
     let h='';
     h+='<section class="board"><div class="bh"><div><b>المداومون الآن</b><small><span class="live-dot"></span>'+inside+' موجودون · '+left+' انصرفوا</small></div>'+
        '<div class="bmode"><button data-m="dept"'+(BOARD_MODE==="dept"?' class="on"':'')+'>حسب الأقسام</button><button data-m="all"'+(BOARD_MODE==="all"?' class="on"':'')+'>كل الموظفين</button></div></div>'+
@@ -509,6 +509,7 @@ async function reports(){
 async function more(){
   const items=[];
   if(has("live"))items.push(["live","الدوام المباشر","bg6","live"]);
+  if(has("doors"))items.push(["door","الأبواب","bg7","doors"]);
   if(has("devices"))items.push(["dev","أجهزة البصمة","bg8","devices"]);
   if(has("server"))items.push(["server","حالة النظام","bg1","system"]);
   view().innerHTML='<div class="ptitle"><b>المزيد</b></div><div class="page"><div class="grid3">'+items.map(x=>'<button class="gi" data-g="'+x[3]+'"><div class="gt '+x[2]+'">'+ic(x[0],24,2)+'</div>'+x[1]+'</button>').join("")+'</div>'+
@@ -516,7 +517,7 @@ async function more(){
    '<div class="li"><div class="nm"><b>الإشعارات</b><span id="pst">'+(ME.push?"مفعّلة على هذا الآيفون":"تصلك الطلبات الجديدة والتنبيهات فوراً")+'</span></div><button class="sw'+(ME.push?" on":"")+'" id="psw"></button></div></div>'+
    '<div class="card"><div class="kv"><span>الحساب</span><b>'+esc(ME.user)+'</b></div><div class="kv"><span>الجهاز</span><b>'+esc(ME.device)+'</b></div></div>'+
    '<button class="btn danger" id="out">'+ic("logout",20)+' تسجيل الخروج</button><div class="secure">'+ic("lock",15,2.2)+' اتصال مشفّر · AUREX HR PRO</div></div>';
-  view().querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>({live:async()=>liveAll(await m("live?period=month")),devices:devicesView,system:systemView})[b.dataset.g]());
+  view().querySelectorAll("[data-g]").forEach(b=>b.onclick=()=>({live:async()=>liveAll(await m("live?period=month")),devices:devicesView,doors:doorsView,system:systemView})[b.dataset.g]());
   $("#psw").onclick=togglePush;
   $("#out").onclick=async()=>{try{await api("/api/logout",{})}catch(e){}CSRF="";start()};
 }
@@ -535,6 +536,16 @@ async function devicesView(){
     $("#dv").innerHTML='<div class="card">'+(l.length?l.map(x=>'<div class="li"><div class="gt '+(x.online||x.ok?"bg6":"bg8")+'">'+ic("finger",22,2)+'</div><div class="nm"><b>'+esc(x.name||x.ip)+'</b><span>'+esc([x.ip,x.last||x.last_pull||""].filter(Boolean).join(" · "))+'</span></div><span class="pill '+(x.online||x.ok?"g":"r")+'">'+(x.online||x.ok?"متصل":"غير متصل")+'</span></div>').join(""):'<div class="empty">لا توجد أجهزة</div>')+'</div>'+(d.sync?'<div class="muted center">'+esc(d.sync)+'</div>':"")+
       '<button class="btn primary" id="pull"'+(d.busy?" disabled":"")+'>'+ic("sync",20)+(d.busy?" السحب جارٍ…":" سحب البصمات الآن")+'</button>';
     $("#pull").onclick=async()=>{try{await m("devices/pull",{});toast("بدأ سحب البصمات");devicesView()}catch(e){toast(e.message)}}}catch(e){$("#dv").innerHTML="";fail(e)}
+}
+async function doorsView(){
+  view().innerHTML='<button class="back" id="bk">'+ic("chev",20,2.4)+' المزيد</button><div class="ptitle"><b>الأبواب</b></div><div class="page" id="dr">'+loading()+'</div>';$("#bk").onclick=()=>shell("more");
+  const ST={closed:["s","lock"],open:["g","check"],held:["o","clock"],forced:["r","alarm"],offline:["r","x"],unknown:["s","door"]};
+  try{const d=await m("doors");const l=d.doors||[];
+    $("#dr").innerHTML='<div class="card">'+(l.length?l.map((x,i)=>{const t=ST[x.state]||ST.unknown;return '<div class="li"><div class="gt '+(x.state==="open"?"bg6":x.state==="held"?"bg4":(x.state==="forced"||x.state==="offline")?"bg5":"bg9")+'">'+ic(t[1],22,2)+'</div><div class="nm"><b>'+esc(x.name)+'</b><span>'+esc([x.brand,x.last].filter(Boolean).join(" · "))+'</span></div><span class="pill '+t[0]+'">'+esc(x.label||"")+'</span></div>'+
+      (x.state!=="offline"&&d.can_open!==false?'<button class="btn primary" data-o="'+i+'">'+ic("door",20)+' فتح الباب</button>':"")}).join(""):'<div class="empty">لا توجد أبواب مربوطة. اربطها من البرنامج على الكمبيوتر: الأجهزة ‹ الأبواب والتحكم بالدخول</div>')+'</div>'+
+      '<button class="btn" id="rf">'+ic("sync",20)+' تحديث الحالة</button>';
+    $("#rf").onclick=doorsView;
+    $("#dr").querySelectorAll("[data-o]").forEach(b=>b.onclick=async()=>{const x=l[+b.dataset.o];b.disabled=true;try{const r=await m("doors/open",{id:x.id,door:x.door||1,action:"open"});toast(r.msg||("تم فتح الباب: "+x.name));setTimeout(doorsView,1500)}catch(e){toast(e.message);b.disabled=false}})}catch(e){$("#dr").innerHTML="";fail(e)}
 }
 async function systemView(){
   view().innerHTML='<button class="back" id="bk">'+ic("chev",20,2.4)+' المزيد</button><div class="ptitle"><b>حالة النظام</b></div><div class="page" id="sv">'+loading()+'</div>';$("#bk").onclick=()=>shell("more");

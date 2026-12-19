@@ -234,9 +234,9 @@ def new_events(repo, items, now=None):
     seen = {k: v for k, v in seen.items() if k in (day, month)}             # تنظيف القديم
     ev = []
     for i in items:
-        for flag, scope, text in (("month_over", month, "🔴 %s تجاوز ساعات الشهر (%g من %g س) — يستحق أجراً إضافياً" % (i["name"], i["month_hours"], i["limit"])),
-                                  ("forgot", day, "❓ %s ما زال عدّاده يعمل منذ %s — ربما نسي بصمة الخروج" % (i["name"], fmt_hms(i["today_sec"], False))),
-                                  ("day_done", day, "⏰ %s أكمل ساعات اليوم وما زال في الدوام" % i["name"])):
+        for flag, scope, text in (("month_over", month, "%s تجاوز ساعات الشهر (%g من %g س)، يستحق أجراً إضافياً" % (i["name"], i["month_hours"], i["limit"])),
+                                  ("forgot", day, "%s ما زال عدّاده يعمل منذ %s، ربما نسي بصمة الخروج" % (i["name"], fmt_hms(i["today_sec"], False))),
+                                  ("day_done", day, "%s أكمل ساعات اليوم وما زال في الدوام" % i["name"])):
             if not i.get(flag) or (flag == "day_done" and i["state"] != "in"):
                 continue
             key = "%s:%s" % (flag, i["id"])
@@ -256,7 +256,7 @@ def notify(repo, items, now=None, opener=None):
     c = tgreport.conf(repo)
     if not (c["token"] and c["chat"]):
         return 0
-    tgreport.send(c["token"], c["chat"], "⏱ <b>لوحة الدوام المباشرة — AUREX HR PRO</b>\n" + "\n".join("• %s" % tgreport.esc(t) for t in ev[:30]), opener)
+    tgreport.send(c["token"], c["chat"], "<b>لوحة الدوام المباشرة: AUREX HR PRO</b>\n" + "\n".join("• %s" % tgreport.esc(t) for t in ev[:30]), opener)
     repo.set_setting("live_notified", json.dumps(seen))
     return len(ev)
 

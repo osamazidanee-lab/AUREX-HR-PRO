@@ -182,7 +182,7 @@ def watch(repo, shield=None, public=None, mt_factory=None, notify=None):
                 if notify:
                     notify("المايكروتك", txt)
         except ValueError as e:
-            txt = "فشل الدخول للمايكروتك: %s" % str(e)[:120]
+            txt = "تعذّر الدخول للمايكروتك: %s" % str(e)[:120]
             last = log_rows(repo)[:1]
             if not (last and last[0].get("text") == txt):
                 log(repo, False, txt)
@@ -226,7 +226,7 @@ def check(repo, server=None, runner=None, mt_factory=None, reach=None, admin=Non
             add("nat", fwd, "تحويل البورت %d ← %d موجود" % (ext_port(repo), int_port(repo)), "", "" if fwd else "اضغط «إصلاح كل المشاكل»: يضيف التحويل وقواعد الحماية")
             add("hairpin", hp, "الجوال داخل الشركة يصل بالعنوان الخارجي (Hairpin)", "", "" if hp else "اضغط «إصلاح كل المشاكل»")
         except ValueError as e:
-            add("mt", False, "الدخول على المايكروتك", str(e)[:120], "تأكد من العنوان والمستخدم وكلمة السر، وأن خدمة www-ssl مفعّلة على المايكروتك")
+            add("mt", False, "الدخول على المايكروتك", str(e)[:120], "تأكد من العنوان والمستخدم وكلمة المرور، وأن خدمة www-ssl مفعّلة على المايكروتك")
             add("nat", None, "تحويل البورت", "يحتاج دخول المايكروتك"); add("hairpin", None, "الـ Hairpin", "يحتاج دخول المايكروتك")
     else:
         add("mt", None, "المايكروتك", "غير مربوط: اكتب بياناته واضغط «دخول المايكروتك وفتح البورت»")

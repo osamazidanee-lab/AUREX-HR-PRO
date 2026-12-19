@@ -21,7 +21,7 @@ def _emp_combo(repo):
     from .hr_pages import PickCombo
     c = PickCombo()
     for e in repo.emp_brief():                   # 100.39.1: قائمة خفيفة (بلا فك تشفير 123 عمود)
-        c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+        c.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
     c.setEditable(True); c.setInsertPolicy(QComboBox.NoInsert)
     c.completer().setFilterMode(Qt.MatchContains); c.completer().setCompletionMode(c.completer().CompletionMode.PopupCompletion)
     return c
@@ -132,7 +132,7 @@ class EndOfServicePage(Page):
         """الصفحة تُبنى مرة واحدة، فنعيد قراءة الموظفين عند كل فتح (قد يكونوا أُضيفوا بعدها)."""
         keep = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
         for e in self.repo.emp_brief():          # 100.39.1
-            self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+            self.emp.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
         self.emp.setCurrentIndex(max(self.emp.findData(keep), 0)); self.emp.blockSignals(False); self.load_emp()
 
     def _cur_emp(self):
@@ -172,7 +172,7 @@ class EndOfServicePage(Page):
         try:
             y, ratio, total = hrx.end_of_service(self.hire.date().toPython(), self.end.date().toPython(), self._v(self.wage), self.reason.currentData())
         except ValueError as ex:
-            self.note.setText("⚠️ %s" % ex); self.res = {}
+            self.note.setText("%s" % ex); self.res = {}
             for c in self.c:
                 c.big.setText("—")
             for h in (self.h_years, self.h_eos, self.h_net):
@@ -216,7 +216,7 @@ class EndOfServicePage(Page):
                  ("سلف متبقية", "", "%.2f" % r.get("loans", 0)), ("عهدة غير مسلّمة", "", "%.2f" % r.get("custody", 0)), ("استقطاعات أخرى", "", "%.2f" % r.get("other_ded", 0)),
                  ("الإجمالي", "%.2f" % r.get("due", 0), "%.2f" % r.get("ded", 0))]
         body += pdf.table(["البند", "استحقاق", "استقطاع"], items, True) + pdf.highlight("صافي المخالصة", "%.2f" % r.get("net", 0))
-        body += pdf.table(["بند إخلاء الطرف", "الحالة"], [(c.text(), "✓ تم" if c.isChecked() else "—") for c in self.checks])
+        body += pdf.table(["بند إخلاء الطرف", "الحالة"], [(c.text(), "تم" if c.isChecked() else "—") for c in self.checks])
         body += ("<p style='margin-top:10px'>أُقرّ أنا الموقّع أدناه باستلامي كامل مستحقاتي المذكورة أعلاه، وأنه لم يعد لي أي حق أو مطالبة تجاه الشركة "
                  "عن فترة عملي لديها.</p>")
         body += pdf.signatures(["المحاسب", "المدير العام", "توقيع الموظف"])
@@ -273,7 +273,7 @@ class EndOfServicePage(Page):
             for name, n, ex in (res or []):
                 lines.append(("حُذف من «%s»" % name) if not ex else "تعذّر الحذف من «%s»: %s" % (name, ex))
             if err:
-                lines.append("⚠️ %s" % err)
+                lines.append("%s" % err)
             say(self, "\n".join(lines))
             w = self.window()
             if hasattr(w, "data_changed"):
@@ -515,7 +515,7 @@ class ChartsPage(Page):
 def _reload_emps(combo, repo):
     keep = combo.currentData(); combo.blockSignals(True); combo.clear()
     for e in repo.emp_brief():                   # 100.39.1
-        combo.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+        combo.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
     combo.setCurrentIndex(max(combo.findData(keep), 0)); combo.blockSignals(False)
 
 
@@ -712,7 +712,7 @@ class SchedulePage(Page):
         self.legend = QHBoxLayout(); self.legend.setSpacing(6); top.addLayout(self.legend); top.addStretch()
         top.addWidget(QLabel("أسبوع تاريخ")); top.addWidget(self.day)
         top.addWidget(pages.btn("طباعة", lambda: pages.print_table(self, "جدول الدوام", self.head, self.data), perm="export"))
-        top.addWidget(pages.btn("📊 Excel", lambda: pages.export_xlsx(self, "جدول الدوام", self.head, self.data, "schedule"), perm="export"))
+        top.addWidget(pages.btn("Excel", lambda: pages.export_xlsx(self, "جدول الدوام", self.head, self.data, "schedule"), perm="export"))
         filt.body.addLayout(top); self.v.addWidget(filt); self.head, self.data = [], []
         tp = uikit.panel(margins=(10, 10, 10, 10))
         self.t = make_table(["الموظف"] + [""] * 7); tp.body.addWidget(self.t, 1); self.v.addWidget(tp, 1)

@@ -46,7 +46,7 @@ def build(repo, kind, ids, a, b):
                 mk = ""
                 if fl and any(f[1] for f in fl):
                     mk = "man_full" if all(f[1] for f in fl) and len(fl) > 1 else "man_only" if len(fl) == 1 else "man_exit" if fl[-1][1] else "man_full"
-                status = r["status"] + (" — %s" % MAN_AR[mk] if mk else "")
+                status = r["status"] + (" · %s" % MAN_AR[mk] if mk else "")
                 one = r["kind"] == "incomplete" or r.get("lone")        # بصمة وحيدة: الخروج فاضي بدل تكرار نفس الساعة
                 line = (r["date"], r["day"], r["shift"], r["first"], "" if one else r["last"], r["hours"] or "", r["late"] or "", r["early"] or "", r["ot"] or "", status)
                 if multi:

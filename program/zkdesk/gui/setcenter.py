@@ -64,12 +64,15 @@ def _dark():
 
 
 # ---------------------------------------------------------------- بطاقة إعداد واحد
+from .design2 import emo_set  # noqa: E402
+
+
 class SetCard(QFrame):
     """أيقونة + عنوان + شرح، وعلى الطرف الثاني (أداة اختيارية) + «مفعّل/مطفي» + المفتاح. لونها أخضر فاتح لما يكون الإعداد شغّال."""
     def __init__(self, emoji, title, sub, switch=None, extra=None):
         super().__init__(); self.setObjectName("setcard"); self.sw = switch; self.title_, self.sub_ = T(title), T(sub)
         h = QHBoxLayout(self); h.setContentsMargins(16, 12, 16, 12); h.setSpacing(12)
-        ic = QLabel(emoji); ic.setFixedSize(44, 44); ic.setAlignment(Qt.AlignCenter); ic.setObjectName("setic")
+        ic = QLabel(); emo_set(ic, emoji, 22, "#1E3A8A"); ic.setFixedSize(44, 44); ic.setAlignment(Qt.AlignCenter); ic.setObjectName("setic")
         h.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(2)
         t = QLabel(self.title_); t.setObjectName("settitle"); s = QLabel(self.sub_); s.setObjectName("setsub"); s.setWordWrap(True)
@@ -273,7 +276,7 @@ def make_alerts(repo, changed, start_sw):
     _sec(w, v, "الإشعارات على الشاشة", [SetCard("🔊", "صوت الإشعار", "صوت مع كل إشعار جديد (إلا بساعات الهدوء)", w.n_sound, test),
                        SetCard("🔔", "يضيء الجرس", "يبقى الجرس في الأعلى مضيئاً حتى تضغط «تمت المشاهدة»", w.n_glow),
                        SetCard("🌙", "من ليس لديه دوام غداً", "تذكير يومي بالإجازات والراحات", w.n_tmr, w.n_at),
-                       SetCard("🔁", "إذا ما شفته، ذكّرني", "تكرار الإشعار لحد ما تشوفه", None, w.n_rep),
+                       SetCard("🔁", "تذكير متكرر حتى المشاهدة", "تكرار الإشعار لحد ما تشوفه", None, w.n_rep),
                        SetCard("🤫", "ساعات الهدوء", "يصل الإشعار دون صوت", w.n_quiet, qbox)])
     _sec(w, v, "التنبيهات التلقائية (فحص النظام كل نص ساعة)", spins + [SetCard("✋", "توقف جهاز بصمة", "نبّهني إذا جهاز ما ردّ", w.dev),
                                                                      SetCard("✈️", "إرسال لتيليجرام المدير", "من «الأجهزة ‹ إعدادات الأجهزة»", w.tg)])
@@ -857,7 +860,7 @@ class SettingsBody(QWidget):
             if key in LINK_KW:
                 b.kw_ = T(LINK_KW[key])
             if self.win is not None and hasattr(self.win, "can_sec") and not self.win.can_sec(key):
-                b.setEnabled(False); b.setToolTip(T("لا تملك صلاحية لهذا القسم"))
+                b.setEnabled(False); b.setToolTip(T("ليس لديك صلاحية لهذا القسم"))
             b.clicked.connect(lambda _=False, kk=key: self._go(kk)); tiles.append(b)
         _sec(w, v, title, tiles)
         if k == "about":
@@ -867,9 +870,9 @@ class SettingsBody(QWidget):
                 mid = lic.machine_id()
             except Exception:
                 mid = "—"
-            info = [("🏷", "الإصدار", VERSION), ("🖥", "رقم هذا الجهاز", mid),
+            info = [("🏷", "الإصدار", __import__("zkdesk.verinfo", fromlist=["with_build"]).with_build(VERSION)), ("🖥", "رقم هذا الجهاز", mid),
                     ("🗄", "قاعدة البيانات", "SQL Server" if self.repo.db.kind == "mssql" else T("SQLite (مدمجة)")),
-                    ("👨‍💻", "تطوير", "Osama Zidan IT & Communication Technology")]
+                    ("cpu", "تطوير", "Osama Zidan IT & Communication Technology")]
             cards = []
             for e, t, val in info:
                 lb = QLabel(str(val)); lb.setTextInteractionFlags(Qt.TextSelectableByMouse); lb.setStyleSheet("font-weight:900;background:transparent")
@@ -1098,19 +1101,19 @@ class SettingsBody(QWidget):
             from .. import health
             age = health.last_backup_age_days()
             if age is None:
-                out.append(("⚠", T("لا توجد نسخة احتياطية بعد"), T("اعمل أول نسخة الآن حتى تكون بياناتك بأمان"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
+                out.append(("!", T("لا توجد نسخة احتياطية بعد"), T("اعمل أول نسخة الآن حتى تكون بياناتك بأمان"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
             elif age >= 3:
-                out.append(("⚠", T("آخر نسخة احتياطية قبل %d يوم") % int(age), T("يُفضّل نسخة يومية"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
+                out.append(("!", T("آخر نسخة احتياطية قبل %d يوم") % int(age), T("يُفضّل نسخة يومية"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
             else:
                 out.append(("✓", T("النسخ الاحتياطي حديث"), T("آخر نسخة اليوم") if age < 1 else T("قبل %d يوم") % int(age), "#10B981", "", None))
         except Exception:
             pass
         try:
             if int(self.repo.num_setting("idle_min", 15)) == 0:
-                out.append(("💡", T("القفل التلقائي مطفي"), T("فعّله حتى ما يضل البرنامج مفتوح بغيابك"), "#3B82F6", "تفعيل", lambda: self.nav.setCurrentRow(self.keys.index("prefs"))))
+                out.append(("!", T("القفل التلقائي مطفي"), T("فعّله حتى لا يبقى البرنامج مفتوحاً في غيابك"), "#3B82F6", "تفعيل", lambda: self.nav.setCurrentRow(self.keys.index("prefs"))))
             n = len(self.repo.devices())
             out.append(("✓", T("أجهزة البصمة: %d") % n, T("السحب التلقائي من «الأجهزة» ‹ «إعدادات الأجهزة»"), "#10B981", "", None) if n else
-                       ("💡", T("لا توجد أجهزة بصمة بعد"), T("أضف جهازاً من «أجهزة البصمة»"), "#3B82F6", "إضافة", lambda: self._go("devices")))
+                       ("!", T("لا توجد أجهزة بصمة بعد"), T("أضف جهازاً من «أجهزة البصمة»"), "#3B82F6", "إضافة", lambda: self._go("devices")))
         except Exception:
             pass
         for r in out[:3]:
@@ -1146,7 +1149,7 @@ class SettingsBody(QWidget):
         except Exception:
             self.k_lic.set("—", "#C99A2E", "")
         from .app import VERSION
-        self.k_ver.set(VERSION, "#3B82F6", T("الإصدار الحالي"))
+        self.k_ver.set(__import__("zkdesk.verinfo", fromlist=["display"]).display(VERSION), "#3B82F6", T("الإصدار الحالي"))
         try:
             self._recs()
         except Exception:

@@ -47,17 +47,17 @@ DOCS = (("files", "الملفات المرفقة", 1, 0), ("contracts", "الع�
 SIGS = (("s_emp", "توقيع الموظف", 1, 0), ("s_mgr", "المدير المباشر", 1, 0), ("s_hr", "الموارد البشرية", 1, 0), ("s_gm", "المدير العام", 0, 0))
 
 # (المفتاح، العنوان، الأيقونة، النوع، الحقول، الصلاحية، مفعّل افتراضياً)
-SECTIONS = (("personal", "البيانات الشخصية", "👤", "kv", PERSONAL, "", 1),
-            ("job", "البيانات الوظيفية", "💼", "kv", JOB, "", 1),
-            ("salary", "الرواتب والمستحقات", "💰", "kv", SALARY, "employees.salary", 1),
-            ("leaves", "الإجازات", "🌴", "kv", LEAVES, "", 1),
-            ("att_sum", "ملخص الدوام", "📊", "tiles", ATT_SUM, "", 1),
-            ("att_log", "سجل الدوام التفصيلي", "🕒", "table", ATT_LOG, "", 1),
-            ("errands", "الأذونات والمهام", "🚪", "table", ERRANDS, "", 1),
-            ("warnings", "الإنذارات والمخالفات", "⚠️", "table", WARNINGS, "", 0),
-            ("reviews", "تقييم الأداء", "⭐", "table", REVIEWS, "", 0),
-            ("docs", "المستندات المرفقة", "📎", "docs", DOCS, "", 1),
-            ("sigs", "خانات التوقيع", "✍️", "sigs", SIGS, "", 1))
+SECTIONS = (("personal", "البيانات الشخصية", "users", "kv", PERSONAL, "", 1),
+            ("job", "البيانات الوظيفية", "brief", "kv", JOB, "", 1),
+            ("salary", "الرواتب والمستحقات", "wallet", "kv", SALARY, "employees.salary", 1),
+            ("leaves", "الإجازات", "leave", "kv", LEAVES, "", 1),
+            ("att_sum", "ملخص الدوام", "chart", "tiles", ATT_SUM, "", 1),
+            ("att_log", "سجل الدوام التفصيلي", "timer", "table", ATT_LOG, "", 1),
+            ("errands", "الأذونات والمهام", "door", "table", ERRANDS, "", 1),
+            ("warnings", "الإنذارات والمخالفات", "alert", "table", WARNINGS, "", 0),
+            ("reviews", "تقييم الأداء", "star", "table", REVIEWS, "", 0),
+            ("docs", "المستندات المرفقة", "folder", "docs", DOCS, "", 1),
+            ("sigs", "خانات التوقيع", "edit", "sigs", SIGS, "", 1))
 SEC = {s[0]: s for s in SECTIONS}
 MONEY = {"salary": ("base", "allowances", "ot_rate", "m_ot", "m_bonus", "m_deduct", "m_inst", "m_remaining", "m_net")}
 MASK = {"national_id", "passport_no", "bank_account", "bank_iban", "insurance_no"}
@@ -397,7 +397,7 @@ def collect(repo, emp, a, b, can, today=None):
     except Exception:
         cons = []
     out["docs"] = {"files": [(f["name"], int(f.get("size") or 0), str(f.get("created") or "")[:10]) for f in files],
-                   "contracts": [("عقد %s %s" % (c.get("kind") or "", c.get("no") or "")).strip() + ((" — %s → %s" % (c["start_d"], c["end_d"])) if c.get("start_d") else "")
+                   "contracts": [("عقد %s %s" % (c.get("kind") or "", c.get("no") or "")).strip() + ((" · %s → %s" % (c["start_d"], c["end_d"])) if c.get("start_d") else "")
                                  for c in cons]}
     out["sigs"] = {}
     meta = {"code": g("code"), "name": pv["name_ar"], "name_en": g("name_en"), "dept": jv["dept"], "job": g("job_title"), "status": jv["status"],

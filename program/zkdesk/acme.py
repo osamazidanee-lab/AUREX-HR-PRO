@@ -121,7 +121,7 @@ class Client:
                 return o
             if o.get("status") in bad:
                 err = o.get("error") or next((c.get("error") for c in o.get("challenges", []) if c.get("error")), {}) or {}
-                raise AcmeError("فشل التحقق من الاسم: %s" % (err.get("detail") or o.get("status")))
+                raise AcmeError("تعذّر التحقق من الاسم: %s" % (err.get("detail") or o.get("status")))
             self.sleep(wait)
         raise AcmeError("خدمة الشهادات تأخرت بالرد، جرّب بعد قليل")
 
@@ -169,5 +169,5 @@ def duckdns_txt(token, opener=None):
         q = "domains=%s&token=%s&txt=%s&verbose=true%s" % (sub, token, txt, "&clear=true" if clear else "")
         with (opener or urllib.request.build_opener()).open("https://www.duckdns.org/update?" + q, timeout=20) as r:
             if not r.read().startswith(b"OK"):
-                raise AcmeError("DuckDNS رفض الرمز — تأكد من الاسم والرمز")
+                raise AcmeError("DuckDNS رفض الرمز: تأكد من الاسم والرمز")
     return (lambda d, v: call(d, v)), (lambda d: call(d, "removed", True))

@@ -93,7 +93,7 @@ class FieldGrid(QWidget):
             grp = QButtonGroup(self); grp.setExclusive(True); self._groups[k] = grp
             for c, (lvl, _) in enumerate(FP.LEVELS, 1):
                 rb_ = QRadioButton(); rb_.setCursor(Qt.PointingHandCursor); grp.addButton(rb_, lvl)
-                rb_.setToolTip("%s — %s" % (T(FP.LABEL[k]), T(FP.LEVEL_NAME[lvl])))
+                rb_.setToolTip("%s · %s" % (T(FP.LABEL[k]), T(FP.LEVEL_NAME[lvl])))
                 if lvl == FP.EDIT and (k in FP.COMPUTED or channel):
                     rb_.setEnabled(False); rb_.setToolTip(T("نتيجة حساب: لا يوجد تعديل") if not channel else T("التقارير للقراءة فقط"))
                 cell = QWidget(); cell.setObjectName("fpcell"); cell.setAttribute(Qt.WA_StyledBackground, True); cl = QHBoxLayout(cell); cl.setContentsMargins(0, 0, 0, 0); cl.addStretch(); cl.addWidget(rb_); cl.addStretch()
@@ -123,7 +123,7 @@ class FieldGrid(QWidget):
                 mk.setToolTip((T("لا يظهر أبداً"), T("يظهر ••••"), T("يظهر بالقيمة الفعلية"))[st])
         txt = FP.summary(self.levels())
         who = self.owner or T("هذا المستخدم")
-        self.chip.setText(("%s — %s" % (who, txt)) if txt else T("كل الحقول ظاهرة بقيمتها الحقيقية."))
+        self.chip.setText(("%s · %s" % (who, txt)) if txt else T("كل الحقول ظاهرة بقيمتها الحقيقية."))
 
     def levels(self):
         return {k: (min(v, FP.VIEW) if self.channel else FP._cap(k, v)) for k, v in self.vals.items()}

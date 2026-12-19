@@ -44,4 +44,4 @@ def test_notice_and_forgotten_checkout():
     y = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d 08:00:00")
     repo.add_punches(0, [("7", y, 0, 0)], "sync")
     items = mobile.emp_inbox(repo, eid)["items"]
-    assert items[0]["i"] == "📣" and any("لم تسجّل خروجك" in n["t"] for n in items)
+    assert items[0]["i"] == "•" and any("لم تسجّل خروجك" in n["t"] for n in items)

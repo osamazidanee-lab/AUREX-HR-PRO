@@ -15,7 +15,7 @@ from ..i18n import T
 from . import theme
 from .pages import Page, ask, dialog_header, fit_window, icon_btn, rtl_form, run_bg, say
 
-STATUS_UI = {health.OK: ("✓ سليم", "#047857", "#DCFCE7"), health.WARN: ("تنبيه", "#B45309", "#FEF3C7"),
+STATUS_UI = {health.OK: ("سليم", "#047857", "#DCFCE7"), health.WARN: ("تنبيه", "#B45309", "#FEF3C7"),
              health.BAD: ("مشكلة", "#BE123C", "#FFE4E6"), health.INFO: ("ℹ معلومة", "#334155", "#F1F5F9")}
 
 
@@ -59,7 +59,7 @@ class _Swatch(QPushButton):
         p.restore()
         p.setPen(QPen(QColor(self.pal[2] if on else theme.c("#E2E8F0")), 3 if on else 1.4)); p.drawPath(path)
         f = p.font(); f.setBold(True); f.setPointSizeF(10.5); p.setFont(f); p.setPen(QColor(theme.ink("#0F172A")))
-        p.drawText(QRectF(r.x(), r.y() + r.height() * 0.56, r.width(), r.height() * 0.44), Qt.AlignCenter, ("✔ " if on else "") + self.name)
+        p.drawText(QRectF(r.x(), r.y() + r.height() * 0.56, r.width(), r.height() * 0.44), Qt.AlignCenter, ("✓ " if on else "") + self.name)
         p.end()
 
 
@@ -217,7 +217,7 @@ class AlertsPanel(QWidget):
             te.setLayoutDirection(Qt.LeftToRight); te.setDisplayFormat("HH:mm")
         nf = rtl_form(QFormLayout())
         nf.addRow(self.n_sound); nf.addRow(self.n_glow); nf.addRow(self.n_tmr)
-        nf.addRow(T("وقت التذكير كل يوم"), self.n_at); nf.addRow(T("إذا ما شفته، ذكّرني"), self.n_rep)
+        nf.addRow(T("وقت التذكير كل يوم"), self.n_at); nf.addRow(T("تذكير متكرر حتى المشاهدة"), self.n_rep)
         qh = QHBoxLayout(); qh.addWidget(QLabel(T("من"))); qh.addWidget(self.n_q1); qh.addWidget(QLabel(T("لـ"))); qh.addWidget(self.n_q2); qh.addStretch()
         nf.addRow(self.n_quiet); nf.addRow(T("الهدوء"), qh)
         nv.addLayout(nf)
@@ -347,12 +347,12 @@ class HealthPage(Page):
             self.t.setItem(i, 0, QTableWidgetItem(T(r["title"])))
             text, fg, bg = STATUS_UI[r["status"]]
             self.t.setCellWidget(i, 1, _chip(text, fg, bg))
-            self.t.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + ("   🔧" if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
+            self.t.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + (("   " + T("(يمكن إصلاحه)")) if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
         self.t.resizeRowsToContents()
         sc = health.score(res); n = len(health.problems(res))
         col = "#047857" if sc >= 85 else ("#B45309" if sc >= 60 else "#BE123C")
         self.score.setText("%d%%" % sc); self.score.setStyleSheet("font-size:44px;font-weight:900;color:%s" % col)
-        self.score_t.setText(T("كل شيء سليم ✓") if not n else T("%d تنبيه، اضغط «إصلاح كل المشاكل»") % n)
+        self.score_t.setText(T("كل شيء سليم") if not n else T("%d تنبيه، اضغط «إصلاح كل المشاكل»") % n)
 
     def fix_all(self):
         if not self.need("dbsettings") or self._busy:
@@ -432,11 +432,11 @@ class HealthPage(Page):
             t.setRowCount(0)
             for a in rows:
                 i = t.rowCount(); t.insertRow(i)
-                vals = (a["where"] or "—", ("🖥 " if a["ui"] else "") + a["what"], str(a["n"]), "%.0f" % a["avg"], "%.0f" % a["max"], a["last"])
+                vals = (a["where"] or "—", a["what"] + (" " + T("(واجهة)") if a["ui"] else ""), str(a["n"]), "%.0f" % a["avg"], "%.0f" % a["max"], a["last"])
                 for c, x in enumerate(vals):
                     it = QTableWidgetItem(x); it.setToolTip(x); t.setItem(i, c, it)
             if not rows:
-                t.insertRow(0); it = QTableWidgetItem(T("ولا عملية بطيئة آخر 7 أيام ✓")); t.setItem(0, 0, it); t.setSpan(0, 0, 1, 6)
+                t.insertRow(0); it = QTableWidgetItem(T("ولا عملية بطيئة آخر 7 أيام")); t.setItem(0, 0, it); t.setSpan(0, 0, 1, 6)
         fill(perf.summary(7, 50))
         r = QHBoxLayout()
         clr = QPushButton(T("مسح السجل")); cls = QPushButton(T("إغلاق")); cls.setObjectName("primary")
@@ -554,7 +554,7 @@ class SqlServerPage(Page):
             self.state.setText(T("غير متصل")); self.state.setStyleSheet("font-size:20px;font-weight:900;color:#BE123C")
             self.state_s.setText(str(err)[:200] if err else ""); return
         sql = self.repo.db.kind == "mssql"
-        self.state.setText(T("✓ متصل بـ SQL Server") if sql else T("✓ قاعدة مدمجة (SQLite)"))
+        self.state.setText(T("متصل بـ SQL Server") if sql else T("قاعدة مدمجة (SQLite)"))
         self.state.setStyleSheet("font-size:20px;font-weight:900;color:#047857")
         self.state_s.setText(T("الاتصال مشفّر ومجمّع (عدة اتصالات متوازية)") if sql else T("للشبكة والأجهزة الفرعية ثبّت SQL Server من «الشبكة والسيرفر»"))
         cfg, _ = self._conf()
@@ -587,7 +587,7 @@ class SqlServerPage(Page):
         self.gate.setVisible(until is None); self.admin.setVisible(until is not None)
         if until:
             cfg, _ = self._conf()
-            self.until.setText(T("✓ الإدارة مفتوحة بكود المالك حتى نهاية %s") % until.isoformat())
+            self.until.setText(T("الإدارة مفتوحة بكود المالك حتى نهاية %s") % until.isoformat())
             self.pool.setValue(int(cfg.get("pool") or 6)); self.qto.setValue(int(cfg.get("timeout") or 20))
 
     def req_tg(self):
@@ -636,7 +636,7 @@ class SqlServerPage(Page):
 
     def test(self):
         def done(ms, err):
-            say(self, ("الاتصال سليم: %.1f ms" % ms) if not err else "فشل الاتصال: %s" % err, bool(err), "اختبار الاتصال")
+            say(self, ("الاتصال سليم: %.1f ms" % ms) if not err else "تعذّر الاتصال: %s" % err, bool(err), "اختبار الاتصال")
         run_bg(self, lambda: health.latency_ms(self.repo.db, 5), done)
 
     def maint(self):
@@ -646,7 +646,7 @@ class SqlServerPage(Page):
         def done(out, err):
             if err:
                 return say(self, "تعذّرت الصيانة: %s" % err, True, "الصيانة")
-            self.log("صيانة SQL Server بكود المالك"); say(self, "\n".join("✔ %s: %s" % (a, b) for a, b in out), False, "الصيانة"); self.refresh()
+            self.log("صيانة SQL Server بكود المالك"); say(self, "\n".join("%s: %s" % (a, b) for a, b in out), False, "الصيانة"); self.refresh()
         run_bg(self, lambda: health.repair(self.repo, ["indexes", "defrag", "stats"]), done)
 
 

@@ -216,7 +216,7 @@ def test_read_methods_and_devices_table(tmp_path, monkeypatch):
     pg = pages.DevicesPage(rp, None); pg.factory = Fk()
     monkeypatch.setattr(zkdevice, "read_methods", lambda d, f=None: r)
     pg.on_read_methods()
-    assert pg.mt.rowCount() == 2 and pg.mt.item(0, 3).text() == "👆 2" and pg.mt.item(1, 6).text() == "✓"
+    assert pg.mt.rowCount() == 2 and pg.mt.item(0, 3).text() == "2" and pg.mt.item(1, 6).text() == "✓"
 
 
 def test_livesync_refreshes_on_other_users_change(tmp_path, monkeypatch):

@@ -71,7 +71,7 @@ class DbRecoverDialog(QDialog):
         pb = QPushButton(T("لصق من الحافظة")); pb.clicked.connect(lambda: self.code.setPlainText(QApplication.clipboard().text())); b2.addWidget(pb, 0, Qt.AlignLeft)
         b3 = _step(v, 3, "اختر كلمة سر جديدة لقاعدة البيانات")
         self.p1, self.p2 = QLineEdit(), QLineEdit()
-        for w_, ph in ((self.p1, "كلمة السر الجديدة"), (self.p2, "تأكيد كلمة السر الجديدة")):
+        for w_, ph in ((self.p1, "كلمة المرور الجديدة"), (self.p2, "تأكيد كلمة المرور الجديدة")):
             w_.setEchoMode(QLineEdit.Password); w_.setPlaceholderText(T(ph)); w_.setMinimumHeight(38); b3.addWidget(w_)
         self.remember = QCheckBox(T("فتح تلقائي على هذا الجهاز")); b3.addWidget(self.remember)
         self.msg = QLabel(""); self.msg.setWordWrap(True); self.msg.setStyleSheet("font-weight:800"); v.addWidget(self.msg)

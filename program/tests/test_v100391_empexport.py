@@ -120,4 +120,4 @@ def test_card_button_and_row_icon(monkeypatch):
     d2 = EmployeeCardDialog(r, e, True, False)                          # بدون صلاحيات ممرّرة: ما في زر
     assert not [b for b in d2.findChildren(QPushButton) if "تصدير الملف" in b.text()]
     from zkdesk.gui.emppage import FaintActions
-    assert any(c[3] == "📄" for c in FaintActions.COLS)
+    assert any(c[3] == "report" for c in FaintActions.COLS)

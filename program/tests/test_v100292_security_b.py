@@ -181,7 +181,7 @@ def test_telegram_link_uses_the_same_employee_lock():
     for i in range(mobile.PIN_MAX_FAILS):                                  # كل محاولة من محادثة مختلفة (حسابات تيليجرام متعددة)
         tgreq.on_message(r, conf, {"chat": {"id": 1000 + i, "type": "private"}, "text": "/link 30 %04d" % i}, op)
     tgreq.on_message(r, conf, {"chat": {"id": 5555, "type": "private"}, "text": "/link 30 9753"}, op)
-    assert "🔒" in sent[-1]["text"] and "5555" not in r.setting("tg_links", "{}")
+    assert "محاولات خاطئة كثيرة" in sent[-1]["text"] and "5555" not in r.setting("tg_links", "{}")
 
 
 def test_manager_pair_account_password_locked_per_account():

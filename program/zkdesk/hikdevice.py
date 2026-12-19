@@ -96,7 +96,7 @@ def test(dev, factory=None):
     try:
         c = _conn(dev, factory)
     except Exception as e:
-        steps.append(("الاتصال بالجهاز", False, "فشل: %s" % e))
+        steps.append(("الاتصال بالجهاز", False, "تعذّر: %s" % e))
         return steps
     try:
         r = c.get("/ISAPI/System/deviceInfo?format=json")
@@ -111,7 +111,7 @@ def test(dev, factory=None):
     except Exception as e:
         code = getattr(getattr(e, "response", None), "status_code", None)
         hint = " (تحقق من اسم المستخدم/كلمة المرور الخاصين بـ ISAPI)" if code == 401 else ""
-        steps.append(("الاتصال بالجهاز", False, "فشل: %s%s" % (e, hint)))
+        steps.append(("الاتصال بالجهاز", False, "تعذّر: %s%s" % (e, hint)))
         return steps
     try:
         rt = c.get("/ISAPI/System/time?format=json")
@@ -301,7 +301,7 @@ def _text(resp):
 def _err(ex):
     code = getattr(getattr(ex, "response", None), "status_code", None)
     if code == 401:
-        return "اسم المستخدم أو كلمة مرور ISAPI غلط، صحّحهم من «تعديل الجهاز»."
+        return "اسم المستخدم أو كلمة مرور ISAPI غير صحيحة. صحّحهما من «تعديل الجهاز»."
     if code in (403, 404, 501) or "notSupport" in str(ex):
         return "هذا الطراز لا يدعم هذه العملية من البرنامج، نفّذها من لوحة الجهاز."
     if "timed out" in str(ex).lower() or "timeout" in str(ex).lower():

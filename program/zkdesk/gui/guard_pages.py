@@ -55,7 +55,7 @@ class PortsPage(_Elevated, Page):
         g = QGridLayout(); g.setSpacing(10)
         self.k = {}
         for i, (key, t, sub) in enumerate((("open", "بورتات مفتوحة", "على هذا السيرفر"), ("high", "خطرة", "تحتاج إغلاق أو تقييد"), ("med", "متوسطة", "يُفضّل تقييدها"),
-                                           ("lan", "للشبكة المحلية فقط", "محمية ✓"), ("all", "مفتوحة للكل", "تأكد أنها مقصودة"), ("score", "تقييم الحماية", ""))):
+                                           ("lan", "للشبكة المحلية فقط", "محمية"), ("all", "مفتوحة للكل", "تأكد أنها مقصودة"), ("score", "تقييم الحماية", ""))):
             self.k[key] = _Kpi(t, sub); g.addWidget(self.k[key], 0, i)
         self.v.addLayout(g)
         tc, tcv = _card("البورتات المفتوحة", "مرتّبة حسب الخطورة: اختر الإجراء لكل بورت ثم «تطبيق التغييرات»")
@@ -78,7 +78,7 @@ class PortsPage(_Elevated, Page):
     def scan(self):
         if not netsys.is_windows():
             self.prog_t.setText(T("فحص البورتات يعمل على ويندوز فقط")); return
-        self.b_scan.setEnabled(False); self.prog_t.setText(T("جارِ فحص البورتات…"))
+        self.b_scan.setEnabled(False); self.prog_t.setText(T("جارٍ فحص البورتات…"))
         sp, mp, ep = self._ports()
         run_bg(self, lambda: portmon.analyze(portmon.raw_scan(), sp, mp, ep), self._scanned)
 

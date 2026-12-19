@@ -68,7 +68,16 @@ def _fix_mojibake(nm):
     return nm
 
 
+def _is_dahua(dev):
+    return (dev.get("brand") or "").strip().lower() == "dahua"
+
+
+DAHUA_ONLY_DOORS = "أجهزة Dahua مدعومة حالياً لفتح الأبواب فقط: استخدم صفحة «الأبواب والتحكم بالدخول»."
+
+
 def _conn(dev, factory=None):
+    if _is_dahua(dev) and factory is None:
+        raise RuntimeError(DAHUA_ONLY_DOORS)
     return (factory or _factory)(dev).connect()
 
 
@@ -88,6 +97,9 @@ def test(dev, factory=None):
     if _is_hikvision(dev):
         from . import hikdevice
         return hikdevice.test(dev, factory)
+    if _is_dahua(dev) and factory is None:
+        from . import doors
+        return doors.test(dev)
     steps = []
     t = time.time()
     if factory is None:
@@ -115,7 +127,7 @@ def test(dev, factory=None):
             steps.append(("ساعة الجهاز", False, "تعذّرت قراءة الوقت: %s" % e))
     except Exception as e:
         hint = " (غالباً كلمة سر الاتصال خاطئة)" if "uth" in str(e) else ""
-        steps.append(("الاتصال بالجهاز", False, "فشل: %s%s" % (e, hint)))
+        steps.append(("الاتصال بالجهاز", False, "تعذّر: %s%s" % (e, hint)))
     finally:
         if c:
             _bye(c)
@@ -384,7 +396,7 @@ def _friendly(ex):
     if "cant enroll" in low or "can't enroll" in low:
         return "رفض الجهاز فتح وضع التسجيل؛ غالباً هذا الإصبع مسجّل مسبقاً، أو الجهاز في قائمة الإعدادات حالياً. أغلق قوائم الجهاز وحاول مرة أخرى."
     if "unauth" in low or "password" in low and "connect" in low:
-        return "كلمة مرور الاتصال بالجهاز غلط، صحّحها من «تعديل الجهاز»."
+        return "كلمة مرور الاتصال بالجهاز غير صحيحة. صحّحها من «تعديل الجهاز»."
     if "refused" in low or "unreachable" in low or "no route" in low or "can't reach" in low:
         return "ما قدرت أوصل للجهاز: تأكد من العنوان والمنفذ وإن الجهاز شغّال."
     return s or "خطأ غير معروف"
@@ -497,7 +509,7 @@ def _enroll_employee_impl(repo, dev, emp, finger=0, factory=None, replace=False)
             repo.update_employee(emp["id"], device_uid=uid)
         except Exception:
             pass
-    hint = (" إذا وقف الموظف قدّام الكاميرا ولسا ما ظهر، اسحب المستخدمين للتأكد. الجهاز رجع لوضع البصم العادي، والبصمة القديمة ما انمسحت."
+    hint = (" إذا وقف الموظف أمام الكاميرا ولم يظهر بعد، اسحب المستخدمين للتأكد. عاد الجهاز إلى وضع البصم العادي، ولم تُحذف البصمة السابقة."
             if finger == FACE_ID else "")
     if ok is None:
         return {"ok": False, "unknown": True, "uid": uid,

@@ -39,7 +39,7 @@ class SecSrvPage(Page):
         r2 = QHBoxLayout()
         self.heal = QCheckBox(T("صيانة تلقائية أثناء العمل (كل 30 دقيقة)")); self.heal.setChecked((repo.setting("auto_heal", "1") or "1") == "1")
         self.heal.toggled.connect(lambda on: self.need("dbsettings") and repo.set_setting("auto_heal", "1" if on else "0"))
-        r2.addWidget(self.heal); r2.addWidget(_chip("✓ صيانة SQL عند تشغيل السيرفر: دائماً", "#047857", "#DCFCE7")); r2.addStretch()
+        r2.addWidget(self.heal); r2.addWidget(_chip("صيانة SQL عند تشغيل السيرفر: دائماً", "#047857", "#DCFCE7")); r2.addStretch()
         v2.addLayout(r2)
         self.m_rep = QLabel(""); self.m_rep.setWordWrap(True); self.m_rep.setStyleSheet("color:#475569;font-size:12px"); v2.addWidget(self.m_rep)
         self.v.addWidget(c2)
@@ -85,7 +85,7 @@ class SecSrvPage(Page):
         info = ("الأعمال الآلية تعمل من الخدمة، هذه النافذة واجهة فقط" if running else
                 "بعد الإقلاع يعمل البرنامج مخفياً قبل تسجيل الدخول")
         if not remembered and vault.supported():
-            info = "كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، فعّل «تذكّر كلمة السر» عند فتح البرنامج، وإلا لن تفتح الخدمة القاعدة"
+            info = "كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، فعّل «تذكّر كلمة المرور» عند فتح البرنامج، وإلا لن تفتح الخدمة القاعدة"
         self.svc_info.setText(T(info))
         self.b_on.setVisible(not installed); self.b_off.setVisible(installed)
 
@@ -95,7 +95,7 @@ class SecSrvPage(Page):
             i = self.t.rowCount(); self.t.insertRow(i)
             self.t.setItem(i, 0, QTableWidgetItem(T(r["title"])))
             text, fg, bg = STATUS_UI[r["status"]]; self.t.setCellWidget(i, 1, _chip(text, fg, bg))
-            self.t.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + ("   🔧" if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
+            self.t.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + (("   " + T("(يمكن إصلاحه)")) if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
 
     def check(self):
         mp = self.repo.setting("mobile_port", "8787") if self.repo.setting("mobile_enabled", "0") == "1" else None
@@ -127,7 +127,7 @@ class SecSrvPage(Page):
         if not netsys.is_windows():
             return say(self, "متاح على ويندوز فقط.", True, "وضع الخدمة")
         if vault.supported() and not vault.recall("dbpass"):
-            return say(self, "فعّل أولاً «تذكّر كلمة السر» لقاعدة البيانات (عند فتح البرنامج)، حتى تقدر الخدمة تفتح القاعدة بعد الإقلاع.", True, "وضع الخدمة")
+            return say(self, "فعّل أولاً «تذكّر كلمة المرور» لقاعدة البيانات (عند فتح البرنامج)، حتى تقدر الخدمة تفتح القاعدة بعد الإقلاع.", True, "وضع الخدمة")
         if not ask(self, "سيظهر طلب موافقة ويندوز ثم نافذة كلمة سر حساب ويندوز (مرة واحدة). بعدها سيُعاد تشغيل البرنامج. متابعة؟"):
             return
 

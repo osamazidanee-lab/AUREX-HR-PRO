@@ -58,6 +58,15 @@ def _dash(s, en=False):
     return _DASH.sub(rep, s)
 
 
+_EDGE = re.compile(r"^(\s*)[✓✗] +|(?<=\S) +[✓✗](\s*)$")
+_DOTS = re.compile(r" ?\.\.\.(?=\s*$|\s*[)»\n])")
+
+
+def _edges(t):
+    """100.56.0: «✓ حفظ» ← «حفظ»، و«تم الحفظ ✓» ← «تم الحفظ» (الإشارة وحدها بخانة جدول تبقى)."""
+    return _EDGE.sub(lambda m: (m.group(1) or "") + (m.group(2) or ""), t)
+
+
 def clean(s, en=False):
     if not s or not isinstance(s, str):
         return s
@@ -66,6 +75,10 @@ def clean(s, en=False):
     t = _strip_emoji(s)
     if "—" in t:
         t = _dash(t, en)
+    if not en:
+        t = _edges(t)
+        if "..." in t:
+            t = _DOTS.sub("…", t)
     return t
 
 
@@ -80,7 +93,11 @@ except ImportError:
 # تصحيحات بمستوى العبارة (نحو ومصطلحات) تنطبق على كل نص بعد MAP
 PHRASES = (("لا يوجد بيانات", "لا توجد بيانات"), ("لا يوجد نتائج", "لا توجد نتائج"), ("لا يوجد أجهزة", "لا توجد أجهزة"),
            ("الجدول الذكي", "توزيع الورديات تلقائياً"), ("لم أجد بصمته", "بصمة المثبّت غير موجودة"),
-           ("مرحباً أنا AUREX. اسألني عن", "اسأل عن"))
+           ("مرحباً أنا AUREX. اسألني عن", "اسأل عن"),
+           # 100.56.0: مصطلحات موحّدة بكل البرنامج
+           ("جاري ", "جارٍ "), ("جارِ ", "جارٍ "), ("كلمة السر", "كلمة المرور"), ("كلمات السر", "كلمات المرور"),
+           ("لا تملك صلاحية", "ليس لديك صلاحية"), ("العاملون الآن", "المداومون الآن"))
+_FAIL = re.compile(r"^فشل(?=[ :]|$)")
 
 
 def fix(s):
@@ -89,7 +106,8 @@ def fix(s):
     for a, b in PHRASES:
         if a in c:
             c = c.replace(a, b)
-    return c
+    c = _FAIL.sub("تعذّر", c)                      # «فشل الاتصال» ← «تعذّر الاتصال»
+    return MAP.get(c, c)
 
 
 def extend(strings):

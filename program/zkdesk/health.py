@@ -257,7 +257,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
         res.append(_item("db_latency", "قاعدة البيانات", "سرعة الاتصال بقاعدة البيانات", st,
                          "%.1f ملّي ثانية لكل استعلام%s" % (ms, "" if st == OK else " الشبكة بين هذا الجهاز والسيرفر بطيئة أو السيرفر مشغول")))
     except Exception as e:
-        res.append(_item("db_latency", "قاعدة البيانات", "الاتصال بقاعدة البيانات", BAD, "فشل الاتصال: %s" % str(e)[:160]))
+        res.append(_item("db_latency", "قاعدة البيانات", "الاتصال بقاعدة البيانات", BAD, "تعذّر الاتصال: %s" % str(e)[:160]))
         return res
     info = server_info(db)
     if info["limit_mb"]:

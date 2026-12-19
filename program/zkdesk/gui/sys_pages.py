@@ -173,13 +173,13 @@ class BackupPage(Page):
     def change_bk(self):
         if not self.need("backup"):
             return
-        cur = ask_password(self, "كلمة سر النسخ", "كلمة السر الحالية:")
+        cur = ask_password(self, "كلمة سر النسخ", "كلمة المرور الحالية:")
         if cur is None:
             return
         if cur != self.repo.backup_pw():
-            return say(self, "كلمة السر الحالية غير صحيحة.", True, "نسخ")
+            return say(self, "كلمة المرور الحالية غير صحيحة.", True, "نسخ")
         from .. import backup as _bk
-        new = ask_password(self, "كلمة سر النسخ", "كلمة السر الجديدة (%d أحرف على الأقل). النسخ القديمة تبقى بكلمتها القديمة:" % _bk.MIN_PW)
+        new = ask_password(self, "كلمة سر النسخ", "كلمة المرور الجديدة (%d أحرف على الأقل). النسخ القديمة تبقى بكلمتها القديمة:" % _bk.MIN_PW)
         if not new:
             return
         if _bk.pw_error(new):                                  # 100.30.1 (R3): كانت ترجع بصمت عند كلمة قصيرة
@@ -193,13 +193,13 @@ class BackupPage(Page):
         old = ask_password(self, "قاعدة البيانات", "كلمة سر قاعدة البيانات الحالية:")
         if not old:
             return
-        new = ask_password(self, "قاعدة البيانات", "كلمة السر الجديدة (%d أحرف على الأقل):" % dbpass.MIN_LEN)
+        new = ask_password(self, "قاعدة البيانات", "كلمة المرور الجديدة (%d أحرف على الأقل):" % dbpass.MIN_LEN)
         if not new:
             return
         try:
             dbpass.change(DBKEY_FILE, old, new)
         except Exception as e:
-            return say(self, "تعذّر التغيير: %s" % (str(e) if isinstance(e, ValueError) else "كلمة السر الحالية غير صحيحة"), True, "قاعدة البيانات")
+            return say(self, "تعذّر التغيير: %s" % (str(e) if isinstance(e, ValueError) else "كلمة المرور الحالية غير صحيحة"), True, "قاعدة البيانات")
         self.log("تغيير كلمة سر قاعدة البيانات"); say(self, "تم تغيير كلمة سر قاعدة البيانات. ستُطلب الجديدة عند الفتح القادم.", False, "قاعدة البيانات")
 
 
@@ -214,12 +214,20 @@ class GuidePage(Page):
         self.topics = guide.topics()                                     # 100.53.0: الدليل بلغة الواجهة
         for t, _ in self.topics:
             self.lst.addItem(t)
-        self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1); self.v.addLayout(h, 1)
+        self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1)
+        top = QHBoxLayout(); top.addStretch(1)                              # 101.0.0: إعادة الجولة التعريفية
+        top.addWidget(icon_btn("جولة تعريفية", self.replay_tour, "check", "#2563EB", "#1E3A8A", "إعادة عرض الجولة التعريفية"))
+        self.v.addLayout(top); self.v.addLayout(h, 1)
         self.lst.setCurrentRow(0)
+
+    def replay_tour(self):
+        from . import tour
+        tour.TourDialog(self.window(), None, "").exec()
 
     def show_topic(self, i):
         if 0 <= i < len(self.topics):
-            d = "ltr" if self.topics is guide.TOPICS_EN else "rtl"
+            from ..i18n import get_lang
+            d = "ltr" if get_lang() == "en" else "rtl"
             self.tb.setHtml("<body dir='%s' style='font-size:11pt;line-height:150%%'>%s</body>" % (d, self.topics[i][1]))
 
 
@@ -413,7 +421,8 @@ class AutoPage(Page):
         st = self.repo.setting("sync_status", "")
         rows, nxts = [], []
         for d in devs:
-            res = ("لا يرد" if d["name"] in st.split("⚠️")[-1] and "⚠️" in st else ("✓ تم" if st else "—"))
+            bad = next((st.split(m, 1)[1] for m in ("لم يرد:", "⚠️", " ! ") if m in st), "")
+            res = ("لا يرد" if bad and d["name"] in bad else ("تم" if st else "—"))
             nx = automation.next_pull(self.repo, d); nxts.append(nx)
             rows.append((d["name"], "فتح أبواب" if (d.get("punch_mode") or "") == "door" else "حضور", "", (d.get("last_sync") or "—")[:16], nx, res, ""))
         fill(self.dev_t, rows)
@@ -439,7 +448,7 @@ class AutoPage(Page):
 
         def done(res, err):
             self.refresh()
-            say(self, ("❌ %s" % err) if err else "\n".join("%s %s: %s" % ("✅" if o else "❌", n, m) for n, o, m in res) or "لا توجد أجهزة", bool(err), "ضبط الساعة")
+            say(self, ("%s" % err) if err else "\n".join("%s %s: %s" % ("✓" if o else "✗", n, m) for n, o, m in res) or "لا توجد أجهزة", bool(err), "ضبط الساعة")
         self.log("ضبط ساعة الأجهزة يدوياً")
         pages.run_bg(self, lambda: automation.sync_clocks(self.repo), done)
 
@@ -449,7 +458,7 @@ class AutoPage(Page):
             return
 
         def done(res, err):
-            self.refresh(); say(self, ("❌ %s" % err) if err else "%s: سُحبت %s بصمة جديدة" % (d["name"], (res or {}).get("new", (res or {}).get("count", 0))), bool(err), "السحب")
+            self.refresh(); say(self, ("%s" % err) if err else "%s: سُحبت %s بصمة جديدة" % (d["name"], (res or {}).get("new", (res or {}).get("count", 0))), bool(err), "السحب")
         pages.run_bg(self, lambda: zkdevice.collect(self.repo, d, self.lc.limits()[0]), done)
 
     def save(self):
@@ -486,7 +495,7 @@ class AutoPage(Page):
 
         def done(res, err):
             self.refresh()
-            say(self, ("❌ %s" % err) if err else "\n".join("%s %s: %s" % ("✅" if o else "❌", n, m) for n, o, m in res) or "لا توجد أجهزة", bool(err), "السحب")
+            say(self, ("%s" % err) if err else "\n".join("%s %s: %s" % ("✓" if o else "✗", n, m) for n, o, m in res) or "لا توجد أجهزة", bool(err), "السحب")
         pages.run_bg(self, lambda: automation.sync_all(self.repo, self.lc.limits()[0]), done)
 
 
@@ -505,7 +514,7 @@ CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server
         ("الإجازات، السلف، المكافآت والخصومات", "تدخل حساب كشف الرواتب الشهري تلقائياً", ("gift", "#2563EB", "#f97316"), []),
         ("كشف الرواتب", "يُحسب من الحضور + الإجازات + السلف + المكافآت + قواعد الرواتب معاً، لحظة الطلب", ("money", "#10b981", "#22d3ee"), []),
         ("المستخدمون والصلاحيات", "تتحكم بأي صفحة وأي زر يظهر فعّال لكل مستخدم يدخل البرنامج", ("shield", "#2563EB", "#2563EB"), []),
-        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب...) تُسجَّل هنا تلقائياً", ("list", "#0ea5e9", "#2563EB"), []),
+        ("سجل التدقيق", "كل عملية حساسة (دخول، حذف، تعديل راتب…) تُسجَّل هنا تلقائياً", ("list", "#0ea5e9", "#2563EB"), []),
         ("الإعدادات (settings/secrets)", "كل مفاتيح وكلمات سر تيليجرام والجوال والنسخ الاحتياطي تُحفظ هنا مشفّرة", ("lock", "#55636F", "#2563EB"), []),
     ]),
     ("أجهزة البصمة (ZKTeco عبر pyzk)", "تتصل بالشبكة المحلية مباشرة من البرنامج؛ السحب/الإرسال يحدّث جدولي الموظفين والحضور بالقاعدة", ("finger", "#06b6d4", "#2563EB"), []),
@@ -817,7 +826,7 @@ class ConnectionStatusPage(Page):
             try:
                 r = self.repo.db.one("PRAGMA integrity_check")
                 ok = bool(r) and list(r.values())[0] == "ok"
-                msgs.append(("✅ " if ok else "⚠️ ") + (T("ملف قاعدة البيانات سليم") if ok else T("فيه مشكلة بملف القاعدة - يُنصح بعمل نسخة احتياطية فوراً والتواصل مع الدعم")))
+                msgs.append(("✓ " if ok else "! ") + (T("ملف قاعدة البيانات سليم") if ok else T("فيه مشكلة بملف القاعدة - يُنصح بعمل نسخة احتياطية فوراً والتواصل مع الدعم")))
             except Exception as e:
                 msgs.append((T("تعذّر فحص سلامة ملف القاعدة: %s") % e))
         try:
@@ -826,7 +835,7 @@ class ConnectionStatusPage(Page):
         except Exception as e:
             msgs.append((T("تعذّر التأكد من مجلدات البرنامج: %s") % e))
         self.log("إصلاح ملفات النظام")
-        say(self, "\n".join(msgs), any(m.startswith("❌") for m in msgs), "إصلاح ملفات النظام")
+        say(self, "\n".join(msgs), any(m.startswith("✗") for m in msgs), "إصلاح ملفات النظام")
         self.refresh()
 
     def refresh(self):
@@ -862,7 +871,7 @@ class ConnectionStatusPage(Page):
         r, rows = self.repo, []
         kind = "SQL Server" if r.db.kind == "mssql" else "SQLite (%s)" % T("محلي")
         if live and "db_ok" in live:
-            self._row(rows, "قاعدة البيانات", "db", live["db_ok"], kind + (" — " + T("متصلة") if live["db_ok"] else " — %s" % live["db_err"]))
+            self._row(rows, "قاعدة البيانات", "db", live["db_ok"], kind + (" — " + T("متصلة") if live["db_ok"] else " · %s" % live["db_err"]))
         else:
             self._row(rows, "قاعدة البيانات", "db", True, kind + " — " + T("متصلة (البرنامج مفتوح ويعمل عليها الآن)"))
         i = self.lc.info or {}
@@ -877,7 +886,7 @@ class ConnectionStatusPage(Page):
                 self._row(rows, T("جهاز: %s") % name, "device", ok, m)
         else:
             for d in devs:
-                self._row(rows, T("جهاز: %s") % d["name"], "device", None, "%s:%s — %s: %s" % (d["ip"], d["port"], T("آخر سحب"), d["last_sync"] or T("لم يُسحب بعد")))
+                self._row(rows, T("جهاز: %s") % d["name"], "device", None, "%s:%s · %s: %s" % (d["ip"], d["port"], T("آخر سحب"), d["last_sync"] or T("لم يُسحب بعد")))
         on = r.setting("mobile_enabled", "0") == "1"
         if on:
             from .. import mobile
@@ -933,7 +942,7 @@ class ConnectionStatusPage(Page):
         events = []
         try:
             for a in r.audit_list(8):
-                events.append(("فشل" not in str(a.get("what", "")), str(a.get("what", "")), str(a.get("ts", ""))[11:16]))
+                events.append((not any(w in str(a.get("what", "")) for w in ("تعذّر", "فشل")), str(a.get("what", "")), str(a.get("ts", ""))[11:16]))
         except Exception:
             pass
         self.live.set_cards(cards, sub, events)
@@ -952,7 +961,7 @@ class UpdatePage(Page):
         super().__init__(repo, lc, "التحديث", "فحص نسخة جديدة من AUREX HR PRO وتثبيتها")
         self.win, self.version, self.info = win, version, None
         f = QFrame(); f.setObjectName("card"); v = QVBoxLayout(f)
-        v.addWidget(QLabel("النسخة الحالية: <b>%s</b> · <span style='color:#7C3AED'><b>IT-OSAMA ZIDAN</b></span>" % version))
+        v.addWidget(QLabel("النسخة الحالية: <b>%s</b> · <span style='color:#7C3AED'><b>IT-OSAMA ZIDAN</b></span>" % __import__("zkdesk.verinfo", fromlist=["with_build"]).with_build(version)))
         self.status = QLabel("اضغط «فحص التحديثات» للتأكد من وجود نسخة أحدث."); self.status.setWordWrap(True); self.status.setObjectName("hint")
         self.notes = QLabel(""); self.notes.setWordWrap(True); self.notes.setTextFormat(Qt.PlainText)     # 100.30.1: ملاحظات غير موقّعة = نص صريح
         self.bar = pages.QProgressBar() if hasattr(pages, "QProgressBar") else None
@@ -964,7 +973,7 @@ class UpdatePage(Page):
         self.v.addWidget(f); self.v.addStretch()
 
     def do_check(self):
-        self.status.setText("جاري الفحص..."); self.go.hide(); self.notes.setText("")
+        self.status.setText("جارٍ الفحص…"); self.go.hide(); self.notes.setText("")
 
         def done(info, err):
             if not selfupdate.UPDATE_REPO:
@@ -975,10 +984,10 @@ class UpdatePage(Page):
                 if selfupdate.LAST_ERROR:
                     self.status.setText("تعذّر الوصول إلى خادم التحديث (%s). تحقّق من الإنترنت أو جدار الحماية وحاول مجدداً." % selfupdate.LAST_ERROR[:160])
                 else:
-                    self.status.setText("أنت على أحدث نسخة (%s)." % self.version)
+                    self.status.setText("أنت على أحدث نسخة (%s)." % __import__("zkdesk.verinfo", fromlist=["display"]).display(self.version))
                 return
             self.info = info
-            self.status.setText("يوجد تحديث جديد: النسخة %s" % info.get("version", "")); self.notes.setText(info.get("notes", "")); self.go.show()
+            self.status.setText("يوجد تحديث جديد: النسخة %s" % __import__("zkdesk.verinfo", fromlist=["display"]).display(info.get("version", ""))); self.notes.setText(info.get("notes", "")); self.go.show()
         pages.run_bg(self, lambda: selfupdate.check(self.version), done)
 
     def do_update(self):
@@ -986,12 +995,12 @@ class UpdatePage(Page):
             return
         if not pages.ask(self, "خذ نسخة احتياطية أولاً. سيُنزَّل التحديث ويُثبَّت (وافق على طلب صلاحية ويندوز) ثم يُعاد فتح البرنامج. متابعة؟"):
             return
-        self.status.setText("جاري التنزيل..."); self.go.setEnabled(False)
+        self.status.setText("جارٍ التنزيل…"); self.go.setEnabled(False)
 
         def done(path, err):
             if err:
                 say(self, str(err), True, "التحديث"); self.go.setEnabled(True); return
-            self.status.setText("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث...")
+            self.status.setText("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث…")
             try:
                 selfupdate.install_and_restart(path)
             except selfupdate.UpdateError as e:              # 100.29.2: الملف تغيّر بعد التحقق
@@ -1091,7 +1100,7 @@ class CompanyInfoPage(Page):
         f1 = rtl_form(QFormLayout()); self.fields = {}
         for k, lbl in self.FIELDS:
             w = QLineEdit(); self.fields[k] = w; f1.addRow(lbl, w)
-        self.details = QPlainTextEdit(); self.details.setPlaceholderText("أي تفاصيل إضافية عن الشركة (نشاطها، فروعها، ...)")
+        self.details = QPlainTextEdit(); self.details.setPlaceholderText("أي تفاصيل إضافية عن الشركة (نشاطها، فروعها،…)")
         f1.addRow("تفاصيل إضافية", self.details)
         v1.addLayout(f1)
         self.v.addWidget(gb1)
@@ -1213,7 +1222,7 @@ class DbSettingsPage(Page):
         if not self.need("dbsettings"):
             return False
         if time.time() >= self._until:
-            self.box.hide(); self.gate.show(); say(self, "انتهت جلسة الإعدادات، أدخل كلمة السر من جديد.", True, "إعدادات القاعدة"); return False
+            self.box.hide(); self.gate.show(); say(self, "انتهت جلسة الإعدادات، أدخل كلمة المرور من جديد.", True, "إعدادات القاعدة"); return False
         if reconfirm:
             pw = ask_password(self, "تأكيد", "أدخل كلمة سر قاعدة البيانات لتأكيد هذا الإجراء:")
             if pw is None or not self.ds.verify(DBKEY_FILE, pw):
@@ -1234,7 +1243,7 @@ class DbSettingsPage(Page):
         self.l_rows.setText("%d %s  ·  %d %s" % (i["employees"], T("موظف"), i["punches"], T("بصمة")))
         self.ask.setChecked(self.ds.ask_always()); self.bk_close.setChecked(self.repo.setting("auto_backup", "1") == "1")
         self.bk_every.setValue(int(self.repo.num_setting("backup_every_h", 0))); self.bk_keep.setValue(int(self.repo.num_setting("backup_keep", 10)))
-        d = backup.backup_dir(); self.dirlbl.setText(d + ("   ☁️" if backup.is_cloud_synced(d) else ""))
+        d = backup.backup_dir(); self.dirlbl.setText(d + (("   " + T("(متزامن مع السحابة)")) if backup.is_cloud_synced(d) else ""))
         self.lst.clear(); self.paths = []
         for name, ts, kb, fp in backup.list_backups()[:15]:
             self.lst.addItem("%s     %s     %d KB" % (name, ts, kb)); self.paths.append(fp)
@@ -1245,17 +1254,17 @@ class DbSettingsPage(Page):
             return
         on = self.ask.isChecked()
         ok = self.ds.set_ask_always(on, self._pw)
-        self.log("إعدادات القاعدة: %s" % ("طلب كلمة السر عند كل تشغيل" if on else "فتح تلقائي"))
-        say(self, "سيُطلب إدخال كلمة السر عند كل تشغيل." if on else ("تم تفعيل الفتح التلقائي." if ok else "تعذّر تفعيل الفتح التلقائي على هذا الجهاز (يعمل على ويندوز فقط)."), not (on or ok), "إعدادات القاعدة")
+        self.log("إعدادات القاعدة: %s" % ("طلب كلمة المرور عند كل تشغيل" if on else "فتح تلقائي"))
+        say(self, "سيُطلب إدخال كلمة المرور عند كل تشغيل." if on else ("تم تفعيل الفتح التلقائي." if ok else "تعذّر تفعيل الفتح التلقائي على هذا الجهاز (يعمل على ويندوز فقط)."), not (on or ok), "إعدادات القاعدة")
 
     def change_pw(self):
         from .app import DBKEY_FILE
         if not self._guard(True):
             return
-        new = ask_password(self, "قاعدة البيانات", "كلمة السر الجديدة (%d أحرف على الأقل):" % dbpass.MIN_LEN)
+        new = ask_password(self, "قاعدة البيانات", "كلمة المرور الجديدة (%d أحرف على الأقل):" % dbpass.MIN_LEN)
         if not new:
             return
-        again = ask_password(self, "قاعدة البيانات", "أعد كتابة كلمة السر الجديدة:")
+        again = ask_password(self, "قاعدة البيانات", "أعد كتابة كلمة المرور الجديدة:")
         if again != new:
             return say(self, "الكلمتان غير متطابقتين.", True, "قاعدة البيانات")
         try:

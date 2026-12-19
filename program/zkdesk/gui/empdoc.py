@@ -360,7 +360,7 @@ def paint_page(p, b, i):
     if i == 0:
         p.setFont(_font(23, True)); p.setPen(QColor("#FFFFFF")); p.drawText(QRectF(tx, cy - 32, tw, 34), al, b.head["name"])
         p.setFont(_font(14)); p.setPen(QColor(P["gold2"])); p.drawText(QRectF(tx, cy + 4, tw, 26), al, L("ملف موظف: بطاقة شاملة"))
-        info = ["%s: %s" % (L("تاريخ الإصدار"), b.issued.strftime("%Y/%m/%d — %H:%M"))]
+        info = ["%s: %s" % (L("تاريخ الإصدار"), b.issued.strftime("%Y/%m/%d  %H:%M"))]
         if b.head.get("by"):
             info.append("%s: %s" % (L("أصدره"), b.head["by"]))
         info.append("%s: %s" % (L("رقم الملف"), X.file_no(b.meta, b.issued.date())))
@@ -370,7 +370,7 @@ def paint_page(p, b, i):
             p.drawText(QRectF(ix, cy - 34 + k * 22, w * 0.33, 22), (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, "‎" + line if not rtl else line)
     else:
         p.setFont(_font(18, True)); p.setPen(QColor("#FFFFFF"))
-        p.drawText(QRectF(tx, cy - 24, tw, 28), al, "%s — %s" % (b.meta["name"], b.meta["code"]))
+        p.drawText(QRectF(tx, cy - 24, tw, 28), al, "%s · %s" % (b.meta["name"], b.meta["code"]))
         p.setFont(_font(12.5)); p.setPen(QColor(P["gold2"])); p.drawText(QRectF(tx, cy + 2, tw, 22), al, L("تابع ملف الموظف"))
         p.setFont(_font(12.5)); p.setPen(QColor("#C7D0EA"))
         p.drawText(QRectF(SIDE if rtl else w - SIDE - 200, 0, 200, hh), (Qt.AlignLeft if rtl else Qt.AlignRight) | Qt.AlignVCenter, b.issued.strftime("%Y/%m/%d"))
@@ -422,7 +422,7 @@ def write_pdf(path, builts, password=""):
     from PySide6.QtCore import QMarginsF
     from PySide6.QtGui import QPdfWriter
     cfg = builts[0].cfg
-    w = QPdfWriter(path); w.setResolution(300); w.setTitle("AUREX HR PRO — %s" % builts[0].meta["name"]); w.setCreator("AUREX HR PRO")
+    w = QPdfWriter(path); w.setResolution(300); w.setTitle("AUREX HR PRO · %s" % builts[0].meta["name"]); w.setCreator("AUREX HR PRO")
     w.setPageLayout(QPageLayout(page_size_obj(cfg), QPageLayout.Landscape if cfg.get("orient") == "landscape" else QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
     _paint_all(w, builts, w.resolution())
     if password:

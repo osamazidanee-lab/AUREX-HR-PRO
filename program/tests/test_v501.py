@@ -67,7 +67,7 @@ def test_auto_sync_and_alert(monkeypatch):
     def boom(d):
         raise OSError("timeout")
     tg = Tg(); res = automation.sync_all(repo, 0, boom, tg)
-    assert res[0][1] is False and len(tg.sent) == 1 and "الباب" in tg.sent[0]["text"] and "⚠️" in repo.setting("sync_status")
+    assert res[0][1] is False and len(tg.sent) == 1 and "الباب" in tg.sent[0]["text"] and "لم يرد" in repo.setting("sync_status")
     automation.sync_all(repo, 0, boom, tg); assert len(tg.sent) == 1                  # لا إزعاج: تنبيه واحد كل 6 ساعات
 
 

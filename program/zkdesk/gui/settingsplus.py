@@ -58,7 +58,7 @@ class ReportDesignPage(pages.Page):
         tc, tv = _card("القالب", "التصميم المعتمد يتبع ألوان البرنامج تلقائياً. اختر غيره أو عدّل أي لون.")
         row = QHBoxLayout(); row.setSpacing(10); tv.addLayout(row)
         self.tgroup = QButtonGroup(self); self.tgroup.setExclusive(True); self.tbtns = {}
-        items = [(k, pdf.app_theme() if k == "aurex" else th, "المعتمد ★" if k == "aurex" else th["name"].split(" — ")[0]) for k, th in pdf.THEMES.items()]
+        items = [(k, pdf.app_theme() if k == "aurex" else th, "المعتمد ★" if k == "aurex" else th["name"].split(":")[0]) for k, th in pdf.THEMES.items()]
         items.append(("custom", pdf.THEMES["royal"], "ألوانك أنت"))
         for k, th, name in items:
             b = QToolButton(); b.setObjectName("thcard"); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor)

@@ -394,7 +394,7 @@ class PendingCard(Card):
                 w.setAttribute(Qt.WA_TransparentForMouseEvents)
             h.addWidget(ic); h.addLayout(tv, 1); h.addWidget(v); self.body.addWidget(b); shown += 1
         if not shown:
-            e = ElideLabel(T("لا شيء بانتظارك الآن ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.body.addWidget(e)
+            e = ElideLabel(T("لا شيء بانتظارك الآن")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.body.addWidget(e)
         self.body.addStretch()
 
 
@@ -484,7 +484,7 @@ class DevicesCard(Card):
         self.tick.stop(); super().hideEvent(e)
 
     def busy(self, on):
-        self.btn.setEnabled(not on); self.btn.setText(T("جارِ السحب…") if on else T("سحب الآن"))
+        self.btn.setEnabled(not on); self.btn.setText(T("جارٍ السحب…") if on else T("سحب الآن"))
 
     def _count(self):
         if not self.next_at:
@@ -547,7 +547,7 @@ class MiniCard(Card):
     def __init__(self, title, icon, sub, color, target=""):
         super().__init__(title, icon, ""); self.color, self.target = color, target
         self.ic.setPixmap(design2.disc(icon, 34, color, QColor(color).lighter(180) if not _dark() else QColor(255, 255, 255, 24), .52))
-        self.sub.setText(""); self.title.setStyleSheet("font-size:14px")
+        self.sub.setText(""); self.title.setStyleSheet("font-size:14px"); self.title.setWordWrap(True)
         sv = ElideLabel(T(sub)); sv.setObjectName("cardmuted"); self.layout().insertWidget(1, sv); self.subline = sv
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(150)
         # 100.39.1: الرقم الكبير بلون البطاقة بس مقروء (البرتقالي فوق الأبيض كان 2.1:1)
@@ -562,7 +562,7 @@ class MiniCard(Card):
         x = self.width() - 5 if self.layoutDirection() == Qt.RightToLeft else 1
         p.drawRoundedRect(QRectF(x, 14, 4, self.height() - 28), 2, 2); p.end()
 
-    def set_rows(self, rows, empty="لا شيء الآن ✓"):
+    def set_rows(self, rows, empty="لا شيء الآن"):
         _clear(self.rows)
         for text, right, tint in rows[:getattr(self, "max_rows", 3)]:
             f = QFrame(); f.setObjectName("minirow"); h = QHBoxLayout(f); h.setContentsMargins(9, 4, 9, 4); h.setSpacing(6)
@@ -619,10 +619,10 @@ class AlertStrip(QWidget):
         self.missing.set_rows([(str(i.get("name") or ""), (i["first"].strftime("%H:%M") if i.get("first") else ""), "") for i in miss])
         reqs = [r for r in pending if r.get("target") in ("leaves", "loans", "esign", "overtime") and not r.get("chip") and int(r.get("value") or 0) > 0 and can(r["target"])]
         self.requests.num.setText(str(sum(int(r["value"]) for r in reqs)))
-        self.requests.set_rows([(T(r["title"]), str(r["value"]), "#3A6EE8") for r in reqs], "لا طلبات بانتظارك ✓")
+        self.requests.set_rows([(T(r["title"]), str(r["value"]), "#3A6EE8") for r in reqs], "لا طلبات بانتظارك")
         ab = [i for i in items if i.get("state") == "none"]
         self.absent.num.setText(str(len(ab)))
-        self.absent.set_rows([(str(i.get("name") or ""), str(i.get("dept") or ""), "") for i in ab], "الكل حاضر أو بإذن ✓")
+        self.absent.set_rows([(str(i.get("name") or ""), str(i.get("dept") or ""), "") for i in ab], "الكل حاضر أو بإذن")
         if backups:
             self.backup.num.setText("✓"); self.backup.num.setStyleSheet("color:#16A34A;font-size:24px;font-weight:900")
             self.backup.set_rows([(T("نجحت") + " · " + b["at"], "%.0f MB" % (b["kb"] / 1024.0) if b["kb"] >= 1024 else "%d KB" % b["kb"], "") for b in backups])
@@ -1067,7 +1067,7 @@ class DutyShowGrid(DutyGrid):
             p.setPen(self._col("#FFFFFF")); p.setFont(_f(13)); nm = p.fontMetrics().elidedText(fmt_name(i.get("name"), self.name_fmt), Qt.ElideRight, int(tx.width()))
             p.drawText(QRectF(tx.x(), ay + 2, tx.width(), 18), al, nm)
             p.setPen(self._col("#9FB0D4")); p.setFont(_f(10, False)); p.drawText(QRectF(tx.x(), ay + 21, tx.width(), 15), al, "%s · %s" % (i.get("dept") or "", i.get("code") or ""))
-            tag = T("إضافي") if over else (T("✓ أكمل") if done else (T("غادر") if brk else ""))
+            tag = T("إضافي") if over else (T("أكمل") if done else (T("غادر") if brk else ""))
             if tag:
                 p.setFont(_f(9.5)); tw = p.fontMetrics().horizontalAdvance(tag) + 12; trr = QRectF(r.left() + 8 if rtl else r.right() - 8 - tw, r.top() + 8, tw, 17)
                 p.setPen(Qt.NoPen); p.setBrush(k_); p.drawRoundedRect(trr, 7, 7); p.setPen(QColor("#FFFFFF" if over else NAVY)); p.drawText(trr, Qt.AlignCenter, tag)
@@ -1135,7 +1135,7 @@ QFrame#dutyshow QPushButton#viewtab { background: transparent; color: #C9D0EA; b
 QFrame#dutyshow QPushButton#viewtab:checked { color: #16224D; background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F1D48A, stop:1 #CF9F3F); }
 QFrame#dutyshow QLabel#showpage { color: #C7D2EA; font-size: 12px; font-weight: 800; }
 """ + """
-/* 100.50.1 — الرمادي الفضي المعتمد: لوحة فاتحة، والذهبي للمختار */
+/* 100.50.1، الرمادي الفضي المعتمد: لوحة فاتحة، والذهبي للمختار */
 QFrame#dutyshow { border-radius: 22px; border: 1px solid #C9D2DF; background: #E6EAF1; }
 QFrame#dutyshow QLabel#showtitle { color: #0D1834; font-size: 20px; font-weight: 900; }
 QFrame#dutyshow QLabel#showlive { color: #15803D; background: #DCFCE7; border: 1px solid #BBF7D0; }
@@ -1190,7 +1190,7 @@ class DutyShow(QFrame):
         h = QHBoxLayout(); h.setSpacing(10)
         ic = QLabel(); ic.setPixmap(_grad_tile("users", 40, ("#FFE08A", "#B8862B"), NAVY)); h.addWidget(ic)
         tv = QVBoxLayout(); tv.setSpacing(0); t = QLabel(T("المداومون الآن")); t.setObjectName("showtitle")
-        s = QLabel(T("العاملون الآن · يتقلّبون تلقائياً")); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
+        s = QLabel(T("المداومون الآن · يتقلّبون تلقائياً")); s.setObjectName("showsub"); tv.addWidget(t); tv.addWidget(s); h.addLayout(tv)
         self.show_sub = s
         lv = QLabel("● " + T("مباشر")); lv.setObjectName("showlive"); h.addWidget(lv)
         s.hide()                                                                # 100.50.1: رأس بسطر واحد (التصميم A المعتمد)
@@ -1279,7 +1279,7 @@ class DutyShow(QFrame):
         gs = group(self.all); a = m.addAction(T("كل الأقسام") + "  (%d)" % len(gs)); a.triggered.connect(lambda: self._jump(None))
         m.addSeparator()
         for g in gs:
-            a = m.addAction("●  %s   —   %d / %d" % (g["name"], g["now"], g["total"])); a.triggered.connect(lambda _=False, n=g["name"]: self._jump(n))
+            a = m.addAction("●  %s   ·   %d / %d" % (g["name"], g["now"], g["total"])); a.triggered.connect(lambda _=False, n=g["name"]: self._jump(n))
         m.popup(self.b_depts.mapToGlobal(self.b_depts.rect().bottomLeft()))
 
     def _jump(self, name):
@@ -1306,7 +1306,7 @@ class DutyShow(QFrame):
         from .. import uiprefs as U
         names = dict((k, t) for k, t, _d in U.DUTY_MODES)
         if self._dmode() != "classic":
-            self.show_sub.setText(T("العاملون الآن") + " · " + T("طريقة العرض: %s") % T(names[self._dmode()]))
+            self.show_sub.setText(T("المداومون الآن") + " · " + T("طريقة العرض: %s") % T(names[self._dmode()]))
         self._want_photos()
         self.set_view(self.view)
 
@@ -1641,7 +1641,7 @@ class DocsCard(Card):
             b = QLabel(T("بعد %d يوم") % d["days"] if d["days"] else T("اليوم")); b.setStyleSheet("color:%s;font-weight:900;font-size:11px" % col)
             h.addWidget(a, 1); h.addWidget(b); self.list.addWidget(f)
         if not docs:
-            e = ElideLabel(T("لا وثائق تنتهي قريباً ✓")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
+            e = ElideLabel(T("لا وثائق تنتهي قريباً")); e.setObjectName("cardempty"); e.setAlignment(Qt.AlignCenter); self.list.addWidget(e)
 
 
 class OvertimeCard(Card):
@@ -1717,7 +1717,7 @@ class VizView(QWidget):
 
         v = self.viz
         if v in ("list", "table", "pills", "hbars", "cols", "spark") and not rows:
-            text(r, T("لا شيء الآن ✓"), 13, mute, Qt.AlignCenter); p.end(); return
+            text(r, T("لا شيء الآن"), 13, mute, Qt.AlignCenter); p.end(); return
         if v == "number":
             text(r.adjusted(0, 0, 0, -18), self._num(val), min(46, r.height() * .62), col, Qt.AlignCenter)
             if tot:
@@ -2084,7 +2084,7 @@ class HomeBody2(QWidget):
             g.PERIOD = per if per > 0 else 1e9
         sb = getattr(self.duty, "show_sub", None)
         if sb is not None:
-            sb.setText(T("العاملون الآن") + (" · " + T("بدون تقليب") if per <= 0 else ""))
+            sb.setText(T("المداومون الآن") + (" · " + T("بدون تقليب") if per <= 0 else ""))
         if self.duty.view != p.get("duty_view", "dept"):
             self.duty.view = p.get("duty_view", "dept")
         self.duty.set_opts(p.get("duty"))                                  # 100.41.0: طريقة العرض وخياراتها (ويطبّق العرض)

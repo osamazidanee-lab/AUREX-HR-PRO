@@ -146,7 +146,7 @@ class DockItem(QAbstractButton):
         self.key, self.title, self.hint, self.icon_name, self.color, self.action = key, title, hint, icon, QColor(color), action
         self.value = "—"; self.hover = 0.0; self.target = 0.0
         self.setCursor(Qt.PointingHandCursor); self.setFixedHeight(52 if self.LIGHT else 72); self.setMinimumWidth((104 if action else 92) if self.LIGHT else (98 if action else 104))
-        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setToolTip("%s — %s" % (title, hint) if hint else title)
+        self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed); self.setToolTip("%s · %s" % (title, hint) if hint else title)
         self.timer = QTimer(self); self.timer.timeout.connect(self._anim)
 
     def set_value(self, v):

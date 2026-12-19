@@ -23,7 +23,7 @@ class AttendanceSearchPage(Page):
         self._timer = QTimer(self); self._timer.setSingleShot(True); self._timer.setInterval(250); self._timer.timeout.connect(self.reload)
 
         top = QHBoxLayout()
-        self.search = QLineEdit(); self.search.setPlaceholderText(T("اكتب اسم الموظف أو رقمه ...")); self.search.setClearButtonEnabled(True)
+        self.search = QLineEdit(); self.search.setPlaceholderText(T("اكتب اسم الموظف أو رقمه…")); self.search.setClearButtonEnabled(True)
         self._stimer = None; self.search.textChanged.connect(lambda t: self._searched_later(t)); top.addWidget(self.search, 1)
         today = date.today()
         self.d1, self.d2 = QDateEdit(QDate(today.year, today.month, 1)), QDateEdit(QDate(today.year, today.month, today.day))
@@ -228,7 +228,7 @@ class AttendanceSearchPage(Page):
             self.info.setText(T("المدى الأقصى سنة واحدة")); return
         self._loading, self._pending, self.data = True, False, None
         kind, ids = self.kind, self.ids()
-        self.loading.start("جارٍ تحميل بيانات الحضور ...")
+        self.loading.start("جارٍ تحميل بيانات الحضور…")
 
         def done(res, err):
             self._loading = False
@@ -304,7 +304,7 @@ class AttendanceSearchPage(Page):
         if self.data["count"] == 1:
             e = next((e for e in self.emps if e["id"] == (self.ids() or [None])[0]), None)
             if e:
-                title = "%s (%s) — %s" % (e["name"], e["code"], title)
+                title = "%s (%s) · %s" % (e["name"], e["code"], title)
         return title, self.data["headers"], self.data["rows"]
 
     def print_(self):

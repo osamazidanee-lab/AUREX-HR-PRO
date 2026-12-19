@@ -161,7 +161,7 @@ class _Pager:
         self.t.setRowCount(0); self._next()
         gen, repo = self.gen, self.owner.repo
         if self.info is not None:
-            self.info.setText(T("جارٍ العدّ ..."))
+            self.info.setText(T("جارٍ العدّ…"))
 
             def counted(n, err):
                 if gen == self.gen and not err:
@@ -229,7 +229,7 @@ class ChangesPage(Page):
         for d in (self.d1, self.d2):
             d.setCalendarPopup(True); d.setDisplayFormat("yyyy-MM-dd"); d.setLayoutDirection(Qt.LeftToRight); d.setMinimumHeight(36); d.hide()
             d.dateChanged.connect(lambda *_: self._t.start()); top.addWidget(d)
-        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث: موظف، مستخدم، جهاز، سبب ...")); self.q.setClearButtonEnabled(True); self.q.setMinimumHeight(36)
+        self.q = QLineEdit(); self.q.setPlaceholderText(T("بحث: موظف، مستخدم، جهاز، سبب…")); self.q.setClearButtonEnabled(True); self.q.setMinimumHeight(36)
         top.addWidget(self.q, 2)
         top.addWidget(icon_btn("بحث", self.refresh, "refresh", "", "", primary=True))
         top.addWidget(icon_btn("Excel", self.xlsx, "list", "", "", perm="export"))
@@ -456,7 +456,7 @@ class ChangesPage(Page):
         a, b = self._range()
         t = T("سجل التعديلات")
         if a:
-            t += " — %s → %s" % (a.isoformat(), b.isoformat())
+            t += " · %s → %s" % (a.isoformat(), b.isoformat())
         if self.emp.currentIndex() > 0:
             t += " — " + self.emp.currentText()
         return t
@@ -514,7 +514,7 @@ class PunchEditDialog(QDialog):
         title = T("تعديل بصمة") if mode == "edit" else T("حذف بصمة")
         self.setWindowTitle(title); f = rtl_form(QFormLayout(self))
         # \u2066…\u2069: التاريخ معزول باتجاه يسار→يمين (كان يطلع «15-12-2026» مقلوب جنب الاسم العربي)
-        f.addRow(dialog_header(title, "finger", "#0ea5e9", "#2563EB", "%s — \u2066%s\u2069" % (name, str(punch["ts"])[:16])))
+        f.addRow(dialog_header(title, "finger", "#0ea5e9", "#2563EB", "%s · \u2066%s\u2069" % (name, str(punch["ts"])[:16])))
         from .. import punchkinds as PK
         if mode == "edit":
             self.when = QDateTimeEdit(QDateTime.fromString(str(punch["ts"])[:19], "yyyy-MM-dd HH:mm:ss")); self.when.setCalendarPopup(True)

@@ -62,7 +62,7 @@ def install_script(status_file, exe=None, args=None):
         "  S '10|نافذة ويندوز لكلمة سر الحساب'",
         "  $u = \"$env:USERDOMAIN\\$env:USERNAME\"",
         "  $c = Get-Credential -UserName $u -Message 'AUREX HR PRO: اكتب كلمة سر حساب ويندوز هذا ليعمل البرنامج بعد إقلاع السيرفر بدون تسجيل دخول. يحفظها ويندوز فقط.'",
-        "  if (-not $c) { S 'FAIL|أُلغيت نافذة كلمة السر'; exit }",
+        "  if (-not $c) { S 'FAIL|أُلغيت نافذة كلمة المرور'; exit }",
         "  $p = $c.GetNetworkCredential().Password",
         "  if (-not $p) { S 'FAIL|حساب ويندوز بلا كلمة سر، ضع كلمة سر للحساب أولاً'; exit }",
         "  S '50|إنشاء مهمة التشغيل التلقائي'",

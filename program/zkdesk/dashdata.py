@@ -101,7 +101,7 @@ if(r.status==401){T="";localStorage.removeItem("aurex_dash");$("app").style.disp
 if(!r.ok)throw new Error(j.error);D=j;draw()}catch(x){$("tm").textContent="تعذّر التحديث: "+x.message}}
 function draw(){$("login").style.display="none";$("app").style.display="block";const c=D.counts;$("co").textContent=D.company;$("tm").textContent="آخر تحديث "+D.time;
 $("kp").textContent=c.present;$("kl").textContent=c.late;$("ka").textContent=c.absent;$("kv").textContent=c.leave;$("kw").textContent=c.waiting;$("kr").textContent=c.rate+"%";
-let al=[];if(D.tamper)al.push("🛡 "+D.tamper+" حالة بصمة مشبوهة اليوم");if(D.sync&&D.sync.includes("⚠"))al.push("⚠ "+esc(D.sync));if(D.clock&&D.clock.includes("⚠"))al.push("🕒 "+esc(D.clock));
+let al=[];if(D.tamper)al.push("🛡 "+D.tamper+" حالة بصمة مشبوهة اليوم");if(D.sync&&(D.sync.includes("⚠")||D.sync.includes("لم يرد:")))al.push("⚠ "+esc(D.sync));if(D.clock&&(D.clock.includes("⚠")||D.clock.includes("لم يرد:")))al.push("🕒 "+esc(D.clock));
 $("alerts").style.display=al.length?"block":"none";$("alerts").innerHTML="<h2>تنبيهات</h2>"+al.map(a=>"<div class='row'>"+a+"</div>").join("");
 list();$("dep").innerHTML=D.depts.map(d=>"<div style='margin:6px 0'><div class='row' style='border:0;padding:0'><b>"+esc(d.name)+"</b><small>"+d.in+"/"+d.all+"</small></div><div class='bar'><i style='width:"+(d.all?Math.round(100*d.in/d.all):0)+"%'></i></div></div>").join("");
 $("dev").innerHTML=D.devices.map(d=>"<div class='row'><span>"+esc(d.name)+(d.door?" <small>(باب)</small>":"")+"</span><small>آخر سحب "+esc(d.last||"—")+"</small></div>").join("")||"<p class='muted'>لا يوجد أجهزة</p>";

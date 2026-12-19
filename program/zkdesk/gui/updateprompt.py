@@ -31,9 +31,9 @@ class UpdatePrompt(QDialog):
         icon = QLabel(); icon.setPixmap(theme.lux("download", 76, ("#3B82F6", "#7C3AED")).pixmap(76, 76)); icon.setAlignment(Qt.AlignCenter); v.addWidget(icon)
         title = QLabel(T("يوجد تحديث جديد للبرنامج")); title.setAlignment(Qt.AlignCenter); title.setStyleSheet("font-size:22px;font-weight:900;color:#0B1B3F"); v.addWidget(title)
         vr = QHBoxLayout(); vr.addStretch()
-        mine = QLabel("%s <b>%s</b>" % (T("نسختك"), plain(version, 40))); mine.setStyleSheet("background:#F1F5F9;color:#334155;border-radius:11px;padding:3px 12px")
+        mine = QLabel("%s <b>%s</b>" % (T("نسختك"), plain(__import__("zkdesk.verinfo", fromlist=["display"]).display(version), 40))); mine.setStyleSheet("background:#F1F5F9;color:#334155;border-radius:11px;padding:3px 12px")
         arrow = QLabel("←"); arrow.setStyleSheet("color:#2563EB;font-size:16px;font-weight:900")
-        new = QLabel("%s <b>%s</b>" % (T("الجديدة"), plain(info.get("version", ""), 40))); new.setStyleSheet("background:#2563EB;color:#fff;border-radius:11px;padding:3px 12px")
+        new = QLabel("%s <b>%s</b>" % (T("الجديدة"), plain(__import__("zkdesk.verinfo", fromlist=["display"]).display(info.get("version", "")), 40))); new.setStyleSheet("background:#2563EB;color:#fff;border-radius:11px;padding:3px 12px")
         for w in (mine, arrow, new):
             vr.addWidget(w)
         vr.addStretch(); v.addLayout(vr)
@@ -87,13 +87,13 @@ class UpdatePrompt(QDialog):
             saved = None
         if not saved and not pages.ask(self, "تعذّر أخذ نسخة احتياطية تلقائية. هل تريد المتابعة بالتحديث دون نسخة؟"):
             return
-        self._set_busy(True); self.status.show(); self.status.setText(T("جارٍ تنزيل التحديث..."))
+        self._set_busy(True); self.status.show(); self.status.setText(T("جارٍ تنزيل التحديث…"))
         pages.run_bg(self, lambda: selfupdate.download(self.info, lambda d, t: setattr(self, "done_bytes", (d, t))), self._downloaded)
 
     def _downloaded(self, path, err):
         if err:
             self._set_busy(False); self.status.show(); self.status.setText(T("تعذّر التحديث: ") + str(err)[:200]); return
-        self.status.setText(T("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث..."))
+        self.status.setText(T("اكتمل التنزيل. يُغلق البرنامج الآن ويُثبَّت التحديث…"))
         try:
             selfupdate.install_and_restart(path)
         except selfupdate.UpdateError as e:                  # 100.29.2: الملف تغيّر بعد التحقق
@@ -155,5 +155,5 @@ class NetUpdatePrompt(UpdatePrompt):
             backup.auto_backup(self.repo)
         except Exception:
             pass
-        self._set_busy(True); self.status.setText(T("جارٍ أخذ التحديث من الجهاز الرئيسي..."))
+        self._set_busy(True); self.status.setText(T("جارٍ أخذ التحديث من الجهاز الرئيسي…"))
         pages.run_bg(self, lambda: netsys.fetch_update(self.repo.db, newer_than=self.my_version), self._downloaded)

@@ -94,7 +94,7 @@ class AppControlPage(Page):
                 w.setCurrentIndex(max(0, w.findData(c[k])))
         cur = self.emp.currentData(); self.emp.blockSignals(True); self.emp.clear()
         for e in self.repo.emp_brief():          # 100.39.1: قائمة خفيفة
-            self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+            self.emp.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
         if cur is not None and self.emp.findData(cur) >= 0:
             self.emp.setCurrentIndex(self.emp.findData(cur))
         self.emp.blockSignals(False); self.load_emp()

@@ -239,7 +239,7 @@ class NetDiagPage(Page):
         if worst:
             self.worst.setText(T("أبطأ الأوقات: ") + "  ·  ".join("%s %s (%s)" % (h, tm, T("انقطاع") if v is None else "%.0f ms" % v) for h, tm, v in worst[:8]))
         else:
-            self.worst.setText(T("لا يوجد بطء ولا انقطاع في هذا اليوم ✓") if ser else "")
+            self.worst.setText(T("لا يوجد بطء ولا انقطاع في هذا اليوم") if ser else "")
 
     def refresh(self):
         self.load_quality()
@@ -255,14 +255,14 @@ class NetDiagPage(Page):
     def scan_net(self):
         if self._busy:
             return
-        self._busy_on(True); self.k_score.put("…", "جارِ الفحص")
+        self._busy_on(True); self.k_score.put("…", "جارٍ الفحص")
         deep = self.deep.isChecked()
         run_bg(self, lambda: netdiag.run(self.repo.db, self.conn_file, self.role, deep), self._net_done)
 
     def _net_done(self, rep, err):
         self._busy_on(False)
         if err:
-            self.k_score.put("✖", str(err)[:80], "bad"); return
+            self.k_score.put("✗", str(err)[:80], "bad"); return
         self.show_net(rep)
 
     def show_net(self, rep):
@@ -276,7 +276,7 @@ class NetDiagPage(Page):
             lv = "ok" if t["loss"] == 0 and (t["jitter"] or 0) <= 5 else ("bad" if t["loss"] >= 20 else "warn")
             self.k_stab.put("%.0f%% فقد" % t["loss"], "تذبذب %s ms · %d قياس" % (t["jitter"] if t["jitter"] is not None else "—", t["n"]), lv)
         else:
-            self.k_lat.put("محلي", "القاعدة على هذا الجهاز", "ok"); self.k_stab.put("✔", "لا يوجد شبكة بين البرنامج والقاعدة", "ok")
+            self.k_lat.put("محلي", "القاعدة على هذا الجهاز", "ok"); self.k_stab.put("✓", "لا يوجد شبكة بين البرنامج والقاعدة", "ok")
         sp = rep.get("speed")
         l, w = netdiag.grade_speed(sp)
         self.k_speed.put("—" if sp is None else "%.1f MB/s" % sp, "—" if sp is None else "%s · %.0f Mbps" % (w, sp * 8), l)
@@ -313,7 +313,7 @@ class NetDiagPage(Page):
     def scan_sql(self):
         if self._busy:
             return
-        self._busy_on(True); self.log_box.setText(T("جارِ فحص القاعدة… (الفحص لا يغيّر أي شيء)"))
+        self._busy_on(True); self.log_box.setText(T("جارٍ فحص القاعدة… (الفحص لا يغيّر أي شيء)"))
         deep = self.deep.isChecked(); svc = health.sql_service_state if self.role == "main" else None
         run_bg(self, lambda: sqldoctor.check(self.repo.db, deep, service_fn=svc), self._sql_done)
 
@@ -333,9 +333,9 @@ class NetDiagPage(Page):
             i = self.t_sql.rowCount(); self.t_sql.insertRow(i)
             self.t_sql.setItem(i, 0, QTableWidgetItem(T(r["title"])))
             text, fg, bg = STATUS_UI[r["status"]]; self.t_sql.setCellWidget(i, 1, _chip(text, fg, bg))
-            self.t_sql.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + ("   🔧" if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
+            self.t_sql.setItem(i, 2, QTableWidgetItem(T(r["detail"]) + (("   " + T("(يمكن إصلاحه)")) if r.get("fix") and r["status"] in (health.WARN, health.BAD) else "")))
         n = len(sqldoctor.fix_keys(res))
-        self.log_box.setText(T("القاعدة سليمة وسريعة ✓") if not n else T("%d مشكلة قابلة للإصلاح، اضغط «إصلاح وتسريع» من السيرفر الرئيسي") % n)
+        self.log_box.setText(T("القاعدة سليمة وسريعة") if not n else T("%d مشكلة قابلة للإصلاح، اضغط «إصلاح وتسريع» من السيرفر الرئيسي") % n)
 
     def fix(self):
         if self._busy or not self.need("dbsettings"):

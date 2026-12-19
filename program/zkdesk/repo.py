@@ -711,7 +711,7 @@ class Repo:
         old = self.db.one("SELECT * FROM shifts WHERE id=?", (sid,))
         self.db.x("DELETE FROM shifts WHERE id=?", (sid,))
         if old:
-            self.log_change(by, "shift", sid, 0, "حذف وردية", "%s (%s — %s)" % (old["name"], old["start_t"], old["end_t"]), "")
+            self.log_change(by, "shift", sid, 0, "حذف وردية", "%s (%s · %s)" % (old["name"], old["start_t"], old["end_t"]), "")
 
     def set_employee_active(self, eid, flag, by=""):
         self.set_employees_active([eid], flag, by)
@@ -746,11 +746,13 @@ class Repo:
     def save_device(self, did, name, ip, port=4370, password=0, brand="zkteco", http_user="", http_pass="", punch_mode="attendance", name_lang="auto"):
         name, ip = name.strip(), ip.strip()
         brand = (brand or "zkteco").strip().lower()
-        if brand not in ("zkteco", "hikvision"):
+        if brand not in ("zkteco", "hikvision", "dahua"):
             brand = "zkteco"
         punch_mode = (punch_mode or "attendance").strip().lower()
         if punch_mode not in ("attendance", "door"):
             punch_mode = "attendance"
+        if brand == "dahua":
+            punch_mode = "door"                      # 101.0.0: أجهزة Dahua لفتح الأبواب فقط
         name_lang = (name_lang or "auto").strip().lower()
         if name_lang not in ("auto", "ar", "en"):
             name_lang = "auto"
@@ -1420,7 +1422,7 @@ class Repo:
         lid = self.db.insert("emp_ledger", {"emp_id": emp_id, "day": str(day)[:10], "memo": str(memo)[:200], "ref": str(ref)[:40],
                                             "debit": self.f.enc("led_debit", debit) if debit else "", "credit": self.f.enc("led_credit", credit) if credit else "",
                                             "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
-        self.log_change(by, "salary", lid, emp_id, "حركة كشف حساب", "", "%s %s %g — %s" % (str(day)[:10], "مدين" if debit else "دائن", debit or credit, str(memo)[:80]))
+        self.log_change(by, "salary", lid, emp_id, "حركة كشف حساب", "", "%s %s %g · %s" % (str(day)[:10], "مدين" if debit else "دائن", debit or credit, str(memo)[:80]))
         return lid
 
     def ledger_delete(self, lid, by=""):
@@ -1428,7 +1430,7 @@ class Repo:
         self.db.x("DELETE FROM emp_ledger WHERE id=?", (lid,))
         if r:
             dv, cv = self.f.dec_num("led_debit", r["debit"]), self.f.dec_num("led_credit", r["credit"])
-            self.log_change(by, "salary", lid, r["emp_id"], "حذف حركة كشف حساب", "%s %s %g — %s" % (r["day"], "مدين" if dv else "دائن", dv or cv, r["memo"]), "")
+            self.log_change(by, "salary", lid, r["emp_id"], "حذف حركة كشف حساب", "%s %s %g · %s" % (r["day"], "مدين" if dv else "دائن", dv or cv, r["memo"]), "")
 
     def ledger_manual(self, emp_id=None):
         sql = "SELECT * FROM emp_ledger" + (" WHERE emp_id=?" if emp_id else "") + " ORDER BY day, id"

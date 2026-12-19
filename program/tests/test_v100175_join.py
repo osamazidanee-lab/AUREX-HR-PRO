@@ -64,9 +64,9 @@ def test_check_connection_button(monkeypatch):
     t = time.time()
     while not jd.test_btn.isEnabled() and time.time() - t < 5:
         app.processEvents(); time.sleep(0.02)
-    app.processEvents(); assert "✅ 10.0.0.9,1433" in jd.err.text()
+    app.processEvents(); assert "✓ 10.0.0.9,1433: متصل" in jd.err.text()
     jd.server.setText("10.0.0.5"); jd.test_conn()
     t = time.time()
-    while "جارِ" in jd.err.text() and time.time() - t < 5:
+    while ("جارِ" in jd.err.text() or "جارٍ" in jd.err.text()) and time.time() - t < 5:
         app.processEvents(); time.sleep(0.02)
-    assert "❌ 10.0.0.5" in jd.err.text()
+    assert "✗ 10.0.0.5" in jd.err.text()

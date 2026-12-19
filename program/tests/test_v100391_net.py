@@ -348,7 +348,7 @@ def test_roster_apply_runs_in_background(monkeypatch):
     jobs = []
     monkeypatch.setattr(smart_pages, "run_bg", lambda owner, fn, cb: jobs.append((fn, cb)))
     p.apply()
-    assert len(jobs) == 1 and not p.apply_b.isEnabled() and "جاري" in p.foot.text()
+    assert len(jobs) == 1 and not p.apply_b.isEnabled() and "جارٍ" in p.foot.text()
     p.apply(); assert len(jobs) == 1                                        # ضغطة تانية وهو شغّال ما بتعمل إشي
     fn, cb = jobs[0]; cb(fn(), None)
     assert p.plan is None and r.roster_map()

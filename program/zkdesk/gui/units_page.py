@@ -84,7 +84,7 @@ class UnitUserDialog(QDialog):
         self.role = QComboBox()
         for k, (title, _) in workunits.UNIT_ROLES.items():
             self.role.addItem(T(title), k)
-        for lbl, w in (("اسم المستخدم (إنجليزي)", self.u), ("الاسم الكامل", self.fn), ("كلمة السر", self.p1), ("تأكيد كلمة السر", self.p2), ("الصلاحيات", self.role)):
+        for lbl, w in (("اسم المستخدم (إنجليزي)", self.u), ("الاسم الكامل", self.fn), ("كلمة المرور", self.p1), ("تأكيد كلمة المرور", self.p2), ("الصلاحيات", self.role)):
             f.addRow(T(lbl), w)
         v.addLayout(f)
         h = QLabel(T("تقدر تعدّل صلاحياته بالتفصيل لاحقاً من «المستخدمون والصلاحيات».")); h.setObjectName("hint"); h.setWordWrap(True); v.addWidget(h)

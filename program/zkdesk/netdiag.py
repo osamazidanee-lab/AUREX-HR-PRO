@@ -188,7 +188,7 @@ def advice(rep):
     if bad:
         out.append("أجهزة متصلة بالبرنامج لكنها لا ترد على ping (قد يكون الجدار الناري يمنع ping فقط): %s" % "، ".join(bad))
     if not out:
-        out.append("الشبكة والاتصال بالسيرفر ممتازة ✓")
+        out.append("الشبكة والاتصال بالسيرفر ممتازة")
     return out
 
 

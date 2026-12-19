@@ -30,7 +30,7 @@ class PickCombo(QComboBox):
         if i >= 0:
             return self.itemData(i)
         low = t.lower()
-        exact = [k for k in range(self.count()) if self.itemData(k) is not None and self.itemText(k).split(" — ")[0].strip().lower() == low]
+        exact = [k for k in range(self.count()) if self.itemData(k) is not None and self.itemText(k).split(" · ")[0].strip().lower() == low]
         if len(exact) == 1:
             return self.itemData(exact[0])
         hits = [k for k in range(self.count()) if self.itemData(k) is not None
@@ -46,7 +46,7 @@ def emp_combo(repo, allow_all=False, active_only=True):
         c.addItem("كل الموظفين", None)
     ph = FP.can_view(FP.of(repo), "phone")                 # 100.41.0: ما بندوّر بهاتف مش ظاهر للمستخدم
     for e in repo.employees(active_only=active_only):
-        c.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+        c.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
         c.setItemData(c.count() - 1, " ".join((e["code"], e["name"], e.get("name_en", ""), e.get("phone", "") if ph else "")), SEARCH_ROLE)
     cpl = QCompleter(c.model(), c)
     cpl.setCompletionRole(SEARCH_ROLE); cpl.setFilterMode(Qt.MatchContains); cpl.setCaseSensitivity(Qt.CaseInsensitive)
@@ -108,7 +108,7 @@ class LeavesPage(Page):
         super().__init__(repo, lc, "الإجازات", "طلبات الإجازة واعتمادها: المعتمدة لا تُحسب غياباً، وبدون الراتب تُخصم للشهري")
         top = QHBoxLayout(); self.e = emp_combo(repo, True); self.e.currentIndexChanged.connect(self.refresh); top.addWidget(QLabel("الموظف")); top.addWidget(self.e, 1)
         self.bal = QLabel(""); self.bal.setObjectName("hint"); top.addWidget(self.bal); self.v.addLayout(top)
-        self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1)
+        self.t = make_table(self.HEAD); self.t.setProperty("empty_text", "لا توجد إجازات في هذه الفترة."); self.v.addWidget(self.t, 1)
         r = QHBoxLayout()
         for text, fn, ic, c1, c2, pm in (
                 ("إجازة جديدة", self.add, "new", "#2563EB", "#2563EB", "leaves"),
@@ -157,7 +157,7 @@ class LeavesPage(Page):
 
     def rm(self):
         l = self.cur()
-        if l and self.need("leaves.approve") and ask(self, "حذف الإجازة؟"):
+        if l and self.need("leaves.approve") and ask(self, T("حذف إجازة «%s» من %s إلى %s؟") % (self.repo.employee_names(False).get(l["emp_id"], "؟"), l["start_d"], l["end_d"])):
             try:
                 self.repo.delete_leave(l["id"], self.username)
             except ValueError as ex:
@@ -228,7 +228,7 @@ class LoansPage(Page):
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "السلف والقروض", "تُخصم الأقساط تلقائياً من كشف الرواتب كل شهر حتى السداد")
-        self.t = make_table(self.HEAD); self.v.addWidget(self.t, 1); r = QHBoxLayout()
+        self.t = make_table(self.HEAD); self.t.setProperty("empty_text", "لا توجد سلف مسجّلة."); self.v.addWidget(self.t, 1); r = QHBoxLayout()
         for text, fn, ic, c1, c2 in (
                 ("سلفة جديدة", self.add, "new", "#2563EB", "#2563EB"),
                 ("إيقاف / استئناف", self.toggle, "power", "#55636F", "#1B3D5C"),
@@ -277,7 +277,7 @@ class LoansPage(Page):
 
     def rm(self):
         l = self.cur()
-        if l and self.need("loans") and ask(self, "حذف السلفة نهائياً؟"):
+        if l and self.need("loans") and ask(self, T("حذف سلفة الموظف «%s» نهائياً؟") % self.repo.employee_names(False).get(l["emp_id"], "؟")):
             try:
                 self.repo.delete_loan(l["id"])
             except ValueError as ex:
@@ -387,7 +387,7 @@ class AdjustPage(Page):
 
     def rm(self):
         i = self.t.currentRow()
-        if 0 <= i < len(self.rows) and self.need("adjust") and ask(self, "حذف البند؟"):
+        if 0 <= i < len(self.rows) and self.need("adjust") and ask(self, T("حذف بند «%s» للموظف «%s» من شهر %s؟") % (KIND_ADJ.get(self.rows[i]["kind"], ""), self.repo.employee_names(False).get(self.rows[i]["emp_id"], "؟"), self.rows[i]["month"])):
             try:
                 self.repo.delete_adjustment(self.rows[i]["id"])
             except ValueError as ex:
@@ -476,13 +476,13 @@ class UserDialog(QDialog):
         self.pw.textChanged.connect(self._pw_check); self.pw2.textChanged.connect(self._pw_check)
         f.addRow(T("اسم المستخدم"), self.u); f.addRow(T("الاسم الكامل"), self.fn)
         if user:
-            old = QLabel(T("محفوظة ومشفّرة: لا تُعرض حفاظاً على الأمان")); old.setObjectName("hint"); f.addRow(T("كلمة السر الحالية"), old)
-        f.addRow(T("كلمة سر جديدة") if user else T("كلمة السر"), self.pw); f.addRow("", self.strength); f.addRow(T("تأكيد كلمة السر"), self.pw2); f.addRow("", self.match)
+            old = QLabel(T("محفوظة ومشفّرة: لا تُعرض حفاظاً على الأمان")); old.setObjectName("hint"); f.addRow(T("كلمة المرور الحالية"), old)
+        f.addRow(T("كلمة سر جديدة") if user else T("كلمة المرور"), self.pw); f.addRow("", self.strength); f.addRow(T("تأكيد كلمة المرور"), self.pw2); f.addRow("", self.match)
         gr = QHBoxLayout(); bgen = QPushButton(T("توليد كلمة سر")); bgen.clicked.connect(self._gen_pw); bcp = QPushButton(T("نسخ"))
         bcp.clicked.connect(self._copy_pw)
         gr.addWidget(bgen); gr.addWidget(bcp); lv.addLayout(gr)
         self.active = QCheckBox(T("حساب نشط")); self.active.setChecked(bool(u.get("active", 1))); lv.addWidget(self.active)
-        self.force = QCheckBox(T("يغيّر كلمة السر أول ما يدخل")); lv.addWidget(self.force)
+        self.force = QCheckBox(T("يغيّر كلمة المرور أول ما يدخل")); lv.addWidget(self.force)
         try:
             self.force.setChecked(bool(user) and repo.setting("pwforce_" + str(u.get("username", "")).lower(), "") == "1")
         except Exception:
@@ -533,7 +533,7 @@ class UserDialog(QDialog):
             gh = QWidget(); gh.setProperty("royal_fixed", True); gh.setStyleSheet("background:#0E1A44;border-radius:8px")
             ghl = QHBoxLayout(gh); ghl.setContentsMargins(10, 4, 10, 4); gl_ = QLabel(T(gname)); gl_.setStyleSheet("color:#FFFFFF;font-weight:900;background:transparent")
             ghl.addWidget(gl_); ghl.addStretch()
-            for txt, val in (("الكل ✓", True), ("لا شيء", False)):
+            for txt, val in (("الكل", True), ("لا شيء", False)):
                 b = QPushButton(T(txt)); b.setStyleSheet("QPushButton{color:#F3D98B;background:transparent;border:1px solid rgba(233,196,106,.5);border-radius:7px;padding:2px 10px;font-weight:800}")
                 b.clicked.connect(lambda _=False, ks=tuple(keys), on=val: self._group_set(ks, on)); ghl.addWidget(b)
             grid.addWidget(gh, row, 0, 1, len(heads)); row += 1; grp_rows = []
@@ -644,9 +644,9 @@ class UserDialog(QDialog):
     # ---------- كلمة السر
     @staticmethod
     def _eye_icon(shown):
-        from PySide6.QtGui import QIcon, QPixmap, QPainter, QFont as _F, QColor as _C
-        pm = QPixmap(40, 40); pm.fill(Qt.transparent); p = QPainter(pm); f = _F(); f.setPixelSize(26); p.setFont(f)
-        p.setPen(_C("#1E3A8A")); p.drawText(pm.rect(), Qt.AlignCenter, "🙈" if shown else "👁"); p.end(); return QIcon(pm)
+        from PySide6.QtGui import QIcon
+        from .design2 import pix
+        return QIcon(pix("eye", 20, "#94A3B8" if shown else "#1E3A8A"))
 
     def _toggle_eye(self, e, a):
         from PySide6.QtWidgets import QLineEdit as _LE
@@ -672,11 +672,11 @@ class UserDialog(QDialog):
         if not p:
             self.strength.setText(""); self.match.setText(""); return
         sc = sum((len(p) >= 12, any(c.isdigit() for c in p), any(c.isalpha() for c in p), any(not c.isalnum() for c in p), len(p) >= 16))
-        lab, col = ((T("ضعيفة"), "#DC2626") if sc <= 2 else (T("متوسطة"), "#D97706") if sc == 3 else (T("قوية ✓"), "#16A34A"))
+        lab, col = ((T("ضعيفة"), "#DC2626") if sc <= 2 else (T("متوسطة"), "#D97706") if sc == 3 else (T("قوية"), "#16A34A"))
         self.strength.setText("%s  %s  ·  %d %s" % ("▮" * sc + "▯" * (5 - sc), lab, len(p), T("حرف"))); self.strength.setStyleSheet("font-size:12px;font-weight:900;color:%s" % col)
         if q:
             ok = p == q
-            self.match.setText(T("✓ متطابقة") if ok else T("✗ غير متطابقة")); self.match.setStyleSheet("font-size:12px;font-weight:900;color:%s" % ("#16A34A" if ok else "#DC2626"))
+            self.match.setText(T("متطابقة") if ok else T("غير متطابقة")); self.match.setStyleSheet("font-size:12px;font-weight:900;color:%s" % ("#16A34A" if ok else "#DC2626"))
         else:
             self.match.setText("")
 
@@ -786,7 +786,7 @@ class UserDialog(QDialog):
 
     def save(self):
         if self.pw.text() and self.pw2.text() != self.pw.text():
-            return say(self, "كلمة السر والتأكيد غير متطابقين.", True)
+            return say(self, "كلمة المرور والتأكيد غير متطابقين.", True)
         role = self.role.currentData(); allp = role in perms.ROLES and perms.ROLES[role][1] == ["*"]
         checked = {"*"} if allp else self.checked()
         pstr, xstr = perms.encode(checked)
@@ -818,7 +818,7 @@ class UserDialog(QDialog):
             if self.user:
                 self.repo.update_user(self.user["id"], self.fn.text(), role, pstr, active, extra, orig=self.orig)
                 after = dict(self.orig, full_name=self.fn.text().strip(), role=role, perms=pstr, active=1 if active else 0, **extra)
-                self.change_note = "، ".join(x for x in (perms.change_summary(self.orig, after), "كلمة السر" if self.pw.text() else "") if x)
+                self.change_note = "، ".join(x for x in (perms.change_summary(self.orig, after), "كلمة المرور" if self.pw.text() else "") if x)
                 if self.pw.text():
                     self.repo.set_password(self.user["id"], self.pw.text())
             else:
@@ -855,7 +855,7 @@ class UsersPage(Page):
         r.addWidget(icon_btn("تصدير Excel", self.export, "download", "#10b981", "#0ea5e9", perm="users"))
         r.addWidget(icon_btn("حقول تقارير تيليجرام", self.tg_fields, "telegram", "#C99A2E", "#8A6A1E", perm="users"))     # 100.41.0
         # 100.17.4: الاسترجاع عبر مالك البرنامج فقط (كود جديد من برنامج التفعيل) — أزرار كود الـ 6 أرقام مخفية
-        self.reset_btn = icon_btn("طلبات استرجاع كلمة السر", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); self.reset_btn.hide()
+        self.reset_btn = icon_btn("طلبات استرجاع كلمة المرور", self.reset_requests, "lock", "#7C3AED", "#6D28D9", perm="users"); self.reset_btn.hide()
         self.code_btn = icon_btn("كود استرجاع للمحدد", self.reset_code, "lock", "#0ea5e9", "#0284c7", perm="users"); self.code_btn.hide()
         r.addStretch(); self.v.addLayout(r); self.rows = []; self._disp = []; self.refresh()
 
@@ -902,7 +902,7 @@ class UsersPage(Page):
         self._disp = out; fill(self.t, out, [None if u["active"] else "#2563EB" for u in self.rows])
         try:
             from .. import pwreset
-            n = len(pwreset.pending(self.repo.db)); self.reset_btn.setText(T("طلبات استرجاع كلمة السر") + (" (%d)" % n if n else ""))
+            n = len(pwreset.pending(self.repo.db)); self.reset_btn.setText(T("طلبات استرجاع كلمة المرور") + (" (%d)" % n if n else ""))
         except Exception:
             pass
 
@@ -1040,7 +1040,7 @@ class ChangeLogDialog(QDialog):
         from .. import changelog
         rows = self.repo.change_log(n=2000, entity=self.kind.currentData() or None)
         mask = changelog.masker(self.repo, self.can_salary, self.can_sens)      # 100.41.0: + درجات الحقول (نفس صفحة السجل)
-        self.all = [(r["ts"], r["usr"], ("%s — %s" % (r.get("emp_code") or "", r.get("emp_name") or "")) if r.get("emp_name") else "",
+        self.all = [(r["ts"], r["usr"], ("%s · %s" % (r.get("emp_code") or "", r.get("emp_name") or "")) if r.get("emp_name") else "",
                      r["field"], mask(r, self._show(r["field"], r["old_val"])), mask(r, self._show(r["field"], r["new_val"]))) for r in rows]
         self.filter()
 
@@ -1197,7 +1197,7 @@ class FollowUpPage(Page):
             v.addLayout(r); self.l1.addWidget(f)
         self._more(self.l1, more[0])
         if not late:
-            self._empty(self.l1, "لا يوجد غياب أو تأخير متكرر هذا الشهر ✓")
+            self._empty(self.l1, "لا يوجد غياب أو تأخير متكرر هذا الشهر")
         for code, name, kind, day, left, e in exp:
             f = QFrame(); f.setObjectName("fucard"); f.setStyleSheet("QFrame#fucard{background:#fff;border:1px solid #F1F5F9;border-radius:14px}QLabel{background:transparent}")
             h = QHBoxLayout(f); h.setContentsMargins(10, 8, 10, 8)
@@ -1209,7 +1209,7 @@ class FollowUpPage(Page):
             h.addWidget(self._btn("تجديد", "#1E293B", "#CBD5E1", lambda _=False, x=e: self._edit(x))); self.l2.addWidget(f)
         self._more(self.l2, more[1])
         if not exp:
-            self._empty(self.l2, "لا توجد وثائق تقترب من الانتهاء ✓")
+            self._empty(self.l2, "لا توجد وثائق تقترب من الانتهاء")
         for code, name, kind, day, left, e, total in con:
             f = QFrame(); f.setObjectName("fucard"); f.setStyleSheet("QFrame#fucard{background:#fff;border:1px solid #F1F5F9;border-radius:14px}QLabel{background:transparent}"
                                                                    "QProgressBar{background:#E5E7EB;border:none;border-radius:3px;max-height:6px}QProgressBar::chunk{background:#3B82F6;border-radius:3px}")
@@ -1226,7 +1226,7 @@ class FollowUpPage(Page):
             v.addLayout(r); self.l3.addWidget(f)
         self._more(self.l3, more[2])
         if not con:
-            self._empty(self.l3, "لا توجد عقود أو فترات تجربة تنتهي قريباً ✓")
+            self._empty(self.l3, "لا توجد عقود أو فترات تجربة تنتهي قريباً")
 
     def _show(self, e):
         from . import hrplus

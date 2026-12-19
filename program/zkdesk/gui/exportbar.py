@@ -185,15 +185,15 @@ class PreviewDialog(QDialog):
         sub = QLabel("%s · %s" % (self.title, T("%d صفحة") % len(self.imgs))); sub.setObjectName("sub"); tv.addWidget(sub); h.addLayout(tv); h.addStretch()
         self.zl = QLabel("100%"); self.zl.setStyleSheet("color:#FFFFFF;font-size:13px")
         acts = [("−", lambda: self.set_zoom(-.15), ""), (None, None, None), ("+", lambda: self.set_zoom(.15), ""),
-                ("⤢  " + T("ملء العرض"), self.fit_width, ""), (T("طباعة"), self.do_print, "pri"), ("📄  PDF", self.do_pdf, ""),
-                (T("صورة"), self.do_img, ""), ("📊  Excel", self.do_xlsx, ""), (T("إغلاق"), self.accept, "close")]
+                ("⤢  " + T("ملء العرض"), self.fit_width, ""), (T("طباعة"), self.do_print, "pri"), ("PDF", self.do_pdf, ""),
+                (T("صورة"), self.do_img, ""), ("Excel", self.do_xlsx, ""), (T("إغلاق"), self.accept, "close")]
         for text, fn, nm in acts:
             if text is None:
                 h.addWidget(self.zl); continue
             b = QPushButton(text); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(fn)
             if nm:
                 b.setObjectName(nm)
-            if text == "📊  Excel" and not (bar and (bar.src.get("xlsx") or bar.src.get("gen"))):
+            if text == "Excel" and not (bar and (bar.src.get("xlsx") or bar.src.get("gen"))):
                 b.setEnabled(False); b.setToolTip(T("هذا التقرير ليس له ملف Excel"))
             h.addWidget(b)
         v.addWidget(top)
@@ -387,7 +387,7 @@ class ImageViewer(QDialog):
                           "QPushButton#pri{background:qlineargradient(x1:0,y1:0,x2:1,y2:1,stop:0 #F3D98B,stop:1 #C99A2E);color:#0B1430;border:none}"
                           "QPushButton#close{background:#B91C1C;color:#FFFFFF;border:none}")
         h = QHBoxLayout(top); h.setContentsMargins(16, 10, 16, 10); h.setSpacing(8)
-        h.addWidget(QLabel("🖼  %s.png" % T(title)))
+        h.addWidget(QLabel("%s.png" % T(title)))
         sz = QLabel("%d×%d" % (self.img.width(), self.img.height())); sz.setObjectName("sz"); h.addWidget(sz); h.addStretch()
         self.zl = QLabel(); self.zl.setStyleSheet("color:#FFFFFF")
         for text, fn, nm in (("−", lambda: self.set_zoom(-.15), ""), (None, None, None), ("+", lambda: self.set_zoom(.15), ""),
@@ -556,7 +556,7 @@ def make_bar(src, title="", like=None):
     m = QMenu(b); m.setLayoutDirection(Qt.RightToLeft if T("طباعة") == "طباعة" else Qt.LeftToRight)
     has_pdf = bool(src.get("pdf") or src.get("gen") or src.get("xlsx") or src.get("print")); has_x = bool(src.get("xlsx") or src.get("gen"))
     for label, key, ok in ((T("معاينة قبل الطباعة"), "view", has_pdf), (T("طباعة"), "print", has_pdf or src.get("print") is not None),
-                           (None, None, True), (T("حفظ PDF"), "pdf", has_pdf), ("📊  Excel", "xlsx", has_x), (T("فتح كصورة"), "img", has_pdf)):
+                           (None, None, True), (T("حفظ PDF"), "pdf", has_pdf), ("Excel", "xlsx", has_x), (T("فتح كصورة"), "img", has_pdf)):
         if label is None:
             m.addSeparator(); continue
         a = m.addAction(label, lambda k=key: ctl.run(k)); a.setEnabled(bool(ok))
@@ -578,7 +578,7 @@ def make_split(src, title="", like=None):
             "img": "QPushButton{background:#EFF6FF;color:#1D4ED8;border:1.5px solid #BFDBFE}",
             "xlsx": "QPushButton{background:#F0FDF4;color:#166534;border:1.5px solid #BBF7D0}"}
     for key, label, ok in (("view", T("معاينة قبل الطباعة"), has_pdf), ("print", T("طباعة"), has_pdf or src.get("print") is not None),
-                           ("pdf", "📄  PDF", has_pdf), ("img", T("فتح كصورة"), has_pdf), ("xlsx", "📊  Excel", has_x)):
+                           ("pdf", "PDF", has_pdf), ("img", T("فتح كصورة"), has_pdf), ("xlsx", "Excel", has_x)):
         b = QPushButton(label); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(40); b.setProperty("royal_fixed", True); b.setProperty("perm", "export")
         b.setStyleSheet(look[key].replace("}", ";border-radius:12px;padding:0 14px;font-weight:900}", 1)); b.setEnabled(bool(ok))
         b.clicked.connect(lambda _=False, k=key: ctl.run(k)); h.addWidget(b)

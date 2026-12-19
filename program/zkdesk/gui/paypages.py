@@ -265,7 +265,7 @@ class MoveDialog(QDialog):
         from .hr_pages import PickCombo
         self.emp = PickCombo(); self.emp.setEditable(True)                 # 100.51.1: النص المكتوب هو المعتمد
         for e in emps:
-            self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+            self.emp.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
         if emp:
             self.emp.setCurrentIndex(max(0, self.emp.findData(emp["id"])))
         from PySide6.QtCore import QDate
@@ -343,7 +343,7 @@ class RaisesPage(Page):
         self.who.blockSignals(True); self.who.clear(); sc = self.scope.currentData()
         if sc == "emp":
             for e in getattr(self, "emps", None) or self.repo.employees():
-                self.who.addItem("%s — %s" % (e["code"], e["name"]), e["id"])
+                self.who.addItem("%s · %s" % (e["code"], e["name"]), e["id"])
         elif sc == "dept":
             for d in self.repo.departments():
                 self.who.addItem(d["name_ar"], d["id"])
@@ -487,7 +487,7 @@ class CloseSteps(QWidget):
 
 class CloseMonthPage(Page):
     INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
-    NEXT = {"open": ("reviewed", "✓ خلّصت المراجعة"), "reviewed": ("approved", "اعتماد الكشف"), "approved": ("paid", "تم الدفع"), "paid": ("closed", "إقفال الشهر")}
+    NEXT = {"open": ("reviewed", "خلّصت المراجعة"), "reviewed": ("approved", "اعتماد الكشف"), "approved": ("paid", "تم الدفع"), "paid": ("closed", "إقفال الشهر")}
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "إقفال رواتب الشهر", "مراجعة ← اعتماد ← دفع ← إقفال. بعد الإقفال يُعلَّم الشهر «مقفل» وتُحفظ نسخة من أرقامه، والتراجع يحتاج صلاحية")
@@ -516,11 +516,11 @@ class CloseMonthPage(Page):
         self.state_lbl.setText(T(lab.get(self.state["status"], "")))
         nxt = self.NEXT.get(self.state["status"]); self.go.setEnabled(bool(nxt)); self.go.setText(T(nxt[1]) if nxt else T("مقفل"))
         self.back.setEnabled(self.state["status"] != "open")
-        self.log_lbl.setText("\n".join("• %s — %s (%s)" % (x["t"], T(lab.get(x["status"], x["status"])), x["by"]) for x in self.state["log"][-6:]))
+        self.log_lbl.setText("\n".join("• %s · %s (%s)" % (x["t"], T(lab.get(x["status"], x["status"])), x["by"]) for x in self.state["log"][-6:]))
         self.res, self._checks, self._tot = [], [], {}
         if self.state["status"] == "closed" and self.state["snap"]:
             self._show_checks(self.state["snap"].get("checks", []), self.state["snap"].get("tot", {})); self.apply_perms(); return
-        self.go.setEnabled(False); self.go.setText("⏳ " + T("جارٍ الفحص…"))
+        self.go.setEnabled(False); self.go.setText(T("جارٍ الفحص…"))
         want = month
 
         def work():
@@ -574,7 +574,7 @@ class CloseMonthPage(Page):
                 return
         snap = None
         if nxt[0] == "closed":
-            if not ask(self, T("بعد الإقفال يبقى الكشف كما هو الآن. متابعة؟")):
+            if not ask(self, T("إقفال الكشف الآن؟ بعد الإقفال يبقى الكشف كما هو حتى لو تغيّرت البصمات أو الرواتب.")):
                 return
             snap = {"checks": getattr(self, "_checks", []), "tot": getattr(self, "_tot", {}),
                     "rows": [{"code": x["emp"]["code"], "name": x["emp"]["name"], "net": x["pay"]["net"]} for x in self.res]}

@@ -386,7 +386,7 @@ def _work_refresh(dlg):
             on = bulb.isChecked(); fr_, ic, fl, tl, bar, rest = dlg._rows[d]
             for w_ in (a, b, fl, tl):
                 w_.setVisible(on)
-            rest.setVisible(not on); ic.setText("💡" if on else "💤")
+            rest.setVisible(not on); ic.setText("●" if on else "○")
             fr_.setStyleSheet("QFrame#dayrow{border-radius:14px;border:1.5px solid %s;background:%s}QFrame#dayrow QLabel{background:transparent}"
                               % (("#E9C46A", "qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #FFFBEB,stop:1 #FFFFFF)") if on else ("#E2E8F0", "#F8FAFC")))
             if on:
@@ -398,11 +398,11 @@ def _work_refresh(dlg):
                 hrs.setText("—"); hrs.setStyleSheet("color:#CBD5E1;font-weight:800")
         on = [d for d in DAY_ORDER if dlg._days[d][0].isChecked()]
         off = [_T(names[d]) for d in DAY_ORDER if d not in on]
-        dlg.work_sum.setText("⏱  %s %s · %d %s%s" % (_hm(tot), _T("بالأسبوع"), len(on), _T("أيام دوام"),
+        dlg.work_sum.setText("%s %s · %d %s%s" % (_hm(tot), _T("بالأسبوع"), len(on), _T("أيام دوام"),
                                                      (" · " + _T("راحة:") + " " + "، ".join(off)) if off else ""))
     else:
         for d in range(7):
-            c = dlg.rest[d]; c.setText(("💡 " if c.isChecked() else "💤 ") + _T(names[d]))
+            c = dlg.rest[d]; c.setText(_T(names[d]))
         sid = dlg.shift.currentData()
         sh = next((x for x in _shifts(dlg) if x["id"] == sid), None) or next((x for x in _shifts(dlg) if x.get("active", 1)), None)
         on = [d for d in DAY_ORDER if dlg.rest[d].isChecked()]
@@ -410,7 +410,7 @@ def _work_refresh(dlg):
             dlg.work_sum.setText(_T("على نظام تناوب «%s»، الأيام والأوقات حسب دورة التناوب.") % dlg.pat.currentText())
         elif sh:
             m = _mins(sh["start_t"], sh["end_t"])
-            dlg.work_sum.setText("📋  %s «%s»: %s %s %s %s  ·  %s  ·  %d %s  ·  %s %s" % (
+            dlg.work_sum.setText("%s «%s»: %s %s %s %s  ·  %s  ·  %d %s  ·  %s %s" % (
                 _T("على وردية"), sh["name"], _T("من"), sh["start_t"], _T("لـ"), sh["end_t"], _hm(m), len(on), _T("أيام دوام"), _hm(m * len(on)), _T("بالأسبوع")))
         else:
             dlg.work_sum.setText(_T("لا توجد ورديات معرّفة، والدوام الافتراضي 08:00–16:00."))
@@ -721,12 +721,12 @@ def _password_now(dlg, e, clear):
         return
     if not clear and not pw:
         dlg._en_lbl.setText(_T("اكتب كلمة المرور (أرقام) أولاً.")); return
-    _busy(dlg, True); dlg._en_lbl.setText("⏳ " + _T("جارٍ الإرسال إلى الجهاز..."))
+    _busy(dlg, True); dlg._en_lbl.setText(_T("جارٍ الإرسال إلى الجهاز…"))
 
     def done(res, err):
         _busy(dlg, False)
         if err or not (res or {}).get("ok"):
-            dlg._en_lbl.setText(str(err or (res or {}).get("msg") or _T("فشل"))); return
+            dlg._en_lbl.setText(str(err or (res or {}).get("msg") or _T("تعذّر"))); return
         dlg._pw.clear()
         dlg._en_lbl.setText((_T("أُزيلت كلمة المرور من الجهاز.") if clear else
                                      _T("تم تعيين كلمة المرور على الجهاز. يكتب الموظف رقمه على الجهاز ويضغط OK، فيطلب منه الجهاز كلمة المرور.")))
@@ -746,8 +746,8 @@ def _enroll_now(dlg, e, face=False, replace=False):
     if not dev or not emp:
         return
     _busy(dlg, True)
-    dlg._en_lbl.setText("⏳ " + (_T("الجهاز الآن بوضع تسجيل الوجه. اطلب من الموظف النظر إلى الجهاز حسب توجيهه...") if face else
-                                  _T("الجهاز الآن بوضع التسجيل. اطلب من الموظف وضع إصبعه على الجهاز عدة مرات حسب توجيه الجهاز...")))
+    dlg._en_lbl.setText((_T("الجهاز الآن بوضع تسجيل الوجه. اطلب من الموظف النظر إلى الجهاز حسب توجيهه…") if face else
+                                  _T("الجهاز الآن بوضع التسجيل. اطلب من الموظف وضع إصبعه على الجهاز عدة مرات حسب توجيه الجهاز…")))
 
     def done(res, err):
         _busy(dlg, False)
@@ -759,7 +759,7 @@ def _enroll_now(dlg, e, face=False, replace=False):
         if not err and r.get("unknown"):
             dlg._en_lbl.setText(str(r.get("msg"))); return
         if err or not r.get("ok"):
-            dlg._en_lbl.setText(str(err or r.get("msg") or _T("فشل التسجيل")))
+            dlg._en_lbl.setText(str(err or r.get("msg") or _T("تعذّر التسجيل")))
             return
         dlg._en_lbl.setText(_T("تم تسجيل البصمة على الجهاز، وهي جاهزة للدخول والخروج."))
         if not face and dlg._fing and 0 <= fing < len(dlg._fing):
@@ -802,7 +802,7 @@ def tab_finger(dlg, e, pg):
     dlg._en_fing = QComboBox()
     for hand, base in (("اليمنى", 0), ("اليسرى", 5)):
         for i, nm in enumerate(FINGERS):
-            dlg._en_fing.addItem("%s — %s" % (_T(nm), _T(hand)), base + i)
+            dlg._en_fing.addItem("%s · %s" % (_T(nm), _T(hand)), base + i)
     from PySide6.QtWidgets import QSpinBox as _SB
     sp = _SB(); sp.setRange(0, 65535); sp.setValue(dlg.uid.value()); sp.setToolTip(_T("رقم المستخدم على جهاز البصمة (0 = نفس رقم الموظف)"))
     sp.valueChanged.connect(dlg.uid.setValue); dlg.uid.valueChanged.connect(sp.setValue)
@@ -848,7 +848,7 @@ def tab_finger(dlg, e, pg):
             s5.box.addWidget(QLabel(_T("لا توجد بصمات على أي جهاز بعد.")))
         for r in rows:
             c = pal.get(r["device_id"], "#94A3B8")
-            l = QLabel("<span style='color:%s;font-size:16px'>●</span> <b>%s</b> — %d %s — %s %s" % (c, r["device_name"] or _T("غير معروف"), r["c"], _T("بصمة"), _T("آخر بصمة"), str(r["last_ts"])[:16]))
+            l = QLabel("<span style='color:%s;font-size:16px'>●</span> <b>%s</b> · %d %s · %s %s" % (c, r["device_name"] or _T("غير معروف"), r["c"], _T("بصمة"), _T("آخر بصمة"), str(r["last_ts"])[:16]))
             s5.box.addWidget(l)
         s6 = section("آخر التسجيلات وطريقة التحقق", "shift")
         last = repo.employee_last_punches(e["code"], 8)
@@ -856,7 +856,7 @@ def tab_finger(dlg, e, pg):
             s6.box.addWidget(QLabel(_T("لا توجد تسجيلات.")))
         for r in last:
             c = pal.get(r["device_id"], "#94A3B8")
-            s6.box.addWidget(QLabel("<span style='color:%s'>●</span> %s — <b>%s</b> — %s" % (c, str(r["ts"])[:19], _T(repo.method_label(r.get("method"), r.get("source"))), r["device_name"] or "")))
+            s6.box.addWidget(QLabel("<span style='color:%s'>●</span> %s · <b>%s</b> · %s" % (c, str(r["ts"])[:19], _T(repo.method_label(r.get("method"), r.get("source"))), r["device_name"] or "")))
         right += [s5]; left += [s6]
     for c in right:
         pg.add(c, 0)
