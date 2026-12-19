@@ -304,6 +304,9 @@ def _undo(repo, cid, by, can):
         if k == "code":
             repo.update_employee_code(emp_id, v)
         else:
+            if k in ("base_salary", "hourly_rate") and hasattr(repo, "record_salary_edit"):
+                # تراجع عن الراتب = تعديل راتب جديد من أول الشهر الحالي، فالأشهر السابقة (خصوصاً المقفلة) تبقى برواتبها
+                repo.record_salary_edit(emp_id, {k: v}, by)
             repo.update_employee(emp_id, **{k: v})
         return log(repo._chg_name(k, e.get(k)), repo._chg_name(k, v))
     if op == "punch_edit":

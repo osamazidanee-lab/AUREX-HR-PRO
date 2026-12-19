@@ -630,7 +630,7 @@ def month_checks(repo, month, res):
         has_pw = True
     out.append((has_pw, "نسخة احتياطية قبل الإقفال", "تلقائي" if has_pw else "لا توجد كلمة سر للنسخ، اضبطها من النسخ الاحتياطي"))
     earn = sum(float(x["pay"].get(k) or 0) for x in res for k in ("gross", "ot_pay", "ot_manual", "allow", "bonus"))
-    ded = sum(float(x["pay"].get(k) or 0) for x in res for k in ("deduct", "other_deduct", "loan", "ins", "tax"))
+    ded = sum(float(x["pay"].get(k) or 0) for x in res for k in ("deduct", "late_ded", "other_deduct", "loan", "ins", "tax"))
     return out, {"earn": round(earn, 2), "ded": round(ded, 2), "net": round(sum(float(x["pay"]["net"]) for x in res), 2)}
 
 

@@ -954,7 +954,16 @@ class EmployeesPage(Page):
                 parsed.setdefault(code, {}).update(d)
             have = {e["code"]: e for e in repo.employees(active_only=False)}
             upd = [(have[c], d) for c, d in parsed.items() if c in have]
+            sal_bad = {}
+            for e, d in upd:                                # تعديل الراتب من الملف يُسجَّل بسجل الزيادات (الأشهر المقفلة لا تتغيّر)
+                if any(k in d and round(float(d[k] or 0), 2) != round(float(e.get(k) or 0), 2) for k in ("base_salary", "hourly_rate")):
+                    try:
+                        repo.record_salary_edit(e["id"], d, by)
+                    except ValueError as ex:
+                        sal_bad[e["id"]] = str(ex)
+            upd = [(e, d) for e, d in upd if e["id"] not in sal_bad]
             bad = dict(repo.update_employees([(e["id"], d) for e, d in upd]))
+            bad.update(sal_bad)
             ok = [(e, d) for e, d in upd if e["id"] not in bad]
             repo.log_emp_edits(ok, by, "استيراد Excel")
             new = [(c, d) for c, d in parsed.items() if c not in have]
