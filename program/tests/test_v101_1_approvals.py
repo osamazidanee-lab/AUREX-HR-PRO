@@ -14,7 +14,7 @@ from zkdesk.sqlsrv import Db
 KEY = bytes(range(32))
 ADMIN = {"username": "admin", "role": "admin", "perms": "*", "full_name": "أسامة"}
 SUP = {"username": "ahmad", "role": "custom", "perms": "employees,punch.manual", "perms_x": "apr.punch.edit,apr.punch.add", "full_name": "أحمد"}
-RANA = {"username": "rana", "role": "custom", "perms": "employees,users", "perms_x": "", "full_name": "رنا"}
+RANA = {"username": "rana", "role": "custom", "perms": "employees,users,punch.manual", "perms_x": "", "full_name": "رنا"}
 
 
 def mk():
@@ -101,3 +101,26 @@ def test_cancel_by_requester():
     rid = approvals.submit(r, SUP, "punch.delete", 1, "حذف", "", "", "سبب", {"id": p["id"]})
     approvals.cancel(r, rid, "ahmad")
     assert approvals.get(r, rid)["status"] == "cancelled" and approvals.pending(r, ADMIN) == []
+
+
+def test_double_approve_applies_once():
+    r = mk(); _seed(r)
+    day = (datetime.now() - timedelta(days=1)).strftime("%Y-%m-%d")
+    rid = approvals.submit(r, SUP, "punch.add", 1, "بصمة", "", "", "سبب", {"code": "100", "ts": day + " 17:00:00", "punch": 1})
+    r.db.x("UPDATE approval_requests SET status='approving' WHERE id=?", (rid,))      # مدير تاني حجزه
+    with pytest.raises(ValueError):
+        approvals.approve(r, ADMIN, rid)
+    assert r.db.one("SELECT COUNT(*) n FROM punches")["n"] == 1
+
+
+def test_approver_needs_scope_and_permission():
+    r = mk(); p = _seed(r)
+    d5 = r.add_department("المبيعات"); d7 = r.add_department("المحاسبة")
+    r.db.x("UPDATE employees SET dept_id=?", (d5,))
+    rid = approvals.submit(r, SUP, "punch.edit", 1, "تعديل", "", "", "سبب", {"id": p["id"], "ts": p["ts"][:11] + "08:01"})
+    approvals.set_approvers(r, "ahmad", ["rana"])
+    assert approvals.pending(r, dict(RANA, perms="employees,users")) == []     # بدون صلاحية البصمات
+    rana2 = dict(RANA, dept_scope=str(d7))
+    assert approvals.pending(r, rana2) == []                                  # الموظف مش بقسمها
+    rana3 = dict(rana2, dept_scope="%d,%d" % (d5, d7))
+    assert [x["id"] for x in approvals.pending(r, rana3)] == [rid]

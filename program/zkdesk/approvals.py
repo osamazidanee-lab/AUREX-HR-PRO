@@ -69,7 +69,33 @@ def can_decide(repo, user, req):
         return False                                   # ما حدا بيعتمد طلبه هو
     if perms.is_admin_user(user):
         return True
-    return _uname(user) in approvers(repo, req.get("usr"))
+    if _uname(user) not in approvers(repo, req.get("usr")):
+        return False
+    # المعتمد غير المدير لازم يملك العملية نفسها، والموظف ضمن أقسامه (ما بيعتمد لقسم مش إله)
+    if not perms.can(perms.parse(user), perms.APPROVAL_BASE.get(req.get("op"), "users")):
+        return False
+    sc = perms.scope(user)
+    if sc is not None:
+        return _emp_dept(repo, req) in sc
+    return True
+
+
+def _emp_dept(repo, req):
+    """قسم الموظف صاحب العملية (من رقمه، أو من رقم البصمة للبصمات)."""
+    p = req.get("payload") or {}
+    eid = int(req.get("emp_id") or 0)
+    try:
+        if eid:
+            r = repo.db.one("SELECT dept_id FROM employees WHERE id=?", (eid,))
+        elif p.get("code"):
+            r = repo.db.one("SELECT dept_id FROM employees WHERE code=?", (str(p["code"]),))
+        elif p.get("id") and str(req.get("op", "")).startswith("punch."):
+            r = repo.db.one("SELECT e.dept_id FROM punches p JOIN employees e ON e.code=p.code WHERE p.id=?", (int(p["id"]),))
+        else:
+            r = None
+    except Exception:
+        r = None
+    return r["dept_id"] if r else None
 
 
 # ---------------- إنشاء طلب
@@ -152,8 +178,15 @@ def approve(repo, user, rid):
     """يطبّق العملية فعلاً ثم يعلّم الطلب «تمت الموافقة». لو فشل التطبيق (شهر مقفل مثلاً) الطلب بيضل معلّق ويطلع الخطأ."""
     req = _decide_check(repo, user, rid)
     by = "%s (بموافقة %s)" % (req["usr"], _uname(user))
-    APPLY[req["op"]](repo, req["payload"], req["reason"], by)
-    repo.db.x("UPDATE approval_requests SET status='approved', decided=?, decided_by=? WHERE id=? AND status='pending'",
+    # حجز الطلب أولاً: مديران على جهازين ما بيطبّقوا نفس الطلب مرتين
+    if repo.db.x("UPDATE approval_requests SET status='approving' WHERE id=? AND status='pending'", (int(rid),)) != 1:
+        raise ValueError("تم البت في هذا الطلب")
+    try:
+        APPLY[req["op"]](repo, req["payload"], req["reason"], by)
+    except Exception:
+        repo.db.x("UPDATE approval_requests SET status='pending' WHERE id=? AND status='approving'", (int(rid),))
+        raise
+    repo.db.x("UPDATE approval_requests SET status='approved', decided=?, decided_by=? WHERE id=? AND status='approving'",
               (_now(), _uname(user)[:60], int(rid)))
     _unsnooze_all(repo, rid)
     try:

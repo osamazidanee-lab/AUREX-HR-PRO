@@ -121,7 +121,7 @@ def test_requester_cannot_decide_own_request_from_phone():
 
 
 def test_named_approver_can_decide_and_gets_event():
-    r = mk(); r.add_user("rana", "رنا", PW, "custom", "reports")
+    r = mk(); r.add_user("rana", "رنا", PW, "custom", "reports,punch.manual")
     approvals.set_approvers(r, "ahmad", ["rana"])
     rid = _seed(r)
     st, pid, sec = _mgr_paired(r, "rana")
