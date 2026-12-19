@@ -5780,3 +5780,11 @@ for _a, _e in (
     ("السماح لتطبيق الآيفون بالمعدل الطبيعي", "Allow the iPhone app at the normal rate"),
 ):
     EXTRA.setdefault(_a, _e)
+# 101.1.0: tour and help center text matches the current menus
+for _a, _e in (
+    ("الشريط الكحلي في الأعلى فيه أقسام البرنامج: الموظفون، الحضور، الرواتب، الأجهزة، النظام، الإعدادات. اضغط أي قسم لتظهر صفحاته. إعدادات الحضور والرواتب والأجهزة في آخر قائمة كل منها، و«الإعدادات» لإعدادات البرنامج العامة.",
+     "The navy bar at the top holds the sections: Employees, Attendance, Payroll, Devices, System, Settings. Click a section to see its pages. Attendance, Payroll and Devices settings are the last item of each menu, and Settings holds the general program settings."),
+    ("زر البحث (العدسة) في الشريط العلوي، أو الاختصار Ctrl+K، يفتح نافذة بحث تصل بها إلى أي صفحة أو موظف بكتابة جزء من الاسم. ومربعات البحث داخل الصفحات تحمل أيقونة العدسة.",
+     "The search button (magnifier) in the top bar, or Ctrl+K, opens a search window that reaches any page or employee from part of the name. Search boxes inside pages carry the magnifier icon."),
+):
+    EXTRA.setdefault(_a, _e)
