@@ -1239,6 +1239,10 @@ class EmployeeDialog(QDialog):
         sv = QPushButton("✓  " + T("حفظ")); sv.setObjectName("savebtn"); sv.setCursor(Qt.PointingHandCursor); sv.clicked.connect(self.save); sv.setDefault(True)
         cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.setCursor(Qt.PointingHandCursor); cn.clicked.connect(self.reject)
         foot.addWidget(sv); foot.addWidget(cn); foot.addStretch(); v.addLayout(foot)
+        try:                                       # 101.1.0: القيم عند الفتح، لنعرف الحقول اللي غيّرها المستخدم فعلاً
+            self._d0 = self._collect() if emp else None
+        except Exception:
+            self._d0 = None
 
     def _field_widgets(self):
         """عمود → ودجت التعديل (الحقول الحسّاسة بس)."""
@@ -1397,6 +1401,28 @@ class EmployeeDialog(QDialog):
         from . import empplus; empplus.refresh_summary(self)
         v = int(100 * sum(1 for k in keys if k) / len(keys)); self.fill_bar.setValue(v); self.fill_lbl.setText("%s: %d٪" % (T("اكتمال الملف"), v))
 
+    def _collect(self):
+        """قيم النافذة كما هي (101.1.0: مفصولة حتى نعرف بالضبط شو غيّر المستخدم قبل طلب الموافقة)."""
+        d = dict(name_ar=self.name_ar.text().strip(), name_en=self.name_en.text().strip(), job_title=self.job.text().strip(), phone=self.phone.text().strip(),
+                 national_id=self.nid.text().strip(), email=self.email.text().strip(), notes=self.notes.toPlainText(), hire_date=self.hire.text().strip(),
+                 dept_id=self.dept.currentData(), shift_id=self.shift.currentData(), salary_type=self.stype.currentData(), hourly_rate=self.rate.value(),
+                 base_salary=self.base.value(), allowances=self.allow.value(), ot_rate=self.otr.value(), pattern_id=self.pat.currentData(),
+                 pattern_start=self.pat_start.date().toString("yyyy-MM-dd") if self.pat.currentData() else "", card_no=self.card.text().strip(), device_uid=self.uid.value(),
+                 auth_methods=",".join(k for k, c in self.meth.items() if c.isChecked()), active=1 if self.active.isChecked() else 0,
+                 marital_status=self.marital.currentData(), kids_count=self.kids.value(), dependents_count=self.deps.value(), wives_count=self.wives.value(),
+                 education=self.edu.text().strip(), major=self.major.text().strip(), religion=self.religion.text().strip(), nationality=self.nationality.text().strip(),
+                 birth_date=self.birth_date.text().strip(), birth_place=self.birth_place.text().strip(), passport_no=self.passport.text().strip(), governorate=self.gov.text().strip(), region=self.region.text().strip(),
+                 address=self.addr.text().strip(), emergency_name=self.em_name.text().strip(), emergency_relation=self.em_rel.text().strip(), emergency_phone=self.em_phone.text().strip(),
+                 job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
+                 appoint_type=self.apptype.currentData(), iqama_exp=self.iqama_exp.text().strip(), passport_exp=self.passport_exp.text().strip(),
+                 contract_end=self.contract_end.text().strip(), bank_name=self.bank_name.text().strip(), bank_account=self.bank_acc.text().strip(),
+                 bank_iban=self.bank_iban.text().strip(), bank_address=self.bank_addr.text().strip(), photo_b64=self._photo_b64, id_photo_b64=self._id_b64,
+                 rest_days=",".join(str(i) for i, c in enumerate(self.rest) if c.isChecked()), gender=self.gender.currentData(), blood_type=self.blood.currentData(),
+                 work_location=self.work_loc.text().strip(), probation_end=self.probation_end.text().strip(), insurance_no=self.ins_no.text().strip(),
+                 work_nature=self.work_nature.currentData())
+        d.update(empplus_collect(self))
+        return d
+
     def save(self):
         if not (self.name_ar.text().strip() or (self.name_en.text().strip() if hasattr(self, "name_en") else "")):
             return say(self, "اكتب اسم الموظف", True)          # 100.51.1: كان يُحفظ موظف بلا اسم
@@ -1417,24 +1443,7 @@ class EmployeeDialog(QDialog):
         err = empplus_validate(self)
         if err:
             return say(self, err, True)
-        d = dict(name_ar=self.name_ar.text().strip(), name_en=self.name_en.text().strip(), job_title=self.job.text().strip(), phone=self.phone.text().strip(),
-                 national_id=self.nid.text().strip(), email=self.email.text().strip(), notes=self.notes.toPlainText(), hire_date=hd,
-                 dept_id=self.dept.currentData(), shift_id=self.shift.currentData(), salary_type=self.stype.currentData(), hourly_rate=self.rate.value(),
-                 base_salary=self.base.value(), allowances=self.allow.value(), ot_rate=self.otr.value(), pattern_id=self.pat.currentData(),
-                 pattern_start=self.pat_start.date().toString("yyyy-MM-dd") if self.pat.currentData() else "", card_no=self.card.text().strip(), device_uid=self.uid.value(),
-                 auth_methods=",".join(k for k, c in self.meth.items() if c.isChecked()), active=1 if self.active.isChecked() else 0,
-                 marital_status=self.marital.currentData(), kids_count=self.kids.value(), dependents_count=self.deps.value(), wives_count=self.wives.value(),
-                 education=self.edu.text().strip(), major=self.major.text().strip(), religion=self.religion.text().strip(), nationality=self.nationality.text().strip(),
-                 birth_date=self.birth_date.text().strip(), birth_place=self.birth_place.text().strip(), passport_no=self.passport.text().strip(), governorate=self.gov.text().strip(), region=self.region.text().strip(),
-                 address=self.addr.text().strip(), emergency_name=self.em_name.text().strip(), emergency_relation=self.em_rel.text().strip(), emergency_phone=self.em_phone.text().strip(),
-                 job_category=self.jcat.text().strip(), last_promotion=self.lastprom.text().strip(), prev_job=self.prevjob.text().strip(), prev_employer=self.prevemp.text().strip(),
-                 appoint_type=self.apptype.currentData(), iqama_exp=self.iqama_exp.text().strip(), passport_exp=self.passport_exp.text().strip(),
-                 contract_end=self.contract_end.text().strip(), bank_name=self.bank_name.text().strip(), bank_account=self.bank_acc.text().strip(),
-                 bank_iban=self.bank_iban.text().strip(), bank_address=self.bank_addr.text().strip(), photo_b64=self._photo_b64, id_photo_b64=self._id_b64,
-                 rest_days=",".join(str(i) for i, c in enumerate(self.rest) if c.isChecked()), gender=self.gender.currentData(), blood_type=self.blood.currentData(),
-                 work_location=self.work_loc.text().strip(), probation_end=self.probation_end.text().strip(), insurance_no=self.ins_no.text().strip(),
-                 work_nature=self.work_nature.currentData())
-        d.update(empplus_collect(self))
+        d = self._collect()
         if self.flv is not None:                     # 100.41.0: اللي مش «تعديل» ما بينكتب ولا بينمحى (مخفي/مقنّع/عرض)
             from .. import fieldperms as FP
             d = FP.editable(self.flv, d)
@@ -1445,7 +1454,10 @@ class EmployeeDialog(QDialog):
             return say(self, "وقت الدوام الخاص: أدخل البداية والنهاية معاً بصيغة HH:MM (مثال 08:30) أو اتركهما فارغين.", True)
         try:
             if self.emp:
-                new_code = self.code.text().strip()
+                d = self._route_approval(d)                # 101.1.0: الحقول «بموافقة المدير» بتروح طلب، والباقي بينحفظ عادي
+                if d is None:
+                    return
+                new_code = d.pop("code", None) or self.code.text().strip()
                 if new_code and new_code != self.emp["code"]:
                     self.repo.update_employee_code(self.emp["id"], new_code)
                     self.repo.log_emp_edit(self.emp, {"code": new_code}, getattr(self, "username", "") or "")
@@ -1460,6 +1472,57 @@ class EmployeeDialog(QDialog):
         except ValueError as ex:
             return say(self, str(ex), True)
         self.accept()
+
+    def _route_approval(self, d):
+        """101.1.0: لو تعديل بيانات الموظف (أو أحد الحقول المعدّلة، أو إيقافه) «بموافقة المدير»: طلب بالقيم القديمة والجديدة
+        والقيمة القديمة بتضل. يرجع باقي التعديلات اللي بتنحفظ مباشرة، أو None لو المستخدم لغى (النافذة بتضل مفتوحة)."""
+        from . import aprui
+        chg = _changed_only(self.emp, d)
+        d0 = getattr(self, "_d0", None)
+        if d0 is not None:                         # بس اللي غيّره المستخدم بالنافذة (مش فروقات القيم الافتراضية)
+            chg = {k: v for k, v in chg.items() if k not in d0 or not _same_val(d0.get(k), v)}
+        nc = self.code.text().strip()
+        if nc and nc != str(self.emp.get("code") or ""):
+            chg["code"] = nc
+        if not chg:
+            return d
+        all_edit = aprui.needs(self.repo, "emp.edit")
+        cols = [k for k in chg if k != "active" and (all_edit or aprui.needs(self.repo, "", [k]))]
+        if "active" in chg and (all_edit or aprui.needs(self.repo, "emp.active")):
+            cols.append("active")
+        if not cols:
+            return d
+        rp, memo, name = self.repo, {}, self.emp.get("name_ar") or self.emp.get("code") or ""
+        labels = {k: getattr(rp, "CHG_LABELS", {}).get(k, k) for k in cols}
+
+        def shown(k, v):
+            if k in getattr(rp, "CHG_PHOTO", ()):
+                return "(صورة)" if v else ""
+            if k == "active":
+                return "نشط" if int(v or 0) else "موقوف"
+            try:
+                return str(rp._chg_name(k, v, memo) if hasattr(rp, "_chg_name") else v)
+            except Exception:
+                return str(v if v is not None else "")
+        olds = {k: self.emp.get(k) for k in cols}
+        if len(cols) == 1:
+            k = cols[0]; old_txt, new_txt = shown(k, olds[k]), shown(k, chg[k]); what = " (%s)" % labels[k]
+        else:
+            old_txt = "، ".join("%s: %s" % (labels[k], shown(k, olds[k]) or "-") for k in cols)
+            new_txt = "، ".join("%s: %s" % (labels[k], shown(k, chg[k]) or "-") for k in cols); what = ""
+        if cols == ["active"] and not all_edit:
+            rid = aprui.submit(self, rp, "emp.active", self.emp["id"], "%s: %s" % ("إيقاف موظف أو إعادة تفعيله", name), old_txt, new_txt,
+                               {"ids": [self.emp["id"]], "flag": bool(int(chg["active"] or 0))})
+        else:
+            rid = aprui.submit(self, rp, "emp.edit", self.emp["id"], "%s: %s%s" % ("تعديل بيانات موظف", name, what), old_txt, new_txt,
+                               {"id": self.emp["id"], "fields": {k: chg[k] for k in cols}, "labels": labels,
+                                "old": {k: (v if k not in getattr(rp, "CHG_PHOTO", ()) else "") for k, v in olds.items()}})
+        if not rid:
+            return None
+        rest = {k: v for k, v in d.items() if k not in cols}
+        if "code" in cols:
+            rest["code"] = str(self.emp.get("code") or "")
+        return rest
 
     def _set_pin(self):
         pin = self.pin_new.text().strip()
@@ -2825,6 +2888,15 @@ class ManualPunchDialog(QDialog):
         if self.emp.currentData() is None:
             return say(self, "لا يوجد موظفون", True)
         ts = self.d.date().toString("yyyy-MM-dd") + " " + self.t.time().toString("HH:mm") + ":00"
+        from . import aprui
+        if aprui.needs(self.repo, "punch.add"):          # 101.1.0: «بموافقة المدير» — طلب بدل الحفظ المباشر
+            nm = self.emp.currentText().split(" · ", 1)[-1]
+            eid = next((e["id"] for e in self.repo.emp_brief() if str(e["code"]) == str(self.emp.currentData())), 0)
+            rid = aprui.submit(self, self.repo, "punch.add", eid, "إضافة بصمة يدوية: %s" % nm, "", "%s  %s" % (ts[:16], self.kind.currentText()),
+                               {"code": self.emp.currentData(), "ts": ts, "punch": self.kind.currentData(), "kind_text": self.kind.currentText()})
+            if rid:
+                self.accept()
+            return
         try:
             self.repo.add_punches(0, [(self.emp.currentData(), ts, 0, self.kind.currentData())], "manual")
         except ValueError as ex:

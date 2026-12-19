@@ -409,7 +409,7 @@ _P2 = """
 الأشهر|Months
 السبب|Reason
 تاريخ الطلب|Request date
-موافقة|Approval
+موافقة|Approve
 لا يوجد رقم هاتف صالح لهذا الموظف.|This employee has no valid phone number.
 المتأخرون|Late arrivals
 وقت الحضور|Arrival time
@@ -5778,5 +5778,42 @@ for _a, _e in (
     ("تحويل بورت الآيفون الخارجي إلى السيرفر", "Forward the iPhone external port to the server"),
     ("الآيفون يعمل بالرابط من داخل الشركة أيضاً", "The iPhone link also works inside the company"),
     ("السماح لتطبيق الآيفون بالمعدل الطبيعي", "Allow the iPhone app at the normal rate"),
+):
+    EXTRA.setdefault(_a, _e)
+# 101.1.0: manager approval workflow (corner card under the bell, requester cards, approval requests page)
+for _a, _e in (
+    ("طلبات الموافقة", "Approval requests"),
+    ("تعديلات المستخدمين التي تنتظر قرار المدير، وآخر القرارات", "User changes awaiting the manager's decision, and recent decisions"),
+    ("تعديلات المستخدمين التي تنتظر قرارك، وآخر القرارات", "User changes awaiting your decision, and recent decisions"),
+    ("بانتظار القرار", "Awaiting decision"), ("آخر القرارات", "Recent decisions"),
+    ("بانتظار قرارك الآن", "Awaiting your decision"), ("إخفاء حتى التذكير التالي", "Hide until the next reminder"),
+    ("يطلب: %s", "Requests: %s"), ("عرض الكل", "View all"), ("عرض الكل (%d)", "View all (%d)"),
+    ("منذ %d د", "%d min ago"), ("منذ %d س", "%d h ago"), ("ينتظر منذ %d د", "Waiting for %d min"), ("ينتظر منذ %d س", "Waiting for %d h"),
+    ("بعد 10 دقائق", "In 10 minutes"), ("بعد ساعة", "In 1 hour"), ("نهاية الدوام", "End of shift"), ("غداً صباحاً", "Tomorrow morning"),
+    ("سبب الطلب", "Reason for the request"),
+    ("هذا التعديل يحتاج موافقة المدير، ولن يُحفظ قبل موافقته. اكتب سبب الطلب:", "This change needs the manager's approval and will not be saved before it is approved. Enter the reason for the request:"),
+    ("هذا التعديل يحتاج موافقة المدير، ولن يُحفظ قبل موافقته.", "This change needs the manager's approval and will not be saved before it is approved."),
+    ("إرسال للموافقة", "Send for approval"), ("تأكيد الرفض", "Confirm rejection"), ("سبب الرفض (اختياري)", "Reason for rejection (optional)"),
+    ("اكتب سبب الطلب: إجباري", "Enter the reason for the request (required)"),
+    ("موافقة على المحدد", "Approve selected"), ("رفض المحدد", "Reject selected"),
+    ("تمت الموافقة وحُفظ التعديل", "Approved and saved"), ("رُفض الطلب", "Request rejected"),
+    ("بانتظار موافقة المدير", "Awaiting manager approval"), ("تم الاطلاع", "Acknowledged"), ("سبب الرفض:", "Reason for rejection:"),
+    ("سبب الرفض", "Reason for rejection"), ("لم يُذكر سبب", "No reason given"),
+    ("بقيت البيانات على قيمتها السابقة.", "The data kept its previous value."),
+    ("لن يُحفظ التعديل قبل موافقة المدير.", "The change will not be saved before the manager approves it."),
+    ("أُرسل الطلب إلى المدير، ولن يُحفظ التعديل قبل موافقته.", "The request was sent to the manager. The change will not be saved before it is approved."),
+    ("توسيع", "Expand"), ("لا توجد طلبات بانتظار قرارك", "No requests are awaiting your decision"), ("%d طلب بانتظار قرارك", "%d request(s) awaiting your decision"),
+    ("مؤجَّل", "Snoozed"), ("تعذّرت الموافقة على الطلب: %s", "The request could not be approved: %s"),
+    ("تمت الموافقة على %d، وتعذّرت على %d:", "Approved %d, could not approve %d:"),
+    ("حدّد طلباً أو أكثر من الجدول أولاً", "Select one or more requests in the table first"),
+    ("مقدم الطلب", "Requested by"), ("الطلب", "Request"), ("القيمة السابقة", "Previous value"), ("القيمة الجديدة", "New value"),
+    ("منذ", "Waiting"), ("بواسطة", "By"),
+    ("إضافة بصمة يدوية", "Add manual punch"), ("تعديل وقت بصمة", "Edit punch time"), ("حذف بصمة", "Delete punch"),
+    ("تعديل بيانات موظف", "Edit employee data"), ("إيقاف موظف أو إعادة تفعيله", "Deactivate or reactivate an employee"),
+    ("تمت الموافقة", "Approved"), ("مرفوض", "Rejected"), ("أُلغي", "Cancelled"),
+    ("نشط", "Active"), ("موقوف", "Inactive"), ("(صورة)", "(photo)"),
+    ("الطلب غير موجود أو تم البت فيه", "The request does not exist or was already decided"), ("الطلب غير موجود", "The request does not exist"),
+    ("ليس لديك صلاحية البت في هذا الطلب", "You are not allowed to decide on this request"), ("لا يوجد تغيير", "No change"),
+    ("عملية غير معروفة", "Unknown operation"), ("تم البت في هذا الطلب: %s", "This request was already decided: %s"),
 ):
     EXTRA.setdefault(_a, _e)
