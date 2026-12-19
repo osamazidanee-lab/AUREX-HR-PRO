@@ -7,9 +7,15 @@ on:
 permissions:
   contents: read
 jobs:
+  # 101.0.1: موزّعة على 3 أجهزة بنفس الوقت
   desktop-tests:
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: true
+      matrix:
+        shard: [0, 1, 2]
+    name: desktop-tests (part ${{ matrix.shard }})
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
@@ -35,4 +41,7 @@ jobs:
         shell: pwsh
         env:
           QT_QPA_PLATFORM: offscreen
-        run: python -m pytest -q -p no:unraisableexception -o faulthandler_timeout=900 tests
+        run: |
+          $files = (python tools/test_shard.py ${{ matrix.shard }} 3) -split ' '
+          Write-Host "files: $($files.Count)"
+          python -m pytest -q -p no:unraisableexception -o faulthandler_timeout=900 @files
