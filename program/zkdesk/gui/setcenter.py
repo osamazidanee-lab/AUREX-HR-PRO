@@ -99,7 +99,7 @@ class SetCard(QFrame):
                            "QLabel#setsub{font-size:12px;font-weight:700;color:%s;background:transparent}"
                            "QLabel#setic{font-size:22px;border-radius:13px;background:%s}" % (bg, bd, fg, sub, "rgba(255,255,255,14)" if dk else "#F1F5F9"))
         if self.sw is not None:
-            self.state.setText(T("مفعّل") if on else T("مطفي"))
+            self.state.setText(T("مفعّل") if on else T("معطّل"))
             self.state.setStyleSheet("border-radius:10px;padding:3px 10px;font-weight:900;font-size:12px;%s" %
                                      ("background:#DCFCE7;color:#15803D" if on else "background:#F1F5F9;color:#64748B"))
 

@@ -69,7 +69,7 @@ BRANDS = {
                 "paths": {"custom": ("", {"sub": "", "main": ""})}, "path": "custom", "snap": "", "info": ""},
 }
 PATH_LABELS = {"std": "المسار القياسي", "chid": "chID=القناة&streamType (أجهزة NVR والأقدم)", "profile": "‏/profile2 (خفيفة) و‎/profile1 (عالية)، الكاميرات الحالية",
-               "custom": "رابط تكتبه بإيدك", "auto": "من الكاميرا نفسها (ONVIF) وقت «فحص الاتصال»"}
+               "custom": "رابط تكتبه يدوياً", "auto": "من الكاميرا نفسها (ONVIF) وقت «فحص الاتصال»"}
 BRAND_LABELS = {k: v["label"] for k, v in BRANDS.items()}
 
 
@@ -114,7 +114,7 @@ def _need_view(repo, user, cam=None):
     if not can_view(user):
         raise CameraDenied("ليس لديك صلاحية مشاهدة الكاميرات")
     if not enabled(repo) and not is_admin(user):
-        raise CameraDenied("الكاميرات مطفية من الإعدادات")
+        raise CameraDenied("الكاميرات غير مفعّلة من الإعدادات")
     if cam is not None and not in_scope(user, cam):
         raise CameraDenied("هذه الكاميرا خارج أقسامك")
 
@@ -305,9 +305,9 @@ def _clean(data, testing=False):
     q = d.get("quality") if d.get("quality") in QUALITIES else "sub"
     tpl = str(d.get("rtsp_tpl") or "").strip()[:500]
     if b == "generic" and not tpl:
-        raise ValueError("للكاميرا العامة لازم تكتب رابط البث (RTSP)")
+        raise ValueError("يجب كتابة رابط البث (RTSP) للكاميرا العامة")
     if b == "onvif" and not tpl and not testing:
-        raise ValueError("كاميرا ONVIF: اعمل «فحص الاتصال» أول لحتى نجيب رابط البث من الكاميرا")
+        raise ValueError("كاميرا ONVIF: اضغط «فحص الاتصال» أولاً لجلب رابط البث من الكاميرا")
     snap = d.get("snap_path")
     snap = bb["snap"] if snap is None else str(snap).strip()[:300]
     dept = d.get("dept_id")

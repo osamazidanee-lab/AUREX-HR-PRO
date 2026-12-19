@@ -18,11 +18,11 @@ PERIODS = ((0, "بدون تقليب"), (4, "4 ثواني"), (6, "6 ثواني"),
 OPTS = {"empty": (("grey", "تظهر رمادية"), ("hide", "تختفي")),
         "order": (("total", "الأكثر موظفين أول"), ("now", "الأكثر مداومين أول"), ("name", "حسب الاسم"), ("low", "الأقل تغطية أول")),
         "name": (("short", "الاسم + العائلة"), ("full", "الاسم الكامل"), ("first", "الاسم الأول")),
-        "under": (("status", "الحالة"), ("in", "وقت الدخول"), ("dept", "القسم"), ("code", "رقم الموظف"), ("none", "ولا شي")),
+        "under": (("status", "الحالة"), ("in", "وقت الدخول"), ("dept", "القسم"), ("code", "رقم الموظف"), ("none", "لا شيء")),
         "avatar": (("initials", "الحرفين"), ("photo", "صورة الموظف")),
         "size": (("S", "صغير"), ("M", "متوسط"), ("L", "كبير")),
         "sort": (("hours", "الأطول دواماً أول"), ("in", "حسب وقت الدخول"), ("name", "حسب الاسم"), ("status", "حسب الحالة"), ("late", "الأكثر تأخيراً أول")),
-        "left": (("dim", "يظهروا باهتين"), ("normal", "عادي"), ("hide", "ما يظهروا")),
+        "left": (("dim", "يظهرون باهتين"), ("normal", "عادي"), ("hide", "لا يظهرون")),
         "click": (("details", "بيانات الموظف كاملة"), ("file", "ملف الموظف"), ("board", "لوحة الدوام المباشرة"))}
 
 
@@ -151,7 +151,7 @@ class DutySettings(QWidget):
             ("ترتيب الموظفين", self._combo("sort"))])
         b3 = self._box("timer", "الحركة والتحديث", [
             ("مدة التقليب (طريقة التقليب)", self._period()),
-            ("توقف التقليب لما يكون الماوس فوقها", self._switch("hover_pause")),
+            ("إيقاف التقليب عند مرور الماوس فوقها", self._switch("hover_pause")),
             ("وميض عند كل بصمة جديدة", self._switch("blink"))])
         b4 = self._box("search", "ما يظهر", [
             ("المتأخرين بلون مختلف", self._switch("late_color")),
@@ -280,7 +280,7 @@ class DutySettings(QWidget):
         if not self.allowed:
             return
         self.opts = uiprefs.save_duty(self.repo, self.user, self.opts, self.scope == "all", self.period)
-        self.saved.setText("✓ " + (T("انحفظ لكل المستخدمين") if self.scope == "all" else T("حُفظ لك")))
+        self.saved.setText("✓ " + (T("حُفظ لكل المستخدمين") if self.scope == "all" else T("حُفظ لك")))
         if self.win is not None and hasattr(self.win, "apply_ui_prefs"):
             try:
                 self.win.apply_ui_prefs()

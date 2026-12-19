@@ -427,7 +427,7 @@ def onvif_setup(cam, password, timeout=4.0):
         info = o.device_info()
         profs = o.profiles()
         if not profs:
-            raise OnvifError("الكاميرا ما عطت أي بروفايل بث (ONVIF)")
+            raise OnvifError("لم تُرجع الكاميرا أي ملف تعريف بث (ONVIF)")
         main = o.stream_uri(profs[0]["token"])
         sub = o.stream_uri(profs[1]["token"]) if len(profs) > 1 else ""
         snap = o.snapshot_uri(profs[0]["token"])
@@ -435,7 +435,7 @@ def onvif_setup(cam, password, timeout=4.0):
         C.mark_bad_auth(cam, password)
         raise
     if not main:
-        raise OnvifError("الكاميرا ما عطت رابط بث (ONVIF)")
+        raise OnvifError("لم تُرجع الكاميرا رابط بث (ONVIF)")
     tpl, rport = to_template(main, sub)
     out = {"rtsp_tpl": tpl, "rtsp_port": rport, "snap_path": "", "http_port": int(cam.get("http_port") or 80),
            "model": (info.get("Model") or "")[:120], "manufacturer": info.get("Manufacturer") or "", "profiles": profs}
