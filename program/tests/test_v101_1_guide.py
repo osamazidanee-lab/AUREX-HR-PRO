@@ -69,7 +69,7 @@ def test_guide_covers_recent_features_in_both_languages():
     en = " ".join(h for _t, h in guide.TOPICS_EN)
     for w in ("الأبواب والتحكم بالدخول", "فحص الاتصال", "بموافقة المدير", "كل 6 ساعات", "ظاهرة أو مخفية", "ممنوع"):
         assert w in ar, w
-    for w in ("Doors &amp; access control", "Check connection", "Manager approval", "every 6 hours", "visible or hidden", "Forbidden"):
+    for w in ("Doors and access control", "Check connection", "Manager approval", "every 6 hours", "visible or hidden", "Forbidden"):
         assert w in en, w
     assert "قاعدة البيانات، الشبكة" not in ar and "بوابات الدخول" not in ar
     assert not re.search("[\u0600-\u06FF]", en)
@@ -88,3 +88,14 @@ def test_tour_text_matches_menus_and_is_translated():
     QApplication.instance() or QApplication([])
     for ic, _t, _s in tour.STEPS:
         assert not pix({"menu": "grid", "back": "left"}.get(ic, ic), 28, "#D9B14F", 2.0).isNull(), ic
+
+
+def test_help_center_is_translated_and_has_new_topics():
+    from zkdesk import helpcenter
+    from zkdesk.i18n import T
+    keys = [t[0] for t in helpcenter.TOPICS]
+    assert "doors" in keys and helpcenter.VISUAL["doors"][0] == "doors"
+    assert any("فحص الاتصال" in x for x in helpcenter.VISUAL["iphone"][1])
+    texts = [x for t in helpcenter.TOPICS for x in (t[1], t[2])] + [x for v in helpcenter.VISUAL.values() for x in v[1]]
+    left = [x for x in texts if re.search("[\u0600-\u06FF]", T(x, "en"))]
+    assert not left, left[:3]

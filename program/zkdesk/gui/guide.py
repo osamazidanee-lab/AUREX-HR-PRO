@@ -165,9 +165,9 @@ TOPICS_EN = [
 <li>«Set time» syncs the device clock with the computer.</li></ol>
 <h2>Device settings</h2><p>«Devices › Device settings»: automatic pull and clock sync, Telegram reports and outage alerts, and employee app settings.</p>
 <h2>Mobile link</h2><p>«Devices › Mobile link» has three tabs: «Employee phone link» (a QR code and code for each employee, with the phone on the company network), «Manager phone link» (the Android app), and «iPhone app». Employees send leave and loan requests from the phone for approval.</p>
-<p>«Doors &amp; access control», «Cameras» and «Notices &amp; notifications» are in the same menu.</p>"""),
+<p>«Doors and access control», «Cameras» and «Notices &amp; notifications» are in the same menu.</p>"""),
  ("Doors and remote opening", """<h2>Doors and access control</h2><ul>
-<li>In «Devices › Doors &amp; access control» each door has a card showing its state: closed, open, always open, door fault, offline.</li>
+<li>In «Devices › Doors and access control» each door has a card showing its state: closed, open, always open, door fault, offline.</li>
 <li>Each door has the buttons «Open door», «Keep open», «Lock», and «Test connection» to make sure the device can be reached.</li>
 <li>To add a door: in «Devices › Fingerprint devices» add or edit the device and set its purpose to doors only, or choose the Dahua brand. Works with Hikvision, Dahua and ZKTeco devices.</li>
 <li>The live door log refreshes every 15 seconds and shows entries, denied attempts and remote openings.</li></ul>
