@@ -62,7 +62,9 @@ def compile_all(root, keep_py=False):
     try:
         mods = cythonize(exts, compiler_directives={"language_level": "3", "binding": True, "embedsignature": False,
                                                     "always_allow_keywords": True}, quiet=True, nthreads=os.cpu_count() or 2)
-        dist = Distribution({"ext_modules": mods}); cmd = build_ext(dist); cmd.inplace = True; cmd.ensure_finalized(); cmd.run()
+        dist = Distribution({"ext_modules": mods}); cmd = build_ext(dist); cmd.inplace = True
+        cmd.parallel = os.cpu_count() or 2                  # 101.0.1: ترجمة C على كل أنوية الجهاز (كانت ملفاً ملفاً: 18 دقيقة)
+        cmd.ensure_finalized(); cmd.run()
     finally:
         os.chdir(cwd)
     names = sorted(os.path.relpath(p, root)[:-3].replace(os.sep, ".") for p in paths)
