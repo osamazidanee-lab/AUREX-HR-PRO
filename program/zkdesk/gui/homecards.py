@@ -547,7 +547,7 @@ class MiniCard(Card):
     def __init__(self, title, icon, sub, color, target=""):
         super().__init__(title, icon, ""); self.color, self.target = color, target
         self.ic.setPixmap(design2.disc(icon, 34, color, QColor(color).lighter(180) if not _dark() else QColor(255, 255, 255, 24), .52))
-        self.sub.setText(""); self.title.setStyleSheet("font-size:14px")
+        self.sub.setText(""); self.title.setStyleSheet("font-size:14px"); self.title.setWordWrap(True)
         sv = ElideLabel(T(sub)); sv.setObjectName("cardmuted"); self.layout().insertWidget(1, sv); self.subline = sv
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred); self.setMinimumWidth(150)
         # 100.39.1: الرقم الكبير بلون البطاقة بس مقروء (البرتقالي فوق الأبيض كان 2.1:1)

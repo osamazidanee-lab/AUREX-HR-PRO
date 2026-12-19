@@ -352,7 +352,7 @@ class LivePage(Page):
         self.period.currentIndexChanged.connect(lambda *_: self.reload())
         self.bydept.toggled.connect(lambda *_: self.apply()); self.q.textChanged.connect(lambda *_: self.apply())
         for w in (self.dept, self.sort, self.period):
-            w.setMinimumHeight(32); w.setMinimumWidth(0); w.setMaximumWidth(150); w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); w.setMinimumContentsLength(7); tr.addWidget(w)
+            _cw = min(230, max(120, max((w.fontMetrics().horizontalAdvance(w.itemText(i)) for i in range(w.count())), default=0) + 50)); w.setMinimumHeight(32); w.setMinimumWidth(_cw); w.setMaximumWidth(_cw); w.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon); w.setMinimumContentsLength(7); tr.addWidget(w)
         tr.addWidget(self.bydept); tr.addStretch(); tr.addWidget(self.q)
         wb = QPushButton(T("عرض")); wb.setToolTip(T("اللوحة على كامل الشاشة بلا قوائم")); wb.clicked.connect(self.wall); tr.addWidget(wb)
         for text, kind in (("PDF", "pdf"), ("Excel", "xlsx")):
