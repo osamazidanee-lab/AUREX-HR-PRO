@@ -521,7 +521,7 @@ class UserDialog(QDialog):
         self.tpls = perms.templates(repo)
         for n in sorted(self.tpls):
             self.role.addItem(T("قالب") + ": " + n, "tpl:" + n)
-        self.role.hide()                                       # القائمة مخفية ومصدر القيمة، والاختيار من البطاقات
+        self.role.setParent(head); self.role.hide()            # القائمة مخفية ومصدر القيمة، والاختيار من البطاقات
         self.role_cards = RoleCards(self.role, compact=True)
         rs = QScrollArea(); rs.setWidget(self.role_cards); rs.setWidgetResizable(True); rs.setFrameShape(QFrame.NoFrame)
         rs.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); rs.setFixedHeight(self.role_cards.sizeHint().height() + 14)
@@ -529,6 +529,7 @@ class UserDialog(QDialog):
         v.addWidget(head)
         # ================= حالة الصلاحيات (مربعات غير ظاهرة لظهور الأقسام والمنع التفصيلي؛ المفاتيح العامة ظاهرة بتبويبها)
         self.cb, self.acb = {}, {}
+        hold = QWidget(self); hold.hide(); self._hold = hold       # مربعات الحالة أبناء عنصر مخفي (مش نوافذ مستقلة)
         sec_items = dict(next((it for g, it in perms.GROUPS if g == perms.SECTION_GROUP), []))
         groups = perms.MENU_GROUPS or [("الأقسام", tuple(k[4:] for k in sec_items))]
         self.page_groups, titles = [], {}
@@ -540,11 +541,11 @@ class UserDialog(QDialog):
             for k in keys:
                 lab = sec_items[perms.sec(k)]
                 titles[k] = T(lab[5:] if lab.startswith("قسم: ") else lab)
-                c = QCheckBox(); self.cb[perms.sec(k)] = c; c.toggled.connect(self._summary)
+                c = QCheckBox(hold); self.cb[perms.sec(k)] = c; c.toggled.connect(self._summary)
                 for a, _ in perms.ACTIONS:
                     if a == "approve" and k not in perms.APPROVE_SECTIONS:
                         continue
-                    ac = QCheckBox(); ac.setChecked(True); self.acb[(k, a)] = ac; ac.toggled.connect(self._summary); c.toggled.connect(ac.setEnabled)
+                    ac = QCheckBox(hold); ac.setChecked(True); self.acb[(k, a)] = ac; ac.toggled.connect(self._summary); c.toggled.connect(ac.setEnabled)
         tabs = QTabWidget(); tabs.setObjectName("pp_tabs"); tabs.setDocumentMode(True); self.tabs = tabs
         # ---- (2) طبيعة العمل والقيود
         lt = QWidget(); lt.setObjectName("pp_tab"); ltv = QVBoxLayout(lt); ltv.setContentsMargins(18, 10, 18, 10); ltv.setSpacing(12)
@@ -1068,7 +1069,7 @@ class UsersPage(Page):
                 me = getattr(w, "user", None) or {}
                 if hasattr(w, "acct_recheck") and str(me.get("id", "")) == str(u.get("id")):     # حسابي أنا: كلمة السر الجديدة ما بتقفل
                     w.acct_recheck(own=True)
-            nxt = getattr(d, "switch_to", None)                  # 101.1.0: «تغيير المستخدم» من رأس صفحة الصلاحيات
+            nxt = getattr(d, "switch_to", None); d.deleteLater()  # 101.1.0: «تغيير المستخدم» من رأس صفحة الصلاحيات
             u = next((x for x in self.repo.users() if str(x.get("id")) == str(nxt.get("id"))), None) if nxt else None
 
     def _actor(self):
