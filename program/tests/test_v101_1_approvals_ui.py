@@ -176,8 +176,7 @@ def test_approvals_page_multi_approve():
     w = _center(r, ADMIN)
     pg = aprui.ApprovalsPage(r, None, w)
     assert pg.t.rowCount() == 2
-    for i in range(2):
-        pg.t.item(i, 0).setCheckState(pg.t.item(i, 0).checkState().__class__.Checked)
+    pg.t.selectAll()
     pg.approve_selected()
     assert pg.t.rowCount() == 0 and pg.h.rowCount() == 2
     assert r.employee(1)["phone"] == "0598" and r.db.one("SELECT COUNT(*) n FROM punches")["n"] == 0

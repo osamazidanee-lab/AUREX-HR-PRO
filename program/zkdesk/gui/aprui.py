@@ -158,6 +158,11 @@ def _what(req):
     return t or T(lab)
 
 
+def _iso(s):
+    s = T(str(s or ""))
+    return "\u2066%s\u2069" % s if s else ""
+
+
 def _arrow():
     return "←" if QApplication.isRightToLeft() else "→"
 
@@ -754,7 +759,7 @@ def _page_base():
 
 
 class ApprovalsPage(_page_base()):
-    PEND_H = ["", "التاريخ", "مقدم الطلب", "الطلب", "القيمة السابقة", "القيمة الجديدة", "السبب", "منذ"]
+    PEND_H = ["التاريخ", "مقدم الطلب", "الطلب", "القيمة السابقة", "القيمة الجديدة", "السبب", "منذ"]
     HIST_H = ["التاريخ", "مقدم الطلب", "الطلب", "القيمة السابقة", "القيمة الجديدة", "الحالة", "بواسطة", "سبب الرفض"]
 
     def __init__(self, repo, lc, win=None):
@@ -771,7 +776,7 @@ class ApprovalsPage(_page_base()):
             top.addWidget(b)
         p1 = uikit.panel("بانتظار القرار"); p1.body.addLayout(top)
         self.t = P.make_table(self.PEND_H); self.t.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.t.setColumnWidth(0, 34); p1.body.addWidget(self.t, 1)
+        p1.body.addWidget(self.t, 1)
         self.v.addWidget(p1, 3)
         p2 = uikit.panel("آخر القرارات")
         self.h = P.make_table(self.HIST_H); p2.body.addWidget(self.h, 1)
@@ -792,16 +797,15 @@ class ApprovalsPage(_page_base()):
         self.t.setRowCount(len(self.rows))
         now = time.time()
         for i, r in enumerate(self.rows):
-            ck = QTableWidgetItem(); ck.setFlags(Qt.ItemIsUserCheckable | Qt.ItemIsEnabled | Qt.ItemIsSelectable); ck.setCheckState(Qt.Unchecked)
-            ck.setData(Qt.UserRole, int(r["id"])); self.t.setItem(i, 0, ck)
             later = (" (%s)" % T("مؤجَّل")) if r["id"] in sn else ""
-            vals = [str(r.get("created") or "")[:16], r.get("usr_name") or r.get("usr"), _what(r), r.get("old_txt") or "",
-                    r.get("new_txt") or "", r.get("reason") or "", age_text(r, now) + later]
+            vals = [str(r.get("created") or "")[:16], r.get("usr_name") or r.get("usr"), _what(r), _iso(r.get("old_txt")),
+                    _iso(r.get("new_txt")), r.get("reason") or "", age_text(r, now) + later]
             for j, val in enumerate(vals, 1):
+                j -= 1
                 it = QTableWidgetItem(str(val)); it.setData(Qt.UserRole, int(r["id"]))
-                if j == 4:
+                if j == 3:
                     it.setForeground(QColor(RED)); f = it.font(); f.setStrikeOut(True); it.setFont(f)
-                elif j == 5:
+                elif j == 4:
                     it.setForeground(QColor(GREEN)); f = it.font(); f.setBold(True); it.setFont(f)
                 self.t.setItem(i, j, it)
         self.cnt.setText(T("%d طلب بانتظار قرارك") % len(self.rows) if self.rows else T("لا توجد طلبات بانتظار قرارك"))
@@ -810,8 +814,8 @@ class ApprovalsPage(_page_base()):
         hist = [x for x in self._history() if x["status"] != "pending"][:100]
         self.h.setRowCount(len(hist))
         for i, r in enumerate(hist):
-            vals = [str(r.get("decided") or r.get("created") or "")[:16], r.get("usr_name") or r.get("usr"), _what(r), r.get("old_txt") or "",
-                    r.get("new_txt") or "", T(r.get("status_label") or ""), r.get("decided_by") or "", r.get("reject_reason") or ""]
+            vals = [str(r.get("decided") or r.get("created") or "")[:16], r.get("usr_name") or r.get("usr"), _what(r), _iso(r.get("old_txt")),
+                    _iso(r.get("new_txt")), T(r.get("status_label") or ""), r.get("decided_by") or "", r.get("reject_reason") or ""]
             for j, val in enumerate(vals):
                 it = QTableWidgetItem(str(val))
                 if j == 5:
@@ -828,7 +832,7 @@ class ApprovalsPage(_page_base()):
         ids = []
         for i in range(self.t.rowCount()):
             it = self.t.item(i, 0)
-            if it is not None and (it.checkState() == Qt.Checked or self.t.selectionModel().isRowSelected(i, self.t.rootIndex())):
+            if it is not None and self.t.selectionModel().isRowSelected(i, self.t.rootIndex()):
                 ids.append(int(it.data(Qt.UserRole)))
         return ids
 
