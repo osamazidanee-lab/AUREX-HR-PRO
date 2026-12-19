@@ -10,9 +10,20 @@ DAYS_AR = ["الاثنين", "الثلاثاء", "الأربعاء", "الخمي
 DEFAULT_SHIFT = {"start_t": "08:00", "end_t": "16:00", "grace_min": 10, "break_min": 0, "ot_mult": 1.5, "weekend": "4,5"}
 
 
+_M_CACHE = {}
+
+
 def _m(s):
+    # 101.x (الأداء): نفس الناتج؛ نص الوقت المتكرر ("08:00") يُحوَّل مرة واحدة بدل ملايين المرات بكشف سنة لآلاف الموظفين
+    if type(s) is str:
+        v = _M_CACHE.get(s)
+        if v is not None:
+            return v
     h, m = str(s).split(":")[:2]
-    return int(h) * 60 + int(m)
+    v = int(h) * 60 + int(m)
+    if type(s) is str and len(_M_CACHE) < 4096:
+        _M_CACHE[s] = v
+    return v
 
 
 def month_range(month):
@@ -96,7 +107,9 @@ def day_row(d, shift, times, holiday=None, today=None, leave=None, rest=False, a
             r.update(status="غياب", kind="absent")
         return r
     f, l = times[0], times[-1]
-    r["first"], r["last"] = f.strftime("%H:%M"), l.strftime("%H:%M")
+    # 101.x (الأداء): = strftime("%H:%M") حرفياً؛ strftime بيستورد وحدة time مع كل نداء (وPySide بيعترض كل استيراد)
+    # فكان ثلث وقت كشف الحضور/الرواتب/الرسوم لآلاف الموظفين
+    r["first"], r["last"] = "%02d:%02d" % (f.hour, f.minute), "%02d:%02d" % (l.hour, l.minute)
     if (l - f).total_seconds() < 60:
         if off and LONE_REST_FROM is not None and d >= LONE_REST_FROM:
             # 100.51.1: بصمة واحدة في يوم راحة الموظف (حسب ورديته أو ملفه أو التناوب) أو عطلة رسمية: لا تُعدّ يوم عمل
