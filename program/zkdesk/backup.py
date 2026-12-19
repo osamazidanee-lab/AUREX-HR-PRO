@@ -246,7 +246,14 @@ def restore(repo, blob, pw, tables=None, admin=True):
         cur = raw.cursor()
         try:
             if db.kind == "sqlite":
+                # PRAGMA foreign_keys لا يعمل داخل معاملة مفتوحة (كتابة سابقة فشلت تتركها مفتوحة على الاتصال المشترك)،
+                # فكان استرجاع قسم الموظفين يمسح إجازاتهم وسلفهم (CASCADE) واسترجاع الأقسام يفرّغ قسم كل موظف (SET NULL).
+                if raw.in_transaction:
+                    raw.commit()
                 cur.execute("PRAGMA foreign_keys=OFF")
+                cur.execute("PRAGMA foreign_keys")
+                if (cur.fetchone() or (1,))[0]:
+                    raise BackupError("تعذّر تجهيز القاعدة للاسترجاع، أعد المحاولة")
             for t in tables:
                 if t in OPTIONAL:
                     _ensure_optional(cur, db.kind, t)
