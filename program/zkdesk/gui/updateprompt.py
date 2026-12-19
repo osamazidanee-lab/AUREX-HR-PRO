@@ -100,21 +100,49 @@ class UpdatePrompt(QDialog):
             self._set_busy(False); self.status.setText(T("تعذّر التحديث: ") + str(e)[:200])
 
 
-def check_on_start(win, repo, version):
-    """يفحص بصمت في الخلفية (دون مؤشر انتظار)، ويعرض النافذة فقط إن وُجدت نسخة أحدث. بلا إنترنت لا يظهر شيء."""
-    found = []
-    t = threading.Thread(target=lambda: found.append(selfupdate.check(version)), daemon=True); t.start()
-    timer = QTimer(win)
+RECHECK_HOURS = 6          # 101.1.0: البرنامج المفتوح لأيام (وضع الخلفية) بيفحص كمان كل 6 ساعات، مش بس عند الفتح
 
-    def poll():
-        if t.is_alive():
+
+def check_on_start(win, repo, version, every_hours=RECHECK_HOURS):
+    """يفحص بصمت في الخلفية (دون مؤشر انتظار)، ويعرض النافذة فقط إن وُجدت نسخة أحدث. بلا إنترنت لا يظهر شيء.
+    101.1.0: لكل المستخدمين (قبل كان لمن عنده صلاحية النسخ الاحتياطي بس، فالمستخدم العادي ما كان يوصله تحديث أبداً)،
+    ويعيد الفحص كل every_hours ساعة؛ نفس النسخة ما بتنعرض أكثر من مرة كل every_hours ساعة لو ضغط «لاحقاً»."""
+    import time as _t
+    state = {"shown": {}, "busy": False}
+
+    def once():
+        if state["busy"]:
             return
-        if getattr(win, "_locked", False):         # الشاشة مقفلة: ننتظر فتحها
-            return
-        timer.stop()
-        if found and found[0]:
-            UpdatePrompt(win, repo, found[0], version).exec()
-    timer.timeout.connect(poll); timer.start(500)
+        state["busy"] = True
+        found = []
+        t = threading.Thread(target=lambda: found.append(selfupdate.check(version)), daemon=True); t.start()
+        timer = QTimer(win)
+
+        def poll():
+            if t.is_alive():
+                return
+            if getattr(win, "_locked", False) or getattr(win, "_upd_open", False):     # الشاشة مقفلة أو نافذة تحديث مفتوحة
+                return
+            timer.stop(); state["busy"] = False
+            info = found[0] if found else None
+            if not info:
+                return
+            v = str(info.get("version") or "")
+            last = state["shown"].get(v, 0)
+            if last and _t.time() - last < every_hours * 3600 - 60:
+                return
+            state["shown"][v] = _t.time(); win._upd_open = True
+            try:
+                UpdatePrompt(win, repo, info, version).exec()
+            finally:
+                win._upd_open = False
+        timer.timeout.connect(poll); timer.start(500)
+
+    once()
+    if every_hours and every_hours > 0:
+        again = QTimer(win); again.timeout.connect(once); again.start(int(every_hours * 3600 * 1000))
+        win._upd_recheck = again
+    return state
 
 
 class NetUpdatePrompt(UpdatePrompt):

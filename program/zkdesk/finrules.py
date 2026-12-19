@@ -267,10 +267,10 @@ def _txt(k, d):
         if not d:
             return ""
         if not d.get("late_on"):
-            return "مطفي"
+            return "معطّل"
         return "×%g بعد %d دقيقة بالشهر" % (float(d.get("late_mult") or 1), int(d.get("late_free") or 0))
     if k == "ot_approval":
-        return ("مفعّل" if d.get(k) else "مطفي") if d else ""
+        return ("مفعّل" if d.get(k) else "معطّل") if d else ""
     if k == "net_round":
         return ("%g" % float(d[k]) if float(d[k] or 0) else "بلا تقريب") if k in d else ""
     if k == "cost_centers":

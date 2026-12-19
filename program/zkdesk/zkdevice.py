@@ -392,13 +392,13 @@ def _friendly(ex):
     s = str(ex or "")
     low = s.lower()
     if isinstance(ex, (socket.timeout, TimeoutError)) or "timed out" in low or "timeout" in low:
-        return "الجهاز ما رد بالوقت المحدد، تأكد إنه شغّال ومتصل بالشبكة، وإن الموظف وقف عنده خلال دقيقة."
+        return "لم يستجب الجهاز في الوقت المحدد، تأكد أنه يعمل ومتصل بالشبكة، وأن الموظف وقف عنده خلال دقيقة."
     if "cant enroll" in low or "can't enroll" in low:
         return "رفض الجهاز فتح وضع التسجيل؛ غالباً هذا الإصبع مسجّل مسبقاً، أو الجهاز في قائمة الإعدادات حالياً. أغلق قوائم الجهاز وحاول مرة أخرى."
     if "unauth" in low or "password" in low and "connect" in low:
         return "كلمة مرور الاتصال بالجهاز غير صحيحة. صحّحها من «تعديل الجهاز»."
     if "refused" in low or "unreachable" in low or "no route" in low or "can't reach" in low:
-        return "ما قدرت أوصل للجهاز: تأكد من العنوان والمنفذ وإن الجهاز شغّال."
+        return "تعذّر الوصول إلى الجهاز: تأكد من العنوان والمنفذ وأن الجهاز يعمل."
     return s or "خطأ غير معروف"
 
 
@@ -514,7 +514,7 @@ def _enroll_employee_impl(repo, dev, emp, finger=0, factory=None, replace=False)
     if ok is None:
         return {"ok": False, "unknown": True, "uid": uid,
                 "msg": "الجهاز لا يُرجع عدد الوجوه (أو أن الوجه كان مسجّلاً واستُبدل)، لذلك تعذّر التأكد من تسجيل الوجه. جرّب البصم بالوجه للتأكد." + hint}
-    return {"ok": ok, "uid": uid, "msg": "" if ok else "ما وصلت بصمة خلال المهلة (دقيقة)، أو انلغى التسجيل على الجهاز." + hint}
+    return {"ok": ok, "uid": uid, "msg": "" if ok else "لم تصل بصمة خلال المهلة (دقيقة)، أو أُلغي التسجيل على الجهاز." + hint}
 
 
 def _back_to_verify(c):

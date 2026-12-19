@@ -33,7 +33,7 @@ BAN_FAILS, BAN_WINDOW, BAN_SECS = 8, 15 * 60, 30 * 60
 DEV_COOKIE, SES_COOKIE = "axd", "axs"
 # مسارات تطبيق المدير المسموحة من الآيفون (الباقي، مثل تنزيل APK أو تغيير PIN الأندرويد، مش إله معنى هون)
 ALLOWED = ("me", "now", "live", "alerts", "events", "inbox", "employees", "reports/monthly", "analytics", "system", "devices", "devices/pull",
-           "requests", "errands", "announce", "punch", "backup", "ask", "doors", "doors/open")
+           "requests", "errands", "announce", "punch", "backup", "ask", "doors", "doors/open", "approvals")
 
 
 def setting(repo, k):
@@ -436,6 +436,12 @@ def push_items(repo, dev_rec, acct):
         for k, title in KIND_TITLE.items():
             for x in ib.get(k) or []:
                 keys.append(("%s:%s" % (k, x.get("id")), title, x.get("emp") or x.get("name") or ""))
+    apr = []                                                               # 101.1.0: طلبات «بموافقة المدير» اللي بيقدر يقرّر فيها
+    try:
+        for x in mobile.approvals_data(r, acct).get("items") or []:
+            apr.append(("apr:%s" % x["id"], x))
+    except Exception:
+        apr = []
     from . import events
     last = events.last_id(repo); first = "seen" not in dev_rec
     seen = set(dev_rec.get("seen") or [])
@@ -443,11 +449,17 @@ def push_items(repo, dev_rec, acct):
         for key, title, who in keys:
             if key not in seen:
                 out.append({"title": title, "body": who, "url": "/#inbox", "tag": key})
+        for key, x in apr:
+            if key not in seen:
+                ch = ("من %s إلى %s" % (x["old"] or "-", x["new"] or "-")) if (x["old"] or x["new"]) else ""
+                out.append({"title": "طلب موافقة: %s" % (x["op_label"] or x["title"]), "body": "، ".join(v for v in (x["who"], x["title"] if x["title"] != x["op_label"] else "", ch) if v),
+                            "url": "/#apr/%s" % x["id"], "tag": key})
         for e in events.since(repo, dev_rec.get("evt", 0), perms):
             out.append({"title": e.get("title", ""), "body": e.get("text", ""), "url": "/#more", "tag": "evt:%s" % e.get("id")})
     if len(out) > 4:
-        out = [{"title": "لديك %d إشعارات جديدة" % len(out), "body": "، ".join(x["title"] for x in out[:3]) + "…", "url": "/#inbox", "tag": "many"}]
-    return out, {"seen": [k for k, _, _ in keys][-300:], "evt": last}
+        out = [{"title": "لديك %d إشعارات جديدة" % len(out), "body": "، ".join(x["title"] for x in out[:3]) + "…",
+                "url": "/#apr" if any(x["tag"].startswith("apr:") for x in out) else "/#inbox", "tag": "many"}]
+    return out, {"seen": ([k for k, _, _ in keys] + [k for k, _ in apr])[-300:], "evt": last}
 
 
 def push_tick(repo, sender=None):

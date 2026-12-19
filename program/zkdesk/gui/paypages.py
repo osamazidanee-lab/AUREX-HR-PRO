@@ -57,7 +57,7 @@ class LedgerPage(Page):
         self.c_d = hero_stat(self, "إجمالي المدين"); self.c_c = hero_stat(self, "إجمالي الدائن"); self.c_b = hero_stat(self, "صافي الرصيد"); self.c_o = hero_stat(self, "عليهم رصيد")
         top = QHBoxLayout()
         self.q = QLineEdit(); self.q.setPlaceholderText(T("رقم أو اسم…")); self.q.setClearButtonEnabled(True); self.q.textChanged.connect(self._filter); top.addWidget(self.q, 1)
-        self.only = QComboBox(); [self.only.addItem(T(t), k) for t, k in (("كل الموظفين", "all"), ("من لديهم حركات", "mov"), ("عليهم رصيد", "owe"), ("إلهم رصيد", "due"))]
+        self.only = QComboBox(); [self.only.addItem(T(t), k) for t, k in (("كل الموظفين", "all"), ("من لديهم حركات", "mov"), ("عليهم رصيد", "owe"), ("لهم رصيد", "due"))]
         self.only.currentIndexChanged.connect(self._filter); top.addWidget(self.only)
         for text, fn, perm in (("استيراد Excel", self.on_import, "payroll"), ("إضافة حركة يدوية", self.on_add, "payroll"), ("تصدير", self.on_export, "export")):
             b = QPushButton(T(text) if text != "تصدير" else T("تصدير")); b.setProperty("perm", perm); b.clicked.connect(fn); top.addWidget(b)
@@ -188,9 +188,9 @@ class LedgerPage(Page):
         except Exception as e:
             return say(self, "تعذّر فتح الملف: %s" % e, True)
         res = import_moves(self.repo, heads, rows, self.username)
-        msg = T("انضافت %d حركة.") % res["added"]
+        msg = T("أُضيفت %d حركة.") % res["added"]
         if res["failed"]:
-            msg += "\n" + T("ما انضافت %d:") % len(res["failed"]) + "\n" + "\n".join("• %s" % f for f in res["failed"][:12])
+            msg += "\n" + T("لم تُضف %d:") % len(res["failed"]) + "\n" + "\n".join("• %s" % f for f in res["failed"][:12])
         say(self, msg, bool(res["failed"])); self.log("استيراد حركات كشف حساب (%d)" % res["added"]); self.refresh()
 
     def _stmt_rows(self):
@@ -223,7 +223,7 @@ def import_moves(repo, heads, rows, by=""):
                 idx[k] = i; break
     out = {"added": 0, "failed": []}
     if "code" not in idx or ("debit" not in idx and "credit" not in idx):
-        out["failed"].append(T("لازم يكون بالملف عمود «الرقم» وعمود «مدين» أو «دائن»")); return out
+        out["failed"].append(T("يجب أن يحتوي الملف على عمود «الرقم» وعمود «مدين» أو «دائن»")); return out
     by_code = {str(e["code"]).strip(): e for e in repo.employees(active_only=False)}
 
     def num(v):
@@ -249,7 +249,7 @@ def import_moves(repo, heads, rows, by=""):
         try:
             date.fromisoformat(day)
         except ValueError:
-            out["failed"].append(T("سطر %d: التاريخ لازم يكون yyyy-mm-dd") % n); continue
+            out["failed"].append(T("سطر %d: يجب أن يكون التاريخ بصيغة yyyy-mm-dd") % n); continue
         try:
             repo.ledger_add(e["id"], day, str(g("memo") or T("حركة مستوردة")), str(g("ref") or ""), dv, cv, by); out["added"] += 1
         except ValueError as ex:
@@ -308,7 +308,7 @@ class RaisesPage(Page):
         self.rnd = QComboBox(); [self.rnd.addItem(T(t), k) for t, k in (("بدون تقريب", 0), ("لأقرب 1", 1), ("لأقرب 5", 5), ("لأقرب 10", 10))]
         f = rtl_form(QFormLayout()); f.addRow(T("الطريقة"), self.mode); f.addRow(T("القيمة"), self.val); f.addRow(T("تقريب"), self.rnd); lv.addLayout(f)
         hh = QLabel(T("الموظف بالساعة: النسبة على أجر الساعة، والمبلغ الشهري يُقسم على 160 ساعة.")); hh.setObjectName("hint"); hh.setWordWrap(True); lv.addWidget(hh)
-        t3 = QLabel(T("٣ · من إيمتى؟")); t3.setStyleSheet("font-size:15px;font-weight:900"); lv.addWidget(t3)
+        t3 = QLabel(T("٣ · اعتباراً من متى؟")); t3.setStyleSheet("font-size:15px;font-weight:900"); lv.addWidget(t3)
         from PySide6.QtCore import QDate
         self.day = QDateEdit(QDate.currentDate()); self.day.setCalendarPopup(True); self.day.setDisplayFormat("yyyy-MM-dd")
         self.reason = QComboBox(); self.reason.setEditable(True); self.reason.addItems([T(x) for x in ("زيادة سنوية", "ترقية", "تعديل راتب", "غلاء معيشة")])
@@ -428,7 +428,7 @@ class RaisesPage(Page):
             except ValueError as ex:
                 say(self, str(ex), True); break
         self.log("زيادة رواتب: %d موظف من %s (%s)" % (n, day, self.reason.currentText()))
-        say(self, T("تم: %d زيادة. %s") % (n, T("انطبقت على ملف الموظف.") if day <= date.today().isoformat() else T("ستُطبَّق يوم %s.") % day))
+        say(self, T("تم: %d زيادة. %s") % (n, T("طُبّقت على ملف الموظف.") if day <= date.today().isoformat() else T("ستُطبَّق يوم %s.") % day))
         w = self.window()
         if hasattr(w, "data_changed"):
             w.data_changed()
@@ -487,7 +487,7 @@ class CloseSteps(QWidget):
 
 class CloseMonthPage(Page):
     INIT_LOADS = True          # 100.39.1: البنّاء بيبلّش التحميل بالخلفية — أول فتح ما بيعيده (انظر MainWindow.open)
-    NEXT = {"open": ("reviewed", "خلّصت المراجعة"), "reviewed": ("approved", "اعتماد الكشف"), "approved": ("paid", "تم الدفع"), "paid": ("closed", "إقفال الشهر")}
+    NEXT = {"open": ("reviewed", "انتهت المراجعة"), "reviewed": ("approved", "اعتماد الكشف"), "approved": ("paid", "تم الدفع"), "paid": ("closed", "إقفال الشهر")}
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "إقفال رواتب الشهر", "مراجعة ← اعتماد ← دفع ← إقفال. بعد الإقفال يُعلَّم الشهر «مقفل» وتُحفظ نسخة من أرقامه، والتراجع يحتاج صلاحية")
@@ -593,7 +593,7 @@ class CloseMonthPage(Page):
         from .pages import ask
         order = ["open", "reviewed", "approved", "paid", "closed"]; cur = self.state["status"]
         prev = order[max(0, order.index(cur) - 1)] if cur in order else "open"
-        if ask(self, T("ترجع الشهر لـ «%s»؟") % T({"open": "مفتوح", "reviewed": "مراجعة", "approved": "معتمد", "paid": "مدفوع"}.get(prev, prev))):
+        if ask(self, T("إعادة الشهر إلى «%s»؟") % T({"open": "مفتوح", "reviewed": "مراجعة", "approved": "معتمد", "paid": "مدفوع"}.get(prev, prev))):
             self.repo.payroll_set_state(self.m.currentText(), prev, self.username, note="رجوع"); self.log("رواتب %s: رجوع لـ %s" % (self.m.currentText(), prev)); self.refresh()
 
 
@@ -601,7 +601,7 @@ def month_checks(repo, month, res):
     """فحص قبل الاعتماد: [(سليم؟، النص، ملاحظة)] + المجاميع."""
     out = []
     emps = [e for e in repo.employees() if e.get("active", 1)]
-    out.append((len(res) >= len(emps), "كل الموظفين إلهم راتب محسوب", T("%d من %d") % (len(res), len(emps))))
+    out.append((len(res) >= len(emps), "لكل الموظفين راتب محسوب", T("%d من %d") % (len(res), len(emps))))
     a, b = A.month_range(month)
     miss = 0
     for x in res:
@@ -610,7 +610,7 @@ def month_checks(repo, month, res):
                 miss += 1
     out.append((miss == 0, "لا توجد بصمات ناقصة (دخول دون خروج)", str(miss)))
     loans = sum(float(x["pay"].get("loan") or 0) for x in res)
-    out.append((True, "أقساط السلف انخصمت", _money(loans)))
+    out.append((True, "خُصمت أقساط السلف", _money(loans)))
     try:
         prev_m = (date.fromisoformat(month + "-01").replace(day=1) - __import__("datetime").timedelta(days=1)).strftime("%Y-%m")
         prev = {x["emp"]["id"]: x["pay"]["net"] for x in A.month_all(repo, prev_m)}
@@ -630,7 +630,7 @@ def month_checks(repo, month, res):
         has_pw = True
     out.append((has_pw, "نسخة احتياطية قبل الإقفال", "تلقائي" if has_pw else "لا توجد كلمة سر للنسخ، اضبطها من النسخ الاحتياطي"))
     earn = sum(float(x["pay"].get(k) or 0) for x in res for k in ("gross", "ot_pay", "ot_manual", "allow", "bonus"))
-    ded = sum(float(x["pay"].get(k) or 0) for x in res for k in ("deduct", "other_deduct", "loan", "ins", "tax"))
+    ded = sum(float(x["pay"].get(k) or 0) for x in res for k in ("deduct", "late_ded", "other_deduct", "loan", "ins", "tax"))
     return out, {"earn": round(earn, 2), "ded": round(ded, 2), "net": round(sum(float(x["pay"]["net"]) for x in res), 2)}
 
 
@@ -640,7 +640,7 @@ DED_FIELDS = ("deductions", "loans")
 
 def _check_note(lv, text, note):
     """100.41.0: ملاحظة سطر الفحص: «أقساط السلف» = السلف، «راتب X تغيّر» = الصافي."""
-    f = "loans" if text == "أقساط السلف انخصمت" else ("net_pay" if str(text).startswith(("راتب «", T("راتب «%s» تغيّر %d%% عن الشهر الماضي").split("%s")[0])) else None)
+    f = "loans" if text == "خُصمت أقساط السلف" else ("net_pay" if str(text).startswith(("راتب «", T("راتب «%s» تغيّر %d%% عن الشهر الماضي").split("%s")[0])) else None)
     return FP.agg(lv, f, note, "") if f and note else note
 
 

@@ -4,7 +4,7 @@
 المجدول) — البرنامج لازم يبقى شغّالاً حتى لو أُغلقت نافذته:
   • إغلاق النافذة (✕) يخفيها إلى أيقونة بجانب الساعة بدل إنهاء البرنامج؛ «خروج نهائي» من قائمة الأيقونة فقط.
   • يبدأ تلقائياً مع تشغيل ويندوز (HKCU\\...\\Run) بالخلفية ومقفلاً: فتحه من الأيقونة يطلب كلمة السر.
-  • يمنع الجهاز من الدخول في وضع السكون ما دام السيرفر شغّالاً (الشاشة تنطفئ عادي).
+  • يمنع الجهاز من الدخول في وضع السكون ما دام السيرفر يعملاً (الشاشة تنطفئ عادي).
   • خدمة SQL Server نفسها مضبوطة «تلقائي» منذ التثبيت، فالأجهزة الفرعية تعمل حتى قبل تسجيل الدخول لويندوز.
 """
 import os
@@ -151,7 +151,7 @@ class Tray:
         self.tray.setToolTip("AUREX HR PRO: السيرفر يعمل بالخلفية")
         m = QMenu()
         a_open = QAction("فتح AUREX HR PRO", m); a_open.triggered.connect(win.show_from_tray); m.addAction(a_open)
-        self.a_state = QAction("● السيرفر شغّال", m); self.a_state.setEnabled(False); m.addAction(self.a_state)
+        self.a_state = QAction("● السيرفر يعمل", m); self.a_state.setEnabled(False); m.addAction(self.a_state)
         m.addSeparator()
         a_quit = QAction("⏻  خروج نهائي (إيقاف السيرفر)", m); a_quit.triggered.connect(win.quit_for_real); m.addAction(a_quit)
         self.menu = m; self.tray.setContextMenu(m)

@@ -133,7 +133,7 @@ def check(db, deep=False, checkdb_fn=None, service_fn=None):
         stt, run_ = service_fn()
         if stt is not None:
             out.append(_it("service", G_SPEED, "خدمة SQL Server تعمل مع تشغيل ويندوز", OK if stt == "auto" else BAD,
-                           "تلقائي ✓ (ترجع تشتغل بعد انقطاع الكهرباء)" if stt == "auto" else "لا تبدأ تلقائياً: بعد انقطاع الكهرباء تبقى القاعدة متوقفة", "" if stt == "auto" else "service"))
+                           "تلقائي ✓ (تعود للعمل بعد انقطاع الكهرباء)" if stt == "auto" else "لا تبدأ تلقائياً: بعد انقطاع الكهرباء تبقى القاعدة متوقفة", "" if stt == "auto" else "service"))
     blk = _one(db, "SELECT COUNT(*) AS n FROM sys.dm_exec_requests WHERE blocking_session_id<>0")
     if blk is not None:
         n = int(blk["n"] or 0)

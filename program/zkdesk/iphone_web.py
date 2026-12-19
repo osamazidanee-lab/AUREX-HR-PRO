@@ -215,12 +215,58 @@ header.lux>*{position:relative;z-index:1}
 .dot{border:2px solid var(--lux1)}
 
 @media(prefers-color-scheme:dark){.reqbar{background:#241D0D;color:var(--gold2)}.mc{border-color:rgba(255,255,255,.04)}}
+/* 101.1.0: طلبات «بموافقة المدير» */
+.apr{padding:14px 14px 12px;transition:opacity .28s,transform .28s,max-height .32s,margin .32s,padding .32s;max-height:420px;overflow:hidden}
+.apr.gone{opacity:0;transform:translateX(-30px);max-height:0;margin-top:0;padding-top:0;padding-bottom:0}
+.apr .li{padding:0 0 10px;border:0}
+.apr-open{display:block;width:100%;background:none;border:0;text-align:right;padding:0}
+.chg{display:flex;align-items:center;gap:10px;background:var(--card2);border-radius:16px;padding:10px 12px;margin-bottom:12px}
+@media(prefers-color-scheme:light){.chg{background:#F4F6FA}}
+.chg .ct{flex:1;min-width:0;font-size:13.5px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chg .cv{display:flex;align-items:center;gap:6px;flex:none;max-width:62%}
+.ov{color:var(--red);text-decoration:line-through;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nv{color:var(--green);font-weight:700;font-size:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cv i{color:var(--mute);font-style:normal;font-size:12px}
+.b3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.b3 .btn,.dact .btn{margin-top:0;height:44px;font-size:15px;border-radius:14px}
+.okg{background:var(--green);color:#fff}.rjbtn{background:var(--red);color:#fff}.rj{background:rgba(229,72,77,.1);color:var(--red)}.lt{background:rgba(31,94,255,.08);color:var(--accent)}
+@media(prefers-color-scheme:dark){.rj{background:rgba(229,72,77,.16)}.lt{background:rgba(91,140,255,.14)}}
+.aprbar{display:flex;align-items:center;gap:10px;width:100%;margin-top:12px;padding:11px 12px;border:0;border-radius:18px;background:linear-gradient(90deg,#FFF1F1,#FFE3E3);color:#9B1C1C;text-align:right;border:1px solid rgba(229,72,77,.25)}
+@media(prefers-color-scheme:dark){.aprbar{background:#2A1416;color:#FCA5A5}}
+.aprbar .rb-n{background:linear-gradient(150deg,#F87171,#DC2626)}
+.dhead{display:flex;align-items:center;gap:12px;padding:4px 20px 6px}
+.dhead .av{width:54px;height:54px;border-radius:27px;font-size:22px}
+.dhead b{display:block;font-size:24px;font-weight:700;line-height:1.25}.dhead span{font-size:13px;color:var(--mute)}
+.dcard{padding:18px 18px 16px}
+.dcard .k{font-size:13px;color:var(--mute)}.dcard .tt{font-size:17px;font-weight:700;margin-top:3px;line-height:1.5}
+.bigchg{display:flex;align-items:center;justify-content:center;gap:14px;margin:18px 0 14px;padding-bottom:16px;border-bottom:.5px solid var(--line);flex-wrap:wrap}
+.bigchg .ov{font-size:24px;max-width:none;white-space:normal}.bigchg .nv{font-size:38px;max-width:none;white-space:normal;line-height:1.15}
+.bigchg i{font-style:normal;color:var(--mute);font-size:20px}
+.bigchg.long .ov{font-size:17px}.bigchg.long .nv{font-size:22px}
+.why{padding-top:10px;font-size:14px;color:var(--mute);line-height:1.7}.why b{color:var(--ink);font-weight:600}
+.dact{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-radius:28px 28px 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 30px rgba(16,24,40,.12);z-index:6}
+.dact .btn{height:52px;font-size:17px;margin-top:10px}.dact .btn:first-child{margin-top:0}
+.dact .two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.dact .two .btn{margin-top:0}
+.dpad{height:250px}
+.sheetbg{position:fixed;inset:0;background:rgba(10,22,48,.42);z-index:8;display:flex;align-items:flex-end;opacity:0;transition:opacity .2s}
+.sheetbg.show{opacity:1}
+.sheet{width:100%;background:var(--card);border-radius:28px 28px 0 0;padding:10px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(30px);transition:transform .22s}
+.sheetbg.show .sheet{transform:none}
+.sheet .grab{width:38px;height:5px;border-radius:3px;background:var(--track);margin:0 auto 12px}
+.sheet h3{font-size:21px;font-weight:700}.sheet .sub{font-size:13px;color:var(--mute);margin-top:4px}
+.sheet label{display:block;font-size:14px;font-weight:600;margin-top:14px}
+.sheet textarea{display:block;width:100%;min-height:86px;border:0;border-radius:14px;background:var(--card2);padding:12px 14px;font:inherit;font-size:16px;margin-top:8px;outline:0;resize:none;color:inherit}
+.sheet .btn{height:52px}
+.toast.okt{background:#16A34A;color:#fff}.toast.bad{background:#DC2626;color:#fff}
+.toast.okt,.toast.bad{top:calc(env(safe-area-inset-top) + 12px);bottom:auto;transform:translateY(-10px)}.toast.okt.show,.toast.bad.show{transform:none}
+.aprbar small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.aprbar .rb-t{min-width:0}
+.done-ic{display:inline-flex;vertical-align:middle;margin-left:6px}
 """
 
 JS = r"""
 "use strict";
 const $=s=>document.querySelector(s), app=$("#app");
-let CSRF="", ME=null, PERMS=[], TAB="home", TIMER=null, COUNT=0;
+let CSRF="", ME=null, PERMS=[], TAB="home", TIMER=null, COUNT=0, APRN=0, APR=null;
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const ICON={door:'<path d="M5 21V4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17"/><path d="M3 21h18"/><path d="M15 12h.01"/>',home:'<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/>',inbox:'<path d="M4 4h16v16H4z"/><path d="M4 14h5l1 3h4l1-3h5"/>',
 users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.5 14.6c2.6.2 4.3 1.9 5 4.9"/>',
@@ -238,7 +284,8 @@ alarm:'<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 1.8M5 4.5 2.8 6.
 userx:'<circle cx="10" cy="8" r="3.6"/><path d="M3.5 20c.8-3.7 3.4-5.6 6.5-5.6 1.4 0 2.7.4 3.8 1.1"/><path d="M16.5 15.5l4.5 4.5M21 15.5l-4.5 4.5"/>',
 plane:'<path d="M10.5 13.5 3 11l1.5-1.5 8 .5 4.5-5c1-1 2.6-1.2 3.3-.5s.5 2.3-.5 3.3l-5 4.5.5 8L13.8 21l-2.5-7.5z"/>',
 wallet:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.5h2"/>',
-crown:'<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>'});
+crown:'<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/>',
+shieldok:'<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.3-7.5 9.5-4.3-1.2-7.5-4.9-7.5-9.5V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>'});
 
 const ic=(n,s=22,w=1.9)=>'<svg width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="'+w+'" stroke-linecap="round" stroke-linejoin="round">'+(ICON[n]||"")+'</svg>';
 const COLORS=["bg1","bg2","bg3","bg4","bg5","bg6","bg7","bg8","bg9"];
@@ -247,7 +294,7 @@ const has=p=>PERMS.indexOf(p)>=0;
 const MONTHS=["كانون الثاني","شباط","آذار","نيسان","أيار","حزيران","تموز","آب","أيلول","تشرين الأول","تشرين الثاني","كانون الأول"];
 const monthName=ym=>{const a=String(ym||"").split("-");return a.length>1?MONTHS[Number(a[1])-1]+" "+a[0]:esc(ym)};
 const dt=s=>'<bdi>'+esc(s)+'</bdi>';
-function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2600)}
+function toast(t,k){const e=$("#toast");e.textContent=t;e.classList.remove("okt","bad");if(k)e.classList.add(k);e.classList.add("show");clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove("show"),2600)}
 async function api(path,body,opt){
   const o={method:body===undefined?"GET":"POST",headers:{},credentials:"same-origin",cache:"no-store"};
   if(body!==undefined){o.headers["Content-Type"]="application/json";o.headers["X-CSRF"]=CSRF;o.body=JSON.stringify(body)}
@@ -319,8 +366,14 @@ async function afterLogin(){
   try{ME=await api("/api/me");CSRF=ME.csrf;const mm=await m("me");PERMS=mm.perms||[];ME.currency=mm.currency||"";ME.company=ME.company||mm.company}
   catch(e){return start()}
   if(!standalone()&&!localStorage.getItem("install_seen"))return installHint();
-  shell(location.hash.replace("#","")||"home");
+  route();
 }
+function route(){
+  const h=location.hash.replace("#","");
+  if(/^apr/.test(h)){const id=h.split("/")[1];shell("home");return id?aprDetail(+id):aprView()}
+  shell(h||"home");
+}
+window.addEventListener("hashchange",()=>{if(ME&&CSRF&&/^#apr/.test(location.hash))route()});
 function installHint(){
   authShell('<h2>أضفه للشاشة الرئيسية</h2><p class="muted">حتى يفتح متل التطبيق وتوصلك الإشعارات:</p><ol class="steps"><li>اضغط زر المشاركة '+ic("share",18)+' أسفل Safari</li><li>اختر «إضافة إلى الشاشة الرئيسية»</li><li>افتح AUREX HR من أيقونته الجديدة</li></ol><button class="btn ghost" id="go">لاحقاً، تابع من Safari</button>');
   $("#go").onclick=()=>{localStorage.setItem("install_seen","1");shell("home")};
@@ -330,7 +383,7 @@ function installHint(){
 function shell(tab){
   TAB=["home","inbox","emps","reports","more"].indexOf(tab)>=0?tab:"home";
   const t=[["home","home","الرئيسية"],["inbox","inbox","الطلبات"],["emps","users","الموظفون"],["reports","chart","التقارير"],["more","grid","المزيد"]];
-  app.innerHTML='<div class="shell" id="view"></div><nav class="tabs">'+t.map(x=>'<button class="tab'+(x[0]===TAB?" on":"")+'" data-t="'+x[0]+'">'+(x[0]==="inbox"&&COUNT?'<span class="dot">'+COUNT+'</span>':"")+ic(x[1],25)+x[2]+'</button>').join("")+'</nav>';
+  app.innerHTML='<div class="shell" id="view"></div><nav class="tabs">'+t.map(x=>'<button class="tab'+(x[0]===TAB?" on":"")+'" data-t="'+x[0]+'">'+(x[0]==="inbox"&&(COUNT+APRN)?'<span class="dot">'+(COUNT+APRN)+'</span>':"")+ic(x[1],25)+x[2]+'</button>').join("")+'</nav>';
   app.querySelectorAll(".tab").forEach(b=>b.onclick=()=>{history.replaceState(null,"","#"+b.dataset.t);shell(b.dataset.t)});
   clearInterval(TIMER);
   ({home:home,inbox:inbox,emps:emps,reports:reports,more:more})[TAB]();
@@ -338,7 +391,9 @@ function shell(tab){
 }
 const view=()=>$("#view");
 const loading=()=>'<div class="spin"></div>';
-function setCount(n){COUNT=n||0;const t=app.querySelector('.tab[data-t="inbox"]');if(t){const d=t.querySelector(".dot");if(d)d.remove();if(COUNT)t.insertAdjacentHTML("afterbegin",'<span class="dot">'+COUNT+'</span>')}}
+function setCount(n,a){COUNT=n||0;if(a!=null)APRN=a||0;const k=COUNT+APRN,t=app.querySelector('.tab[data-t="inbox"]');if(t){const d=t.querySelector(".dot");if(d)d.remove();if(k)t.insertAdjacentHTML("afterbegin",'<span class="dot">'+k+'</span>')}
+  const b=$("#bd");if(b){b.hidden=!k;b.textContent=k}}
+const aprLoad=()=>m("approvals").catch(()=>({items:[],snoozed:[],count:0,can:false}));
 function greet(){const h=new Date().getHours();return h<12?"صباح الخير":"مساء الخير"}
 function fail(e){view().insertAdjacentHTML("beforeend",'<div class="card empty">'+esc(e.message)+'</div>')}
 
@@ -354,23 +409,25 @@ function home(quiet){
 let BOARD_MODE="dept", BOARD_TICK=null;
 async function homeLoad(quiet){
   try{
-    const [now,ib,live]=await Promise.all([m("now"),has("requests")?m("inbox"):Promise.resolve({count:0}),has("live")?m("live?period=month"):Promise.resolve(null)]);
-    setCount(ib.count); if($("#bd")&&ib.count){$("#bd").hidden=false;$("#bd").textContent=ib.count}
+    const [now,ib,live,ap]=await Promise.all([m("now"),has("requests")?m("inbox"):Promise.resolve({count:0}),has("live")?m("live?period=month"):Promise.resolve(null),aprLoad()]);
+    APR=ap;setCount(ib.count,ap.count);
     const it=live&&live.items?live.items:[], srv=live&&live.now?Date.parse(live.now.replace(" ","T")):NaN;
     it.forEach(x=>{if(x.state==="in"&&x.open_from&&!isNaN(srv)){const o=Date.parse(x.open_from.replace(" ","T"));if(!isNaN(o))x.today_sec=Math.max(0,(x.closed_sec||0)+(srv-o)/1000)}});
     const leave=live&&live.totals?live.totals.leave:0;
     const lateN=it.filter(x=>x.late>0&&(x.state==="in"||x.state==="left")).length||now.late||0;
     const inside=it.filter(x=>x.state==="in").length||now.inside||0, left=it.filter(x=>x.state==="left").length;
     if($("#kp"))$("#kp").innerHTML=kpi(inside,"موجود الآن","k-in","userin")+kpi(lateN,"تأخروا","k-late","alarm")+kpi(now.absent||0,"غائب","k-abs","userx")+kpi(leave||0,"إجازة","k-lv","plane");
-    const Q=[["inbox","الطلبات","inbox",ib.count,"requests"],["sync","سحب البصمات","pull",0,"devices"],["chart","التقارير","reports",0,"reports"],["users","الموظفون","emps",0,"employees"],["door","الأبواب","doors",0,"doors"],["dev","الأجهزة","devs",0,"devices"]].filter(q=>has(q[4]));
+    const Q=[["shieldok","الموافقات","apr",ap.count,ap.can?"":"-"],["inbox","الطلبات","inbox",ib.count,"requests"],["sync","سحب البصمات","pull",0,"devices"],["chart","التقارير","reports",0,"reports"],["users","الموظفون","emps",0,"employees"],["door","الأبواب","doors",0,"doors"],["dev","الأجهزة","devs",0,"devices"]].filter(q=>q[4]===""||has(q[4])).slice(0,5);
     if($("#qi")){$("#qi").innerHTML=Q.map(q=>'<button data-q="'+q[2]+'"><span class="qic">'+ic(q[0],23,1.9)+(q[3]?'<em>'+q[3]+'</em>':'')+'</span><small>'+q[1]+'</small></button>').join("");
-      $("#qi").querySelectorAll("button").forEach(b=>b.onclick=async()=>{const k=b.dataset.q;if(k==="inbox"||k==="reports"||k==="emps")return shell(k);if(k==="devs")return devicesView();if(k==="doors")return doorsView();try{await m("devices/pull",{});toast("بدأ سحب البصمات من الأجهزة")}catch(e){toast(e.message)}})}
+      $("#qi").querySelectorAll("button").forEach(b=>b.onclick=async()=>{const k=b.dataset.q;if(k==="inbox"||k==="reports"||k==="emps")return shell(k);if(k==="devs")return devicesView();if(k==="doors")return doorsView();if(k==="apr")return aprView();try{await m("devices/pull",{});toast("بدأ سحب البصمات من الأجهزة")}catch(e){toast(e.message)}})}
     let h='';
+    if(ap.count)h+='<div class="page">'+aprBar(ap)+'</div>';
     h+='<section class="board"><div class="bh"><div><b>المداومون الآن</b><small><span class="live-dot"></span>'+inside+' موجودون · '+left+' انصرفوا</small></div>'+
        '<div class="bmode"><button data-m="dept"'+(BOARD_MODE==="dept"?' class="on"':'')+'>حسب الأقسام</button><button data-m="all"'+(BOARD_MODE==="all"?' class="on"':'')+'>كل الموظفين</button></div></div>'+
        '<div id="bb"></div></section>';
     $("#hb").innerHTML=h;
     if($("#goin"))$("#goin").onclick=()=>shell("inbox");
+    if($("#goapr"))$("#goapr").onclick=()=>aprView();
     $("#hb").querySelectorAll(".bmode button").forEach(b=>b.onclick=()=>{BOARD_MODE=b.dataset.m;$("#hb").querySelectorAll(".bmode button").forEach(x=>x.classList.toggle("on",x===b));drawBoard(it)});
     if(!live)$("#bb").innerHTML='<div class="card empty">حسابك لا يملك صلاحية لوحة الدوام المباشرة</div>';else drawBoard(it);
     clearInterval(BOARD_TICK); const t0=Date.now();
@@ -429,10 +486,13 @@ function kindsLine(ib){return Object.keys(KINDS).filter(k=>(ib[k]||[]).length).m
 // ---------------------------------------------------------------- الطلبات
 let INF="all";
 async function inbox(quiet){
-  if(!has("requests")){view().innerHTML='<div class="ptitle"><b>الطلبات</b></div><div class="page"><div class="card empty">حسابك لا يملك صلاحية الطلبات</div></div>';return}
+  if(!has("requests")){view().innerHTML='<div class="ptitle"><b>الطلبات</b></div><div class="page" id="apb"></div><div class="page"><div class="card empty">حسابك لا يملك صلاحية طلبات الموظفين</div></div>';
+    const ap=await aprLoad();APR=ap;setCount(0,ap.count);if(ap.count){$("#apb").innerHTML=aprBar(ap);$("#goapr").onclick=()=>aprView()}return}
   if(!quiet)view().innerHTML='<div class="ptitle"><b>الطلبات</b><span class="pill r" id="cnt"></span></div><div class="seg" id="seg"></div><div class="page" id="ib">'+loading()+'</div>';
   try{
-    const ib=await m("inbox");setCount(ib.count);$("#cnt").textContent=ib.count?ib.count+" بانتظارك":"";
+    const [ib,ap]=await Promise.all([m("inbox"),aprLoad()]);APR=ap;setCount(ib.count,ap.count);$("#cnt").textContent=ib.count?ib.count+" بانتظارك":"";
+    if(!$("#apb"))$("#ib").insertAdjacentHTML("beforebegin",'<div class="page" id="apb"></div>');
+    $("#apb").innerHTML=ap.count?aprBar(ap):"";if($("#goapr"))$("#goapr").onclick=()=>aprView();
     const kinds=Object.keys(KINDS).filter(k=>(ib[k]||[]).length);
     $("#seg").innerHTML=['all'].concat(kinds).map(k=>'<button class="'+(INF===k?"on":"")+'" data-k="'+k+'">'+(k==="all"?"الكل":KINDS[k])+'</button>').join("");
     $("#seg").querySelectorAll("button").forEach(b=>b.onclick=()=>{INF=b.dataset.k;inbox()});
@@ -461,6 +521,85 @@ async function decide(k,id,act,btn){
   btn.disabled=true;
   try{const r=await m("inbox/"+k+"/"+id,{action:act,reply:reply||""});toast(r.already?"تمت معالجة الطلب مسبقاً":(act==="approve"?"تمت الموافقة":"تم الرفض"));inbox()}
   catch(e){btn.disabled=false;toast(e.message)}
+}
+
+// ---------------------------------------------------------------- 101.1.0: طلبات «بموافقة المدير»
+function arAgo(n,one,two,few){return n===1?one:n===2?two:(n>=3&&n<=10?n+" "+few:n+" "+one)}
+function ago(mins){mins=Math.max(0,mins|0);if(mins<1)return "الآن";
+  if(mins<60)return "منذ "+arAgo(mins,"دقيقة","دقيقتين","دقائق");const h=Math.floor(mins/60);
+  if(h<24)return "منذ "+arAgo(h,"ساعة","ساعتين","ساعات");return "منذ "+arAgo(Math.floor(h/24),"يوم","يومين","أيام")}
+function aprBar(ap){const n=ap.count;return '<button class="aprbar" id="goapr"><span class="rb-n">'+n+'</span><span class="rb-t"><b>'+(n===1?"طلب تعديل بانتظار قرارك":n===2?"طلبا تعديل بانتظار قرارك":n+" طلبات تعديل بانتظار قرارك")+'</b><small>'+esc(ap.items.slice(0,3).map(x=>x.title).join("، "))+'</small></span>'+ic("chev",18,2.4)+'</button>'}
+function chg(x){return '<span class="cv">'+(x.old?'<span class="ov">'+esc(x.old)+'</span><i>←</i>':'')+'<span class="nv">'+esc(x.new||"-")+'</span></span>'}
+let APRF="now";
+function aprCard(x){
+  return '<div class="card apr" id="apr-'+x.id+'"><button class="apr-open" data-d="'+x.id+'"><div class="li">'+av(x.who,x.usr&&x.usr.length)+'<div class="nm"><b>'+esc(x.who)+'</b><span>'+esc(x.op_label)+' · '+ago(x.wait_min)+'</span></div>'+(x.snoozed_until?'<span class="pill s">حتى '+dt(String(x.snoozed_until).slice(11,16))+'</span>':'')+'</div>'+
+    '<div class="chg"><span class="ct">'+esc(x.title)+'</span>'+chg(x)+'</div></button>'+
+    '<div class="b3"><button class="btn okg" data-a="approve" data-i="'+x.id+'">موافقة</button><button class="btn rj" data-a="reject" data-i="'+x.id+'">رفض</button><button class="btn lt" data-a="later" data-i="'+x.id+'">لاحقاً</button></div></div>'}
+async function aprView(quiet){
+  clearInterval(TIMER);
+  if(!quiet){view().innerHTML='<button class="back" id="bk">'+ic("chev",20,2.4)+' الطلبات</button><div class="ptitle"><b>طلبات الموافقة</b><span class="pill r" id="acnt"></span></div><div class="seg" id="aseg"></div><div class="page" id="al">'+loading()+'</div>';
+    $("#bk").onclick=()=>{history.replaceState(null,"","#inbox");shell("inbox")};window.scrollTo(0,0);
+    TIMER=setInterval(()=>{if(!document.hidden&&$("#al"))aprView(true)},30000)}
+  try{const ap=await m("approvals");APR=ap;setCount(COUNT,ap.count);
+    $("#acnt").textContent=ap.count?ap.count+" بانتظارك":"";
+    $("#aseg").innerHTML='<button data-f="now" class="'+(APRF==="now"?"on":"")+'">بانتظار القرار</button><button data-f="later" class="'+(APRF==="later"?"on":"")+'">مؤجّلة'+(ap.snoozed.length?" ("+ap.snoozed.length+")":"")+'</button>';
+    $("#aseg").querySelectorAll("button").forEach(b=>b.onclick=()=>{APRF=b.dataset.f;aprView()});
+    const l=APRF==="later"?ap.snoozed:ap.items;
+    $("#al").innerHTML=l.length?l.map(aprCard).join(""):'<div class="card empty">'+ic("check",30)+'<br>'+(APRF==="later"?"لا توجد طلبات مؤجّلة":"لا توجد طلبات بانتظار قرارك")+'</div>';
+    aprWire($("#al"),l)}
+  catch(e){if(!quiet){$("#al").innerHTML="";fail(e)}}
+}
+function aprWire(root,l){
+  root.querySelectorAll("[data-d]").forEach(b=>b.onclick=()=>aprDetail(+b.dataset.d,l.find(x=>x.id===+b.dataset.d)));
+  root.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{const x=l.find(y=>y.id===+b.dataset.i);
+    if(b.dataset.a==="approve")return aprDecide(x,"approve",{},b);
+    if(b.dataset.a==="reject")return rejectSheet(x,b);
+    laterSheet(x,b)})
+}
+function sheet(inner){const d=document.createElement("div");d.className="sheetbg";d.innerHTML='<div class="sheet"><div class="grab"></div>'+inner+'</div>';document.body.appendChild(d);
+  requestAnimationFrame(()=>d.classList.add("show"));d.onclick=e=>{if(e.target===d)close()};
+  function close(){d.classList.remove("show");setTimeout(()=>d.remove(),220)}d.close=close;return d}
+function rejectSheet(x,btn){
+  const d=sheet('<h3>رفض الطلب</h3><div class="sub">'+esc(x.title)+(x.old||x.new?' · '+esc(x.old||"-")+' ← '+esc(x.new||"-"):'')+'</div><label>سبب الرفض (اختياري)</label><textarea id="rr" maxlength="400"></textarea><button class="btn rjbtn" id="rgo">تأكيد الرفض</button><button class="btn ghost" id="rno">رجوع</button>');
+  const go=d.querySelector("#rgo");
+  d.querySelector("#rno").onclick=d.close;
+  go.onclick=async()=>{go.disabled=true;const ok=await aprDecide(x,"reject",{reason:d.querySelector("#rr").value.trim()},btn);if(ok)d.close();else go.disabled=false}
+}
+function laterSheet(x,btn){
+  const d=sheet('<h3>تذكير لاحقاً</h3><div class="sub">يختفي الطلب من قائمتك ويعود في الوقت المحدد</div>'+
+    [["10m","بعد 10 دقائق"],["1h","بعد ساعة"],["shift","نهاية الدوام"],["tomorrow","صباح الغد"]].map(w=>'<button class="btn lt" data-w="'+w[0]+'">'+w[1]+'</button>').join("")+'<button class="btn ghost" id="lno">إلغاء</button>');
+  d.querySelector("#lno").onclick=d.close;
+  d.querySelectorAll("[data-w]").forEach(b=>b.onclick=async()=>{b.disabled=true;if(await aprDecide(x,"snooze",{when:b.dataset.w},btn))d.close();else b.disabled=false})
+}
+async function aprDecide(x,act,extra,btn){
+  if(btn)btn.disabled=true;
+  try{const r=await m("approvals/"+x.id,Object.assign({action:act},extra||{}));
+    if(r.already)toast("تم البت في هذا الطلب مسبقاً: "+(r.status_label||""));
+    else if(act==="approve")toast("تمت الموافقة وتطبيق التعديل","okt");
+    else if(act==="reject")toast("تم رفض الطلب","bad");
+    else toast("سيعود التذكير "+({"10m":"بعد 10 دقائق","1h":"بعد ساعة","shift":"في نهاية الدوام","tomorrow":"صباح الغد"}[extra.when]||""));
+    const c=$("#apr-"+x.id);
+    if(c){c.classList.add("gone");setTimeout(()=>{c.remove();aprView(true)},340)}
+    else if($("#dview")){setTimeout(()=>{history.replaceState(null,"","#apr");aprView()},act==="snooze"?600:900)}
+    return true}
+  catch(e){if(btn)btn.disabled=false;toast(e.message,"bad");return false}
+}
+async function aprDetail(id,x){
+  clearInterval(TIMER);
+  view().innerHTML='<button class="back" id="bk">'+ic("chev",20,2.4)+' طلبات الموافقة</button><div id="dview">'+loading()+'</div>';
+  $("#bk").onclick=()=>{history.replaceState(null,"","#apr");aprView()};window.scrollTo(0,0);
+  if(!x){try{const ap=await m("approvals");APR=ap;setCount(COUNT,ap.count);x=ap.items.concat(ap.snoozed).find(y=>y.id===id)}catch(e){$("#dview").innerHTML="";return fail(e)}}
+  if(!x){$("#dview").innerHTML='<div class="page"><div class="card empty">'+ic("check",30)+'<br>تم البت في هذا الطلب أو لم يعد بانتظار قرارك</div></div>';return}
+  const long=String(x.old).length>8||String(x.new).length>8;
+  $("#dview").innerHTML='<div class="dhead">'+av(x.who,x.usr&&x.usr.length)+'<div><b>'+esc(x.who)+'</b><span>طلب '+esc(x.op_label)+' · '+ago(x.wait_min)+'</span></div></div>'+
+    '<div class="page"><div class="card dcard"><div class="k">'+esc(x.op_label)+'</div><div class="tt">'+esc(x.title)+'</div>'+
+    ((x.old||x.new)?'<div class="bigchg'+(long?" long":"")+'">'+(x.old?'<span class="ov">'+esc(x.old)+'</span><i>←</i>':'')+'<span class="nv">'+esc(x.new||"-")+'</span></div>':'')+
+    '<div class="why"><b>السبب:</b> '+esc(x.reason||"-")+'</div><div class="why"><b>وقت الطلب:</b> '+dt(String(x.created).slice(0,16))+'</div></div><div class="dpad"></div></div>'+
+    '<div class="dact"><button class="btn okg" id="dok">'+ic("check",20,2.6)+' موافقة</button><button class="btn rj" id="drj">'+ic("x",18,2.6)+' رفض</button><div class="two"><button class="btn lt" id="d10">بعد 10 دقائق</button><button class="btn lt" id="d1h">بعد ساعة</button></div></div>';
+  $("#dok").onclick=()=>aprDecide(x,"approve",{},$("#dok"));
+  $("#drj").onclick=()=>rejectSheet(x,$("#drj"));
+  $("#d10").onclick=()=>aprDecide(x,"snooze",{when:"10m"},$("#d10"));
+  $("#d1h").onclick=()=>aprDecide(x,"snooze",{when:"1h"},$("#d1h"));
 }
 
 // ---------------------------------------------------------------- الموظفون

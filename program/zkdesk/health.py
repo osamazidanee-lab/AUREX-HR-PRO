@@ -225,8 +225,8 @@ def server_bg_items(db, get, svc=sql_service_state, autostart=None, role=None):
             ok = st == "auto" and running
             out.append(_item("sql_service", "قاعدة البيانات", "خدمة SQL Server بالخلفية", OK if ok else BAD,
                              "تعمل دائماً بالخلفية وتبدأ تلقائياً مع ويندوز" if ok else
-                             "نوع التشغيل: %s · %s، يجب أن تكون «تلقائي» وشغّالة (services.msc ← SQL Server (SQLEXPRESS))"
-                             % ({"manual": "يدوي", "disabled": "معطّلة"}.get(st, st), "شغّالة" if running else "متوقفة")))
+                             "نوع التشغيل: %s · %s، يجب أن تكون «تلقائي» وقيد التشغيل (services.msc ← SQL Server (SQLEXPRESS))"
+                             % ({"manual": "يدوي", "disabled": "معطّلة"}.get(st, st), "تعمل" if running else "متوقفة")))
     try:                                                   # 100.15.2: إعداد الخلفية خاص بهذا الجهاز (لا المشترك)
         from .gui import bgmode
         bg_on = bgmode.wanted_value(get, role or bgmode.local_role())
@@ -240,7 +240,7 @@ def server_bg_items(db, get, svc=sql_service_state, autostart=None, role=None):
                 autostart = None
         if autostart is not None:
             out.append(_item("bg_mode", "البرنامج", "تشغيل السيرفر مع ويندوز", OK if autostart else WARN,
-                             "مفعّل: يبدأ بالخلفية مع ويندوز ويبقى شغّالاً" if autostart else "غير مفعّل: فعّله من التفضيلات «يعمل بالخلفية دائماً»"))
+                             "مفعّل: يبدأ في الخلفية مع ويندوز ويبقى قيد التشغيل" if autostart else "غير مفعّل: فعّله من التفضيلات «يعمل بالخلفية دائماً»"))
     return out
 
 
@@ -304,7 +304,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     for d in devs:
         if d["ms"] is None:
             res.append(_item("dev_%s" % d["ip"], "الشبكة والأجهزة", "جهاز البصمة: %s" % d["name"], BAD,
-                             "لا يرد على %s:%s، تأكد أنه شغّال وموصول بنفس الشبكة وأن رقم IP صحيح" % (d["ip"], d["port"])))
+                             "لا يرد على %s:%s، تأكد أنه يعمل وموصول بالشبكة نفسها وأن رقم IP صحيح" % (d["ip"], d["port"])))
         else:
             res.append(_item("dev_%s" % d["ip"], "الشبكة والأجهزة", "جهاز البصمة: %s" % d["name"], OK if d["ms"] < 150 else WARN,
                              "متصل · %s:%s · %.0f ms" % (d["ip"], d["port"], d["ms"])))
@@ -330,7 +330,7 @@ def run(repo, get=None, probe=tcp_ms, ui_lag_ms=None):
     if cpu is not None:
         st = OK if cpu < 35 else (WARN if cpu < 75 else BAD)
         res.append(_item("cpu", "البرنامج", "استهلاك المعالج", st, "%.0f%% من قدرة الجهاز%s" % (
-            cpu, "" if st == OK else " في عملية ثقيلة شغّالة الآن (سحب، تقرير كبير، صيانة)")))
+            cpu, "" if st == OK else " توجد عملية ثقيلة قيد التشغيل الآن (سحب، تقرير كبير، صيانة)")))
     try:
         su = perf.startup_item(repo)
     except Exception:

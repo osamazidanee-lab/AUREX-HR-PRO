@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "101.0.1"
+VERSION = "101.0.2"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 from ..verinfo import display as _vdisp  # noqa: E402  5.0: الإصدار التجاري
 VERSION_TAG = "v%s · %s" % (_vdisp(VERSION), BRAND)
@@ -447,7 +447,7 @@ def _forced_change(self, r, u):
     from PySide6.QtWidgets import QLineEdit as _LE
     from zkapp import security
     d = QDialog(self); d.setWindowTitle(T("كلمة سر جديدة")); d.setMinimumWidth(420); v = QVBoxLayout(d)
-    t = QLabel(T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
+    t = QLabel(T("طلب المدير اختيار كلمة مرور جديدة قبل الدخول.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
     p1, p2 = _LE(), _LE()
     for w_, ph in ((p1, "كلمة المرور الجديدة"), (p2, "تأكيد كلمة المرور")):
         w_.setEchoMode(_LE.Password); w_.setPlaceholderText(T(ph)); v.addWidget(w_)
@@ -601,14 +601,14 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة الترابط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
     "tamper": ("كشف التلاعب", "shield", "#B91C1C", "#7C2D12", "reports", "بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية"),
-    "overtime": ("اعتماد الإضافي", "shift", "#0F766E", "#15803D", "adjust", "طلبات الإضافي واعتماده قبل ما ينحسب بالراتب"),
+    "overtime": ("اعتماد الإضافي", "shift", "#0F766E", "#15803D", "adjust", "طلبات الإضافي واعتماده قبل احتسابه في الراتب"),
     "discipline": ("الانضباط الشهري", "chart", "#1D4ED8", "#7C3AED", "reports", "درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
     "settings": ("الإعدادات", "settings", "#0F172A", "#B45309", "backup", "إعدادات البرنامج العامة: الشركة، المظهر، اللغة، الإشعارات، الطباعة"),
     "appearance": ("المظهر والألوان", "settings", "#7C3AED", "#B45309", "backup", "يدوي/تلقائي، 7 تصاميم أو ألوانك"),
     "sqlserver": ("SQL Server", "db", "#0F172A", "#B45309", "dbsettings", "حالة قاعدة البيانات وحجمها: الإدارة بكود المالك"),
     "netdiag": ("فحص الشبكة وقاعدة SQL", "chart", "#1D4ED8", "#0EA5E9", "license", "الاتصال بين الأجهزة، سرعة الشبكة، وفحص وإصلاح SQL Server"),
-    "secsrv": ("حماية السيرفر وتشغيله", "shield", "#0F172A", "#059669", "dbsettings", "يشتغل بدون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
+    "secsrv": ("حماية السيرفر وتشغيله", "shield", "#0F172A", "#059669", "dbsettings", "يعمل دون تسجيل دخول، صيانة SQL تلقائية، وحماية المنافذ"),
     "ports": ("مراقبة البورتات والحماية", "shield", "#B91C1C", "#0F172A", "dbsettings", "كل البورتات المفتوحة وخطورتها وإغلاقها بضغطة"),
     "shield": ("جدار الحماية", "shield", "#0B1530", "#C9A24A", "automation", "الفتح والإغلاق والحظر بعد 3 محاولات والسجل وجدار كل جهاز"),
     "emplink": ("ربط جوال الموظف", "phone", "#1F7A55", "#C9A24A", "automation", "تطبيق الحضور: رمز QR + كود تحقق من 8 أحرف"),
@@ -2078,6 +2078,9 @@ class MainWindow(QMainWindow):
         ck = getattr(self, "clock", None)                         # 100.29.0: بالنوافذ الضيقة يختفي التاريخ من كبسولة الساعة
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
+        av = getattr(self, "avatar_btn", None)                    # 101.x: بالنوافذ الضيقة البطاقة صورة فقط كي تظهر التحية كاملة
+        if av is not None and hasattr(av, "compact"):
+            av.compact(self.width() < 1300)
             cc = getattr(self, "_clock_center", None)
             if cc is not None:
                 cc.place()
@@ -3405,8 +3408,7 @@ def main():
         holidays_ps.auto_start(repo, win)
     except Exception:
         pass
-    if win.can("backup"):                             # نفس صلاحية صفحة «التحديث»
-        updateprompt.check_on_start(win, repo, VERSION)
+    updateprompt.check_on_start(win, repo, VERSION)   # 101.1.0: لكل المستخدمين، ومرة كل 6 ساعات (البرنامج المفتوح لأيام)
     try:                                              # 101.0.0: جولة تعريفية مرة وحدة لكل مستخدم
         from . import tour
         QTimer.singleShot(1800, lambda: tour.maybe_show(win, repo, user.get("username", "")))

@@ -93,7 +93,7 @@ LIBRARY = (
     {"title": "غادروا اليوم", "source": "left", "viz": "ring", "color": "#8A8FA3"},
 )
 # مظاهر جاهزة للرئيسية: (المفتاح، الاسم، الوصف، تعديل على التخطيط الافتراضي)
-LOOKS = (("default", "الافتراضي", "كل البطاقات كما صمّمناها", {}),
+LOOKS = (("default", "الافتراضي", "كل البطاقات بالتصميم الأصلي", {}),
          ("duty", "تركيز على الدوام", "المداومون أكبر، بلا صف سفلي", {"hide": ("docs", "overtime", "coverage", "quick")}),
          ("manager", "لوحة المدير", "تنبيهات + أرقام مالية وتغطية", {"hide": ("quick",), "size": {"overtime": "L", "coverage": "L"}}),
          ("simple", "مبسّط", "المداومون والنسبة فقط", {"hide": ("missing", "requests", "absent", "devices", "backup", "week", "docs", "overtime", "coverage", "quick")}),

@@ -305,7 +305,7 @@ def _err(ex):
     if code in (403, 404, 501) or "notSupport" in str(ex):
         return "هذا الطراز لا يدعم هذه العملية من البرنامج، نفّذها من لوحة الجهاز."
     if "timed out" in str(ex).lower() or "timeout" in str(ex).lower():
-        return "ما وصل شي من الجهاز خلال المهلة، تأكد إن الموظف وقف عند الجهاز."
+        return "لم يصل شيء من الجهاز خلال المهلة، تأكد أن الموظف وقف عند الجهاز."
     return str(ex) or "خطأ غير معروف"
 
 
@@ -348,7 +348,7 @@ def _enroll_finger(c, code, finger, wait):
     t = _text(c.post_raw("/ISAPI/AccessControl/CaptureFingerPrint", xml, timeout=wait + 5))
     data = _tag(t, "fingerData")
     if not data:
-        return {"ok": False, "msg": "ما وصلت بصمة من الجهاز خلال المهلة."}
+        return {"ok": False, "msg": "لم تصل بصمة من الجهاز خلال المهلة."}
     j = _json(c.post("/ISAPI/AccessControl/FingerPrintDownload?format=json", {"FingerPrintCfg": {
         "employeeNo": code, "enableCardReader": [1], "fingerPrintID": no, "deleteFingerPrint": False,
         "fingerType": "normalFP", "fingerData": data}}))
@@ -421,7 +421,7 @@ def capture_card(dev, wait=30, factory=None):
         c = _conn(dev, factory)
         no = str((_json(c.get("/ISAPI/AccessControl/CaptureCardInfo?format=json", timeout=wait + 5)).get("CardInfo") or {}).get("cardNo") or "").strip()
         if not no:
-            return {"ok": False, "msg": "ما انقرأ كارت خلال المهلة."}
+            return {"ok": False, "msg": "لم تُقرأ بطاقة خلال المهلة."}
         return {"ok": True, "card": no}
     except Exception as ex:
         return {"ok": False, "msg": _err(ex)}

@@ -342,6 +342,9 @@ class ZkDriver:
 
     def _conn(self, dev):
         from . import zkdevice
+        # مهلة اتصال ZKTeco 30 ثانية: جهاز مطفأ كان يبقى «جارٍ الفحص» نصف دقيقة بدل مهلة الأبواب (5 ثوانٍ)
+        if self.factory is None and not zkdevice.reachable(dev, TIMEOUT):
+            raise ConnectionError("unreachable")
         return zkdevice._conn(dev, self.factory)
 
     @staticmethod

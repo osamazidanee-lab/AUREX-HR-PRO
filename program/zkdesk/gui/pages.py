@@ -1872,7 +1872,7 @@ class TimePick(QWidget):
         super().changeEvent(e)
 
     def _hint(self, t):
-        hh = t.hour(); part = T("الصبح") if 5 <= hh < 12 else T("الظهر") if 12 <= hh < 15 else T("العصر") if 15 <= hh < 18 else T("المسا") if 18 <= hh < 24 else T("بالليل")
+        hh = t.hour(); part = T("صباحاً") if 5 <= hh < 12 else T("ظهراً") if 12 <= hh < 15 else T("عصراً") if 15 <= hh < 18 else T("مساءً") if 18 <= hh < 24 else T("ليلاً")
         self.hint.setText(part)
 
     def time(self):
@@ -2367,9 +2367,9 @@ class DevicesPage(Page):
             elif not any(st.values()):
                 s_it = QTableWidgetItem(T("ليس له بصمة على الجهاز")); s_it.setForeground(QColor("#B91C1C")); s_it.setBackground(QColor("#FEF2F2"))
             elif str(e["code"]) in newset:
-                s_it = QTableWidgetItem(T("جديدة: انسحبت %s") % hm); s_it.setForeground(QColor("#1D4ED8")); s_it.setBackground(QColor("#EFF6FF"))
+                s_it = QTableWidgetItem(T("جديدة: سُحبت %s") % hm); s_it.setForeground(QColor("#1D4ED8")); s_it.setBackground(QColor("#EFF6FF"))
             else:
-                s_it = QTableWidgetItem("✓ " + (T("على الجهاز · انسحبت %s") if cache.get("pulled") else T("على الجهاز · انقرت %s")) % hm)
+                s_it = QTableWidgetItem("✓ " + (T("على الجهاز · سُحبت %s") if cache.get("pulled") else T("على الجهاز · قُرئت %s")) % hm)
                 s_it.setForeground(QColor("#166534")); s_it.setBackground(QColor("#F0FDF4"))
             self.mt.setItem(r, 7, s_it)
         self.mt.setUpdatesEnabled(True)
@@ -2433,13 +2433,13 @@ class DevicesPage(Page):
         from PySide6.QtWidgets import QInputDialog
         hik = (d.get("brand") or "zkteco").strip().lower() == "hikvision"
         if hik and read is None:                     # 100.39.1: Hikvision: الجهاز نفسه بيقرأ الكارت لما الموظف يقرّبه
-            if ask(self, "قرّب كارت «%s» من قارئ الجهاز بعد ما تضغط «نعم» (خلال 30 ثانية).\nأو اضغط «لا» لتكتب الرقم بإيدك." % e["name"]):
+            if ask(self, "قرّب بطاقة «%s» من قارئ الجهاز بعد الضغط على «نعم» (خلال 30 ثانية).\nأو اضغط «لا» لكتابة الرقم يدوياً." % e["name"]):
                 self.log_box.appendPlainText("«%s»: الجهاز بانتظار البطاقة: قرّبها من القارئ الآن…" % d["name"])
 
                 def got(r, err):
                     r = r or {}
                     if err or not r.get("ok"):
-                        self.log_box.appendPlainText("%s، اكتب الرقم بإيدك." % (err or r.get("msg")))
+                        self.log_box.appendPlainText("%s، اكتب الرقم يدوياً." % (err or r.get("msg")))
                     else:
                         self.log_box.appendPlainText("انقرأ الكارت: %s" % r["card"])
                     self._set_card(e, d, r.get("card") or "")
@@ -2579,11 +2579,11 @@ class DevicesPage(Page):
                               "faces": old.get("faces") or [], "new": new if prev else [], "pulled": bool(pulled)})
         n_f = sum(1 for u in users.values() if int((u or {}).get("fingers") or 0)); n_p = sum(1 for u in users.values() if (u or {}).get("pw"))
         n_c = sum(1 for u in users.values() if (u or {}).get("card")); none = sum(1 for u in users.values() if not any((u or {}).values()))
-        s = T("بصمات: %d موظف إلهم بصمة إصبع · %d رمز · %d كارت") % (n_f, n_p, n_c)
+        s = T("البصمات: %d موظف لهم بصمة إصبع · %d رمز · %d بطاقة") % (n_f, n_p, n_c)
         if prev and new:
-            s += " · " + T("%d بصمات جديدة انحفظت") % len(new)
+            s += " · " + T("حُفظت %d بصمات جديدة") % len(new)
         if none:
-            s += " · " + T("%d موظف ما إلهم ولا طريقة") % none
+            s += " · " + T("%d موظف ليس لهم أي طريقة تسجيل") % none
         return s
 
     def on_fix_names(self):
@@ -2639,7 +2639,7 @@ class DevicesPage(Page):
             return say(self, "اختر موظفاً أولاً", True)
         uid = int(e.get("device_uid") or 0) or (int(e["code"]) if str(e["code"]).isdigit() else 0)
         if not (0 < uid <= 65535):
-            return say(self, "رقم الموظف غير صالح لجهاز البصمة (لازم يكون رقماً صحيحاً بين 1 و65535)، اضبط «رقم الجهاز» بملف الموظف أولاً.", True)
+            return say(self, "رقم الموظف غير صالح لجهاز البصمة (يجب أن يكون رقماً صحيحاً بين 1 و65535)، اضبط «رقم الجهاز» بملف الموظف أولاً.", True)
         self.log_box.appendPlainText("الجهاز «%s» الآن بوضع تسجيل بصمة جديدة، قل للموظف «%s» يقف عند الجهاز ويضع إصبعه الآن (عادة 3 مرات حسب تعليمات الجهاز)…" % (d["name"], e["name"]))
         self.log("جهاز: تفعيل بصمة الموظف %s" % e["code"])
 
@@ -2721,7 +2721,7 @@ class DevicesPage(Page):
         if not d:
             return
         from PySide6.QtWidgets import QInputDialog
-        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام، لحد 8 خانات) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
+        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام، حتى 8 خانات) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
         if not ok or not pw.strip():
             return
         pw = pw.strip()

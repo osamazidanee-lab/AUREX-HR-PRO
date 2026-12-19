@@ -8,7 +8,7 @@ from ..i18n import T
 from .pages import Page, ask, debounce, export_table, fill, fill_progressive, hero_stat, icon_btn, make_table, run_bg, say, two_line
 
 ST_COLOR = {"pending": "#B45309", "none": "#7C3AED", "approved": "#15803D", "rejected": "#B91C1C"}
-ST_AR = {"none": "اشتغله بدون طلب", **otreq.STATUS_AR}
+ST_AR = {"none": "عُمل دون طلب", **otreq.STATUS_AR}
 
 
 def _months(back=12, ahead=1):
@@ -240,7 +240,7 @@ class DisciplinePage(Page):
         self.h_avg.big.setText(str(sm["avg"]) if sm["avg"] is not None else "—")
         self.h_top.big.setText(str(sm["grades"].get("ممتاز", 0))); self.h_low.big.setText(str(sm["grades"].get("ضعيف", 0)))
         if best:
-            self.star.setText(T("<b>موظف الشهر: %s</b>، درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وطلع بكير %d مرة.")
+            self.star.setText(T("<b>موظف الشهر: %s</b>، درجة %d من 100 (%s): حضر %d من %d يوم، وتأخر %d مرة، وانصرف مبكراً %d مرة.")
                               % (best["name"], best["score"], T(best["grade"]), best["present"], best["days"], best["late_days"], best["early_days"]))
         else:
             self.star.setText(T("لا توجد أيام دوام كافية هذا الشهر لاختيار موظف الشهر."))

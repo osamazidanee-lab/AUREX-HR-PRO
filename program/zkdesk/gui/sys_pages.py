@@ -508,7 +508,7 @@ def tgreport_days():
 # كل عقدة: (الاسم، الوصف، أيقونة (الاسم، لون1، لون2) أو None، الأبناء) — الأيقونة توضّح طبيعة كل جزء
 # بنظرة سريعة بدل قراءة كل سطر نص بالشجرة.
 CONNECTION_TREE = ("قاعدة البيانات (SQLite محلي أو SQL Server)", "كل البيانات تُخزَّن هنا؛ كل جزء تحتها يقرأ منها ويكتب فيها عبر طبقة Repo", ("db", "#10b981", "#0ea5e9"), [
-    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة بالبرنامج تتكلم مع القاعدة من خلاله، لا مباشرة", ("list", "#2563EB", "#06b6d4"), [
+    ("المستودع Repo (طبقة الوصول للبيانات)", "كل صفحة في البرنامج تتصل بالقاعدة من خلاله، لا مباشرة", ("list", "#2563EB", "#06b6d4"), [
         ("الموظفون، الأقسام، الورديات، الأنماط", "الجداول الأساسية؛ منها تُبنى كل الحسابات", ("emp", "#2563EB", "#DBEAFE"), []),
         ("الحضور (Punches)", "تُسحب من الأجهزة أو تُدخل يدوياً، وتُحسب منها كل التقارير والرواتب", ("finger", "#06b6d4", "#2563EB"), []),
         ("الإجازات، السلف، المكافآت والخصومات", "تدخل حساب كشف الرواتب الشهري تلقائياً", ("gift", "#2563EB", "#f97316"), []),
@@ -1054,7 +1054,8 @@ class HelpPage(Page):
         for n, t in enumerate(lines):
             on = n == self.step
             out.append("<p style='margin:3px;%s'><span style='background:%s;color:#fff;border-radius:9px;padding:1px 7px'>%d</span> &nbsp;%s</p>" % ("font-weight:700;" if on else "color:#64748B;", "#B8892B" if on else "#94A3B8", n + 1, T(t)))
-        self.steps.setHtml("<body dir='rtl' style='font-size:11pt'><p><i>%s</i></p>%s</body>" % (T(self.cur[2]), "".join(out)))
+        from ..i18n import get_lang                                        # 101.1.0: اتجاه النص حسب لغة الواجهة
+        self.steps.setHtml("<body dir='%s' style='font-size:11pt'><p><i>%s</i></p>%s</body>" % ("ltr" if get_lang() == "en" else "rtl", T(self.cur[2]), "".join(out)))
         self.pos.setText("%d / %d" % (self.step + 1, len(lines))); self.prev.setEnabled(self.step > 0); self.next.setEnabled(self.step < len(lines) - 1)
 
     def go(self, d):

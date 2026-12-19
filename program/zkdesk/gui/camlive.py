@@ -130,7 +130,7 @@ class RtspSource(QObject):
 
     def _timeout(self):
         if not self._got:
-            self.failed.emit(T("البث ما بلّش خلال 6 ثواني"))
+            self.failed.emit(T("لم يبدأ البث خلال 6 ثوانٍ"))
 
     def stop(self):
         self._timer.stop()
@@ -534,7 +534,7 @@ class LiveWindow(QWidget):
         except Exception:
             pass
         self.last_shot = path
-        self._toast(T("انحفظت على سطح المكتب: %s") % os.path.basename(path), os.path.dirname(path))
+        self._toast(T("حُفظت على سطح المكتب: %s") % os.path.basename(path), os.path.dirname(path))
         return path
 
     def _toast(self, text, folder):

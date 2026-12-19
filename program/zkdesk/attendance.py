@@ -456,7 +456,10 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     shifts, pats, hol, lm = c["shifts"], c["pats"], c["hol"], c["lm"]
     dflt = next((s for s in shifts.values() if s["active"]), None)
     ra_, rb_ = month_range(month)
-    rmap = repo.roster_map(ra_.isoformat(), (rb_ + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
+    # 101.1: أول يوم بالمدى يحتاج وردية اليوم السابق (ليلية من الجدول الذكي) وبصمات ما قبل منتصف الليل (وردية 00:00).
+    # الشهر المقفل يبقى كما حُسب وقت إقفاله.
+    edge = _edge_fix(repo, c, month)
+    rmap = repo.roster_map((ra_ - timedelta(days=1 if edge else 0)).isoformat(), (rb_ + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
     if "loans" not in c:
         c["loans"] = repo.loans(c.get("one")) if c.get("one") else repo.loans()
         c["ins_tax"] = (repo.num_setting("ins_pct", 0), repo.num_setting("tax_pct", 0))
@@ -492,9 +495,9 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
         frac = ((rb - ra).days + 1) / float((mb - ma).days + 1)
     # 100.29.2 (فحص الأداء): نافذة البصمات بقدر المطلوب فقط — موظف واحد: بصماته هو فقط (بفهرس code, ts) بدل بصمات
     # كل الشركة للشهر؛ مدى مخصص (لوحة اليوم/أسبوع): أيام المدى فقط (+12 ساعة للوردية الليلية كالشهر الكامل). النتيجة مطابقة.
-    p_from, p_to = a.isoformat() + " 00:00:00", extend_end(next_month_start(month))
+    p_from, p_to = _p_from(a, edge), extend_end(next_month_start(month))
     if custom:
-        p_from, p_to = ra.isoformat() + " 00:00:00", extend_end((rb + timedelta(days=1)).isoformat() + " 00:00:00")
+        p_from, p_to = _p_from(ra, edge), extend_end((rb + timedelta(days=1)).isoformat() + " 00:00:00")
     if emp_id:
         # 100.30.1 (5000 موظف): موظف واحد ← سجلّه هو فقط (repo.employee بنفس نطاق الأقسام ويشمل المعطَّل كـ employees(False))
         # بدل فك تشفير كل الموظفين بصورهم ثم التصفية. قاعدة المعطَّل/المخالصة بالأسفل كما هي.
@@ -588,18 +591,37 @@ def month_all(repo, month, emp_id=None, today=None, d_from=None, d_to=None, ctx=
     return out
 
 
+def _edge_fix(repo, c, month):
+    """101.1: تصحيح حافة بداية المدى (وردية ليلية من الجدول الذكي بآخر يوم بالشهر السابق، ودخول 23:xx لوردية 00:00)
+    لا يسري على شهر رواتبه مقفلة: نتائجه تبقى كما أُقفلت."""
+    box = c.setdefault("edge_fix", {}) if c is not None else {}
+    m = str(month)[:7]
+    if m not in box:
+        try:
+            box[m] = not (hasattr(repo, "month_closed") and repo.month_closed(m))
+        except Exception:
+            box[m] = False
+    return box[m]
+
+
+def _p_from(a, edge):
+    """بداية نافذة البصمات: من 22:00 بالليلة السابقة عند التصحيح (دخول قبل وردية تبدأ بعد منتصف الليل)."""
+    return ((a - timedelta(days=1)).isoformat() + " 22:00:00") if edge else (a.isoformat() + " 00:00:00")
+
+
 def range_ctx(repo, a, b, emp=None):
     """100.37.1: مدخلات الحضور لمدى [a..b] كما يقرأها كشف الرواتب (month_all) — الجدول الذكي، المشاوير/الأذونات/الاستراحات
     (+يوم للوردية الليلية)، العطل، الإجازات، ونافذة البصمات (+12 ساعة) — لتتطابق التقارير مع الراتب. emp: موظف واحد (أسرع)."""
     shifts = {s["id"]: s for s in repo.shifts()}
+    edge = _edge_fix(repo, None, a.strftime("%Y-%m"))
     try:
-        rmap = repo.roster_map(a.isoformat(), (b + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
+        rmap = repo.roster_map((a - timedelta(days=1 if edge else 0)).isoformat(), (b + timedelta(days=1)).isoformat()) if hasattr(repo, "roster_map") else {}
     except Exception:
         rmap = {}
     return {"shifts": shifts, "pats": {p["id"]: p for p in repo.patterns()}, "dflt": next((s for s in shifts.values() if s["active"]), None),
             "hol": {h["day"]: h["name"] for h in repo.holidays()}, "lm": repo.leave_map(emp["id"]) if emp else repo.leave_map(), "rmap": rmap or {},   # 100.39.1: إجازاته هو بس
             "em": errands.private_map(repo, a, b + timedelta(days=1), emp),
-            "p_from": a.isoformat() + " 00:00:00", "p_to": extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00")}
+            "p_from": _p_from(a, edge), "p_to": extend_end((b + timedelta(days=1)).isoformat() + " 00:00:00")}
 
 
 def ctx_resolver(c, emp):
