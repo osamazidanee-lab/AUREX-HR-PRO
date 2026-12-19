@@ -97,15 +97,30 @@ def mt_apply(repo, mt=None, factory=None):
     from . import mobile
     lan = mobile.lan_ip()
     mt = mt or _mt(repo, factory)
-    return mt.apply(_lan_net(repo, lan), repo.setting("mt_server", "") or lan, int_port(repo), ext_port(repo))
+    return mt.apply(_lan_net(repo, lan), repo.setting("mt_server", "") or lan, int_port(repo), ext_port(repo), iphone=SH.iphone_ports(repo))
 
 
 def mt_nat_ok(repo, mt):
-    """قاعدتا AUREX في NAT (التحويل + الـ hairpin) موجودتان وعلى البورتات الحالية؟ ← (تحويل، hairpin)."""
+    """قاعدتا AUREX في NAT (التحويل + الـ hairpin) موجودتان وعلى البورتات الحالية؟ ← (تحويل، hairpin).
+    101.0.1: إذا كان الآيفون مفعّلاً، تُحسب قاعدتاه أيضاً (فتُعاد تلقائياً إن حُذفت)."""
     nat = [x for x in (mt._req("GET", "ip/firewall/nat") or []) if str(x.get("comment", "")).startswith("AUREX")]
-    fwd = any(x.get("chain") == "dstnat" and str(x.get("dst-port")) == str(ext_port(repo)) and str(x.get("to-ports")) == str(int_port(repo)) for x in nat)
-    hp = any(x.get("chain") == "srcnat" and str(x.get("dst-port")) == str(int_port(repo)) for x in nat)
+    has = lambda e, i: any(x.get("chain") == "dstnat" and str(x.get("dst-port")) == str(e) and str(x.get("to-ports")) == str(i) for x in nat)
+    hp_ok = lambda i: any(x.get("chain") == "srcnat" and str(x.get("dst-port")) == str(i) for x in nat)
+    fwd, hp = has(ext_port(repo), int_port(repo)), hp_ok(int_port(repo))
+    ip = SH.iphone_ports(repo)
+    if ip:
+        fwd, hp = fwd and has(ip[1], ip[0]), hp and hp_ok(ip[0])
     return fwd, hp
+
+
+def mt_iphone_ok(repo, mt):
+    """قاعدة تحويل الآيفون موجودة على المايكروتك؟ (None إذا كان الآيفون متوقفاً)."""
+    ip = SH.iphone_ports(repo)
+    if not ip:
+        return None
+    nat = mt._req("GET", "ip/firewall/nat") or []
+    return any(x.get("chain") == "dstnat" and str(x.get("dst-port")) == str(ip[1]) and str(x.get("to-ports")) == str(ip[0])
+               and str(x.get("comment", "")).startswith("AUREX") for x in nat)
 
 
 # ------------------------------------------------------------------ تغيير البورتات
@@ -155,7 +170,7 @@ def set_ports(repo, new_int, new_ext, shield=None, by="المدير", restart=No
 def watch(repo, shield=None, public=None, mt_factory=None, notify=None):
     """يُستدعى كل 5 دقائق على السيرفر. يرجع {ip_changed:(قديم,جديد), healed:[…], failed:[…]}."""
     out = {"healed": [], "failed": []}
-    if repo.setting("mobile_enabled", "0") != "1":
+    if repo.setting("mobile_enabled", "0") != "1" and not SH.iphone_ports(repo):
         return out
     if repo.setting("nl_ipwatch", "1") == "1" and repo.setting("ext_on", "0") == "1" and repo.setting("ext_mode", "") != "tunnel":
         pub = (public or extaccess.public_ip)()
@@ -172,7 +187,7 @@ def watch(repo, shield=None, public=None, mt_factory=None, notify=None):
                 log(repo, True, txt)
                 if notify:
                     notify("تغيّر عنوان الإنترنت", txt)
-    if mt_on(repo) and repo.setting("nl_heal", "1") == "1" and repo.setting("ext_on", "0") == "1":
+    if mt_on(repo) and repo.setting("nl_heal", "1") == "1" and (repo.setting("ext_on", "0") == "1" or SH.iphone_ports(repo)):
         try:
             mt = _mt(repo, mt_factory); fwd, hp = mt_nat_ok(repo, mt)
             if not (fwd and hp):
@@ -208,7 +223,7 @@ def check(repo, server=None, runner=None, mt_factory=None, reach=None, admin=Non
         "" if running else "اضغط «إصلاح كل المشاكل» لتشغيله (أو قد يكون البورت مستعملاً، غيّره)")
     if netsys.is_windows() or runner:
         try:
-            st = SH.win_status(int_port(repo), runner=runner)
+            st = SH.win_status(int_port(repo), runner=runner, iphone_port=(SH.iphone_ports(repo) or (None,))[0])
             mob = next((x for x in st if "الجوال" in x[0] or x[1] == str(int_port(repo))), None)
             ok = bool(mob and "مفتوح" in mob[2])
             add("win", ok, "جدار ويندوز: بورت البرنامج مفتوح والخطِر مغلق", "البورت %d" % int_port(repo) if ok else "",
@@ -262,7 +277,7 @@ def fix_all(repo, shield=None, by="المدير", restart=None, runner=None, mt_
             out.append(("المايكروتك", ok, "" if ok else "؛ ".join(x[2] for x in res if not x[1])[:160]))
         except ValueError as e:
             out.append(("المايكروتك", False, str(e)[:160]))
-    log(repo, all(o for _, o, _ in out) if out else True, "إصلاح تلقائي: " + "، ".join("%s %s" % (n, "✓" if o else "✗") for n, o, _ in out))
+    log(repo, all(o for _, o, _ in out) if out else True, "إصلاح تلقائي: " + "، ".join("%s %s" % (n, "تم" if o else "تعذّر") for n, o, _ in out))
     return out
 
 

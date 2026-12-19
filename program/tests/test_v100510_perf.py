@@ -124,7 +124,8 @@ def test_nightly_reports_archive_and_slow_ops():
 def test_version_and_notes():
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
     from zkdesk.gui import app
-    assert app.VERSION == "101.0.0"                                # 100.55.0: رقم الإصدار الحالي
+    from zkdesk import verinfo
+    assert tuple(int(x) for x in app.VERSION.split(".")) >= (101, 0, 0)          # 101.0.1: من الإصدار 5.0 فما بعد
     notes = open(os.path.join(root, "RELEASE_NOTES.txt"), encoding="utf-8").read()
-    assert notes.startswith("إصدار AUREX HR PRO 5.0 (101.0.0)") and "دليل الاستخدام" in notes and "—" not in notes
-    assert '#define AppVer "101.0.0"' in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()
+    assert notes.startswith("إصدار %s (%s)" % (verinfo.full(app.VERSION), app.VERSION)) and "دليل الاستخدام" in notes and "—" not in notes
+    assert '#define AppVer "%s"' % app.VERSION in open(os.path.join(root, "installer_desktop.iss"), encoding="utf-8").read()

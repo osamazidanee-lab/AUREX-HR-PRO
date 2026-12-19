@@ -5596,7 +5596,7 @@ _P10054_IPHONE = """
 الحساب:|Account:
 إنشاء رمز الربط|Create link code
 الرمز يظهر هنا|The code appears here
-1. افتح الكاميرا على الآيفون وامسح الرمز، فيفتح Safari.\\n2. اكتب كلمة سر الحساب مرة واحدة.\\n3. فعّل الدخول بالوجه أو البصمة.\\n4. من زر المشاركة اختر «إضافة إلى الشاشة الرئيسية».\\n5. افتح التطبيق من أيقونته وفعّل الإشعارات من «المزيد».|1. Open the iPhone camera and scan the code; Safari opens.\\n2. Enter the account password once.\\n3. Turn on Face ID or Touch ID sign-in.\\n4. From the Share button choose "Add to Home Screen".\\n5. Open the app from its icon and turn on notifications from "More".
+1. افتح الكاميرا على الآيفون وامسح الرمز، فيفتح Safari.\\n2. اكتب كلمة مرور الحساب مرة واحدة.\\n3. فعّل الدخول بالوجه أو البصمة.\\n4. من زر المشاركة اختر «إضافة إلى الشاشة الرئيسية».\\n5. افتح التطبيق من أيقونته وفعّل الإشعارات من «المزيد».|1. Open the iPhone camera and scan the code; Safari opens.\\n2. Enter the account password once.\\n3. Turn on Face ID or Touch ID sign-in.\\n4. From the Share button choose "Add to Home Screen".\\n5. Open the app from its icon and turn on notifications from "More".
 طبقات الحماية|Security layers
 رابط HTTPS بشهادة موثوقة من Let's Encrypt|HTTPS link with a trusted Let's Encrypt certificate
 رمز ربط لمرة واحدة صالح 15 دقيقة|One-time link code valid for 15 minutes
@@ -5762,3 +5762,21 @@ for _a, _e in (
 EXTRA.setdefault('هذه جولة سريعة من خمس خطوات تعرّفك على مكان كل شيء في البرنامج. يمكنك تخطيها في أي وقت، وتجدها لاحقاً في «النظام ‹ المساعدة والدعم ‹ دليل الاستخدام» بزر «جولة تعريفية».', 'A quick five-step tour of where everything is. You can skip it any time and replay it later from System › Help and support › User guide with the Quick tour button.')
 EXTRA.setdefault('صفحة جديدة في «الأجهزة ‹ الأبواب والتحكم بالدخول»: حالة كل باب، وزر فتح الباب مباشرة، وسجل الدخول. ويمكن فتح الأبواب أيضاً من تطبيق المدير على الآيفون، وتصل إلى تطبيق الأندرويد مع تحديثه القادم.', 'A new page in Devices › Doors and access control: the status of every door, an Open door button and the entry log. Doors can also be opened from the iPhone manager app; the Android app gets it with its next update.')
 EXTRA.setdefault('إعادة عرض الجولة التعريفية', 'Show the quick tour again')
+# 101.0.1: iPhone connection check, Windows firewall and MikroTik rules for the iPhone port
+for _a, _e in (
+    ("فحص الاتصال", "Check connection"),
+    ("جارٍ فحص الاتصال…", "Checking the connection…"),
+    ("سليم", "OK"), ("انتبه", "Note"), ("مشكلة", "Problem"), ("معلومة", "Info"),
+    ("تعذّر الفحص: %s", "Check failed: %s"),
+    ("النتيجة: لا توجد مشكلة من جهة السيرفر. جرّب الرابط من آيفون على بيانات الجوال.", "Result: no problem on the server side. Try the link from an iPhone on mobile data."),
+    ("النتيجة: %d مشكلة، أصلحها بالترتيب من الأعلى.", "Result: %d problem(s). Fix them in order from the top."),
+    ("فتح البورت: %s", "Opening the port: %s"),
+    ("جدار حماية ويندوز: %s", "Windows Firewall: %s"),
+    ("صدرت شهادة الأمان", "The security certificate was issued"),
+    ("خادم تطبيق الآيفون", "iPhone app server"),
+    ("مفتوح لتطبيق المدير على الآيفون: اتصال مشفّر ودخول بالوجه أو البصمة", "Open for the iPhone manager app: encrypted connection and Face ID or Touch ID sign-in"),
+    ("تحويل بورت الآيفون الخارجي إلى السيرفر", "Forward the iPhone external port to the server"),
+    ("الآيفون يعمل بالرابط من داخل الشركة أيضاً", "The iPhone link also works inside the company"),
+    ("السماح لتطبيق الآيفون بالمعدل الطبيعي", "Allow the iPhone app at the normal rate"),
+):
+    EXTRA.setdefault(_a, _e)

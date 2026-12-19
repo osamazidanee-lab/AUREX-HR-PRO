@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "101.0.0"
+VERSION = "101.0.1"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 from ..verinfo import display as _vdisp  # noqa: E402  5.0: الإصدار التجاري
 VERSION_TAG = "v%s · %s" % (_vdisp(VERSION), BRAND)
