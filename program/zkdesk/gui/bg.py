@@ -177,6 +177,28 @@ class DockItem(QAbstractButton):
             w = max(QFontMetricsF(f).horizontalAdvance(self.title), QFontMetricsF(fv).horizontalAdvance(self.value)) + 62
         return QSize(int(max(self.minimumWidth(), min(230, w))), 52)
 
+    def _light_fonts(self):
+        """أصغر خط يُرسم به الاسم (وسطر الوصف لعناصر الإجراء) بالمكان الضيق."""
+        f = QFont(self.font()); f.setBold(True); f.setPixelSize(11)
+        sub = QFont(self.font()); sub.setPixelSize(11)
+        return f, sub
+
+    def _light_geom(self, R, rtl):
+        """(حجم الأيقونة، موضعها، مستطيل النص). بالنوافذ الضيقة (1152) تختفي الأيقونة إذا كانت ستقصّ الاسم،
+        مثل الشريط الكحلي، كي يظهر الاسم كاملاً بدل «الموجودو…»."""
+        from PySide6.QtGui import QFontMetricsF
+        s = 30.0; ix = R.right() - 10 - s if rtl else R.left() + 10
+        tx = QRectF(R.left() + 10, R.top(), ix - R.left() - 18, R.height()) if rtl else QRectF(ix + s + 8, R.top(), R.right() - ix - s - 18, R.height())
+        f, fs = self._light_fonts()
+        need = QFontMetricsF(f).horizontalAdvance(self.title)
+        if self.action:
+            sub = self.SUB.get(self.key); sub = _i18n.Ts(sub) if sub else theme_tr(self.hint)
+            need = max(need, QFontMetricsF(fs).horizontalAdvance(sub))
+        if need > tx.width():
+            s = 0.0; ix = R.right() - 4 if rtl else R.left() + 4
+            tx = QRectF(R.left() + 10, R.top(), R.width() - 20, R.height())
+        return s, ix, tx
+
     def _paint_light(self, p):
         from . import design2
         from PySide6.QtGui import QFontMetricsF
@@ -187,11 +209,11 @@ class DockItem(QAbstractButton):
         else:
             p.fillPath(path, QColor("#FFFFFF") if hv > .3 else QColor("#F4F6F9")); p.setPen(QPen(QColor("#D9B14F") if hv > .3 else QColor("#D6DDE7"), 1)); p.drawPath(path)
         tint = self.TINT.get(self.key, self.color.name()); ink = "#3A2A05" if on else tint
-        s = 30.0; ix = R.right() - 10 - s if rtl else R.left() + 10
-        bgc = QColor("#FFFFFF" if on else tint); bgc.setAlpha(120 if on else 36)
-        pm = design2.disc(self.ICON.get(self.key, "report"), s, ink, bgc, .55, 1.9)
-        p.drawPixmap(QRectF(ix, R.center().y() - s / 2, s, s), pm, QRectF(pm.rect()))
-        tx = QRectF(R.left() + 10, R.top(), ix - R.left() - 18, R.height()) if rtl else QRectF(ix + s + 8, R.top(), R.right() - ix - s - 18, R.height())
+        s, ix, tx = self._light_geom(R, rtl)
+        if s:
+            bgc = QColor("#FFFFFF" if on else tint); bgc.setAlpha(120 if on else 36)
+            pm = design2.disc(self.ICON.get(self.key, "report"), s, ink, bgc, .55, 1.9)
+            p.drawPixmap(QRectF(ix, R.center().y() - s / 2, s, s), pm, QRectF(pm.rect()))
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         f = QFont(self.font()); f.setBold(True)
         if self.action:
