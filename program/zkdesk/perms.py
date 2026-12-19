@@ -85,7 +85,7 @@ def encode(checked):
         elif IMPLIED[k] in checked:
             ext.append("-" + k)
     ext += sorted(k for k in checked if str(k).startswith("-act."))        # 100.32.0: منع عملية داخل قسم
-    ext += sorted(k for k in checked if str(k).startswith(APR_PREFIX) and k[len(APR_PREFIX):] in APPROVAL_LABEL)   # 101.1.0: بموافقة المدير
+    ext += sorted(k for k in checked if is_apr_key(k))                    # 101.1.0: بموافقة المدير (عمليات وحقول)
     return legacy, ",".join(ext)
 
 
@@ -228,7 +228,7 @@ def save_template(repo, name, checked):
     if not name or len(name) > 40:
         raise ValueError("اسم القالب مطلوب (حتى 40 حرفاً)")
     d = templates(repo)
-    d[name] = sorted(k for k in checked if k in ALL or str(k).startswith("-act."))
+    d[name] = sorted(k for k in checked if k in ALL or str(k).startswith("-act.") or is_apr_key(k))
     repo.set_setting("role_templates", json.dumps(d, ensure_ascii=False))
 
 
@@ -333,6 +333,13 @@ def limits_error(actor, new_granted, extra=None):
     wide = fieldperms.wider(actor, new_lv)
     if wide:
         return _T("لا يمكنك منح صلاحية على حقول أوسع من صلاحيتك: %s") % _T("، ").join(_T(fieldperms.LABEL[k]) for k in wide[:5])
+    # 101.1.0: ما بيشيل «بموافقة المدير» عن غيره بعملية أو حقل هو نفسه بيحتاج فيه موافقة
+    for op, label, base in APPROVAL_OPS:
+        if needs_approval(mine, op) and can(g, base) and not needs_approval(g, op):
+            return _T("عملية «%s» تحتاج موافقة المدير في حسابك، فلا يمكنك منحها لغيرك مباشرة.") % _T(label)
+    for f in fieldperms.KEYS:
+        if needs_field_approval(mine, f) and new_lv.get(f, 0) >= fieldperms.EDIT and not needs_field_approval(g, f):
+            return _T("تعديل «%s» يحتاج موافقة المدير في حسابك، فلا يمكنك منحه لغيرك مباشرة.") % _T(fieldperms.LABEL[f])
     return ""
 
 
@@ -393,3 +400,29 @@ def op_mode(granted, op):
     if not can(granted, APPROVAL_BASE.get(op, op)):
         return "denied"
     return "approval" if needs_approval(granted, op) else "direct"
+
+
+# ---- 101.1.0: «بموافقة المدير» على مستوى الحقل: «apr.field.<الحقل>» (حقول fieldperms). تعديل الحقل نفسه بيضل حسب درجته
+# (fieldperms: لازم «تعديل»)، وهاد بيحوّل حفظ تعديله لطلب ينتظر موافقة المدير.
+FIELD_APR = APR_PREFIX + "field."
+
+
+def field_apr_key(field):
+    return FIELD_APR + str(field)
+
+
+def is_apr_key(key):
+    """مفتاح «بموافقة المدير» معروف (عملية من APPROVAL_OPS أو حقل من fieldperms)."""
+    k = str(key or "")
+    if not k.startswith(APR_PREFIX):
+        return False
+    if k.startswith(FIELD_APR):
+        from . import fieldperms
+        return k[len(FIELD_APR):] in fieldperms.LABEL
+    return k[len(APR_PREFIX):] in APPROVAL_LABEL
+
+
+def needs_field_approval(granted, field_key):
+    """True = تعديل هالحقل بينحفظ كطلب لحد ما يوافق المدير. مدير النظام أبداً."""
+    g = set(granted or ())
+    return "*" not in g and is_apr_key(field_apr_key(field_key)) and field_apr_key(field_key) in g
