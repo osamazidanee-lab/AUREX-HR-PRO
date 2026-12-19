@@ -24,8 +24,34 @@ def _uname(user):
     return str((user or {}).get("username") or "")
 
 
-def _row(r):
+_ENC = "enc1:"
+
+
+def _seal(repo, name, text):
+    """5.1: نص الطلب وقيمه تُحفظ مشفّرة مثل بيانات الموظف الحساسة (الراتب، الرقم الوطني، الحساب البنكي)."""
+    text = str(text or "")
+    if not text:
+        return ""
+    try:
+        return _ENC + repo.f.enc("apr." + name, text)
+    except Exception:
+        return text
+
+
+def _open(repo, name, val):
+    val = val or ""
+    if repo is None or not str(val).startswith(_ENC):
+        return val
+    try:
+        return repo.f.dec("apr." + name, str(val)[len(_ENC):])
+    except Exception:
+        return ""
+
+
+def _row(r, repo=None):
     d = dict(r)
+    for k in ("old_txt", "new_txt", "payload"):
+        d[k] = _open(repo, k, d.get(k))
     try:
         d["payload"] = json.loads(d.get("payload") or "{}")
     except ValueError:
@@ -118,8 +144,9 @@ def submit(repo, user, op, emp_id=0, title="", old_txt="", new_txt="", reason=""
         raise ValueError("اكتب سبب الطلب: إجباري")
     rid = repo.db.insert("approval_requests", {
         "created": _now(), "usr": _uname(user)[:60], "usr_name": str((user or {}).get("full_name") or _uname(user))[:100],
-        "op": op, "emp_id": int(emp_id or 0), "title": str(title or OPS[op])[:200], "old_txt": str(old_txt or "")[:400],
-        "new_txt": str(new_txt or "")[:400], "reason": reason[:400], "payload": json.dumps(payload or {}, ensure_ascii=False),
+        "op": op, "emp_id": int(emp_id or 0), "title": str(title or OPS[op])[:200], "old_txt": _seal(repo, "old_txt", str(old_txt or "")[:400]),
+        "new_txt": _seal(repo, "new_txt", str(new_txt or "")[:400]), "reason": reason[:400],
+        "payload": _seal(repo, "payload", json.dumps(payload or {}, ensure_ascii=False)),
         "status": "pending", "decided_by": "", "decided": "", "reject_reason": "", "seen": 0})
     try:
         repo.audit("approvals", "طلب موافقة رقم %s: %s" % (rid, title or OPS[op]))
@@ -135,12 +162,12 @@ def submit(repo, user, op, emp_id=0, title="", old_txt="", new_txt="", reason=""
 
 def get(repo, rid):
     r = repo.db.one("SELECT * FROM approval_requests WHERE id=?", (int(rid),))
-    return _row(r) if r else None
+    return _row(r, repo) if r else None
 
 
 def pending(repo, user=None, include_snoozed=True, now=None):
     """الطلبات المعلّقة اللي بيقدر «user» يقرّر فيها (None = كلها)، الأقدم أولاً."""
-    rows = [_row(r) for r in repo.db.q("SELECT * FROM approval_requests WHERE status='pending' ORDER BY id")]
+    rows = [_row(r, repo) for r in repo.db.q("SELECT * FROM approval_requests WHERE status='pending' ORDER BY id")]
     if user is not None:
         rows = [r for r in rows if can_decide(repo, user, r)]
     if not include_snoozed and user is not None:
@@ -155,7 +182,7 @@ def count_pending(repo, user):
 
 def mine(repo, username, only_unseen=False, limit=50):
     """طلبات صاحبها «username»: المعلّقة، والمقرَّرة اللي لسا ما شافها (only_unseen) — الأحدث أولاً."""
-    rows = [_row(r) for r in repo.db.q("SELECT * FROM approval_requests WHERE usr=? ORDER BY id DESC", (str(username),))][:limit]
+    rows = [_row(r, repo) for r in repo.db.q("SELECT * FROM approval_requests WHERE usr=? ORDER BY id DESC", (str(username),))][:limit]
     if only_unseen:
         rows = [r for r in rows if r["status"] == "pending" or not int(r.get("seen") or 0)]
     return rows
@@ -163,7 +190,7 @@ def mine(repo, username, only_unseen=False, limit=50):
 
 def recent(repo, limit=100):
     """آخر الطلبات (كل الحالات)، الأحدث أولاً — لسجل صفحة «طلبات الموافقة»."""
-    return [_row(r) for r in repo.db.q("SELECT * FROM approval_requests ORDER BY id DESC")][:int(limit)]
+    return [_row(r, repo) for r in repo.db.q("SELECT * FROM approval_requests ORDER BY id DESC")][:int(limit)]
 
 
 def mark_seen(repo, rid, username):

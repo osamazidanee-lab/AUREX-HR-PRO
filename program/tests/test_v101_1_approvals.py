@@ -124,3 +124,18 @@ def test_approver_needs_scope_and_permission():
     assert approvals.pending(r, rana2) == []                                  # الموظف مش بقسمها
     rana3 = dict(rana2, dept_scope="%d,%d" % (d5, d7))
     assert [x["id"] for x in approvals.pending(r, rana3)] == [rid]
+
+
+def test_request_values_are_encrypted_at_rest(tmp_path):
+    """5.1: قيم الطلب (القديمة والجديدة والحمولة) لا تُحفظ نصاً مكشوفاً بقاعدة البيانات."""
+    from zkdesk import approvals, schema
+    from zkdesk.repo import Repo
+    from zkdesk.sqlsrv import Db
+    db = Db.sqlite(); schema.create(db); r = Repo(db, bytes(range(32)))
+    rid = approvals.submit(r, {"username": "rana", "full_name": "رنا"}, "emp.edit", 0, "تعديل", "1000", "987654321",
+                           "سبب", {"fields": {"iban": "JO99SECRET"}})
+    raw = dict(db.q("SELECT * FROM approval_requests WHERE id=?", (rid,))[0])
+    blob = " ".join(str(v) for v in raw.values())
+    assert "987654321" not in blob and "JO99SECRET" not in blob and "1000" not in raw["old_txt"]
+    got = approvals.get(r, rid)
+    assert got["new_txt"] == "987654321" and got["old_txt"] == "1000" and got["payload"]["fields"]["iban"] == "JO99SECRET"
