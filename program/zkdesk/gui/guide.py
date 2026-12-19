@@ -2,15 +2,15 @@
 from ..i18n import get_lang
 
 TOPICS = [
- ("ما الجديد في الإصدار 5.0", """<h2>AUREX HR PRO 5.0</h2>@IMG:home@<ul>
-<li><b>الأبواب والتحكم بالدخول:</b> صفحة جديدة في «الأجهزة ‹ الأبواب والتحكم بالدخول». لكل باب بطاقة بصورة تبيّن حالته: مغلق، مفتوح، مفتوح أكثر من اللازم، فتح بالقوة، غير متصل. وزر «فتح الباب» يفتحه مباشرة. تعمل مع أجهزة Hikvision وDahua وZKTeco.</li>
-<li><b>فتح الأبواب من الجوال:</b> من تطبيق المدير على الآيفون والأندرويد: «المزيد ‹ الأبواب» ثم «فتح الباب». تحتاج صلاحية «فتح الأبواب».</li>
+ ("ما الجديد في الإصدار 5.0", """<h2>AUREX HR PRO 5.0</h2><ul>
+<li><b>الأبواب والتحكم بالدخول:</b> صفحة جديدة في «الأجهزة ‹ الأبواب والتحكم بالدخول». لكل باب بطاقة بصورة تبيّن حالته: مغلق، مفتوح، مفتوح دائماً، يوجد خلل في الباب، غير متصل. وزر «فتح الباب» يفتحه مباشرة. تعمل مع أجهزة Hikvision وDahua وZKTeco.</li>
+<li><b>فتح الأبواب من الجوال:</b> من تطبيق المدير على الآيفون: أيقونة «الأبواب» في الرئيسية أو «المزيد ‹ الأبواب»، ثم «فتح الباب». تحتاج صلاحية «فتح الأبواب». وتصل إلى تطبيق الأندرويد مع تحديثه القادم.</li>
 <li><b>لغة أوضح في كل البرنامج:</b> نصوص عربية فصحى بسيطة، ورسائل الخطأ تذكر السبب وما يجب فعله، ورسائل التأكيد تذكر ما سيحدث بالضبط.</li>
 <li><b>جداول أوضح:</b> عندما لا توجد بيانات يظهر سطر يشرح ذلك بدل مساحة فارغة، ومربعات البحث كلها بأيقونة العدسة.</li>
 <li><b>شرح الحقول:</b> مرّر الماوس على اسم الحقول الصعبة مثل «سماح التأخير» ليظهر شرح قصير.</li>
 <li><b>جولة تعريفية:</b> تظهر مرة واحدة لكل مستخدم بعد التحديث، من خمس خطوات.</li>
 <li><b>رقم الإصدار:</b> يظهر للزبون «AUREX HR PRO 5.0»، ورقم البناء الداخلي 101.0.0 للدعم الفني.</li></ul>
-<h2>صفحة الأبواب</h2>@IMG:doors@"""),
+<h2>الشاشة الرئيسية</h2>@IMG:home@<h2>صفحة الأبواب</h2>@IMG:doors@"""),
  ("ما الجديد في 100.53", """<h2>ما الجديد في الإصدار 100.53</h2><ul>
 <li><b>ترتيب جديد للقوائم:</b> كل قسم في البرنامج يحمل صفحاته وإعداداته: الموظفون، الحضور، الرواتب، الأجهزة، النظام. ولا توجد صفحة مكررة في مكانين.</li>
 <li><b>إعدادات كل قسم داخل قسمه:</b> «الحضور ‹ إعدادات الحضور»، «الرواتب ‹ إعدادات الرواتب»، «الأجهزة ‹ إعدادات الأجهزة». أما «الإعدادات» في الأعلى فتضم إعدادات البرنامج العامة فقط.</li>
@@ -84,15 +84,15 @@ TOPICS = [
 ]
 
 TOPICS_EN = [
- ("What's new in 5.0", """<h2>AUREX HR PRO 5.0</h2>@IMG:home@<ul>
-<li><b>Doors and access control:</b> a new page in Devices › Doors and access control. Each door has a card with a picture of its state: closed, open, held open, forced open, offline. The Open door button opens it directly. Works with Hikvision, Dahua and ZKTeco devices.</li>
-<li><b>Open doors from the phone:</b> in the manager app on iPhone and Android: More › Doors, then Open door. Needs the «Open doors» permission.</li>
+ ("What's new in 5.0", """<h2>AUREX HR PRO 5.0</h2><ul>
+<li><b>Doors and access control:</b> a new page in Devices › Doors and access control. Each door has a card with a picture of its state: closed, open, always open, door fault, offline. The Open door button opens it directly. Works with Hikvision, Dahua and ZKTeco devices.</li>
+<li><b>Open doors from the phone:</b> in the iPhone manager app: the Doors icon on the home screen or More › Doors, then Open door. Needs the «Open doors» permission. It reaches the Android app with its next update.</li>
 <li><b>Clearer language everywhere:</b> error messages state the cause and what to do, and confirmations say exactly what will happen.</li>
 <li><b>Clearer tables:</b> an empty table shows a line explaining why, and every search box carries the magnifier icon.</li>
 <li><b>Field help:</b> hover over hard fields such as «Late grace» to see a short explanation.</li>
 <li><b>Quick tour:</b> shown once per user after the update, five steps.</li>
 <li><b>Version number:</b> customers see «AUREX HR PRO 5.0»; the internal build number 101.0.0 is for support.</li></ul>
-<h2>Doors page</h2>@IMG:doors@"""),
+<h2>Home screen</h2>@IMG:home@<h2>Doors page</h2>@IMG:doors@"""),
  ("What's new in 100.53", """<h2>What's new in version 100.53</h2><ul>
 <li><b>New menu layout:</b> each module holds its own pages and settings: Employees, Attendance, Payroll, Devices, System. No page appears in two places.</li>
 <li><b>Module settings inside each module:</b> «Attendance › Attendance settings», «Payroll › Payroll settings», «Devices › Device settings». The «Settings» button at the top holds general program settings only.</li>
@@ -182,7 +182,7 @@ def _imgs(html, lang):
         for nm in ("%s_%s.png" % (m.group(1), lang), "%s_ar.png" % m.group(1)):
             p = os.path.join(d, nm)
             if os.path.exists(p):
-                return '<p align="center"><img src="%s" width="620"></p>' % QUrl.fromLocalFile(p).toString()
+                return '<p align="center"><img src="%s" width="520"></p>' % QUrl.fromLocalFile(p).toString()
         return ""
     return re.sub(r"@IMG:(\w+)@", one, html)
 
