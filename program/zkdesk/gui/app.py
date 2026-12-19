@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "101.0.2"
+VERSION = "101.1.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 from ..verinfo import display as _vdisp  # noqa: E402  5.0: الإصدار التجاري
 VERSION_TAG = "v%s · %s" % (_vdisp(VERSION), BRAND)
@@ -601,6 +601,7 @@ SECTIONS = {
     "help": ("مركز المساعدة", "list", "#f97316", "#2563EB", "guide", "فيديوهات قصيرة لكل خطوة"),
     "status": ("شجرة الترابط", "chart", "#0ea5e9", "#10b981", "license", "حالة اتصال كل شيء ببعضه"),
     "tamper": ("كشف التلاعب", "shield", "#B91C1C", "#7C2D12", "reports", "بصمة عن زميل وتنقّل مستحيل وبصمات غير منطقية"),
+    "approvals": ("طلبات الموافقة", "check", "#E11D48", "#F97316", "reports", "تعديلات المستخدمين التي تنتظر قرار المدير، وآخر القرارات"),
     "overtime": ("اعتماد الإضافي", "shift", "#0F766E", "#15803D", "adjust", "طلبات الإضافي واعتماده قبل احتسابه في الراتب"),
     "discipline": ("الانضباط الشهري", "chart", "#1D4ED8", "#7C3AED", "reports", "درجة انضباط من 100 لكل موظف وترتيب وموظف الشهر"),
     "network": ("الشبكة والسيرفر", "db", "#1D4ED8", "#059669", "dbsettings", "جهاز رئيسي وأجهزة فرعية على SQL Server"),
@@ -622,6 +623,11 @@ SECTIONS = {
     "support": ("الدعم الفني", "chart", "#6D28D9", "#C9A227", "license", "راسل مزوّد البرنامج من داخل البرنامج"),
     "health": ("فحص النظام والصيانة", "check", "#047857", "#0EA5E9", "license", "الشبكة والأجهزة والسرعة وإصلاح المشاكل"),
 }
+def _approvals_page(repo, lc, win):
+    from .aprui import ApprovalsPage                                   # 101.1.0
+    return ApprovalsPage(repo, lc, win)
+
+
 def _iphone_page(repo, lc, win):
     from .iphone_page import IPhonePage                                # 100.54.0
     return IPhonePage(repo, lc, win)
@@ -629,7 +635,7 @@ def _iphone_page(repo, lc, win):
 
 # 100.53.0: كل شي بمكانه وبلا تكرار — كل قسم فيه صفحاته وآخرها «إعدادات القسم»، و«الإعدادات» للبرنامج العام بس.
 GROUPS = [("الموظفون", ("liveboard", "employees", "departments", "files", "contracts", "letters", "warnings", "custody", "reviews")),
-          ("الحضور", ("reports", "shifts", "schedule", "roster", "leaves", "overtime", "discipline", "followup", "tamper", "charts", "attset")),
+          ("الحضور", ("reports", "shifts", "schedule", "roster", "leaves", "overtime", "approvals", "discipline", "followup", "tamper", "charts", "attset")),
           ("الرواتب", ("payroll", "payclose", "ledger", "raises", "loans", "adjust", "eos", "paycost", "rules")),
           ("الأجهزة", ("devices", "doors", "cameras", "emplink", "bcast", "devset")),
           ("النظام", ("users", "audit", "backup", "network", "shield", "units", "license", "update", "health", "guide")),
@@ -672,8 +678,10 @@ def _plain(name):
 
 # 100.16.0: صلاحية ظهور لكل قسم. 100.42.0: «الكاميرات» لمدير النظام بس — ما إلها مربع ظهور يتعطى لحدا (can_sec بيفحصها)
 ADMIN_ONLY_SECTIONS = ("cameras",)
-perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items() if k not in ADMIN_ONLY_SECTIONS})
-perms.MENU_GROUPS = [(g, tuple(k for k in _menu_keys(keys) if k in SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
+# 101.1.0: «طلبات الموافقة» لمدير النظام ولمن هو معتمد لمستخدم آخر (approvals.is_approver) — بلا مربع صلاحية خاص فيها
+APPROVER_SECTIONS = ("approvals",)
+perms.register_sections({k: (v[0], v[4]) for k, v in SECTIONS.items() if k not in ADMIN_ONLY_SECTIONS + APPROVER_SECTIONS})
+perms.MENU_GROUPS = [(g, tuple(k for k in _menu_keys(keys) if k in SECTIONS and k not in APPROVER_SECTIONS)) for g, keys in GROUPS]   # 100.32.0: جدول الصلاحيات بترتيب القائمة
 
 
 class _NavTab(QToolButton):
@@ -856,6 +864,8 @@ class MainWindow(QMainWindow):
         gbox.addWidget(self.greet); gbox.addWidget(self.crumb); self.crumb.setObjectName("greetsub")
         for lb in (self.greet, self.crumb):                       # 100.29.0: النوافذ الضيقة لا تُجبر النافذة على الاتساع
             lb.setMinimumWidth(60); lb.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+            # 5.1: النص اللاتيني (AUREX HR PRO) يبقى تحت بداية التحية العربية بدل أن ينزاح إلى الطرف الآخر
+            lb.setAlignment(Qt.AlignAbsolute | (Qt.AlignLeft if i18n.get_lang() == "en" else Qt.AlignRight) | Qt.AlignVCenter)
         bl.addLayout(gbox); bl.addStretch()
         # 100.29.0 — التصميم المعتمد الثاني: الساعة بكبسولة بالوسط، وكل الأزرار أيقونات أكبر وأوضح داخل مجموعة واحدة،
         # والبحث أيقونة تُنزل شريط الكتابة مع النتائج، وبطاقة المستخدم بالزاوية. الأزرار تُبنى هنا وتُرتّب بعد الشريط.
@@ -920,7 +930,7 @@ class MainWindow(QMainWindow):
                    "predict": lambda: smart_pages.PredictPage(repo, lc), "roster": lambda: smart_pages.RosterPage(repo, lc), "esign": lambda: smart_pages.ESignPage(repo, lc), "support": lambda: cloud_ui.SupportPage(repo, lc),
                    "ask": lambda: smart_pages.AskPage(repo, lc, perms.can(self.granted, "payroll")),
                    "tamper": lambda: tamperpage.TamperPage(repo, lc),
-                   "overtime": lambda: otpages.OvertimePage(repo, lc), "discipline": lambda: otpages.DisciplinePage(repo, lc)}
+                   "overtime": lambda: otpages.OvertimePage(repo, lc), "approvals": lambda: _approvals_page(repo, lc, self), "discipline": lambda: otpages.DisciplinePage(repo, lc)}
         # نبني الأقسام حسب GROUPS (لا SECTIONS.items() الخام): كل مجموعة = زر نصّي بالشريط + قائمة منسدلة
         # تحته فيها أيقونة وعنوان كل قسم — بالضبط متل شريط القوائم بالبرنامج القديم المرجعي.
         self.nav_menu_btns = []; self.factory = factory
@@ -997,7 +1007,10 @@ class MainWindow(QMainWindow):
         from . import notify
         self.bell_glow = notify.GlowBell(self.bell_btn)
         self.notify = notify.Center(self, self.repo, self.user.get("username", ""))
-        self.notify.changed.connect(self._bell_update); self.bell_btn.clicked.connect(lambda: self.notify.open_panel())
+        self.notify.changed.connect(self._bell_update); self.bell_btn.clicked.connect(self._bell_click)
+        from . import aprui                              # 101.1.0: «بموافقة المدير» — بطاقة الزاوية تحت الجرس وبطاقات صاحب الطلب
+        self.apr = aprui.Center(self); repo.apr_win = self
+        self.apr.changed.connect(lambda _n: self._bell_update(self.notify.count()))
         self._bell_update(self.notify.count())
         bl.addWidget(grp); bl.addSpacing(4); bl.addWidget(card)
         self.set_health_alerts([])
@@ -1604,6 +1617,14 @@ class MainWindow(QMainWindow):
             return False
         if key in ADMIN_ONLY_SECTIONS:                  # 100.42.0: إدارة الكاميرات لمدير النظام بس
             return "*" in self.granted
+        if key in APPROVER_SECTIONS:                    # 101.1.0: مدير النظام أو معتمد لمستخدم آخر
+            if "*" in self.granted or perms.is_admin_user(self.user if hasattr(self.user, "get") else None):
+                return True
+            try:
+                from .. import approvals
+                return approvals.is_approver(self.repo, (self.user or {}).get("username", ""))
+            except Exception:
+                return False
         if key in ("secsrv", "ports") and getattr(self, "net_role", "single") != "main":
             return False                                # 100.20.0: حماية السيرفر على السيرفر الرئيسي فقط                                # 100.18.0: فحص الشبكة يظهر فقط بعد تحويل النسخة إلى شبكة
         try:                                            # 100.23.0: الميزات الذكية حسب الباقة (من المالك عن بُعد)
@@ -1782,8 +1803,18 @@ class MainWindow(QMainWindow):
 
     def _bell_update(self, n):
         from . import notify
+        a = int(getattr(getattr(self, "apr", None), "count", 0) or 0)       # 101.1.0: طلبات الموافقة بانتظار قرارك
+        n = int(n or 0) + a
         self.bell_btn.setText(str(n) if n else ""); self.bell_btn.update()
-        self.bell_glow.set_on(bool(n) and notify.cfg(self.repo, "notif_glow") == "1")
+        self.bell_glow.color = "#F97316" if a else "#E9C46A"
+        self.bell_glow.set_on(bool(a) or (bool(n) and notify.cfg(self.repo, "notif_glow") == "1"))
+
+    def _bell_click(self):
+        """101.1.0: لو في طلبات موافقة مخفية، الجرس بيرجّع بطاقتها؛ غير هيك لوحة الإشعارات."""
+        apr = getattr(self, "apr", None)
+        if apr is not None and apr.queue and apr.host.mgr_wrap.isHidden() and apr.reveal():
+            return
+        self.notify.open_panel()
 
     def _account_buttons(self, bl):
         """أزرار الحساب أعلى الشاشة (100.29.0): قفل · إغلاق البرنامج · بطاقة المستخدم (قائمة: الإعدادات، قفل، تسجيل خروج، إغلاق).

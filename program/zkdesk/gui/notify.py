@@ -363,6 +363,7 @@ class GlowBell(QWidget):
     """هالة ذهبية بتنبض حول زر الجرس لما يكون في إشعار ما انشاف (مرسومة فوق الزر بدون ما تمسك الماوس)."""
     def __init__(self, btn):
         super().__init__(btn.window()); self.btn, self.on, self.ph = btn, False, 0.0      # فوق كل الرأس حتى ما تنقص الهالة
+        self.color = "#E9C46A"                     # 101.1.0: أحمر/برتقالي لما في طلبات موافقة بانتظار القرار
         self.setAttribute(Qt.WA_TransparentForMouseEvents); self.hide()
         self._t = QTimer(self); self._t.timeout.connect(self._step)
 
@@ -386,6 +387,6 @@ class GlowBell(QWidget):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing)
         a = .5 + .5 * math.sin(self.ph * 2 * math.pi)
         for k, w in ((0, 3.0), (1, 6.0)):
-            c = QColor("#E9C46A"); c.setAlphaF(max(0.0, (0.75 - .3 * k) * a))
+            c = QColor(self.color); c.setAlphaF(max(0.0, (0.75 - .3 * k) * a))
             p.setPen(QPen(c, w)); p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(QRectF(self.rect()).adjusted(2 + k * 2, 2 + k * 2, -2 - k * 2, -2 - k * 2), 16, 16)

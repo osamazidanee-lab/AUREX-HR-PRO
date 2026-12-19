@@ -841,6 +841,14 @@ class EmployeesPage(Page):
         if not sel or not self.need("employees.edit"):
             return
         flag = not all(e["active"] for e in sel)                # لو فيهم معطَّل واحد على الأقل: تفعيل الكل، وإلا تعطيل الكل
+        from . import aprui
+        if aprui.needs(self.repo, "emp.active"):                # 101.1.0: «بموافقة المدير» — طلب، والحالة بتضل زي ما هي
+            names = "، ".join(str(e.get("name") or e.get("name_ar") or e.get("code")) for e in sel[:5]) + ("…" if len(sel) > 5 else "")
+            act = "إعادة تفعيل" if flag else "إيقاف"
+            aprui.submit(self, self.repo, "emp.active", sel[0]["id"] if len(sel) == 1 else 0, "%s: %s" % ("إيقاف موظف أو إعادة تفعيله", names),
+                         "موقوف" if flag else "نشط", "%s %d" % (act, len(sel)) if len(sel) > 1 else ("نشط" if flag else "موقوف"),
+                         {"ids": [e["id"] for e in sel], "flag": bool(flag)})
+            return
         self.repo.set_employees_active([e["id"] for e in sel], flag)     # 100.39.1: طلب واحد بدل طلب لكل موظف
         self.log("%s %d موظف: %s" % ("تفعيل" if flag else "تعطيل", len(sel), "، ".join(e["code"] for e in sel[:20]))); self.refresh()
 
