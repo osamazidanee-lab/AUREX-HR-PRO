@@ -409,14 +409,24 @@ ROLE_LOOK = {"admin": ("#0B1430", "كل شي بدون استثناء"), "hr": ("
 
 class RoleCards(QWidget):
     """100.33.0: الأدوار الجاهزة كبطاقات ملوّنة (اسم + شو بيقدر) — الضغط بيختار الدور بالقائمة المخفية."""
-    def __init__(self, combo):
+    def __init__(self, combo, compact=False):
         super().__init__(); self.combo = combo
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6); self.btns = []
+        v = (QHBoxLayout if compact else QVBoxLayout)(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(6); self.btns = []
         c = self.COLORS[bool(theme.DARK)]                   # 100.41.0: ألوان الوضع الحالي (بالليلي كان نص فاتح فوق بطاقة بيضاء)
         self.colors = c
         for i in range(combo.count()):
             key = combo.itemData(i); col, sub = ROLE_LOOK.get(str(key), ("#C99A2E", "قالب محفوظ"))
-            b = QPushButton(); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(52); b.setProperty("royal_fixed", True)
+            b = QPushButton(); b.setCheckable(True); b.setCursor(Qt.PointingHandCursor); b.setMinimumHeight(40 if compact else 52); b.setProperty("royal_fixed", True)
+            if compact:                                       # 101.1.0: أزرار صغيرة بسطر واحد (الوصف بالتلميح) برأس صفحة الصلاحيات
+                import html as _h
+                tx = QLabel("<b style='font-size:13px;color:%s'>%s</b>" % (c["title"], _h.escape(combo.itemText(i))))
+                tx.setProperty("royal_fixed", True); tx.setStyleSheet("background:transparent"); tx.setAttribute(Qt.WA_TransparentForMouseEvents)
+                lay = QHBoxLayout(b); lay.setContentsMargins(14, 4, 14, 4); lay.addWidget(tx); b.setToolTip(T(sub))
+                b.setMinimumWidth(tx.sizeHint().width() + 30)
+                b.setStyleSheet("QPushButton{background:%s;border:1.5px solid %s;border-radius:18px}"
+                                "QPushButton:hover{border-color:#7C5CFF}QPushButton:checked{background:%s;border:2px solid #5B3CC4}" % (c["bg"], c["border"], c["checked"]))
+                b.clicked.connect(lambda _=False, i=i: (combo.setCurrentIndex(i), self._sync(i))); v.addWidget(b); self.btns.append(b)
+                continue
             lay = QHBoxLayout(b); lay.setContentsMargins(12, 6, 12, 6); lay.setSpacing(10)
             dot = QLabel(); dot.setFixedSize(16, 16); dot.setProperty("royal_fixed", True); dot.setStyleSheet("background:%s;border-radius:5px" % col)
             import html as _h
@@ -428,11 +438,13 @@ class RoleCards(QWidget):
             b.setStyleSheet("QPushButton{background:%s;border:1.5px solid %s;border-radius:14px;text-align:right}"
                             "QPushButton:hover{border-color:#C99A2E}QPushButton:checked{background:%s;border:2px solid #C99A2E}" % (c["bg"], c["border"], c["checked"]))
             b.clicked.connect(lambda _=False, i=i: (combo.setCurrentIndex(i), self._sync(i))); v.addWidget(b); self.btns.append(b)
+        if compact:
+            v.addStretch()
         combo.currentIndexChanged.connect(self._sync); self._sync(combo.currentIndex())
 
     # ألوان البطاقات لكل وضع — النص فوق الخلفية (والمختارة) تباينه ≥ 4.5:1 (انظر الاختبار)
-    COLORS = {False: {"bg": "#FFFFFF", "checked": "#FFFBEB", "border": "#E2E8F0", "title": "#0F172A", "sub": "#475569"},
-              True: {"bg": "#16213F", "checked": "#2A2614", "border": "#2F3B63", "title": "#F1F5F9", "sub": "#C3CBDD"}}
+    COLORS = {False: {"bg": "#FFFFFF", "checked": "#F1ECFF", "border": "#E2E8F0", "title": "#0F172A", "sub": "#475569"},
+              True: {"bg": "#16213F", "checked": "#2B2552", "border": "#2F3B63", "title": "#F1F5F9", "sub": "#C3CBDD"}}
 
     def _sync(self, i):
         for k, b in enumerate(self.btns):
@@ -440,30 +452,165 @@ class RoleCards(QWidget):
 
 
 class UserDialog(QDialog):
-    """100.32.0 — مستخدم جديد/تعديل: يسار الحساب (كلمة سر بعين 👁 وتأكيد وقوة وتوليد) والدور الجاهز، ويمين تبويبات:
-    «الصلاحيات حسب القسم» جدول لكل أقسام البرنامج (يظهر/إضافة/تعديل/حذف/اعتماد/طباعة وتصدير)، «صلاحيات عامة وحساسة»،
-    و«القيود» (نطاق الأقسام، حد المبالغ، ساعات الدخول). تحت ملخّص بكلام واضح لما يقدر عليه المستخدم وما يُمنع منه."""
+    """101.1.0 — صفحة صلاحيات المستخدم الكاملة (تُفتح بملء الشاشة): رأس فيه الاسم وطبيعة العمل و«نسخ من مستخدم» و«حفظ التغييرات»،
+    بطاقات قوائم البرنامج، وتبويبات: «الصفحات والأزرار» (كل صفحة: ظاهرة/مخفية، البيانات داخلها، والأزرار مباشر/بموافقة المدير/ممنوع)،
+    «طبيعة العمل والقيود» (الأقسام، ساعات الدخول، حد المبالغ، من يعتمد طلباته)، «الحساب وكلمة المرور»، «الصلاحيات الأساسية»
+    و«الأعمدة والحقول». الحالة: cb (المفاتيح وظهور الأقسام)، acb (المنع التفصيلي)، apr («بموافقة المدير») وfgrid (درجات الحقول)."""
     def __init__(self, repo, user=None, actor=None):
         super().__init__(); self.repo, self.user, self.actor = repo, user, actor
         self.orig = dict(user) if user else None             # 100.39.1: نسخة الصف وقت الفتح (كشف تعديل من جهاز تاني)
         # 100.39.1: غير مدير النظام ما بيغيّر صلاحياته ولا دوره ولا قيوده بنفسه (الاسم وكلمة السر بس)
         self.self_locked = bool(user and actor and not perms.is_admin_user(actor)
                                 and (str(actor.get("id", "")) == str(user.get("id", "")) or actor.get("username") == user.get("username")))
-        self.change_note = ""
-        self.setWindowTitle(T("مستخدم") if user else T("مستخدم جديد")); fit_window(self, 1280, 820, margin=24, min_w=0, min_h=0)
-        from PySide6.QtWidgets import QGridLayout, QScrollArea, QTabWidget, QWidget, QLineEdit as _LE
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
-        v.addWidget(dialog_header(T("تعديل مستخدم") + " — " + (user.get("full_name") or user.get("username")) if user else T("مستخدم جديد"),
-                                  "shield", "#2563EB", "#2563EB", T("المدير يتحكّم بكل زر بكل قسم")))
+        self.change_note = ""; self.switch_to = None; self.apr = set(); self.board = None
+        from PySide6.QtWidgets import QApplication, QGridLayout, QMenu, QTabWidget, QLineEdit as _LE
+        from . import permspage as PP
+        self.setLayoutDirection(QApplication.layoutDirection())
+        self.setWindowTitle(T("صلاحيات المستخدم") if user else T("مستخدم جديد")); fit_window(self, 1366, 900, margin=0, min_w=0, min_h=0, cap_max=False)
+        self.setObjectName("pp_root"); self.setProperty("royal_fixed", True); self.setStyleSheet(PP.qss(PP.pal()))
         u = user or {}
-        body = QWidget(); hb = QHBoxLayout(body); hb.setContentsMargins(14, 12, 14, 8); hb.setSpacing(14); v.addWidget(body, 1)
-        # ---------------- يسار: الحساب والدور
-        lw = QWidget(); lv = QVBoxLayout(lw); lv.setContentsMargins(0, 0, 6, 0); lv.setSpacing(8)
-        ls = QScrollArea(); ls.setWidgetResizable(True); ls.setWidget(lw); ls.setFixedWidth(372); ls.setFrameShape(QScrollArea.NoFrame)
-        hb.addWidget(ls)
-        sec = lambda t: (lambda l: (l.setStyleSheet("font-size:14px;font-weight:900;color:#8A6A1E"), lv.addWidget(l)))(QLabel(T(t)))
-        sec("١ · الحساب")
-        f = rtl_form(QFormLayout()); lv.addLayout(f)
+        try:
+            all_users = repo.users()
+        except Exception:
+            all_users = []
+        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(0)
+        # ================= الرأس
+        head = QFrame(); head.setObjectName("pp_head"); hv = QVBoxLayout(head); hv.setContentsMargins(18, 12, 18, 10); hv.setSpacing(8)
+        r1 = QHBoxLayout(); r1.setSpacing(12); hv.addLayout(r1)
+        nm = u.get("full_name") or u.get("username") or T("مستخدم جديد")
+        av = QLabel(str(nm).strip()[:1] or "+"); av.setObjectName("pp_avatar"); av.setFixedSize(56, 56); av.setAlignment(Qt.AlignCenter); r1.addWidget(av)
+        nv = QVBoxLayout(); nv.setSpacing(2)
+        nr = QHBoxLayout(); nr.setSpacing(10); self.name_lab = QLabel(nm); self.name_lab.setObjectName("pp_title"); nr.addWidget(self.name_lab)
+        others = [x for x in all_users if user and str(x.get("id")) != str(u.get("id"))]
+        if others:
+            sb = QPushButton(T("تغيير المستخدم") + " (%d)" % len(others)); sb.setObjectName("pp_link"); sb.setCursor(Qt.PointingHandCursor)
+            mn = QMenu(sb)
+            for x in others:
+                mn.addAction(x.get("full_name") or x.get("username"), lambda x=x: self.switch_user(x))
+            sb.setMenu(mn); nr.addWidget(sb)
+        nr.addStretch(); nv.addLayout(nr)
+        scope0 = perms.scope(u) or set()
+        try:
+            deps = repo.departments()
+        except Exception:
+            deps = []
+        dn = {d["id"]: d["name_ar"] for d in deps}
+        bits = [u.get("username") or "", "، ".join(dn[i] for i in sorted(scope0) if i in dn) if scope0 else T("كل الأقسام")]
+        if u.get("last_login"):
+            bits.append(T("آخر دخول") + " " + str(u.get("last_login"))[:16])
+        info = QLabel(" · ".join(b for b in bits if b)); info.setObjectName("pp_sub"); nv.addWidget(info)
+        r1.addLayout(nv, 1)
+        self.copy_btn = QPushButton(T("نسخ من مستخدم")); self.copy_btn.setObjectName("pp_ghost"); self.copy_btn.setCursor(Qt.PointingHandCursor)
+        self.copy_btn.setToolTip(T("ينسخ الصفحات والأزرار والحقول من مستخدم آخر، دون الحساب والقيود"))
+        cands = [x for x in all_users if str(x.get("id")) != str(u.get("id"))]
+        if cands:
+            cm = QMenu(self.copy_btn)
+            for x in cands:
+                cm.addAction(x.get("full_name") or x.get("username"), lambda x=x: self.copy_from_user(x))
+            self.copy_btn.setMenu(cm)
+        else:
+            self.copy_btn.setEnabled(False)
+        r1.addWidget(self.copy_btn)
+        self.save_btn = QPushButton(T("حفظ التغييرات")); self.save_btn.setObjectName("pp_save"); self.save_btn.setCursor(Qt.PointingHandCursor)
+        self.save_btn.clicked.connect(self.save); self.save_btn.setDefault(True)
+        cn = QPushButton(T("إغلاق دون حفظ")); cn.setObjectName("pp_ghost"); cn.setCursor(Qt.PointingHandCursor); cn.clicked.connect(self.reject)
+        r1.addWidget(cn); r1.addWidget(self.save_btn)
+        r2 = QHBoxLayout(); r2.setSpacing(8); hv.addLayout(r2)
+        rl = QLabel(T("طبيعة العمل:")); rl.setObjectName("pp_h3"); r2.addWidget(rl)
+        self.role = QComboBox(); [self.role.addItem(T(t), k) for k, (t, _) in perms.ROLES.items()]
+        self.tpls = perms.templates(repo)
+        for n in sorted(self.tpls):
+            self.role.addItem(T("قالب") + ": " + n, "tpl:" + n)
+        self.role.setParent(head); self.role.hide()            # القائمة مخفية ومصدر القيمة، والاختيار من البطاقات
+        self.role_cards = RoleCards(self.role, compact=True)
+        rs = QScrollArea(); rs.setWidget(self.role_cards); rs.setWidgetResizable(True); rs.setFrameShape(QFrame.NoFrame)
+        rs.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff); rs.setFixedHeight(self.role_cards.sizeHint().height() + 14)
+        rs.setStyleSheet("QScrollArea, QScrollArea > QWidget > QWidget {background:transparent}"); r2.addWidget(rs, 1)
+        v.addWidget(head)
+        # ================= حالة الصلاحيات (مربعات غير ظاهرة لظهور الأقسام والمنع التفصيلي؛ المفاتيح العامة ظاهرة بتبويبها)
+        self.cb, self.acb = {}, {}
+        hold = QWidget(self); hold.hide(); self._hold = hold       # مربعات الحالة أبناء عنصر مخفي (مش نوافذ مستقلة)
+        sec_items = dict(next((it for g, it in perms.GROUPS if g == perms.SECTION_GROUP), []))
+        groups = perms.MENU_GROUPS or [("الأقسام", tuple(k[4:] for k in sec_items))]
+        self.page_groups, titles = [], {}
+        for gname, keys in groups:
+            keys = tuple(k for k in keys if perms.sec(k) in sec_items)
+            if not keys:
+                continue
+            self.page_groups.append((gname, keys))
+            for k in keys:
+                lab = sec_items[perms.sec(k)]
+                titles[k] = T(lab[5:] if lab.startswith("قسم: ") else lab)
+                c = QCheckBox(hold); self.cb[perms.sec(k)] = c; c.toggled.connect(self._summary)
+                for a, _ in perms.ACTIONS:
+                    if a == "approve" and k not in perms.APPROVE_SECTIONS:
+                        continue
+                    ac = QCheckBox(hold); ac.setChecked(True); self.acb[(k, a)] = ac; ac.toggled.connect(self._summary); c.toggled.connect(ac.setEnabled)
+        tabs = QTabWidget(); tabs.setObjectName("pp_tabs"); tabs.setDocumentMode(True); self.tabs = tabs
+        # ---- (2) طبيعة العمل والقيود
+        lt = QWidget(); lt.setObjectName("pp_tab"); ltv = QVBoxLayout(lt); ltv.setContentsMargins(18, 10, 18, 10); ltv.setSpacing(12)
+        lsc = QScrollArea(); lsc.setObjectName("pp_scroll"); lsc.setWidget(lt); lsc.setWidgetResizable(True); lsc.setFrameShape(QFrame.NoFrame)
+        cards_row = QHBoxLayout(); cards_row.setSpacing(12); ltv.addLayout(cards_row)
+
+        def lcard(title, sub=""):
+            f_ = PP.card(); fv = QVBoxLayout(f_); fv.setContentsMargins(16, 14, 16, 14); fv.setSpacing(8)
+            t_ = QLabel(T(title)); t_.setObjectName("pp_h2"); fv.addWidget(t_)
+            if sub:
+                s_ = QLabel(T(sub)); s_.setObjectName("pp_sub"); s_.setWordWrap(True); fv.addWidget(s_)
+            cards_row.addWidget(f_, 1); return fv
+        dv = lcard("الأقسام والفروع", "يرى موظفي هذه الأقسام فقط")
+        self.dept_all = QCheckBox(T("كل الأقسام")); self.dept_list = QListWidget(); self.dept_list.setMinimumHeight(150)
+        for d in deps:
+            it = QListWidgetItem(d["name_ar"]); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if d["id"] in scope0 else Qt.Unchecked)
+            it.setData(Qt.UserRole, d["id"]); self.dept_list.addItem(it)
+        self.dept_all.toggled.connect(lambda on: self.dept_list.setEnabled(not on)); self.dept_all.setChecked(not scope0)
+        dv.addWidget(self.dept_all); dv.addWidget(self.dept_list, 1)
+        tv_ = lcard("الأوقات والمبالغ")
+        self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QSpinBox(), QSpinBox()
+        for tm in (self.t1, self.t2):
+            tm.setRange(0, 23); tm.setSuffix(" " + T("ساعة")); tm.setMinimumWidth(96)
+        spec = str(u.get("login_hours") or "")
+        try:
+            a1, a2 = [int(x.split(":")[0]) for x in spec.split("-", 1)] if "-" in spec else (8, 18)
+        except ValueError:
+            a1, a2 = 8, 18
+        self.t1.setValue(a1); self.t2.setValue(a2); self.hrs_on.setChecked(bool(spec))
+        tv_.addWidget(self.hrs_on)
+        hr = QHBoxLayout(); hr.addWidget(QLabel(T("من"))); hr.addWidget(self.t1); hr.addWidget(QLabel(T("إلى"))); hr.addWidget(self.t2); hr.addStretch(); tv_.addLayout(hr)
+        ml = QLabel(T("أقصى مبلغ لسلفة أو مكافأة")); ml.setObjectName("pp_h3"); tv_.addWidget(ml)
+        self.max_amt = QDoubleSpinBox(); self.max_amt.setRange(0, 10 ** 8); self.max_amt.setDecimals(2); self.max_amt.setSpecialValueText(T("بلا حد")); self.max_amt.setValue(float(u.get("max_amount") or 0))
+        tv_.addWidget(self.max_amt); tv_.addStretch()
+        apv = lcard("من يعتمد طلباته", "طلبات «بموافقة المدير» تصل إلى المعتمد الأساسي والاحتياطي. مدير النظام يعتمد دائماً.")
+        from .. import approvals
+        cur_apr = approvals.approvers(repo, u.get("username")) if user else []
+        names = [x for x in all_users if str(x.get("username")) != str(u.get("username") or "") and x.get("active", 1)]
+        self.apr_main, self.apr_backup = QComboBox(), QComboBox()
+        for i, cmb in enumerate((self.apr_main, self.apr_backup)):
+            cmb.addItem(T("مدير النظام فقط") if i == 0 else T("بلا احتياطي"), "")
+            for x in names:
+                cmb.addItem(x.get("full_name") or x.get("username"), x.get("username"))
+            if len(cur_apr) > i:
+                cmb.setCurrentIndex(max(0, cmb.findData(cur_apr[i])))
+            lab = QLabel(T("المعتمد الأساسي") if i == 0 else T("المعتمد الاحتياطي")); lab.setObjectName("pp_h3"); apv.addWidget(lab); apv.addWidget(cmb)
+        self.apr_admin_only = not (actor is None or perms.is_admin_user(actor))
+        if self.apr_admin_only:
+            for cmb in (self.apr_main, self.apr_backup):
+                cmb.setEnabled(False)
+            n_ = QLabel(T("يحدد المعتمدين مدير النظام فقط.")); n_.setObjectName("pp_note"); n_.setWordWrap(True); apv.addWidget(n_)
+        apv.addStretch()
+        tc = PP.card(); tcv = QVBoxLayout(tc); tcv.setContentsMargins(16, 14, 16, 14); tcv.setSpacing(8)
+        t_ = QLabel(T("قوالب طبيعة العمل")); t_.setObjectName("pp_h2"); tcv.addWidget(t_)
+        h_ = QLabel(T("تملأ طبيعة العمل الصفحات والأزرار تلقائياً، ثم يمكن تعديل أي خيار، وحفظ الاختيار كقالب جديد باسم تحدده.")); h_.setObjectName("pp_sub"); h_.setWordWrap(True); tcv.addWidget(h_)
+        tr = QHBoxLayout(); b1 = QPushButton(T("حفظ كقالب جديد")); b1.setObjectName("pp_ghost"); b1.clicked.connect(self.save_tpl)
+        b2 = QPushButton(T("حذف القالب")); b2.setObjectName("pp_ghost"); b2.clicked.connect(self.del_tpl); tr.addWidget(b1); tr.addWidget(b2); tr.addStretch(); tcv.addLayout(tr)
+        st_ = QLabel(T("ملخّص الصلاحيات")); st_.setObjectName("pp_h2"); tcv.addWidget(st_)
+        self.sum = QLabel(); self.sum.setWordWrap(True); self.sum.setTextFormat(Qt.RichText); self.sum.setObjectName("pp_h3"); tcv.addWidget(self.sum)
+        ltv.addWidget(tc); ltv.addStretch()
+        # ---- (3) الحساب وكلمة المرور
+        at = QWidget(); at.setObjectName("pp_tab"); atv = QHBoxLayout(at); atv.setContentsMargins(18, 10, 18, 10); atv.setSpacing(12)
+        acc = PP.card(); acv = QVBoxLayout(acc); acv.setContentsMargins(18, 14, 18, 14); acv.setSpacing(8)
+        tt = QLabel(T("بيانات الحساب")); tt.setObjectName("pp_h2"); acv.addWidget(tt)
+        f = rtl_form(QFormLayout()); acv.addLayout(f)
         self.u, self.fn = _LE(u.get("username", "")), _LE(u.get("full_name", ""))
         self.u.setEnabled(user is None); self.u.setLayoutDirection(Qt.LeftToRight)
         self.pw, self.pw2 = _LE(), _LE()
@@ -476,141 +623,67 @@ class UserDialog(QDialog):
         self.pw.textChanged.connect(self._pw_check); self.pw2.textChanged.connect(self._pw_check)
         f.addRow(T("اسم المستخدم"), self.u); f.addRow(T("الاسم الكامل"), self.fn)
         if user:
-            old = QLabel(T("محفوظة ومشفّرة: لا تُعرض حفاظاً على الأمان")); old.setObjectName("hint"); f.addRow(T("كلمة المرور الحالية"), old)
+            old = QLabel(T("محفوظة ومشفّرة: لا تُعرض حفاظاً على الأمان")); old.setObjectName("pp_sub"); f.addRow(T("كلمة المرور الحالية"), old)
         f.addRow(T("كلمة سر جديدة") if user else T("كلمة المرور"), self.pw); f.addRow("", self.strength); f.addRow(T("تأكيد كلمة المرور"), self.pw2); f.addRow("", self.match)
-        gr = QHBoxLayout(); bgen = QPushButton(T("توليد كلمة سر")); bgen.clicked.connect(self._gen_pw); bcp = QPushButton(T("نسخ"))
-        bcp.clicked.connect(self._copy_pw)
-        gr.addWidget(bgen); gr.addWidget(bcp); lv.addLayout(gr)
-        self.active = QCheckBox(T("حساب نشط")); self.active.setChecked(bool(u.get("active", 1))); lv.addWidget(self.active)
-        self.force = QCheckBox(T("يغيّر كلمة المرور أول ما يدخل")); lv.addWidget(self.force)
+        gr = QHBoxLayout(); bgen = QPushButton(T("توليد كلمة سر")); bgen.setObjectName("pp_ghost"); bgen.clicked.connect(self._gen_pw)
+        bcp = QPushButton(T("نسخ")); bcp.setObjectName("pp_ghost"); bcp.clicked.connect(self._copy_pw)
+        gr.addWidget(bgen); gr.addWidget(bcp); gr.addStretch(); acv.addLayout(gr); acv.addStretch()
+        atv.addWidget(acc, 3)
+        stc = PP.card(); stv = QVBoxLayout(stc); stv.setContentsMargins(18, 14, 18, 14); stv.setSpacing(10)
+        t2 = QLabel(T("حالة الحساب")); t2.setObjectName("pp_h2"); stv.addWidget(t2)
+        self.active = QCheckBox(T("حساب نشط")); self.active.setChecked(bool(u.get("active", 1))); stv.addWidget(self.active)
+        self.force = QCheckBox(T("يغيّر كلمة المرور أول ما يدخل")); stv.addWidget(self.force)
         try:
             self.force.setChecked(bool(user) and repo.setting("pwforce_" + str(u.get("username", "")).lower(), "") == "1")
         except Exception:
             pass
-        sec("٢ · ابدأ من دور جاهز")
-        self.role = QComboBox(); [self.role.addItem(T(t), k) for k, (t, _) in perms.ROLES.items()]
-        self.tpls = perms.templates(repo)
-        for n in sorted(self.tpls):
-            self.role.addItem(T("قالب") + ": " + n, "tpl:" + n)
-        lv.addWidget(self.role); self.role.hide()              # 100.33.0: الدور ببطاقات ملوّنة بدل القائمة (القائمة مخفية ومصدر القيمة)
-        self.role_cards = RoleCards(self.role); lv.addWidget(self.role_cards)
-        hint = QLabel("ℹ " + T("يملأ الدور الجدول تلقائياً، ثم يمكنك تعديل أي خانة يدوياً، وحفظ اختيارك كدور جديد باسم تحدده."))
-        hint.setWordWrap(True); hint.setProperty("royal_fixed", True)
-        hint.setStyleSheet("background:#EFF6FF;color:#1E3A8A;border-radius:12px;padding:9px 11px;font-weight:700;font-size:12px"); lv.addWidget(hint)
-        tr = QHBoxLayout(); b1 = QPushButton(T("حفظ كدور جديد")); b1.clicked.connect(self.save_tpl); b2 = QPushButton(T("حذف القالب"))
-        b2.clicked.connect(self.del_tpl); tr.addWidget(b1); tr.addWidget(b2); lv.addLayout(tr)
-        sec("٣ · قيود إضافية")
-        qt = QWidget(); lv.addWidget(qt); lv.addStretch()
-        # ---------------- يمين: التبويبات
-        rv = QVBoxLayout(); rv.setSpacing(8); hb.addLayout(rv, 1)
-        tabs = QTabWidget(); rv.addWidget(tabs, 1)
-        self.cb, self.acb = {}, {}
-        # (أ) الصلاحيات حسب القسم
-        mt = QWidget(); mv = QVBoxLayout(mt); mv.setContentsMargins(6, 8, 6, 6)
-        top = QHBoxLayout(); top.setSpacing(14)
-        for txt, st in (("مسموح", True), ("غير مسموح", False)):
-            sc_ = QCheckBox(T(txt)); sc_.setChecked(st); sc_.setAttribute(Qt.WA_TransparentForMouseEvents); sc_.setFocusPolicy(Qt.NoFocus)
-            sc_.setStyleSheet("font-weight:800;color:#475569"); top.addWidget(sc_)
-        na0 = QLabel("—  " + T("هذه العملية غير متاحة في القسم")); na0.setStyleSheet("font-weight:800;color:#94A3B8"); top.addWidget(na0)
-        top.addStretch()
-        self.find = _LE(); self.find.setPlaceholderText(T("ابحث عن قسم")); self.find.setMinimumWidth(150); self.find.setMaximumWidth(220); self.find.setClearButtonEnabled(True)
-        self.find.textChanged.connect(self._filter_rows); top.addWidget(self.find); mv.addLayout(top)
-        # 100.41.0: الملاحظة بسطر لحالها (كانت بنفس سطر المفاتيح وتعرّض النافذة لـ 1424px > شاشة 1366)
-        na1 = QLabel("•  " + T("«يظهر» غير مفعّل = لا يظهر القسم في القائمة إطلاقاً")); na1.setStyleSheet("font-weight:700;color:#94A3B8"); na1.setWordWrap(True); mv.addWidget(na1)
-        self._rows = []                                       # [(نص البحث، [ودجتات السطر])] + عناوين المجموعات
-        gw = QWidget(); grid = QGridLayout(gw); grid.setHorizontalSpacing(6); grid.setVerticalSpacing(2)
-        gsc = QScrollArea(); gsc.setWidgetResizable(True); gsc.setWidget(gw); gsc.setFrameShape(QScrollArea.NoFrame); mv.addWidget(gsc, 1)
-        heads = [T("الصفحة / القسم"), T("يظهر")] + [T(t) for _, t in perms.ACTIONS]
-        for c, h in enumerate(heads):
-            l = QLabel(h); l.setStyleSheet("font-weight:900;color:#1E3A8A;padding:6px 2px"); l.setAlignment(Qt.AlignCenter if c else (Qt.AlignVCenter | Qt.AlignLeading))
-            grid.addWidget(l, 0, c)
-        row = 1; sec_items = dict(next((it for g, it in perms.GROUPS if g == perms.SECTION_GROUP), []))
-        groups = perms.MENU_GROUPS or [("الأقسام", tuple(k[4:] for k in sec_items))]
-        for gname, keys in groups:
-            keys = [k for k in keys if perms.sec(k) in sec_items]
-            if not keys:
-                continue
-            gh = QWidget(); gh.setProperty("royal_fixed", True); gh.setStyleSheet("background:#0E1A44;border-radius:8px")
-            ghl = QHBoxLayout(gh); ghl.setContentsMargins(10, 4, 10, 4); gl_ = QLabel(T(gname)); gl_.setStyleSheet("color:#FFFFFF;font-weight:900;background:transparent")
-            ghl.addWidget(gl_); ghl.addStretch()
-            for txt, val in (("الكل", True), ("لا شيء", False)):
-                b = QPushButton(T(txt)); b.setStyleSheet("QPushButton{color:#F3D98B;background:transparent;border:1px solid rgba(233,196,106,.5);border-radius:7px;padding:2px 10px;font-weight:800}")
-                b.clicked.connect(lambda _=False, ks=tuple(keys), on=val: self._group_set(ks, on)); ghl.addWidget(b)
-            grid.addWidget(gh, row, 0, 1, len(heads)); row += 1; grp_rows = []
-            for k in keys:
-                name = QLabel(T(sec_items[perms.sec(k)][5:] if sec_items[perms.sec(k)].startswith("قسم: ") else sec_items[perms.sec(k)]))
-                name.setStyleSheet("font-weight:800;padding:3px 2px"); grid.addWidget(name, row, 0); ws_ = [name]
-                c = QCheckBox(); self.cb[perms.sec(k)] = c; grid.addWidget(c, row, 1, Qt.AlignCenter); c.toggled.connect(self._summary); ws_.append(c)
-                for j, (a, _) in enumerate(perms.ACTIONS):
-                    if a == "approve" and k not in perms.APPROVE_SECTIONS:
-                        na = QLabel("—"); na.setStyleSheet("color:#CBD5E1"); grid.addWidget(na, row, 2 + j, Qt.AlignCenter); ws_.append(na); continue
-                    ac = QCheckBox(); ac.setChecked(True); self.acb[(k, a)] = ac; grid.addWidget(ac, row, 2 + j, Qt.AlignCenter); ac.toggled.connect(self._summary)
-                    c.toggled.connect(ac.setEnabled); ws_.append(ac)
-                grp_rows.append((name.text() + " " + k, ws_)); row += 1
-            self._rows.append((gh, grp_rows))
-        grid.setColumnStretch(0, 1)
-        tabs.addTab(mt, T("الصلاحيات حسب القسم"))
-        # (ب) الصلاحيات العامة والحساسة (المجموعات القديمة)
-        gt = QWidget(); gtl = QVBoxLayout(gt); gsc2 = QScrollArea(); gsc2.setWidgetResizable(True); gin = QWidget(); gil = QVBoxLayout(gin)
-        gsc2.setWidget(gin); gsc2.setFrameShape(QScrollArea.NoFrame); gtl.addWidget(gsc2)
-        note = QLabel(T("هذه الصلاحيات الأساسية لكل مجموعة، والبيانات الحساسة (الرواتب، الهوية والهاتف). القسم المسموح به في الجدول يعمل حتى لو كانت صلاحيته العامة غير مفعّلة."))
-        note.setWordWrap(True); note.setObjectName("hint"); gil.addWidget(note)
+        stv.addStretch(); atv.addWidget(stc, 2)
+        # ---- (4) الصلاحيات الأساسية (المفاتيح العامة والحسّاسة)
+        gt = QWidget(); gt.setObjectName("pp_tab"); gil = QVBoxLayout(gt); gil.setContentsMargins(18, 10, 18, 10); gil.setSpacing(10)
+        gsc = QScrollArea(); gsc.setObjectName("pp_scroll"); gsc.setWidget(gt); gsc.setWidgetResizable(True); gsc.setFrameShape(QFrame.NoFrame)
+        note = QLabel(T("الصلاحيات الأساسية لكل مجموعة، والبيانات الحساسة. الصفحة المسموح بها في «الصفحات والأزرار» تعمل حتى لو كانت صلاحيتها العامة غير مفعّلة."))
+        note.setWordWrap(True); note.setObjectName("pp_sub"); gil.addWidget(note)
+        sc_ = PP.card(); scl = QGridLayout(sc_); scl.setContentsMargins(16, 12, 16, 12); scl.setHorizontalSpacing(16)
+        h0 = QLabel(T("بيانات حسّاسة")); h0.setObjectName("pp_h2"); scl.addWidget(h0, 0, 0, 1, 2)
+        for n_, (k, (t, sub)) in enumerate(SENSITIVE.items()):
+            c = QCheckBox(T(t)); c.setToolTip(T(sub)); self.cb[k] = c; c.toggled.connect(self._summary); scl.addWidget(c, 1 + n_ // 2, n_ % 2)
+        gil.addWidget(sc_)
+        grid = QGridLayout(); grid.setHorizontalSpacing(12); grid.setVerticalSpacing(12); gil.addLayout(grid); n_ = 0
         for gname, items in perms.GROUPS:
             if gname == perms.SECTION_GROUP:
                 continue
-            g = QGroupBox(T(gname)); gg = QVBoxLayout(g)
+            g = PP.card(); gg = QVBoxLayout(g); gg.setContentsMargins(16, 12, 16, 12)
+            gl_ = QLabel(T(gname)); gl_.setObjectName("pp_h3"); gg.addWidget(gl_)
             for k, t in items:
                 if k in SENSITIVE:
-                    continue                                  # 100.33.0: الحسّاسة بمفاتيح تحت الجدول
+                    continue
                 c = QCheckBox(T(t)); self.cb[k] = c; gg.addWidget(c); c.toggled.connect(self._summary)
-            gil.addWidget(g)
-        gil.addStretch(); tabs.addTab(gt, T("صلاحيات عامة وحسّاسة"))
-        # (ج) 100.41.0: الأعمدة والحقول — درجة كل حقل حسّاس (مخفي/مقنّع/عرض/تعديل)
+            gg.addStretch(); grid.addWidget(g, n_ // 3, n_ % 3); n_ += 1
+        gil.addStretch()
+        # ---- (5) 100.41.0: الأعمدة والحقول — درجة كل حقل حسّاس (مخفي/مقنّع/عرض/تعديل)
         from .fieldperms_ui import FieldGrid
-        try:
-            all_users = repo.users()
-        except Exception:
-            all_users = []
         own = FP.parse_json(u.get("field_perms") or "")
         g0 = perms.parse(user) if user else set()
         self.fgrid = FieldGrid(FP.levels(user) if user else None, FP.defaults(g0) if user else None, own, all_users,
                                owner=(u.get("full_name") or u.get("username") or ""))
         self.fgrid.changed.connect(self._summary)
-        tabs.addTab(self.fgrid, theme.lux("lock", 20), T("الأعمدة والحقول").replace("&", "&&")); self.tabs = tabs   # «&» بالإنجليزي كانت تنقلب لخط تحت حرف
-        # (ج) القيود — 100.33.0: بالعمود اليسار تحت الدور (مثل التصميم)
-        f2 = QVBoxLayout(qt); f2.setContentsMargins(0, 0, 0, 0); f2.setSpacing(6)
-        lbl = lambda t: (lambda l: (l.setStyleSheet("font-weight:800;color:#475569"), l)[1])(QLabel(T(t)))
-        self.dept_all = QCheckBox(T("كل الأقسام")); self.dept_list = QListWidget(); self.dept_list.setMaximumHeight(170)
-        scope = perms.scope(u) or set()
-        for d in repo.departments():
-            it = QListWidgetItem(d["name_ar"]); it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if d["id"] in scope else Qt.Unchecked); it.setData(Qt.UserRole, d["id"]); self.dept_list.addItem(it)
-        self.dept_all.toggled.connect(lambda on: self.dept_list.setEnabled(not on)); self.dept_all.setChecked(not scope)
-        f2.addWidget(lbl("الأقسام التي يطّلع على موظفيها")); f2.addWidget(self.dept_all); f2.addWidget(self.dept_list)
-        self.max_amt = QDoubleSpinBox(); self.max_amt.setRange(0, 10 ** 8); self.max_amt.setDecimals(2); self.max_amt.setSpecialValueText(T("بلا حد")); self.max_amt.setValue(float(u.get("max_amount") or 0))
-        f2.addWidget(lbl("أقصى مبلغ لسلفة أو مكافأة")); f2.addWidget(self.max_amt)
-        self.hrs_on = QCheckBox(T("تقييد ساعات الدخول")); self.t1, self.t2 = QSpinBox(), QSpinBox()
-        for tm in (self.t1, self.t2):
-            tm.setRange(0, 23); tm.setSuffix(" " + T("ساعة")); tm.setMinimumWidth(96)
-        spec = str(u.get("login_hours") or "")
-        try:
-            a1, a2 = [int(x.split(":")[0]) for x in spec.split("-", 1)] if "-" in spec else (8, 18)
-        except ValueError:
-            a1, a2 = 8, 18
-        self.t1.setValue(a1); self.t2.setValue(a2); self.hrs_on.setChecked(bool(spec))
-        hr = QHBoxLayout(); hr.addWidget(QLabel(T("من"))); hr.addWidget(self.t1); hr.addWidget(QLabel(T("إلى"))); hr.addWidget(self.t2); hr.addStretch()
-        f2.addWidget(self.hrs_on); f2.addLayout(hr)
-        # 100.33.0: «بيانات حساسة» — مفاتيح كبيرة تحت الجدول
-        from .empui import Toggle
-        sl = QLabel(T("٤ · بيانات حسّاسة (منفصلة عن الأقسام)")); sl.setStyleSheet("font-size:14px;font-weight:900;color:#8A6A1E"); rv.addWidget(sl)
-        from PySide6.QtWidgets import QGridLayout as _GL
-        sens = _GL(); sens.setHorizontalSpacing(8); sens.setVerticalSpacing(6)     # 100.41.0: صفين (بصف واحد كان النص ينقص لما النافذة تصغر لـ 1366)
-        for n_, (k, (t, sub)) in enumerate(SENSITIVE.items()):
-            tg = Toggle(T(t), "#C99A2E"); tg.setToolTip(T(sub)); tg.setMinimumHeight(40); self.cb[k] = tg; tg.toggled.connect(self._summary); sens.addWidget(tg, n_ // 2, n_ % 2)
-        rv.addLayout(sens)
-        # ملخّص + أزرار
-        self.sum = QLabel(); self.sum.setWordWrap(True); self.sum.setProperty("royal_fixed", True)
-        self.sum.setStyleSheet("background:#F0FDF4;color:#166534;border:1px solid #BBF7D0;border-radius:12px;padding:10px 12px;font-weight:700")
-        rv.addWidget(self.sum)
+        # ---- (1) الصفحات والأزرار (بعد ما كل الحالة صارت جاهزة)
+        self.board = PP.Board(self, self.page_groups, titles) if self.page_groups else None
+        if self.board is not None:
+            v.addWidget(self.board.cards)
+            tabs.addTab(self.board, T("الصفحات والأزرار"))
+        tabs.addTab(lsc, T("طبيعة العمل والقيود"))
+        tabs.addTab(at, T("الحساب وكلمة المرور"))
+        tabs.addTab(gsc, T("الصلاحيات الأساسية"))
+        tabs.addTab(self.fgrid, T("الأعمدة والحقول").replace("&", "&&"))      # «&» بالإنجليزي كانت تنقلب لخط تحت حرف
+        v.addWidget(tabs, 1)
+        # ================= الشريط السفلي
+        foot = QFrame(); foot.setObjectName("pp_head"); fh = QHBoxLayout(foot); fh.setContentsMargins(18, 8, 18, 8)
+        self.lock_note = QLabel(T("هذا حسابك: يمكنك تغيير اسمك وكلمة سرك فقط. يغيّر مدير النظام الصلاحيات والقيود."))
+        self.lock_note.setWordWrap(True); self.lock_note.setStyleSheet("color:#B45309;font-weight:800"); self.lock_note.setVisible(self.self_locked)
+        fh.addWidget(self.lock_note, 1)
+        v.addWidget(foot); foot.setVisible(self.self_locked)
+        # ================= تعبئة الحالة
         have = perms.parse(user) if user else set()
         key = (user or {}).get("role", "viewer")
         self.role.setCurrentIndex(max(0, self.role.findData(key)))
@@ -619,27 +692,69 @@ class UserDialog(QDialog):
             self.set_checks(have)
         else:
             self.apply_role()
-        foot = QHBoxLayout(); foot.setContentsMargins(14, 6, 14, 12)
-        sv = QPushButton(T("حفظ المستخدم")); sv.setObjectName("savebtn"); sv.clicked.connect(self.save); sv.setDefault(True)
-        cn = QPushButton(T("إلغاء")); cn.setObjectName("cancelbtn"); cn.clicked.connect(self.reject)
-        foot.addWidget(sv); foot.addWidget(cn); foot.addStretch(); v.addLayout(foot)
+            tabs.setCurrentIndex(tabs.indexOf(at))
         self._pw_check(); self._summary()
+        self._rows = [(pr, []) for pr in self.board.page_rows.values()] if self.board is not None else []
         if self.self_locked:
-            for w_ in [self.role_cards, tabs, qt, self.active, b1, b2] + [self.cb[k] for k in SENSITIVE if k in self.cb]:
+            for w_ in [self.role_cards, self.copy_btn, self.dept_all, self.dept_list, self.hrs_on, self.t1, self.t2, self.max_amt, self.active,
+                       b1, b2, gt, self.fgrid, self.apr_main, self.apr_backup]:
                 w_.setEnabled(False)
-            note = QLabel(T("هذا حسابك: يمكنك تغيير اسمك وكلمة سرك فقط. يغيّر مدير النظام الصلاحيات والقيود."))
-            note.setWordWrap(True); note.setStyleSheet("color:#B45309;font-weight:800"); rv.addWidget(note)
+            self._summary()
+        self._clean = self._state()
+
+    def exec(self):
+        self.setWindowState(self.windowState() | Qt.WindowMaximized)     # صفحة كاملة، مش نافذة صغيرة
+        return super().exec()
+
+    # ---------- حالة عامة للوحة
+    def is_admin_role(self):
+        return self.role.currentData() == "admin"
+
+    def locked(self):
+        return self.self_locked
+
+    @property
+    def find(self):
+        return self.board.find if self.board is not None else None
 
     def _filter_rows(self, text):
-        q = (text or "").strip().casefold()
-        for gh, rows in self._rows:
-            any_ = False
-            for key, ws_ in rows:
-                show = not q or q in key.casefold()
-                any_ |= show
-                for w_ in ws_:
-                    w_.setVisible(show)
-            gh.setVisible(any_)
+        if self.board is not None:
+            self.board.find.setText(text or "")
+
+    def switch_user(self, other):
+        if self._dirty() and not ask(self, "توجد تغييرات غير محفوظة على هذا المستخدم. الانتقال دون حفظ؟"):
+            return
+        self.switch_to = other; self.reject()
+
+    def _state(self):
+        return (tuple(sorted(self.checked())), tuple(sorted(self.fgrid.levels().items())), self.role.currentData(), self.fn.text(), self.pw.text(),
+                self.active.isChecked(), self.dept_all.isChecked(), self.max_amt.value(), self.hrs_on.isChecked(), self.t1.value(), self.t2.value(),
+                self.apr_main.currentData(), self.apr_backup.currentData())
+
+    def _dirty(self):
+        return getattr(self, "_clean", None) is not None and self._state() != self._clean
+
+    def copy_from_user(self, other):
+        """ينسخ الصفحات والأزرار والحقول («بموافقة المدير» معها) من مستخدم آخر."""
+        if self.self_locked:
+            return
+        role = str(other.get("role") or "custom")
+        self.role.blockSignals(True)
+        self.role.setCurrentIndex(max(0, self.role.findData(role if role in perms.ROLES else "custom")))
+        self.role.blockSignals(False); self.role_cards._sync(self.role.currentIndex())
+        g = perms.parse(other)
+        if "*" in g:
+            self.apply_role(); return
+        self.set_checks(g)
+        for c in self.cb.values():
+            c.setEnabled(True)
+        for (sk, a), ac in self.acb.items():
+            ac.setEnabled(self.cb[perms.sec(sk)].isChecked())
+        lv = FP.levels(other)
+        self.fgrid.set_base(FP.defaults(self.checked()))
+        if lv is not None:
+            self.fgrid.set_all(lv, touch=False); self.fgrid.touched = set(FP.parse_json(other.get("field_perms") or ""))
+        self._summary()
 
     # ---------- كلمة السر
     @staticmethod
@@ -705,6 +820,7 @@ class UserDialog(QDialog):
 
     def set_checks(self, have):
         eff = perms.effective(have); allp = "*" in have
+        self.apr = set() if allp else {k for k in have if perms.is_apr_key(k)}
         self._quiet(True)
         try:
             for k, c in self.cb.items():
@@ -720,7 +836,7 @@ class UserDialog(QDialog):
         if r == "custom":
             for c in list(self.cb.values()) + list(self.acb.values()):
                 c.setEnabled(True)
-            return
+            self._summary(); return
         if str(r).startswith("tpl:"):
             self.set_checks(set(self.tpls.get(str(r)[4:], [])))
         else:
@@ -730,10 +846,20 @@ class UserDialog(QDialog):
                 c.setEnabled(True)
             for (sk, a), ac in self.acb.items():
                 ac.setEnabled(self.cb[perms.sec(sk)].isChecked())
+        self._summary()
 
     def checked(self):
         out = {k for k, c in self.cb.items() if c.isChecked()}
         out |= {"-" + perms.act_key(sk, a) for (sk, a), ac in self.acb.items() if not ac.isChecked() and self.cb[perms.sec(sk)].isChecked()}
+        # 101.1.0: «بموافقة المدير» بس للعمليات المسموحة والحقول اللي إلها «تعديل»
+        lv = self.fgrid.levels() if hasattr(self, "fgrid") else {}
+        base = set(out)
+        for k in self.apr:
+            if k.startswith(perms.FIELD_APR):
+                if lv.get(k[len(perms.FIELD_APR):], FP.EDIT) >= FP.EDIT:
+                    out.add(k)
+            elif perms.can(base, perms.APPROVAL_BASE.get(k[len(perms.APR_PREFIX):], "-")):
+                out.add(k)
         return out
 
     def _summary(self, *_):
@@ -743,46 +869,53 @@ class UserDialog(QDialog):
         if self.role.currentData() == "admin":
             if fg is not None:
                 fg.set_base(FP.defaults({"*"})); fg.setEnabled(False)
-            self.sum.setText("✓ " + T("مدير النظام: يطّلع على كل الأقسام ويملك كل الصلاحيات.")); return
-        ch = self.checked(); g = set(ch)
-        if fg is not None:
-            fg.setEnabled(not self.self_locked); fg.set_base(FP.defaults(g))
-        vis = [k[4:] for k in ch if k.startswith("sec.")]
-        tot = len([k for k in self.cb if k.startswith("sec.")])
-        can_ = []
-        for a, t in perms.ACTIONS:
-            n = sum(1 for s in vis if (s, a) in self.acb and perms.act_ok(g, s, a))
-            if n:
-                can_.append("%s (%d)" % (T(t), n))
-        deny = []
-        for a, t in perms.ACTIONS:
-            if vis and all(not perms.act_ok(g, s, a) for s in vis if (s, a) in self.acb) and any((s, a) in self.acb for s in vis):
-                deny.append(T(t))
-        if not perms.can(g, "employees.salary"):
-            deny.append(T("الرواتب والأجور"))
-        if not perms.can(g, "employees.sensitive"):
-            deny.append(T("الهوية والهاتف"))
-        if fg is not None:                                    # 100.41.0: الحقول المخفية من جدول «الأعمدة والحقول»
-            deny += [T(FP.LABEL[k]) for k, v in fg.levels().items() if v == FP.HIDDEN and T(FP.LABEL[k]) not in deny]
-        txt = "✓ <b>%s</b> %s" % (T("يطّلع على %d قسم من %d.") % (len(vis), tot), (T("يستطيع:") + " " + T("، ").join(can_) + ".") if can_ else "")
-        if deny:
-            txt += "  <b style='color:#B91C1C'>%s</b> %s." % (T("ممنوع:"), T("، ").join(deny))
-        self.sum.setText(txt)
+            self.sum.setText(T("مدير النظام: يطّلع على كل الأقسام ويملك كل الصلاحيات."))
+        else:
+            ch = self.checked(); g = set(ch)
+            if fg is not None:
+                fg.setEnabled(not self.self_locked); fg.set_base(FP.defaults(g))
+            vis = [k[4:] for k in ch if k.startswith("sec.")]
+            tot = len([k for k in self.cb if k.startswith("sec.")])
+            can_ = []
+            for a, t in perms.ACTIONS:
+                n = sum(1 for s in vis if (s, a) in self.acb and perms.act_ok(g, s, a))
+                if n:
+                    can_.append("%s (%d)" % (T(t), n))
+            deny = []
+            for a, t in perms.ACTIONS:
+                if vis and all(not perms.act_ok(g, s, a) for s in vis if (s, a) in self.acb) and any((s, a) in self.acb for s in vis):
+                    deny.append(T(t))
+            if not perms.can(g, "employees.salary"):
+                deny.append(T("الرواتب والأجور"))
+            if not perms.can(g, "employees.sensitive"):
+                deny.append(T("الهوية والهاتف"))
+            if fg is not None:                                    # 100.41.0: الحقول المخفية من جدول «الأعمدة والحقول»
+                deny += [T(FP.LABEL[k]) for k, v in fg.levels().items() if v == FP.HIDDEN and T(FP.LABEL[k]) not in deny]
+            apr = [T(perms.APPROVAL_LABEL[k[4:]]) for k in sorted(g) if k.startswith(perms.APR_PREFIX) and k[4:] in perms.APPROVAL_LABEL]
+            apr += [T(FP.LABEL[k[len(perms.FIELD_APR):]]) for k in sorted(g) if k.startswith(perms.FIELD_APR)]
+            txt = "<b>%s</b> %s" % (T("يطّلع على %d صفحة من %d.") % (len(vis), tot), (T("يستطيع:") + " " + T("، ").join(can_) + ".") if can_ else "")
+            if apr:
+                txt += "  <b style='color:#92560A'>%s</b> %s." % (T("بموافقة المدير:"), T("، ").join(apr))
+            if deny:
+                txt += "  <b style='color:#B42318'>%s</b> %s." % (T("ممنوع:"), T("، ").join(deny))
+            self.sum.setText(txt)
+        if getattr(self, "board", None) is not None:
+            self.board.refresh()
 
     def save_tpl(self):
-        name, ok = QInputDialog.getText(self, T("قالب دور"), T("اسم القالب (مثال: مشرف الفرع الشمالي):"))
+        name, ok = QInputDialog.getText(self, T("قالب طبيعة العمل"), T("اسم القالب (مثال: مشرف الفرع الشمالي):"))
         if ok:
             try:
                 perms.save_template(self.repo, name, self.checked())
             except ValueError as e:
                 return say(self, str(e), True)
-            say(self, "تم حفظ القالب «%s». يظهر بقائمة الأدوار عند فتح النافذة من جديد." % name.strip(), False)
+            say(self, "تم حفظ القالب «%s». يظهر في «طبيعة العمل» عند فتح الصفحة من جديد." % name.strip(), False)
 
     def del_tpl(self):
         r = str(self.role.currentData())
         if not r.startswith("tpl:"):
-            return say(self, "اختر قالباً من قائمة الدور أولاً.", True)
-        perms.delete_template(self.repo, r[4:]); say(self, "تم حذف القالب. أعد فتح النافذة لتحديث القائمة.", False)
+            return say(self, "اختر قالباً من «طبيعة العمل» أولاً.", True)
+        perms.delete_template(self.repo, r[4:]); say(self, "تم حذف القالب. أعد فتح الصفحة لتحديث القائمة.", False)
 
     def save(self):
         if self.pw.text() and self.pw2.text() != self.pw.text():
@@ -792,7 +925,8 @@ class UserDialog(QDialog):
         pstr, xstr = perms.encode(checked)
         if role != "admin" and not allp:
             base = set(perms.ROLES.get(role, ("", []))[1])
-            same = {k for k in checked if not k.startswith("-act.")} == perms.effective(base) and \
+            plain = {k for k in checked if not k.startswith("-act.") and not perms.is_apr_key(k)}   # «بموافقة المدير» فوق الدور ما بتغيّر اسمه
+            same = plain == perms.effective(base) and \
                 {k for k in checked if k.startswith("-act.")} == perms.denied_acts(self._expand(base))
             role = "custom" if (str(role).startswith("tpl:") or not same) else role
         scope = "" if self.dept_all.isChecked() else ",".join(str(self.dept_list.item(i).data(Qt.UserRole)) for i in range(self.dept_list.count()) if self.dept_list.item(i).checkState() == Qt.Checked)
@@ -809,7 +943,7 @@ class UserDialog(QDialog):
             xstr = extra["perms_x"]
         else:
             # 100.29.2: من يدير المستخدمين دون أن يكون مدير نظام لا يرقّي نفسه أو غيره فوق صلاحياته
-            # 100.39.1: ولا فوق قيوده (المنع التفصيلي، الأقسام، حد المبالغ، ساعات الدخول)
+            # 100.39.1: ولا فوق قيوده. 101.1.0: ولا يشيل «بموافقة المدير» اللي عليه هو
             from .. import finrules                          # 100.41.0: حدّه الفعلي (الشخصي، وإلا «حد الاعتماد» العام)
             bad = perms.manage_error(finrules.effective_actor(self.repo, self.actor), self.user, perms.parse({"role": role, "perms": pstr, "perms_x": xstr}), extra)
             if bad:
@@ -825,6 +959,13 @@ class UserDialog(QDialog):
                 self.repo.add_user(self.u.text(), self.fn.text(), self.pw.text(), role, pstr, extra)
             uname = (self.user or {}).get("username") or self.u.text().strip().lower()
             self.repo.set_setting("pwforce_" + uname, "1" if self.force.isChecked() else "")
+            if not self.self_locked and not self.apr_admin_only:          # 101.1.0: سلسلة المعتمدين (مدير النظام فقط يغيّرها)
+                from .. import approvals
+                want = [x for x in (self.apr_main.currentData(), self.apr_backup.currentData()) if x]
+                if want != approvals.approvers(self.repo, uname):
+                    approvals.set_approvers(self.repo, uname, want)
+                    if self.user:
+                        self.change_note = "، ".join(x for x in (self.change_note, "المعتمدون") if x)
         except ValueError as e:
             return say(self, str(e), True)
         self.accept()
@@ -920,13 +1061,16 @@ class UsersPage(Page):
         u = self.cur()
         if not u or not self.need("users") or not self.need_act("edit"):
             return
-        d = UserDialog(self.repo, u, actor=self._actor())
-        if d.exec() == QDialog.Accepted:
-            self.log("تعديل المستخدم %s%s" % (u["username"], (" — " + d.change_note) if d.change_note else "")); self.refresh()
-            w = self.window()
-            me = getattr(w, "user", None) or {}
-            if hasattr(w, "acct_recheck") and str(me.get("id", "")) == str(u.get("id")):     # حسابي أنا: كلمة السر الجديدة ما بتقفل
-                w.acct_recheck(own=True)
+        while u:
+            d = UserDialog(self.repo, u, actor=self._actor())
+            if d.exec() == QDialog.Accepted:
+                self.log("تعديل المستخدم %s%s" % (u["username"], (" — " + d.change_note) if d.change_note else "")); self.refresh()
+                w = self.window()
+                me = getattr(w, "user", None) or {}
+                if hasattr(w, "acct_recheck") and str(me.get("id", "")) == str(u.get("id")):     # حسابي أنا: كلمة السر الجديدة ما بتقفل
+                    w.acct_recheck(own=True)
+            nxt = getattr(d, "switch_to", None); d.deleteLater()  # 101.1.0: «تغيير المستخدم» من رأس صفحة الصلاحيات
+            u = next((x for x in self.repo.users() if str(x.get("id")) == str(nxt.get("id"))), None) if nxt else None
 
     def _actor(self):
         w = self.window(); return getattr(w, "user", None)

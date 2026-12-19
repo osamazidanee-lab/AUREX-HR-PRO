@@ -7,7 +7,7 @@ from zkdesk import i18n
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AR = re.compile(r"[؀-ۿ]")
-FILES = ("shield_pages", "smart_pages", "units_page", "cloud_ui", "extra_pages", "analytics", "sys_pages", "hr_pages", "pages", "netpage",
+FILES = ("permspage", "shield_pages", "smart_pages", "units_page", "cloud_ui", "extra_pages", "analytics", "sys_pages", "hr_pages", "pages", "netpage",
          "appctl_page", "syscenter", "settingsplus", "tamperpage")
 PAGES = ("emplink", "mgrlink", "shield", "predict", "ask", "roster", "esign", "reports", "support", "auto", "units", "schedule", "followup", "status",
          "rules", "eos", "tamper", "charts", "network", "netdiag", "secsrv", "ports", "audit", "backup", "license", "appearance", "reportdesign", "health",
