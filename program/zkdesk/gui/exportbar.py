@@ -353,7 +353,7 @@ class PreviewDialog(QDialog):
         n = print_images(pr, self.imgs, self._pages(), gray)
         if not any(b in name.lower() for b in BAD_PRINTERS):
             QSettings("AUREX", "HRPRO").setValue("print/printer", name)
-        pages.say(self, T("انبعتت %d صفحة للطابعة «%s».") % (n, name))
+        pages.say(self, T("أُرسلت %d صفحة إلى الطابعة «%s».") % (n, name))
 
     def do_print(self):
         self.print_now()

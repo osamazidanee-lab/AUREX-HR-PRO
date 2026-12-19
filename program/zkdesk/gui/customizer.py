@@ -473,4 +473,4 @@ class UiPermDialog(QDialog):
     def _reset(self):
         uid = self._uid()
         if uid and pages.ask(self, T("إرجاع هذا المستخدم لتخطيط المدير الافتراضي؟")):
-            uiprefs.reset(self.repo, {"id": uid}); pages.say(self, T("رجع لتخطيط المدير."), False, "صلاحيات")
+            uiprefs.reset(self.repo, {"id": uid}); pages.say(self, T("أُعيد إلى تخطيط المدير."), False, "صلاحيات")

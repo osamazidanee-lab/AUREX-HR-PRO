@@ -276,7 +276,7 @@ class CamerasPage(Page):
         d = self._data()
         try:
             note = {"provision": "تختلف صيغ Provision-ISR حسب الطراز، جرّب شكل المسار الآخر أو اكتب الرابط يدوياً.",
-                    "onvif": "كاميرا ONVIF: اعمل «فحص الاتصال» أول لحتى نجيب رابط البث من الكاميرا"}.get(d.get("brand"), "")
+                    "onvif": "كاميرا ONVIF: اضغط «فحص الاتصال» أولاً لجلب رابط البث من الكاميرا"}.get(d.get("brand"), "")
             self.url_hint.setText(T("الرابط (خفيفة):") + " " + (C.rtsp_url(d, "sub") or "—") + "   ·   " + T("الصورة:") + " " + (C.snapshot_url(d) or "—")
                                   + (("\n" + T(note)) if note else ""))
         except Exception:
@@ -307,7 +307,7 @@ class CamerasPage(Page):
         try:
             self.fp.title.setText(T("تعديل كاميرا") + " — " + c["name"])
             self.f_name.setText(c["name"]); self.f_ip.setText(c["ip"]); self.f_user.setText(c.get("username") or "")
-            self.f_pw.clear(); self.f_pw.setPlaceholderText(T("محفوظة ومشفّرة: اتركها فاضية لتضل نفسها") if c.get("has_pass") else "")
+            self.f_pw.clear(); self.f_pw.setPlaceholderText(T("محفوظة ومشفرة: اتركها فارغة لتبقى كما هي") if c.get("has_pass") else "")
             self.f_brand.setCurrentIndex(max(0, self.f_brand.findData(c["brand"]))); self._brand_changed()
             self.f_path.setCurrentIndex(max(0, self.f_path.findData(c.get("path"))))
             self.f_rtsp.setValue(int(c["rtsp_port"] or 554)); self.f_http.setValue(int(c["http_port"] or 80)); self.f_ch.setValue(int(c["channel"] or 1))
@@ -334,7 +334,7 @@ class CamerasPage(Page):
         if fresh and getattr(self, "_test_img", None) is not None:
             self.thumbs[cid] = self._test_img
         self.f_pw.clear(); self.edit_id = cid; self._test_sig = self._sig(); self.refresh(); self._paint_found()
-        say(self, T("انحفظت الكاميرا: كلمة المرور مشفّرة."), False, T("الكاميرات"))
+        say(self, T("حُفظت الكاميرا، وكلمة المرور مشفرة."), False, T("الكاميرات"))
 
     def toggle_cam(self, cid, on):
         try:
@@ -417,7 +417,7 @@ class CamerasPage(Page):
         from . import camlive
         if not camlive.multimedia_ok():
             return self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("لا يوجد مسار صورة: تظهر الصورة في البث المباشر."), None)
-        self._show_res(None, T("المنفذ مفتوح: عم نجيب إطار من البث…"), "", None)
+        self._show_res(None, T("المنفذ مفتوح: جارٍ جلب إطار من البث…"), "", None)
         src = self._grab = camlive.RtspSource(C.rtsp_url(d, "sub", pw), self)
 
         def got(img):

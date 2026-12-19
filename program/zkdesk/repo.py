@@ -1418,7 +1418,7 @@ class Repo:
         from datetime import datetime
         debit, credit = round(float(debit or 0), 2), round(float(credit or 0), 2)
         if debit < 0 or credit < 0 or (not debit and not credit):
-            raise ValueError("المبلغ لازم يكون أكبر من صفر (مدين أو دائن)")
+            raise ValueError("يجب أن يكون المبلغ أكبر من صفر (مدين أو دائن)")
         lid = self.db.insert("emp_ledger", {"emp_id": emp_id, "day": str(day)[:10], "memo": str(memo)[:200], "ref": str(ref)[:40],
                                             "debit": self.f.enc("led_debit", debit) if debit else "", "credit": self.f.enc("led_credit", credit) if credit else "",
                                             "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
@@ -1494,7 +1494,7 @@ class Repo:
         field = "hourly_rate" if e.get("salary_type") == "hourly" else "base_salary"
         old = float(e.get(field) or 0); new_val = round(float(new_val), 2)
         if new_val < 0:
-            raise ValueError("الراتب الجديد لازم يكون صفر أو أكثر")
+            raise ValueError("يجب أن يكون الراتب الجديد صفراً أو أكثر")
         cid = self.db.insert("salary_changes", {"emp_id": emp_id, "day": str(day)[:10], "old_val": self.f.enc("sal_old", old), "new_val": self.f.enc("sal_new", new_val),
                                                 "kind": kind, "reason": str(reason)[:200], "applied": 0, "created": datetime.now().strftime("%Y-%m-%d %H:%M"), "by_user": by})
         if str(day)[:10] <= date.today().isoformat():

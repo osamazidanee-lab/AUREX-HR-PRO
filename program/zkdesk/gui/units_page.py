@@ -87,7 +87,7 @@ class UnitUserDialog(QDialog):
         for lbl, w in (("اسم المستخدم (إنجليزي)", self.u), ("الاسم الكامل", self.fn), ("كلمة المرور", self.p1), ("تأكيد كلمة المرور", self.p2), ("الصلاحيات", self.role)):
             f.addRow(T(lbl), w)
         v.addLayout(f)
-        h = QLabel(T("تقدر تعدّل صلاحياته بالتفصيل لاحقاً من «المستخدمون والصلاحيات».")); h.setObjectName("hint"); h.setWordWrap(True); v.addWidget(h)
+        h = QLabel(T("يمكنك تعديل صلاحياته بالتفصيل لاحقاً من «المستخدمون والصلاحيات».")); h.setObjectName("hint"); h.setWordWrap(True); v.addWidget(h)
         self.err = QLabel(""); self.err.setStyleSheet("color:#B91C1C;font-weight:700"); self.err.setWordWrap(True); v.addWidget(self.err)
         r = QHBoxLayout(); ok = QPushButton(T("إنشاء المستخدم")); ok.setObjectName("primary"); no = QPushButton(T("إلغاء"))
         ok.clicked.connect(self.save); no.clicked.connect(self.reject); r.addStretch(); r.addWidget(no); r.addWidget(ok); v.addLayout(r)

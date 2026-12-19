@@ -135,7 +135,7 @@ def test_settings_search_and_card_state():
         b.q.setText(""); assert not d.nav.item(b.keys.index("prefs")).isHidden()
         card = next(c for c in b.alerts.findChildren(setcenter.SetCard) if c.sw is b.alerts.n_quiet)
         b.alerts.n_quiet.setChecked(True); assert card.state.text() == "مفعّل"
-        b.alerts.n_quiet.setChecked(False); assert card.state.text() == "مطفي"
+        b.alerts.n_quiet.setChecked(False); assert card.state.text() == "معطّل"
         b._undo(); d.close()
         hub = syscenter.SettingsHubPage(r, None, w); assert hub.body.nav.count() == len(setcenter.SECTIONS) and hub._head.isHidden()
     finally:

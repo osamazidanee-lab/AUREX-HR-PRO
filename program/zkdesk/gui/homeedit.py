@@ -445,7 +445,7 @@ class HomeEditor(QObject):
         spec = next((c for c in self.p["custom"] if c["id"] == key), None)
         if spec is not None and rb in ("strip", "side", "bottom"):
             spec["row"] = rb; self._insert_before(rb, key, tgt); return self.live()
-        pages.say(self.win, T("البطاقات الأساسية تتبدّل مع بطاقات نفس صفّها فقط."), True, "تعديل الشاشة")
+        pages.say(self.win, T("تتبادل البطاقات الأساسية المواقع مع بطاقات صفها فقط."), True, "تعديل الشاشة")
 
     def _insert_before(self, row, key, tgt):
         o = [k for k in uiprefs.row_order(self.p, row) if k != key]

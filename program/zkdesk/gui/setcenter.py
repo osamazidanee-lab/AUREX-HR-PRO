@@ -99,7 +99,7 @@ class SetCard(QFrame):
                            "QLabel#setsub{font-size:12px;font-weight:700;color:%s;background:transparent}"
                            "QLabel#setic{font-size:22px;border-radius:13px;background:%s}" % (bg, bd, fg, sub, "rgba(255,255,255,14)" if dk else "#F1F5F9"))
         if self.sw is not None:
-            self.state.setText(T("مفعّل") if on else T("مطفي"))
+            self.state.setText(T("مفعّل") if on else T("معطّل"))
             self.state.setStyleSheet("border-radius:10px;padding:3px 10px;font-weight:900;font-size:12px;%s" %
                                      ("background:#DCFCE7;color:#15803D" if on else "background:#F1F5F9;color:#64748B"))
 
@@ -167,10 +167,10 @@ def make_prefs(win, repo, changed):
     p.idle.valueChanged.connect(lambda val: p.idle_sw.setChecked(val > 0) if p.idle_sw.isChecked() != (val > 0) else None)
     p.cards = [
         ("الأمان والإغلاق", [SetCard("🔒", "قفل تلقائي", "يُقفل البرنامج عند عدم النشاط", p.idle_sw, p.idle),
-                             SetCard("❓", "اسأل قبل الإغلاق", "رسالة تأكيد لما تسكّر البرنامج", p.confirm),
+                             SetCard("❓", "اسأل قبل الإغلاق", "رسالة تأكيد عند إغلاق البرنامج", p.confirm),
                              SetCard("💾", "نسخة احتياطية عند الإغلاق", "تُحفظ نسخة تلقائياً عند كل إغلاق", p.bk),
-                             SetCard("🖥", "يشتغل مع ويندوز وبالخلفية", "مهم للسيرفر: يستمر عمل السحب والجوال وتيليجرام", p.bgm)]),
-        ("الواجهة", [SetCard("✨", "حركات الواجهة", "أطفيها إذا الجهاز بطيء (وضع الأداء)", p.anim),
+                             SetCard("🖥", "يعمل مع ويندوز وفي الخلفية", "مهم للسيرفر: يستمر عمل السحب والجوال وتيليجرام", p.bgm)]),
+        ("الواجهة", [SetCard("✨", "حركات الواجهة", "أوقفها إذا كان الجهاز بطيئاً (وضع الأداء)", p.anim),
                      SetCard("🕐", "ساعة 12 ساعة", "ص / م بدل 24 ساعة", p.h12),
                      SetCard("🏠", "الصفحة الأولى", "تُفتح عند الدخول إلى البرنامج", None, p.start),
                      SetCard("🔤", "حجم الخط والواجهة", "يُطبَّق بعد إعادة التشغيل", None, p.scale)]),
@@ -253,7 +253,7 @@ def make_alerts(repo, changed, start_sw):
         te.timeChanged.connect(changed); return te
     w.n_at = tedit(g(repo, "notif_tmr_at")); w.n_q1 = tedit(g(repo, "notif_quiet_from")); w.n_q2 = tedit(g(repo, "notif_quiet_to"))
     w.n_rep = QComboBox()
-    for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نص ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
+    for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نصف ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
         w.n_rep.addItem(T(lab), m)
     w.n_rep.setCurrentIndex(max(0, w.n_rep.findData(int(g(repo, "notif_repeat") or 0))))
     test = QPushButton(T("جرّب")); test.setCursor(Qt.PointingHandCursor); test.clicked.connect(lambda: notify.play_sound(repo))
@@ -273,12 +273,12 @@ def make_alerts(repo, changed, start_sw):
             sp.setSingleStep(50000)
         sp.valueChanged.connect(changed); w.w[k] = sp; spins.append(SetCard(emoji, title, sub, None, sp))
     w.dev = Switch(bool(th["alert_devices"])); w.tg = Switch((repo.setting("alert_telegram", "1") or "1") == "1"); w.start = start_sw
-    _sec(w, v, "الإشعارات على الشاشة", [SetCard("🔊", "صوت الإشعار", "صوت مع كل إشعار جديد (إلا بساعات الهدوء)", w.n_sound, test),
+    _sec(w, v, "الإشعارات على الشاشة", [SetCard("🔊", "صوت الإشعار", "صوت مع كل إشعار جديد (إلا في ساعات الهدوء)", w.n_sound, test),
                        SetCard("🔔", "يضيء الجرس", "يبقى الجرس في الأعلى مضيئاً حتى تضغط «تمت المشاهدة»", w.n_glow),
                        SetCard("🌙", "من ليس لديه دوام غداً", "تذكير يومي بالإجازات والراحات", w.n_tmr, w.n_at),
-                       SetCard("🔁", "تذكير متكرر حتى المشاهدة", "تكرار الإشعار لحد ما تشوفه", None, w.n_rep),
+                       SetCard("🔁", "تذكير متكرر حتى المشاهدة", "تكرار الإشعار حتى تتم مشاهدته", None, w.n_rep),
                        SetCard("🤫", "ساعات الهدوء", "يصل الإشعار دون صوت", w.n_quiet, qbox)])
-    _sec(w, v, "التنبيهات التلقائية (فحص النظام كل نص ساعة)", spins + [SetCard("✋", "توقف جهاز بصمة", "نبّهني إذا جهاز ما ردّ", w.dev),
+    _sec(w, v, "التنبيهات التلقائية (فحص النظام كل نصف ساعة)", spins + [SetCard("✋", "توقف جهاز بصمة", "نبّهني إذا لم يستجب جهاز", w.dev),
                                                                      SetCard("✈️", "إرسال لتيليجرام المدير", "من «الأجهزة ‹ إعدادات الأجهزة»", w.tg)])
     v.addStretch()
     for x in (w.n_sound, w.n_glow, w.n_tmr, w.n_quiet, w.dev, w.tg):
@@ -1086,12 +1086,12 @@ class SettingsBody(QWidget):
         """«استعادة الافتراضي»: يرجّع تخطيط واجهتك (ترتيب ومقاسات وبطاقات الرئيسية) للافتراضي — لا يمس بيانات ولا إعدادات النظام."""
         from .. import uiprefs
         from .pages import ask, say
-        if not ask(self, T("ترجّع تخطيط واجهتك (ترتيب ومقاسات وبطاقات الشاشة الرئيسية) للافتراضي؟ لا يتغيّر أي شيء آخر.")):
+        if not ask(self, T("إعادة تخطيط واجهتك (ترتيب ومقاسات وبطاقات الشاشة الرئيسية) إلى الافتراضي؟ لا يتغيّر أي شيء آخر.")):
             return
         uiprefs.reset(self.repo, getattr(self.win, "user", None))
         if self.win is not None and hasattr(self.win, "apply_ui_prefs"):
             self.win.apply_ui_prefs()
-        say(self, T("رجع تخطيط الواجهة للافتراضي."), False, "الإعدادات")
+        say(self, T("أُعيد تخطيط الواجهة إلى الافتراضي."), False, "الإعدادات")
 
     def _recs(self):
         """توصيات حقيقية من حالة النظام الآن (نسخ احتياطي، أجهزة، قفل)."""
@@ -1101,7 +1101,7 @@ class SettingsBody(QWidget):
             from .. import health
             age = health.last_backup_age_days()
             if age is None:
-                out.append(("!", T("لا توجد نسخة احتياطية بعد"), T("اعمل أول نسخة الآن حتى تكون بياناتك بأمان"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
+                out.append(("!", T("لا توجد نسخة احتياطية بعد"), T("أنشئ أول نسخة الآن لتكون بياناتك في أمان"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
             elif age >= 3:
                 out.append(("!", T("آخر نسخة احتياطية قبل %d يوم") % int(age), T("يُفضّل نسخة يومية"), "#F59E0B", "نسخ الآن", lambda: self._go("backup")))
             else:
@@ -1110,7 +1110,7 @@ class SettingsBody(QWidget):
             pass
         try:
             if int(self.repo.num_setting("idle_min", 15)) == 0:
-                out.append(("!", T("القفل التلقائي مطفي"), T("فعّله حتى لا يبقى البرنامج مفتوحاً في غيابك"), "#3B82F6", "تفعيل", lambda: self.nav.setCurrentRow(self.keys.index("prefs"))))
+                out.append(("!", T("القفل التلقائي معطّل"), T("فعّله حتى لا يبقى البرنامج مفتوحاً في غيابك"), "#3B82F6", "تفعيل", lambda: self.nav.setCurrentRow(self.keys.index("prefs"))))
             n = len(self.repo.devices())
             out.append(("✓", T("أجهزة البصمة: %d") % n, T("السحب التلقائي من «الأجهزة» ‹ «إعدادات الأجهزة»"), "#10B981", "", None) if n else
                        ("!", T("لا توجد أجهزة بصمة بعد"), T("أضف جهازاً من «أجهزة البصمة»"), "#3B82F6", "إضافة", lambda: self._go("devices")))

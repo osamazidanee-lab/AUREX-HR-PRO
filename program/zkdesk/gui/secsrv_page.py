@@ -20,7 +20,7 @@ class SecSrvPage(Page):
         self._st, self._st_cb, self._busy = None, None, False
         # ① وضع الخدمة
         c1, v1 = _card("① التشغيل التلقائي بدون تسجيل دخول ويندوز",
-                       "بعد إطفاء السيرفر أو انقطاع الكهرباء: أول ما يقلع الجهاز يشتغل البرنامج مخفياً ويقوم بكل الأعمال الآلية (سحب البصمات، "
+                       "بعد إطفاء السيرفر أو انقطاع الكهرباء: فور إقلاع الجهاز يعمل البرنامج مخفياً ويقوم بكل الأعمال الآلية (سحب البصمات، "
                        "تيليجرام، خادم الجوال، النسخ الاحتياطي، الصيانة): بدون ما يدخل أحد على ويندوز، والشاشة تبقى مقفولة.")
         r = QHBoxLayout()
         self.svc_chip = _chip("…", "#334155", "#F1F5F9"); r.addWidget(self.svc_chip)
@@ -29,7 +29,7 @@ class SecSrvPage(Page):
         self.b_off = icon_btn("إيقاف", self.svc_off, "shield", "", "", perm="dbsettings")
         r.addWidget(self.b_on); r.addWidget(self.b_off); v1.addLayout(r)
         n = QLabel(T("عند التفعيل تظهر نافذة ويندوز تطلب كلمة سر حساب ويندوز هذا مرة واحدة، يحفظها ويندوز نفسه ولا يراها البرنامج. "
-                     "وفعّل من BIOS «Restore on AC Power Loss = Power On» حتى يشتغل الجهاز وحده بعد رجوع الكهرباء."))
+                     "وفعّل من BIOS «Restore on AC Power Loss = Power On» حتى يعمل الجهاز تلقائياً بعد عودة الكهرباء."))
         n.setWordWrap(True); n.setStyleSheet("color:#475569;font-size:11.5px"); v1.addWidget(n)
         self.v.addWidget(c1)
         # ② الصيانة التلقائية
@@ -127,7 +127,7 @@ class SecSrvPage(Page):
         if not netsys.is_windows():
             return say(self, "متاح على ويندوز فقط.", True, "وضع الخدمة")
         if vault.supported() and not vault.recall("dbpass"):
-            return say(self, "فعّل أولاً «تذكّر كلمة المرور» لقاعدة البيانات (عند فتح البرنامج)، حتى تقدر الخدمة تفتح القاعدة بعد الإقلاع.", True, "وضع الخدمة")
+            return say(self, "فعّل أولاً «تذكّر كلمة المرور» لقاعدة البيانات (عند فتح البرنامج)، حتى تتمكن الخدمة من فتح القاعدة بعد الإقلاع.", True, "وضع الخدمة")
         if not ask(self, "سيظهر طلب موافقة ويندوز ثم نافذة كلمة سر حساب ويندوز (مرة واحدة). بعدها سيُعاد تشغيل البرنامج. متابعة؟"):
             return
 
@@ -137,7 +137,7 @@ class SecSrvPage(Page):
             self.repo.set_setting("svc_mode", "1"); self.log("تفعيل تشغيل البرنامج بدون تسجيل دخول ويندوز")
             from . import bgmode
             bgmode.set_autostart(False)
-            say(self, "تم ✓ البرنامج يعمل الآن كخدمة، وسيشتغل وحده بعد كل إقلاع. سيُعاد فتح هذه النافذة كواجهة.", False, "وضع الخدمة")
+            say(self, "تم ✓ البرنامج يعمل الآن كخدمة، وسيعمل تلقائياً بعد كل إقلاع. سيُعاد فتح هذه النافذة كواجهة.", False, "وضع الخدمة")
             if self.win and hasattr(self.win, "restart_app"):
                 self.win.restart_app()
         self._elevated(svcmode.install_script("__STATUS__"), "وضع الخدمة", done)

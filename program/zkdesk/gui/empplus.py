@@ -271,7 +271,7 @@ def tab_work(dlg, e, pg):
     days = QWidget(); dh = QHBoxLayout(days); dh.setContentsMargins(0, 0, 0, 0); dh.setSpacing(6)
     for d in DAY_ORDER:
         c = dlg.rest[d]; c.setStyleSheet(BULB_QSS); dh.addWidget(c, 1); c.toggled.connect(lambda *_: _work_refresh(dlg))
-    sv.addRow(_T("أيام الدوام (المضوّي = دوام · المطفي = راحة)"), days)
+    sv.addRow(_T("أيام الدوام (المضيء = دوام · الباهت = راحة)"), days)
     dlg._shift_box = wide(shw); s1.form.addRow(dlg._shift_box)
     # rest buttons قديماً «مضغوط = راحة» → هون «مضوّي = دوام»: نعكس الحالة بالعرض ونرجعها عند الحفظ
     for d in range(7):
