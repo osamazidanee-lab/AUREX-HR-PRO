@@ -850,7 +850,9 @@ class MainWindow(QMainWindow):
         from . import loginfx
         gbox = QVBoxLayout(); gbox.setSpacing(0); gbox.setContentsMargins(6, 0, 6, 0)
         first = (user.get("full_name") or user["username"]).split()[0]
-        self.greet = QLabel(("%s, %s" if i18n.get_lang() == "en" else "%s، %s") % (T(loginfx.greeting()).rstrip(" ☀🌙✦"), first)); self.greet.setObjectName("greet")
+        self._greet_full = ("%s, %s" if i18n.get_lang() == "en" else "%s، %s") % (T(loginfx.greeting()).rstrip(" ☀🌙✦"), first)
+        self._greet_short = first
+        self.greet = QLabel(self._greet_full); self.greet.setObjectName("greet")
         gbox.addWidget(self.greet); gbox.addWidget(self.crumb); self.crumb.setObjectName("greetsub")
         for lb in (self.greet, self.crumb):                       # 100.29.0: النوافذ الضيقة لا تُجبر النافذة على الاتساع
             lb.setMinimumWidth(60); lb.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
@@ -2071,6 +2073,23 @@ class MainWindow(QMainWindow):
         self._board_views, self._home_editor = {}, None
         return page
 
+    def _fit_greet(self):
+        """5.0.2: إذا لم تتسع التحية كاملة (خطوط ويندوز أعرض) يظهر الاسم وحده والتحية كاملة بالتلميح."""
+        g = getattr(self, "greet", None)
+        if g is None:
+            return
+        try:
+            g.setText(self._greet_full)
+            lay = g.parentWidget().layout() if g.parentWidget() else None
+            if lay is not None:
+                lay.activate()
+            if g.fontMetrics().horizontalAdvance(self._greet_full) > g.contentsRect().width():
+                g.setText(self._greet_short); g.setToolTip(self._greet_full)
+            else:
+                g.setToolTip("")
+        except RuntimeError:
+            pass
+
     def resizeEvent(self, e):
         super().resizeEvent(e)
         if getattr(self, "_lock", None) is not None and self._lock.isVisible():
@@ -2085,6 +2104,8 @@ class MainWindow(QMainWindow):
             if cc is not None:
                 cc.place()
         self._fit_home()
+        if getattr(self, "greet", None) is not None:
+            QTimer.singleShot(0, self._fit_greet)
         if getattr(self, "_home_editor", None) is not None:
             self._home_editor.place()
 
