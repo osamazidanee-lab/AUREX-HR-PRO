@@ -273,7 +273,7 @@ def make_alerts(repo, changed, start_sw):
             sp.setSingleStep(50000)
         sp.valueChanged.connect(changed); w.w[k] = sp; spins.append(SetCard(emoji, title, sub, None, sp))
     w.dev = Switch(bool(th["alert_devices"])); w.tg = Switch((repo.setting("alert_telegram", "1") or "1") == "1"); w.start = start_sw
-    _sec(w, v, "الإشعارات على الشاشة", [SetCard("🔊", "صوت الإشعار", "صوت مع كل إشعار جديد (إلا بساعات الهدوء)", w.n_sound, test),
+    _sec(w, v, "الإشعارات على الشاشة", [SetCard("🔊", "صوت الإشعار", "صوت مع كل إشعار جديد (إلا في ساعات الهدوء)", w.n_sound, test),
                        SetCard("🔔", "يضيء الجرس", "يبقى الجرس في الأعلى مضيئاً حتى تضغط «تمت المشاهدة»", w.n_glow),
                        SetCard("🌙", "من ليس لديه دوام غداً", "تذكير يومي بالإجازات والراحات", w.n_tmr, w.n_at),
                        SetCard("🔁", "تذكير متكرر حتى المشاهدة", "تكرار الإشعار حتى تتم مشاهدته", None, w.n_rep),

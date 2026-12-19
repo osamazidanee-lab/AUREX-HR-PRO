@@ -2721,7 +2721,7 @@ class DevicesPage(Page):
         if not d:
             return
         from PySide6.QtWidgets import QInputDialog
-        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام، لحد 8 خانات) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
+        pw, ok = QInputDialog.getText(self, T("كلمة مرور الجهاز"), T("كلمة مرور (أرقام، حتى 8 خانات) للموظف «%s» على الجهاز:") % e["name"], QLineEdit.Password)
         if not ok or not pw.strip():
             return
         pw = pw.strip()
