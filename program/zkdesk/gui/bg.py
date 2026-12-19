@@ -200,7 +200,7 @@ class DockItem(QAbstractButton):
             tx = QRectF(R.left() + 10, R.top(), R.width() - 20, R.height())
         # 5.0.2: خطوط ويندوز أعرض؛ إذا لم يتسع الاسم حتى بلا أيقونة يصغر الخط قليلاً بدل أن ينقصّ
         self._fit_px = 11
-        for px in (11, 10, 9):
+        for px in (11, 10, 9, 8, 7, 6):
             self._fit_px = px
             f, fs = self._light_fonts()
             need = QFontMetricsF(f).horizontalAdvance(self.title)
@@ -228,7 +228,7 @@ class DockItem(QAbstractButton):
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         f = QFont(self.font()); f.setBold(True)
         if self.action:
-            for px in (14, 13, 12, 11, 10, 9):
+            for px in (14, 13, 12, 11, 10, 9, 8, 7, 6):
                 f.setPixelSize(px)
                 if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width():
                     break
@@ -249,7 +249,7 @@ class DockItem(QAbstractButton):
             if not on and self.key in ("late", "absent") and self.value not in ("0", "—"):
                 vc = QColor("#EA580C" if self.key == "late" else "#DC2626")
             p.setPen(vc); p.drawText(QRectF(tx.x(), tx.y() + 3, tx.width(), 26), al, self.value)
-            for px in (12, 11.5, 11, 10.5, 10, 9.5, 9):
+            for px in (12, 11.5, 11, 10.5, 10, 9.5, 9, 8, 7, 6):
                 f.setPixelSize(int(px)) if px == int(px) else f.setPointSizeF(px * 0.75)
                 if QFontMetricsF(f).horizontalAdvance(self.title) <= tx.width():
                     break
