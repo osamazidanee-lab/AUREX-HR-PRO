@@ -11,7 +11,7 @@ from datetime import datetime
 
 KEY = "mgr_events"
 MAX = 200
-KINDS = ("server", "security", "devices", "backup")
+KINDS = ("server", "security", "devices", "backup", "approvals")
 PERM_OF = {"server": "server", "security": "security", "devices": "devices", "backup": "server"}
 _lock = threading.Lock()
 _pending = []                      # أحداث لم تُحفظ (القاعدة كانت متوقفة) — تُحفظ مع أول حدث ينجح

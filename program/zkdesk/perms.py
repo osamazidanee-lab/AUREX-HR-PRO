@@ -85,6 +85,7 @@ def encode(checked):
         elif IMPLIED[k] in checked:
             ext.append("-" + k)
     ext += sorted(k for k in checked if str(k).startswith("-act."))        # 100.32.0: منع عملية داخل قسم
+    ext += sorted(k for k in checked if str(k).startswith(APR_PREFIX) and k[len(APR_PREFIX):] in APPROVAL_LABEL)   # 101.1.0: بموافقة المدير
     return legacy, ",".join(ext)
 
 
@@ -360,3 +361,35 @@ def change_summary(before, after):
         if str(x or "") != str(y or ""):
             out.append("%s %s→%s" % (t, x or "-", y or "-"))
     return "، ".join(out)
+
+
+# ---- 101.1.0: «بموافقة المدير» — عملية مسموحة للمستخدم بس ما بتنحفظ إلا بعد موافقة المدير (انظر approvals).
+# بتنخزّن «apr.<العملية>» بعمود perms_x. المدير (perms='*') ما بيحتاج موافقة أبداً. العملية لازم تكون مسموحة أصلاً
+# (الصلاحية نفسها)، و«apr» بيحوّلها من «مباشر» لـ«بموافقة المدير»؛ «ممنوع» = بدون الصلاحية.
+APR_PREFIX = "apr."
+APPROVAL_OPS = (
+    ("punch.add", "إضافة بصمة يدوية", "punch.manual"),
+    ("punch.edit", "تعديل وقت بصمة", "punch.edit"),
+    ("punch.delete", "حذف بصمة", "punch.edit"),
+    ("emp.edit", "تعديل بيانات موظف", "employees.edit"),
+    ("emp.active", "إيقاف موظف أو إعادة تفعيله", "employees.edit"),
+)
+APPROVAL_LABEL = {k: t for k, t, _ in APPROVAL_OPS}
+APPROVAL_BASE = {k: b for k, _, b in APPROVAL_OPS}
+
+
+def apr_key(op):
+    return APR_PREFIX + op
+
+
+def needs_approval(granted, op):
+    """True = العملية بتنحفظ كطلب لحد ما يوافق المدير."""
+    g = set(granted or ())
+    return "*" not in g and op in APPROVAL_LABEL and apr_key(op) in g
+
+
+def op_mode(granted, op):
+    """«direct» أو «approval» أو «denied» لعملية من APPROVAL_OPS."""
+    if not can(granted, APPROVAL_BASE.get(op, op)):
+        return "denied"
+    return "approval" if needs_approval(granted, op) else "direct"
