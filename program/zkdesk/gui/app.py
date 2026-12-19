@@ -2078,6 +2078,9 @@ class MainWindow(QMainWindow):
         ck = getattr(self, "clock", None)                         # 100.29.0: بالنوافذ الضيقة يختفي التاريخ من كبسولة الساعة
         if ck is not None and hasattr(ck, "compact"):
             ck.compact(self.width() < 1480)
+        av = getattr(self, "avatar_btn", None)                    # 101.x: بالنوافذ الضيقة البطاقة صورة فقط كي تظهر التحية كاملة
+        if av is not None and hasattr(av, "compact"):
+            av.compact(self.width() < 1300)
             cc = getattr(self, "_clock_center", None)
             if cc is not None:
                 cc.place()

@@ -477,14 +477,24 @@ class UserCard(QToolButton):
         f1, f2 = _font(14), _font(11)
         from PySide6.QtGui import QFontMetrics
         w = max(QFontMetrics(f1).horizontalAdvance(name), QFontMetrics(f2).horizontalAdvance(role) + 26)
-        self.setFixedSize(min(260, int(w) + 98), 58)
+        self.full_w = min(260, int(w) + 98); self.compact_on = False
+        self.setFixedSize(self.full_w, 58)
+
+    def compact(self, on):
+        """بالنوافذ الضيقة (أقل من 1300): الصورة فقط، والاسم بالتلميح وبالتحية وبالشريط السفلي، كي لا تنقصّ التحية."""
+        on = bool(on)
+        if on != self.compact_on:
+            self.compact_on = on; self.setFixedSize(62 if on else self.full_w, 58); self.update()
 
     def paintEvent(self, _):
         p = QPainter(self); p.setRenderHint(QPainter.Antialiasing); r = QRectF(self.rect()).adjusted(1, 1, -1, -1)
         rtl = self.layoutDirection() == Qt.RightToLeft; dark = self.dark()
         bd = QLinearGradient(r.topLeft(), r.bottomRight()); bd.setColorAt(0, QColor("#F6DC8F")); bd.setColorAt(1, QColor(GOLD_D))
         p.setBrush(QColor("#16213F" if dark else "#FFFFFF")); p.setPen(QPen(bd, 2.2 if self.underMouse() else 1.5)); p.drawRoundedRect(r, 20, 20)
-        av = 44; ax = r.right() - 8 - av if rtl else r.left() + 8; ay = r.center().y() - av / 2; ar = QRectF(ax, ay, av, av)
+        av = 44; ax = r.right() - 8 - av if rtl else r.left() + 8; ay = r.center().y() - av / 2
+        if getattr(self, "compact_on", False):
+            ax = r.center().x() - av / 2
+        ar = QRectF(ax, ay, av, av)
         cg = QConicalGradient(ar.center(), 0); cg.setColorAt(0, QColor("#F6DC8F")); cg.setColorAt(.5, QColor(GOLD_D)); cg.setColorAt(1, QColor("#F6DC8F"))
         p.setPen(Qt.NoPen); p.setBrush(cg); p.drawEllipse(ar)
         ig = QLinearGradient(ar.topLeft(), ar.bottomRight()); ig.setColorAt(0, QColor(NAVY)); ig.setColorAt(1, QColor(NAVY2))
@@ -492,6 +502,8 @@ class UserCard(QToolButton):
         p.setPen(QColor(GOLD_L)); p.setFont(_font(15)); p.drawText(ar, Qt.AlignCenter, self.text())
         dot = QPointF(ar.left() + 6, ar.bottom() - 6) if rtl else QPointF(ar.right() - 6, ar.bottom() - 6)
         p.setPen(QPen(QColor("#16213F" if dark else "#FFFFFF"), 2.5)); p.setBrush(QColor("#22C55E")); p.drawEllipse(dot, 6, 6)
+        if getattr(self, "compact_on", False):
+            p.end(); return
         tx0 = r.left() + 26 if rtl else ax + av + 10; tw = (ax - 10) - tx0 if rtl else r.right() - 26 - tx0
         al = (Qt.AlignRight if rtl else Qt.AlignLeft) | Qt.AlignVCenter
         p.setPen(QColor("#FFFFFF" if dark else NAVY)); p.setFont(_font(14)); p.drawText(QRectF(tx0, r.top() + 7, tw, 22), al, self.name)
