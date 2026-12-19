@@ -3405,8 +3405,7 @@ def main():
         holidays_ps.auto_start(repo, win)
     except Exception:
         pass
-    if win.can("backup"):                             # نفس صلاحية صفحة «التحديث»
-        updateprompt.check_on_start(win, repo, VERSION)
+    updateprompt.check_on_start(win, repo, VERSION)   # 101.1.0: لكل المستخدمين، ومرة كل 6 ساعات (البرنامج المفتوح لأيام)
     try:                                              # 101.0.0: جولة تعريفية مرة وحدة لكل مستخدم
         from . import tour
         QTimer.singleShot(1800, lambda: tour.maybe_show(win, repo, user.get("username", "")))
