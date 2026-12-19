@@ -100,7 +100,8 @@ def test_router_open_removes_old_upnp_port_after_change():
 
 def _diag(r, **ops):
     base = {"connect": lambda h, p: None, "public_ip": lambda: "85.112.40.17", "resolve": lambda d: "85.112.40.17",
-            "reach": lambda a: (True, 20), "router_ip": lambda u, st: "85.112.40.17"}
+            "reach": lambda a: (True, 20), "router_ip": lambda u, st: "85.112.40.17",
+            "runner": Runner(shown={"AUREX iPhone"})}            # جدار ويندوز وهمي: لا يقرأ جدار جهاز الاختبار الحقيقي
     base.update(ops)
     return iphone.diagnose(r, False, base)
 
@@ -123,6 +124,8 @@ def test_diagnose_reports_server_not_listening_and_unforwarded_port():
         raise OSError("refused")
     rows = _diag(r, connect=refuse)
     assert any(x[0] == "bad" and "8790" in x[1] for x in rows)
+    rows = _diag(r, runner=Runner())                                  # قاعدة ويندوز غير موجودة
+    assert any(x[0] == "bad" and "جدار حماية ويندوز" in x[1] for x in rows)
     assert any(x[0] == "warn" and "7418" in x[1] for x in rows)
 
 
