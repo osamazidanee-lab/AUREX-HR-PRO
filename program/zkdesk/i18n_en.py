@@ -5933,7 +5933,7 @@ for _a, _e in (
     ("من السلف المسجّلة", "From recorded loans"), ("نتائج البحث", "Search results"), ("نتيجة حساب الراتب", "Payroll calculation result"),
     ("هذه العملية تُنفّذ مباشرة أو تُمنع فقط", "This action is either direct or denied"), ("يحدد المعتمدين مدير النظام فقط.", "Only the system administrator sets approvers."),
     ("يحذفه من البرنامج ومن الأجهزة", "Deletes from the program and the devices"), ("يضيف الموظف ويرسله لأجهزة البصمة", "Adds the employee and sends to the devices"),
-    ("يطّلع على %d صفحة من %d.", "Sees %d of %d pages."), ("ينسخ الصفحات والأزرار والحقول من مستخدم آخر، دون الحساب والقيود", "Copies pages, buttons and fields from another user, without the account and limits"),
+    ("يطّلع على %d من %d صفحة.", "Sees %d of %d pages."), ("ينسخ الصفحات والأزرار والحقول من مستخدم آخر، دون الحساب والقيود", "Copies pages, buttons and fields from another user, without the account and limits"),
     ("يوقف بصمته على الأجهزة", "Stops the employee's punches on the devices"), ("يُحفظ فوراً", "Saved at once"), ("يُرسل كطلب", "Sent as a request"),
     ("الأقسام والفروع", "Departments and branches"), ("يرى موظفي هذه الأقسام فقط", "Sees employees of these departments only"), ("الأوقات والمبالغ", "Times and amounts"),
     ("من يعتمد طلباته", "Who approves the user's requests"),

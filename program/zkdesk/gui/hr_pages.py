@@ -893,7 +893,7 @@ class UserDialog(QDialog):
                 deny += [T(FP.LABEL[k]) for k, v in fg.levels().items() if v == FP.HIDDEN and T(FP.LABEL[k]) not in deny]
             apr = [T(perms.APPROVAL_LABEL[k[4:]]) for k in sorted(g) if k.startswith(perms.APR_PREFIX) and k[4:] in perms.APPROVAL_LABEL]
             apr += [T(FP.LABEL[k[len(perms.FIELD_APR):]]) for k in sorted(g) if k.startswith(perms.FIELD_APR)]
-            txt = "<b>%s</b> %s" % (T("يطّلع على %d صفحة من %d.") % (len(vis), tot), (T("يستطيع:") + " " + T("، ").join(can_) + ".") if can_ else "")
+            txt = "<b>%s</b> %s" % (T("يطّلع على %d من %d صفحة.") % (len(vis), tot), (T("يستطيع:") + " " + T("، ").join(can_) + ".") if can_ else "")
             if apr:
                 txt += "  <b style='color:#92560A'>%s</b> %s." % (T("بموافقة المدير:"), T("، ").join(apr))
             if deny:

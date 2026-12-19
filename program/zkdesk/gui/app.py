@@ -19,7 +19,7 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "101.0.2"
+VERSION = "101.1.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
 from ..verinfo import display as _vdisp  # noqa: E402  5.0: الإصدار التجاري
 VERSION_TAG = "v%s · %s" % (_vdisp(VERSION), BRAND)
@@ -864,6 +864,8 @@ class MainWindow(QMainWindow):
         gbox.addWidget(self.greet); gbox.addWidget(self.crumb); self.crumb.setObjectName("greetsub")
         for lb in (self.greet, self.crumb):                       # 100.29.0: النوافذ الضيقة لا تُجبر النافذة على الاتساع
             lb.setMinimumWidth(60); lb.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Preferred)
+            # 5.1: النص اللاتيني (AUREX HR PRO) يبقى تحت بداية التحية العربية بدل أن ينزاح إلى الطرف الآخر
+            lb.setAlignment(Qt.AlignAbsolute | (Qt.AlignLeft if i18n.get_lang() == "en" else Qt.AlignRight) | Qt.AlignVCenter)
         bl.addLayout(gbox); bl.addStretch()
         # 100.29.0 — التصميم المعتمد الثاني: الساعة بكبسولة بالوسط، وكل الأزرار أيقونات أكبر وأوضح داخل مجموعة واحدة،
         # والبحث أيقونة تُنزل شريط الكتابة مع النتائج، وبطاقة المستخدم بالزاوية. الأزرار تُبنى هنا وتُرتّب بعد الشريط.
