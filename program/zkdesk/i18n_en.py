@@ -5759,3 +5759,6 @@ for _a, _e in (
         ("تم الاتصال وتسجيل الدخول بنجاح.", "Connected and signed in successfully."), ("تم الاتصال بالجهاز.", "Connected to the device."),
 ):
     EXTRA.setdefault(_a, _e)
+EXTRA.setdefault('هذه جولة سريعة من خمس خطوات تعرّفك على مكان كل شيء في البرنامج. يمكنك تخطيها في أي وقت، وتجدها لاحقاً في «النظام ‹ المساعدة والدعم ‹ دليل الاستخدام» بزر «جولة تعريفية».', 'A quick five-step tour of where everything is. You can skip it any time and replay it later from System › Help and support › User guide with the Quick tour button.')
+EXTRA.setdefault('صفحة جديدة في «الأجهزة ‹ الأبواب والتحكم بالدخول»: حالة كل باب، وزر فتح الباب مباشرة، وسجل الدخول. ويمكن فتح الأبواب أيضاً من تطبيق المدير على الآيفون، وتصل إلى تطبيق الأندرويد مع تحديثه القادم.', 'A new page in Devices › Doors and access control: the status of every door, an Open door button and the entry log. Doors can also be opened from the iPhone manager app; the Android app gets it with its next update.')
+EXTRA.setdefault('إعادة عرض الجولة التعريفية', 'Show the quick tour again')

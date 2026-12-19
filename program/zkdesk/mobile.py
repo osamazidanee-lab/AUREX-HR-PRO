@@ -760,7 +760,7 @@ class State:
         r = dict(r) if r else None
         if not security.check_user_pw(r, pw):
             security.fail("mpair:" + u, "mpairip:" + ip)
-            self.fail(ip, "login", u); raise ApiError(403, "اسم المستخدم أو كلمة المرور غير صحيحة")
+            self.fail(ip, "login", u); raise ApiError(403, "اسم المستخدم أو كلمة السر غير صحيحة")       # النص يقرأه تطبيق الأندرويد المثبّت («كلمة السر»)
         security.ok_login("mpair:" + u, "mpairip:" + ip)
         _account_gate(r)
         return r

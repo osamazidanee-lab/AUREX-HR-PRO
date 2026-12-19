@@ -214,8 +214,15 @@ class GuidePage(Page):
         self.topics = guide.topics()                                     # 100.53.0: الدليل بلغة الواجهة
         for t, _ in self.topics:
             self.lst.addItem(t)
-        self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1); self.v.addLayout(h, 1)
+        self.lst.currentRowChanged.connect(self.show_topic); h.addWidget(self.lst); h.addWidget(self.tb, 1)
+        top = QHBoxLayout(); top.addStretch(1)                              # 101.0.0: إعادة الجولة التعريفية
+        top.addWidget(icon_btn("جولة تعريفية", self.replay_tour, "check", "#2563EB", "#1E3A8A", "إعادة عرض الجولة التعريفية"))
+        self.v.addLayout(top); self.v.addLayout(h, 1)
         self.lst.setCurrentRow(0)
+
+    def replay_tour(self):
+        from . import tour
+        tour.TourDialog(self.window(), None, "").exec()
 
     def show_topic(self, i):
         if 0 <= i < len(self.topics):

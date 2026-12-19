@@ -18,13 +18,13 @@ RULES = (
      "شغّل البرنامج بصلاحيات المسؤول، أو اختر مجلداً آخر لديك صلاحية الكتابة فيه."),
     (r"no space|disk full|errno 28|112\)|المساحة ممتلئة",
      "حرّر مساحة على القرص أو اختر قرصاً آخر، ثم أعد المحاولة."),
-    (r"database is locked|deadlock|1205|locked",
+    (r"database is locked|deadlock|\b1205\b|\blocked\b",
      "قاعدة البيانات مشغولة بعملية أخرى: انتظر قليلاً ثم أعد المحاولة."),
-    (r"name or service not known|getaddrinfo|nodename|11001|dns",
+    (r"name or service not known|getaddrinfo|nodename|\b11001\b|\bdns\b",
      "تأكد من الاتصال بالإنترنت ومن كتابة العنوان بشكل صحيح."),
     (r"ssl|certificate|شهادة",
      "تأكد من تاريخ ووقت الجهاز، ثم أعد المحاولة. إذا استمرت المشكلة جدّد الشهادة من صفحتها."),
-    (r"no such file|not found|errno 2\b|غير موجود",
+    (r"no such file|file not found|path not found|errno 2\b|winerror 3\b|(الملف|المسار|المجلد)( \S+)? غير موجود",
      "تأكد أن الملف أو المسار موجود ولم يُنقل أو يُحذف."),
 )
 

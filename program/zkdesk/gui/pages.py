@@ -105,6 +105,8 @@ def ask(parent, text):
     # بدل "نعم"/"لا" — فنبني الصندوق يدوياً بزرّين عربيين صريحين ليبقى شكل كل نوافذ التأكيد متّسقاً.
     # 100.56.0: زر بفعل واضح بدل «نعم/لا»: «حذف» و«تراجع» لما يبدأ السؤال بفعل معروف، وتنبيه أن الحذف نهائي.
     msg = T(text); verb = next((v for v in ASK_VERBS if text.startswith(v)), "")
+    if not verb:                                                   # نص مترجم مسبقاً (الوضع الإنجليزي): نتعرّف على الفعل من ترجمته
+        verb = next((v for v in ASK_VERBS if T(v) != v and text.lower().startswith(T(v).lower())), "")
     if verb == "حذف" and T("لا يمكن التراجع عن الحذف.") not in msg:
         msg += "\n\n" + T("لا يمكن التراجع عن الحذف.")
     box = QMessageBox(QMessageBox.Warning if verb == "حذف" else QMessageBox.Question, T("تأكيد"), msg, parent=parent)
