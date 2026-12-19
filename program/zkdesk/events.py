@@ -12,7 +12,8 @@ from datetime import datetime
 KEY = "mgr_events"
 MAX = 200
 KINDS = ("server", "security", "devices", "backup", "approvals")
-PERM_OF = {"server": "server", "security": "security", "devices": "devices", "backup": "server"}
+PERM_OF = {"server": "server", "security": "security", "devices": "devices", "backup": "server",
+           "approvals": "approvals"}   # 101.1.0: ما بتطلع بالصلاحيات: mobile.approval_events بيعطيها لمين بيقدر يقرّر بس
 _lock = threading.Lock()
 _pending = []                      # أحداث لم تُحفظ (القاعدة كانت متوقفة) — تُحفظ مع أول حدث ينجح
 
@@ -24,11 +25,13 @@ def _load(repo):
         return []
 
 
-def push(repo, kind, title, text="", now=None):
+def push(repo, kind, title, text="", now=None, ref=None):
     """يضيف حدثاً. لا يرمي أخطاء أبداً (التنبيه لا يجب أن يكسر العمل)."""
     if kind not in KINDS:
         kind = "server"
     ev = {"kind": kind, "title": str(title)[:120], "text": str(text)[:400], "ts": (now or datetime.now()).strftime("%Y-%m-%d %H:%M:%S")}
+    if ref is not None:
+        ev["ref"] = ref                                    # 101.1.0: رقم الشي المرتبط (طلب الموافقة)
     with _lock:
         _pending.append(ev)
         try:

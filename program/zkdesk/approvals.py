@@ -91,7 +91,7 @@ def submit(repo, user, op, emp_id=0, title="", old_txt="", new_txt="", reason=""
         pass
     try:
         from . import events
-        events.push(repo, "approvals", "طلب موافقة جديد", "%s: %s" % ((user or {}).get("full_name") or _uname(user), title or OPS[op]))
+        events.push(repo, "approvals", "طلب موافقة جديد", "%s: %s" % ((user or {}).get("full_name") or _uname(user), title or OPS[op]), ref=rid)
     except Exception:
         pass
     return rid

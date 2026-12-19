@@ -1382,6 +1382,113 @@ def inbox_decide(repo, kind, rid, approve, by, reply="", user=None):
 _now_cache = {}
 
 
+# ---------------------------------------------------------------- 101.1.0: طلبات «بموافقة المدير» من الجوال
+APR_NEED_ACCOUNT = "طلبات الموافقة تحتاج جوالاً مرتبطاً بحساب مستخدم في البرنامج"
+APR_SNOOZE = ("10m", "1h", "shift", "tomorrow")
+
+
+def _apr_wait(created, now):
+    try:
+        return max(0, int((now - datetime.strptime(str(created)[:19], "%Y-%m-%d %H:%M:%S")).total_seconds() // 60))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _apr_item(r, now, until=""):
+    return {"id": r["id"], "op": r.get("op"), "op_label": r.get("op_label"), "title": r.get("title") or r.get("op_label"),
+            "usr": r.get("usr"), "who": r.get("usr_name") or r.get("usr"), "emp_id": r.get("emp_id") or 0,
+            "old": r.get("old_txt") or "", "new": r.get("new_txt") or "", "reason": r.get("reason") or "",
+            "created": r.get("created") or "", "wait_min": _apr_wait(r.get("created"), now), "snoozed_until": until}
+
+
+def approvals_data(repo, user, now=None):
+    """الطلبات المعلّقة اللي بيقدر حساب الجوال يقرّر فيها (ضمن أقسام الجوال)، الأقدم أولاً. المؤجّلة بقائمة لحالها."""
+    from . import approvals
+    if not user:
+        raise ApiError(403, APR_NEED_ACCOUNT)
+    n = now or datetime.now()
+    sn = approvals._snooze_map(repo, user["username"])
+    t = n.strftime("%Y-%m-%d %H:%M:%S")
+    items, later = [], []
+    for r in approvals.pending(repo, user):
+        if int(r.get("emp_id") or 0) and not _in_scope(repo, r["emp_id"]):
+            continue
+        until = str(sn.get(str(r["id"])) or "")
+        (later if until > t else items).append(_apr_item(r, n, until if until > t else ""))
+    can = _perms.is_admin_user(user) or bool(items or later) or user["username"] in _apr_all_approvers(repo)
+    return {"items": items, "snoozed": later, "count": len(items), "can": can, "undo": False}
+
+
+def _apr_all_approvers(repo):
+    try:
+        d = json.loads(repo.setting("apr_approvers", "{}") or "{}")
+    except ValueError:
+        return set()
+    return {str(x) for v in (d.values() if isinstance(d, dict) else ()) if isinstance(v, list) for x in v}
+
+
+def _apr_until(when, now=None):
+    from . import approvals
+    n = now or datetime.now()
+    if when == "10m":
+        return n + timedelta(minutes=10)
+    if when == "1h":
+        return n + timedelta(hours=1)
+    if when == "shift":
+        return approvals.end_of_shift(n)
+    if when == "tomorrow":
+        return approvals.tomorrow_morning(n)
+    raise ApiError(400, "وقت التأجيل غير صالح")
+
+
+def approval_decide(repo, user, rid, data, dev_name=""):
+    """موافقة أو رفض (بسبب اختياري) أو تأجيل («لاحقاً») لطلب واحد. القرار دائماً من approvals.approve/reject."""
+    from . import approvals
+    if not user:
+        raise ApiError(403, APR_NEED_ACCOUNT)
+    act = str(data.get("action") or "")
+    if act not in ("approve", "reject", "snooze"):
+        raise ApiError(400, "إجراء غير معروف")
+    req = approvals.get(repo, rid)
+    if not req:
+        raise ApiError(404, "الطلب غير موجود")
+    if not approvals.can_decide(repo, user, req):
+        raise ApiError(403, "ليس لديك صلاحية البت في هذا الطلب")
+    if int(req.get("emp_id") or 0):
+        _scope_need(repo, req["emp_id"])
+    if req["status"] != "pending":
+        return {"ok": True, "already": True, "status": req["status"], "status_label": req.get("status_label")}
+    if act == "snooze":
+        until = approvals.snooze(repo, user["username"], rid, until=_apr_until(str(data.get("when") or "10m")))
+        repo.audit("mobile", "تأجيل طلب الموافقة #%d حتى %s من جوال %s" % (rid, until, dev_name))
+        return {"ok": True, "status": "pending", "snoozed_until": until}
+    try:
+        if act == "approve":
+            out = approvals.approve(repo, user, rid)
+        else:
+            out = approvals.reject(repo, user, rid, str(data.get("reason") or "")[:400])
+    except (ValueError, PermissionError) as ex:
+        raise ApiError(400, str(ex))
+    _live_cache.clear(); _now_cache.clear()
+    repo.audit("mobile", "%s طلب الموافقة #%d (%s) من جوال %s" % ("موافقة على" if act == "approve" else "رفض", rid, req.get("title") or "", dev_name))
+    return {"ok": True, "status": out["status"], "status_label": out.get("status_label"), "undo": False}
+
+
+def approval_events(repo, user, evs):
+    """أحداث «طلب موافقة جديد» اللي بتخص هالحساب بس: الطلب لسا معلّق وهو بيقدر يقرّر فيه."""
+    from . import approvals
+    if not user:
+        return []
+    out = []
+    for e in evs:
+        if e.get("kind") != "approvals":
+            continue
+        req = approvals.get(repo, e.get("ref") or 0) if e.get("ref") else None
+        if req and req["status"] == "pending" and approvals.can_decide(repo, user, req) and (not int(req.get("emp_id") or 0) or _in_scope(repo, req["emp_id"])):
+            out.append(dict(e, ref=req["id"]))
+    return out
+
+
 def now_data(repo, day=None, ttl=20):
     """100.30.1: «الآن» لتطبيق المدير تُخزَّن ثوانيَ قليلة (مثل لوحة الدوام live_data) — مع 5000 موظف كان كل مدير يعيد
     حساب يوم الشركة كلها مع كل تحديث."""
@@ -2561,7 +2668,17 @@ def _mgr_route(st, did, dev, method, path, q, data, J):
         return J(alerts_data(repo) if "live" in dev_perms(dev) else [])
     if method == "GET" and path == API + "/events":                       # 100.21.0: إشعارات النظام والحماية
         from . import events
-        return J({"events": events.since(repo, q.get("since") or 0, dev_perms(dev)), "last": events.last_id(repo)})
+        evs = events.since(repo, q.get("since") or 0, dev_perms(dev))     # 101.1.0: «approvals» لمين بيقدر يقرّر بس
+        evs = sorted(evs + approval_events(repo, acct, events.since(repo, q.get("since") or 0)), key=lambda e: e.get("id", 0))
+        return J({"events": evs, "last": events.last_id(repo)})
+    if method == "GET" and path == API + "/approvals":                     # 101.1.0: طلبات «بموافقة المدير»
+        return J(approvals_data(repo, acct))
+    if method == "POST" and path.startswith(API + "/approvals/"):
+        try:
+            rid = int(path.rsplit("/", 1)[1])
+        except ValueError:
+            raise ApiError(400, "رقم غير صالح")
+        return J(approval_decide(repo, acct, rid, data, dev.get("name", "")))
     if method == "GET" and path == API + "/analytics":                      # 100.22.0: التحليلات التنبؤية
         dev_need(dev, "reports")
         from . import analytics
