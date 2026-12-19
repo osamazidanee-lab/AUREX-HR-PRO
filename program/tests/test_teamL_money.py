@@ -129,3 +129,22 @@ def test_excel_import_salary_change_keeps_closed_month(tmp_path, monkeypatch):
     p.on_import_xlsx(); qa.processEvents()
     assert float(r._employee_any(eid)["base_salary"]) == 1800
     assert r.salary_at(r._employee_any(eid), date(2026, 11, 1), date(2026, 11, 30)) == 1000
+
+
+def test_settlement_refused_in_closed_month(monkeypatch):
+    """Approving a settlement whose last working day is in a closed month would drop the employee from that month's payroll."""
+    from PySide6.QtCore import QDate
+    from PySide6.QtWidgets import QApplication
+    from zkdesk.gui import extra_pages as xp
+    app = QApplication.instance() or QApplication([])
+    r = _repo()
+    eid = r.add_employee(code="9", name_ar="Z", salary_type="monthly", base_salary=3000, hire_date="2020-01-01")
+    r.payroll_set_state("2026-11", "closed", "admin")
+    pg = xp.EndOfServicePage(r, None); pg.refresh()
+    pg.end.setDate(QDate(2026, 11, 20))
+    said = []
+    monkeypatch.setattr(xp, "ask", lambda *a: True); monkeypatch.setattr(xp, "say", lambda *a, **k: said.append(a[1]))
+    pg.on_approve()
+    assert r.employee(eid)["active"] and not r.settlements()
+    assert said and "2026-11" in said[-1]
+    app.processEvents()

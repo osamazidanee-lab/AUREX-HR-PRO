@@ -2968,6 +2968,7 @@ _P354 = """
 حذف مكافأة أو خصم|delete a bonus or deduction
 تعديل الراتب|change the salary
 تعديل من ملف الموظف|Edited from the employee file
+اعتماد مخالصة آخر يوم عمل فيها|approve a settlement whose last working day is in it
 """
 for _l in _P354.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")

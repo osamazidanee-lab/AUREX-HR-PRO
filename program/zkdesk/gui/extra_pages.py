@@ -245,6 +245,10 @@ class EndOfServicePage(Page):
             self.load_emp(); return say(self, "تغيّر الموظف: راجع أرقام المخالصة قبل الاعتماد.", True)
         if not self.need("employees.edit"):
             return
+        try:                                                    # شهر المخالصة مقفل: اعتمادها يُخرج الموظف من كشف ذلك الشهر
+            self.repo.guard_open_month(self.end.date().toString("yyyy-MM"), "اعتماد مخالصة آخر يوم عمل فيها")
+        except ValueError as ex:
+            return say(self, str(ex), True)
         left = [c.text() for c in self.checks if not c.isChecked()]
         warn = ("\nبنود إخلاء طرف لم تُستكمل: %s" % "، ".join(left)) if left else ""
         net_t = FP.agg(pages.page_levels(self), ("base_salary", "loans", "net_pay"), "%.2f" % self.res["net"], FP.MASKED)
