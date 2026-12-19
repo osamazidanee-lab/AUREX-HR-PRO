@@ -61,6 +61,16 @@ def set_approvers(repo, username, names):
     repo.set_setting("apr_approvers", json.dumps(d, ensure_ascii=False))
 
 
+def is_approver(repo, username):
+    """هل «username» معتمد لأي مستخدم؟ (بيشوف بطاقة الموافقات وصفحتها حتى لو مش مدير نظام)."""
+    try:
+        d = json.loads(repo.setting("apr_approvers", "{}") or "{}")
+    except ValueError:
+        return False
+    u = str(username or "")
+    return bool(u) and isinstance(d, dict) and any(u in (v or []) for v in d.values() if isinstance(v, list))
+
+
 def can_decide(repo, user, req):
     """هل «user» بيقدر يوافق/يرفض هالطلب؟"""
     if not user or not req:
@@ -149,6 +159,11 @@ def mine(repo, username, only_unseen=False, limit=50):
     if only_unseen:
         rows = [r for r in rows if r["status"] == "pending" or not int(r.get("seen") or 0)]
     return rows
+
+
+def recent(repo, limit=100):
+    """آخر الطلبات (كل الحالات)، الأحدث أولاً — لسجل صفحة «طلبات الموافقة»."""
+    return [_row(r) for r in repo.db.q("SELECT * FROM approval_requests ORDER BY id DESC")][:int(limit)]
 
 
 def mark_seen(repo, rid, username):
@@ -262,13 +277,30 @@ def _apply_punch_delete(repo, p, reason, by):
 
 
 def _apply_emp_edit(repo, p, reason, by):
-    """p = {"id": رقم الموظف، "fields": {عمود: قيمة جديدة}، "labels": {عمود: اسم}، "old": {عمود: قيمة قديمة}}"""
+    """p = {"id": رقم الموظف، "fields": {عمود: قيمة جديدة}، "labels": {عمود: اسم}، "old": {عمود: قيمة قديمة}}
+    نفس حفظ نافذة الموظف: رقم الموظف (كود البصمة) بفحص التكرار، الراتب بسجل الزيادات من أول الشهر، وسجل التعديلات."""
     eid, fields = int(p["id"]), dict(p.get("fields") or {})
     if not fields:
         raise ValueError("لا يوجد تغيير")
-    repo.update_employee(eid, **fields)
+    cur = None
+    try:
+        cur = repo.employee(eid)
+    except Exception:
+        cur = None
+    new_code = fields.pop("code", None)
+    if new_code is not None and str(new_code).strip() and (cur is None or str(new_code).strip() != str(cur.get("code") or "")):
+        repo.update_employee_code(eid, str(new_code).strip())
+    if fields:
+        if cur is not None and hasattr(repo, "record_salary_edit"):
+            repo.record_salary_edit(eid, fields, by, old=cur)
+        repo.update_employee(eid, **fields)
     labels, old = p.get("labels") or {}, p.get("old") or {}
-    repo.log_changes([("emp", eid, eid, labels.get(k, k), old.get(k, ""), v, {"op": "emp", "k": k, "v": old.get(k, "")}) for k, v in fields.items()], by)
+    if new_code is not None:
+        fields["code"] = new_code
+    if cur is not None and hasattr(repo, "log_emp_edit"):
+        repo.log_emp_edit(cur, fields, by)
+    else:
+        repo.log_changes([("emp", eid, eid, labels.get(k, k), old.get(k, ""), v, {"op": "emp", "k": k, "v": old.get(k, "")}) for k, v in fields.items()], by)
 
 
 def _apply_emp_active(repo, p, reason, by):

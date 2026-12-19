@@ -509,7 +509,7 @@ REASONS = ("نسي يبصم", "بصمة مكررة", "خطأ بجهاز البص
 
 class PunchEditDialog(QDialog):
     """mode = "edit" (وقت ونوع جديد) أو "delete". السبب إجباري — زر الحفظ ما بيشتغل بدونه."""
-    def __init__(self, parent, punch, name, mode="edit"):
+    def __init__(self, parent, punch, name, mode="edit", apr=False):
         super().__init__(parent); self.mode, self.punch = mode, punch
         title = T("تعديل بصمة") if mode == "edit" else T("حذف بصمة")
         self.setWindowTitle(title); f = rtl_form(QFormLayout(self))
@@ -525,9 +525,11 @@ class PunchEditDialog(QDialog):
         self.reason = QComboBox(); self.reason.setEditable(True); self.reason.addItem(""); [self.reason.addItem(T(x)) for x in REASONS]
         self.reason.lineEdit().setPlaceholderText(T("اكتب السبب (إجباري)")); self.reason.setMinimumWidth(320)
         f.addRow(T("السبب"), self.reason)
-        note = QLabel(T("يُسجَّل التعديل في سجل التعديلات باسمك واسم جهازك، ويمكنك التراجع عنه من هناك.")); note.setWordWrap(True); note.setObjectName("pehint"); note.setStyleSheet("color:%s" % ("#A7B1C2" if getattr(theme, "DARK", False) else "#475569")); f.addRow(note)
+        note = QLabel(T("هذا التعديل يحتاج موافقة المدير، ولن يُحفظ قبل موافقته.") if apr else T("يُسجَّل التعديل في سجل التعديلات باسمك واسم جهازك، ويمكنك التراجع عنه من هناك.")); note.setWordWrap(True); note.setObjectName("pehint"); note.setStyleSheet("color:%s" % ("#A7B1C2" if getattr(theme, "DARK", False) else "#475569")); f.addRow(note)
         self.bb = ar(QDialogButtonBox(QDialogButtonBox.Save | QDialogButtonBox.Cancel)); self.bb.accepted.connect(self._ok); self.bb.rejected.connect(self.reject); f.addRow(self.bb)
-        if mode != "edit":                                   # نافذة الحذف: الزر بيقول «حذف» مش «حفظ»
+        if apr:                                              # 101.1.0: «بموافقة المدير»
+            self.bb.button(QDialogButtonBox.Save).setText(T("إرسال للموافقة"))
+        elif mode != "edit":                                 # نافذة الحذف: الزر بيقول «حذف» مش «حفظ»
             self.bb.button(QDialogButtonBox.Save).setText(T("حذف"))
         self.reason.currentTextChanged.connect(self._check); self._check()
 
@@ -548,15 +550,33 @@ class PunchEditDialog(QDialog):
         return {"ts": self.when.dateTime().toString("yyyy-MM-dd HH:mm") + ":00", "punch": self.kind.currentData(), "reason": self.text().strip()}
 
 
+def _emp_id(repo, p):
+    try:
+        r = repo.db.one("SELECT id FROM employees WHERE code=?", (str(p.get("code") or ""),))
+        return int(r["id"]) if r else 0
+    except Exception:
+        return 0
+
+
 def edit_punch(owner, repo, pid, name, mode="edit", by=""):
     """يفتح نافذة السبب وينفّذ. يرجع True لو تمّ."""
     p = repo.db.one("SELECT * FROM punches WHERE id=?", (int(pid),))
     if not p:
         say(owner, "البصمة غير موجودة (ربما حُذفت من جهاز آخر).", True); return False
-    d = PunchEditDialog(owner, p, name, mode)
+    from . import aprui
+    op = "punch.edit" if mode == "edit" else "punch.delete"
+    apr = aprui.needs(repo, op)                           # 101.1.0: بموافقة المدير — طلب، والبصمة بتضل زي ما هي
+    d = PunchEditDialog(owner, p, name, mode, apr)
     if d.exec() != QDialog.Accepted:
         return False
     v = d.values()
+    if apr:
+        old = str(p["ts"])[:16]
+        if mode == "edit":
+            rid = aprui.submit(owner, repo, op, _emp_id(repo, p), "تعديل وقت بصمة: %s" % name, old, v["ts"][:16], {"id": p["id"], "ts": v["ts"], "punch": v["punch"]}, v["reason"])
+        else:
+            rid = aprui.submit(owner, repo, op, _emp_id(repo, p), "حذف بصمة: %s" % name, old, "", {"id": p["id"]}, v["reason"])
+        return False                                     # ما تغيّر شي لسا: الطلب بانتظار المدير
     try:
         if mode == "edit":
             repo.edit_punch(p["id"], v["ts"], v["punch"], v["reason"], by)
