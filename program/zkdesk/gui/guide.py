@@ -26,7 +26,7 @@ TOPICS = [
 <li><b>جهاز البصمة:</b> «الأجهزة ‹ أجهزة البصمة»: أضف الجهاز واسحب منه الموظفين والبصمات.</li>
 <li><b>المراجعة:</b> «الحضور ‹ الحضور والتقارير» ثم «الرواتب ‹ كشف الرواتب».</li></ol>"""),
  ("الشاشة الرئيسية والقوائم", """<h2>القوائم</h2><p>الشريط الكحلي في الأعلى فيه أقسام البرنامج. اضغط أي قسم لتظهر صفحاته، أو اكتب في مربع البحث داخل القائمة للوصول لأي صفحة. وداخل القائمة ينقلك الاختصار Alt مع رقم القسم إلى قسم آخر.</p>
-<h2>الشريط العلوي</h2><p>البحث، الإشعارات، فحص النظام، أداء الجهاز، قاعدة البيانات، الشبكة، الوضع الليلي، تبديل اللغة، الإعدادات، القفل، والخروج.</p>
+<h2>الشريط العلوي</h2><p>البحث (أو Ctrl+K)، الإشعارات، فحص النظام، أداء الجهاز، الشبكة، النسخ الاحتياطي، الوضع الليلي، تبديل اللغة، الإعدادات، قفل الشاشة (Ctrl+L)، وإغلاق البرنامج.</p>
 <h2>المداومون الآن</h2><ul>
 <li><b>حسب الأقسام:</b> كل الأقسام ظاهرة؛ مرّر بعجلة الماوس أو اسحب الشريط الذهبي على الطرف. زر «كل الأقسام» ينقلك لقسم معيّن.</li>
 <li><b>كل الموظفين:</b> بطاقات تتقلّب تلقائياً. الأزرار في الأسفل: السابق، إيقاف مؤقت، التالي، وبطاقات صغيرة أو كبيرة.</li>
@@ -59,8 +59,31 @@ TOPICS = [
 <li>«اختبار الاتصال» للتأكد، ثم «سحب البصمات» (لا تتكرر السجلات) و«سحب المستخدمين».</li>
 <li>«ضبط الوقت» يزامن ساعة الجهاز مع الكمبيوتر.</li></ol>
 <h2>إعدادات الأجهزة</h2><p>«الأجهزة ‹ إعدادات الأجهزة»: السحب التلقائي وضبط الساعة، تقارير تيليجرام وتنبيهات الانقطاع، وإعدادات تطبيق الموظفين.</p>
-<h2>ربط الجوال</h2><p>الجوال والكمبيوتر على نفس الشبكة. من «الأجهزة ‹ ربط الجوال»: كود ربط لتطبيق المدير، ورمز QR لكل موظف. من الجوال يُرسل الموظف طلبات الإجازة والسلف فتظهر للموافقة.</p>
-<p>بوابات الدخول والكاميرات والتعاميم والإشعارات موجودة في نفس القائمة.</p>"""),
+<h2>ربط الجوال</h2><p>«الأجهزة ‹ ربط الجوال» فيها ثلاثة تبويبات: «ربط جوال الموظف» (رمز QR وكود لكل موظف، والجوال على شبكة الشركة)، «ربط جوال المدير» (تطبيق الأندرويد)، و«تطبيق الآيفون». من الجوال يُرسل الموظف طلبات الإجازة والسلف فتظهر للموافقة.</p>
+<p>«الأبواب والتحكم بالدخول» و«الكاميرات» و«التعاميم والإشعارات» موجودة في نفس القائمة.</p>"""),
+ ("الأبواب وفتحها عن بُعد", """<h2>الأبواب والتحكم بالدخول</h2><ul>
+<li>من «الأجهزة ‹ الأبواب والتحكم بالدخول»: بطاقة لكل باب تبيّن حالته: مغلق، مفتوح، مفتوح دائماً، يوجد خلل في الباب، غير متصل.</li>
+<li>أزرار كل باب: «فتح الباب»، «إبقاء مفتوح»، «قفل»، و«فحص الاتصال» للتأكد من الوصول إلى الجهاز.</li>
+<li>لإضافة باب: من «الأجهزة ‹ أجهزة البصمة» أضف الجهاز أو عدّله واختر الغرض «فتح أبواب فقط»، أو اختر الماركة Dahua. تعمل مع أجهزة Hikvision وDahua وZKTeco.</li>
+<li>سجل الأبواب المباشر يتحدّث كل 15 ثانية، ويبيّن الدخول والمحاولات المرفوضة والفتح عن بُعد.</li></ul>
+<h2>الفتح عن بُعد من الجوال</h2><p>من تطبيق المدير على الآيفون: أيقونة «الأبواب» في الرئيسية أو «المزيد ‹ الأبواب»، ثم «فتح الباب». وتصل إلى تطبيق الأندرويد مع تحديثه القادم.</p>
+<p>يحتاج المستخدم صلاحية «فتح الأبواب والتحكم بها عن بُعد»، وكل فتح يُسجَّل باسم من نفّذه.</p>"""),
+ ("تطبيق المدير على الآيفون", """<h2>التشغيل أول مرة</h2><ol>
+<li>من «الأجهزة ‹ ربط الجوال» افتح تبويب «تطبيق الآيفون».</li>
+<li>أنشئ اسماً ثابتاً مجانياً من duckdns.org، واكتب الاسم والرمز، ثم اضغط «حفظ وتشغيل». يفتح البرنامج البورت على الراوتر وفي جدار حماية ويندوز، ويصدر شهادة أمان موثوقة.</li>
+<li>اختر الحساب واضغط «إنشاء رمز الربط»، وامسح الرمز بكاميرا الآيفون خلال 15 دقيقة.</li>
+<li>اكتب كلمة مرور الحساب مرة واحدة، ثم فعّل الدخول بالوجه أو البصمة، ومن زر المشاركة في Safari اختر «إضافة إلى الشاشة الرئيسية». يحتاج iOS 16.4 أو أحدث.</li></ol>
+<h2>فحص الاتصال</h2><p>إذا لم يفتح التطبيق من خارج الشركة اضغط «فحص الاتصال» في نفس التبويب. يفحص البرنامج كل خطوة بين الآيفون والسيرفر (الاسم الثابت، البورت، جدار الحماية، شهادة الأمان) ويكتب نتيجة كل خطوة: سليم، انتبه، مشكلة. أصلح المشاكل بالترتيب من الأعلى، ثم جرّب الرابط من آيفون على بيانات الجوال لا على شبكة الشركة.</p>
+<h2>جهاز مفقود</h2><p>اختره من «أجهزة الآيفون المربوطة» واضغط «إلغاء الربط».</p>"""),
+ ("الطلبات بموافقة المدير", """<h2>الطلبات بموافقة المدير</h2><p>يمكن ضبط بعض عمليات المستخدم لتكون «بموافقة المدير»، مثل إضافة بصمة يدوية أو تعديلها أو حذفها، وتعديل بيانات موظف أو إيقافه.</p><ul>
+<li>عندما ينفّذ المستخدم هذه العملية لا تُحفظ مباشرة، بل تُسجَّل طلباً ينتظر موافقة المدير، وتبقى البيانات الحالية كما هي.</li>
+<li>يصل الطلب إلى المدير في بطاقة تظهر في زاوية الشاشة وفي تطبيق المدير على الجوال، فيختار: موافقة، أو رفض مع ذكر السبب، أو تأجيل التذكير.</li>
+<li>عند الموافقة تُطبَّق العملية باسم صاحب الطلب مع ذكر من وافق عليها، وتُفحص كل الشروط من جديد (مثل الشهر المقفل).</li>
+<li>يرى صاحب الطلب نتيجة طلبه: بانتظار موافقة المدير، تمت الموافقة، مرفوض.</li></ul>"""),
+ ("صلاحيات الصفحات", """<h2>صلاحيات كل قائمة وصفحة</h2><p>يضبط مدير النظام صلاحيات كل مستخدم من «النظام ‹ المستخدمون»، مرتبة حسب قوائم البرنامج: الموظفون، الحضور، الرواتب، الأجهزة، النظام.</p><ul>
+<li><b>الظهور:</b> لكل صفحة: ظاهرة أو مخفية. الصفحة المخفية لا تظهر في قائمة المستخدم.</li>
+<li><b>العمليات داخل الصفحة:</b> لكل عملية واحد من ثلاثة: «مباشر» تُحفظ فوراً، «بموافقة المدير» تُرسل طلباً للموافقة، «ممنوع» يظهر زرها معطّلاً.</li>
+<li>الحقول الحسّاسة مثل الأجور لها صلاحيات خاصة: مخفي، مقنّع، عرض، تعديل.</li></ul>"""),
  ("النظام والنسخ الاحتياطي", """<h2>المستخدمون والصلاحيات</h2><p>«النظام ‹ المستخدمون»: أدوار جاهزة (مدير، موارد بشرية، محاسب، مشرف، مشاهدة) أو دور مخصّص بصلاحيات مفصّلة. الأزرار غير المسموحة تظهر معطّلة.</p>
 <h2>النسخ وقاعدة البيانات</h2><ul><li>«النظام ‹ النسخ وقاعدة البيانات»: نسخة كاملة الآن، استرجاع، ومجلد النسخ. كل النسخ مشفّرة بكلمة سر.</li>
 <li>النسخ التلقائي والقفل عند عدم النشاط من «الإعدادات ‹ التشغيل والقفل».</li>
@@ -73,7 +96,7 @@ TOPICS = [
 <li><b>البرنامج:</b> التشغيل والقفل، عن البرنامج.</li></ul>
 <p>زر أداء الجهاز يُخفى أو يظهر من «الإعدادات ‹ نظرة عامة». ابحث عن أي إعداد من مربع البحث أعلى الصفحة.</p>"""),
  ("الترخيص والتحديث", """<h2>التفعيل</h2><p>كود التفعيل مرتبط برقم هذا الجهاز ويعمل مرة واحدة. عند إعادة التثبيت يُطلب كود جديد من المالك، وتبقى البيانات محفوظة وتفتح بنفس كلمة سر قاعدة البيانات.</p>
-<h2>التحديث</h2><p>عند توفر نسخة أحدث تظهر نافذة: «تحديث البرنامج الآن» أو «لاحقاً». تُؤخذ نسخة احتياطية تلقائياً قبل التحديث. ويمكن الفحص يدوياً من «النظام ‹ التحديث».</p>
+<h2>التحديث</h2><p>يفحص البرنامج وجود نسخة أحدث عند فتحه ثم كل 6 ساعات ما دام مفتوحاً، والفحص يعمل لكل المستخدمين على كل الأجهزة، بالنسخة الكاملة والعادية. عند توفر نسخة أحدث تظهر نافذة: «تحديث البرنامج الآن» أو «لاحقاً»، وعند اختيار «لاحقاً» تظهر النافذة مرة أخرى بعد 6 ساعات. تُؤخذ نسخة احتياطية تلقائياً قبل التحديث. ويمكن الفحص يدوياً من «النظام ‹ التحديث».</p>
 <h2>فحص النظام والصيانة</h2><p>«النظام ‹ فحص النظام والصيانة»: حالة قاعدة البيانات والأجهزة والاتصال، والعمليات البطيئة، والأرشفة.</p>"""),
  ("أسئلة شائعة والدعم", """<h2>أسئلة شائعة</h2>
 <p><b>نسيت كلمة سر قاعدة البيانات؟</b> لا يمكن فتح البيانات بدونها، لكن يمكن البدء من جديد واسترجاع نسخة احتياطية.</p>
@@ -108,7 +131,7 @@ TOPICS_EN = [
 <li><b>Fingerprint device:</b> «Devices › Fingerprint devices»: add the device and pull employees and punches.</li>
 <li><b>Review:</b> «Attendance › Attendance &amp; reports», then «Payroll › Payroll».</li></ol>"""),
  ("Home screen and menus", """<h2>Menus</h2><p>The navy bar at the top lists the program modules. Click a module to see its pages, or type in the search box inside the menu. Inside the menu, Alt with a module number moves to that module.</p>
-<h2>Top bar</h2><p>Search, notifications, system check, device performance, database, network, dark mode, language, settings, lock, and exit.</p>
+<h2>Top bar</h2><p>Search (or Ctrl+K), notifications, system check, device performance, network, backup, dark mode, language, settings, screen lock (Ctrl+L), and close the program.</p>
 <h2>On duty now</h2><ul>
 <li><b>By department:</b> all departments are shown; scroll with the mouse wheel or drag the gold scrollbar. «All departments» jumps to a department.</li>
 <li><b>All employees:</b> cards that flip automatically. Bottom buttons: previous, pause, next, and small or large cards.</li>
@@ -141,8 +164,31 @@ TOPICS_EN = [
 <li>«Test connection», then «Pull punches» (no duplicates) and «Pull users».</li>
 <li>«Set time» syncs the device clock with the computer.</li></ol>
 <h2>Device settings</h2><p>«Devices › Device settings»: automatic pull and clock sync, Telegram reports and outage alerts, and employee app settings.</p>
-<h2>Mobile link</h2><p>The phone and computer must be on the same network. In «Devices › Mobile link»: a link code for the manager app and a QR code for each employee. Employees send leave and loan requests from the phone for approval.</p>
-<p>Entry gates, cameras, and notices &amp; notifications are in the same menu.</p>"""),
+<h2>Mobile link</h2><p>«Devices › Mobile link» has three tabs: «Employee phone link» (a QR code and code for each employee, with the phone on the company network), «Manager phone link» (the Android app), and «iPhone app». Employees send leave and loan requests from the phone for approval.</p>
+<p>«Doors and access control», «Cameras» and «Notices &amp; notifications» are in the same menu.</p>"""),
+ ("Doors and remote opening", """<h2>Doors and access control</h2><ul>
+<li>In «Devices › Doors and access control» each door has a card showing its state: closed, open, always open, door fault, offline.</li>
+<li>Each door has the buttons «Open door», «Keep open», «Lock», and «Test connection» to make sure the device can be reached.</li>
+<li>To add a door: in «Devices › Fingerprint devices» add or edit the device and set its purpose to doors only, or choose the Dahua brand. Works with Hikvision, Dahua and ZKTeco devices.</li>
+<li>The live door log refreshes every 15 seconds and shows entries, denied attempts and remote openings.</li></ul>
+<h2>Remote opening from the phone</h2><p>In the iPhone manager app: the Doors icon on the home screen or More › Doors, then Open door. It reaches the Android app with its next update.</p>
+<p>The user needs the «Open and control doors remotely» permission, and every opening is logged with the name of the user who did it.</p>"""),
+ ("iPhone manager app", """<h2>First setup</h2><ol>
+<li>In «Devices › Mobile link» open the «iPhone app» tab.</li>
+<li>Create a free fixed name at duckdns.org, enter the name and token, then press «Save and start». The program opens the port on the router and in Windows Firewall and issues a trusted security certificate.</li>
+<li>Choose the account and press «Create link code», then scan the code with the iPhone camera within 15 minutes.</li>
+<li>Enter the account password once, turn on Face ID or Touch ID sign-in, then from the Safari share button choose «Add to Home Screen». Requires iOS 16.4 or later.</li></ol>
+<h2>Connection check</h2><p>If the app does not open from outside the company, press «Check connection» in the same tab. The program checks every step between the iPhone and the server (fixed name, port, firewall, security certificate) and shows the result of each step: OK, Note, Problem. Fix the problems in order from the top, then try the link from an iPhone on mobile data, not on the company network.</p>
+<h2>Lost phone</h2><p>Select it under «Linked iPhones» and press «Unlink».</p>"""),
+ ("Requests with manager approval", """<h2>Requests with manager approval</h2><p>Some of a user's operations can be set to «Manager approval», such as adding, editing or deleting a manual punch, and editing or deactivating an employee.</p><ul>
+<li>When the user performs such an operation it is not saved directly. It is recorded as a request that waits for the manager, and the current data stays unchanged.</li>
+<li>The request reaches the manager in a card in the corner of the screen and in the manager phone app. The manager chooses: approve, reject with a reason, or postpone the reminder.</li>
+<li>On approval the operation is applied in the requester's name together with the approver's name, and every rule (such as a closed month) is checked again.</li>
+<li>The requester sees the result: waiting for manager approval, approved, or rejected.</li></ul>"""),
+ ("Page permissions", """<h2>Permissions for each menu and page</h2><p>The system admin sets each user's permissions from «System › Users», ordered by the program menus: Employees, Attendance, Payroll, Devices, System.</p><ul>
+<li><b>Visibility:</b> each page is visible or hidden. A hidden page does not appear in the user's menu.</li>
+<li><b>Operations inside the page:</b> each operation is one of three: «Direct» saves at once, «Manager approval» sends a request for approval, «Forbidden» shows its button disabled.</li>
+<li>Sensitive fields such as wages have their own permissions: hidden, masked, view, edit.</li></ul>"""),
  ("System and backup", """<h2>Users and permissions</h2><p>«System › Users»: ready roles (admin, HR, accountant, supervisor, viewer) or a custom role with detailed permissions. Buttons without permission appear disabled.</p>
 <h2>Backup and database</h2><ul><li>«System › Backup &amp; database»: full backup now, restore, and the backup folder. All backups are password encrypted.</li>
 <li>Automatic backup and idle lock are in «Settings › Startup &amp; lock».</li>
@@ -155,7 +201,7 @@ TOPICS_EN = [
 <li><b>Program:</b> startup &amp; lock, about.</li></ul>
 <p>The device performance button is shown or hidden from «Settings › Overview». Search for any setting from the box at the top of the page.</p>"""),
  ("License and updates", """<h2>Activation</h2><p>The activation code is tied to this computer's device ID and works once. After reinstalling, a new code is needed from the owner; your data stays and opens with the same database password.</p>
-<h2>Updates</h2><p>When a newer version is available a window appears: «Update the app now» or «Later». A backup is taken automatically before updating. You can also check manually from «System › Update».</p>
+<h2>Updates</h2><p>The program checks for a newer version when it starts and then every 6 hours while it stays open. The check runs for every user on every computer, in the full and the standard edition. When a newer version is available a window appears: «Update the app now» or «Later»; after «Later» the window appears again 6 hours later. A backup is taken automatically before updating. You can also check manually from «System › Update».</p>
 <h2>System check and maintenance</h2><p>«System › System check &amp; maintenance»: database, device and connection status, slow operations, and archiving.</p>"""),
  ("FAQ and support", """<h2>Frequently asked questions</h2>
 <p><b>Forgot the database password?</b> The data cannot be opened without it, but you can start again and restore a backup.</p>
