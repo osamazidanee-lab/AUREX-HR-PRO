@@ -119,7 +119,7 @@ def test_timeout_message_is_arabic(fast):
             import socket
             raise socket.timeout("timed out")
     r = _repo(); res = zkdevice.enroll_employee(r, {"ip": "1"}, _emp(r), 0, Slow())
-    assert not res["ok"] and "ما رد" in res["msg"]
+    assert not res["ok"] and "لم يستجب" in res["msg"]
     assert not zkdevice._BUSY                                           # الجهاز ما بيضل «مشغول» بعد الفشل
 
 

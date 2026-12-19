@@ -171,7 +171,7 @@ def test_analytics_pages(qt):
     assert pc.k_year.big.text() == "—" and pc.k_last.big.text() == "—" and not pc.bars.data and not pc.tip.isVisible()
     cm = paypages.CloseMonthPage(r, None)
     assert "—" in cm.k_net.text() and "—" in cm.k_earn.text() and not any(ch.isdigit() for ch in cm.k_net.text())
-    assert paypages._check_note(r.fields, "أقساط السلف انخصمت", "100.00") == ""
+    assert paypages._check_note(r.fields, "خُصمت أقساط السلف", "100.00") == ""
     assert paypages._check_note(dict(r.fields, net_pay=FP.MASK), "راتب «أحمد» تغيّر 40% عن الشهر الماضي", "1.00 ← 2.00") == FP.MASKED
     r.fields = None
     pp = smart_pages.PredictPage(r, None); pc = paypages.PayCostPage(r, None); cm = paypages.CloseMonthPage(r, None)

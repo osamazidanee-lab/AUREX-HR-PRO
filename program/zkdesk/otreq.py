@@ -126,7 +126,7 @@ def add(repo, emp, day, hours, note="", src="phone", today=None):
     d, h = _day(day), _hours(hours)
     today = today or date.today()
     if d < today - timedelta(days=BACK_DAYS) or d > today + timedelta(days=AHEAD_DAYS):
-        raise ValueError("اليوم لازم يكون خلال آخر %d يوم أو الشهر الجاي" % BACK_DAYS)
+        raise ValueError("يجب أن يكون اليوم خلال آخر %d يوم أو الشهر القادم" % BACK_DAYS)
     repo.guard_open_month(d.isoformat()[:7], "طلب إضافي")
     if repo.db.one("SELECT id FROM ot_requests WHERE emp_id=? AND day=? AND status='pending'", (emp["id"], d.isoformat())):
         raise ValueError("لديك طلب إضافي لهذا اليوم بانتظار الرد")

@@ -193,7 +193,7 @@ def make_finance(win, repo, changed):
     w.late_on = Switch(s["late_on"])
     w.late_mult = _combo([("× 1", 1.0), ("× 1.5", 1.5), ("× 2", 2.0)], s["late_mult"], 80)
     w.late_free = QSpinBox(); w.late_free.setRange(0, 600); w.late_free.setSuffix(T(" د سماح بالشهر")); w.late_free.setValue(s["late_free"]); w.late_free.setMinimumWidth(150)
-    rows_c = [FinRow("timer", "سعر ساعة الإضافي", "معامل الأيام العادية / العطل، للورديات والموظفين الجداد", _pair("عادي", w.otw, "عطلة", w.oth), "overtime rate", True),
+    rows_c = [FinRow("timer", "سعر ساعة الإضافي", "معامل الأيام العادية / العطل، للورديات والموظفين الجدد", _pair("عادي", w.otw, "عطلة", w.oth), "overtime rate", True),
               FinRow("check", "الإضافي يحتاج إلى اعتماد", "لا يُحتسب في الراتب إلا بعد موافقة المدير", w.ot_appr, "overtime approval"),
               FinRow("late", "خصم التأخير", "للموظف الشهري: دقائق التأخير بعد السماح × أجر الدقيقة × المعامل", _pair(w.late_on, w.late_mult, w.late_free), "late deduction", True)]
     # ---- السلف والدفع والاعتماد

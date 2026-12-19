@@ -68,7 +68,7 @@ class AppearancePanel(QWidget):
         super().__init__(); self.win, self.repo = win, repo
         v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(12)
         # الوضع
-        c, cv = _card("وضع العرض", "يدوي: أنت تختار نهاري أو ليلي. تلقائي: يتبدّل البرنامج وحده حسب الوقت أو حسب إعداد ويندوز.")
+        c, cv = _card("وضع العرض", "يدوي: أنت تختار نهاري أو ليلي. تلقائي: يتبدّل البرنامج تلقائياً حسب الوقت أو حسب إعداد ويندوز.")
         self.modes = QButtonGroup(self); row = QHBoxLayout()
         for key, text in (("light", "نهاري (يدوي)"), ("dark", "ليلي (يدوي)"), ("time", "تلقائي حسب الوقت"), ("system", "حسب ويندوز")):
             rb = QRadioButton(T(text)); rb.setProperty("k", key); self.modes.addButton(rb); row.addWidget(rb)
@@ -79,7 +79,7 @@ class AppearancePanel(QWidget):
         tr.addWidget(QLabel(T("الليلي من الساعة"))); tr.addWidget(self.nf); tr.addWidget(QLabel(T("إلى الساعة"))); tr.addWidget(self.nt); tr.addStretch(); cv.addLayout(tr)
         v.addWidget(c)
         # اللوحات
-        c, cv = _card("ألوان البرنامج", "اختر تصميماً جاهزاً، أو «ألوانك» وعدّل اللون الأساسي والمميِّز والخلفية كما تحب. يتغيّر البرنامج فوراً.")
+        c, cv = _card("ألوان البرنامج", "اختر تصميماً جاهزاً، أو «ألوانك» وعدّل اللون الأساسي والمميز والخلفية كما تريد. يتغيّر البرنامج فوراً.")
         grid = QGridLayout(); grid.setSpacing(10); self.sw = QButtonGroup(self); self.sw.setExclusive(True); self.cards = {}
         items = list(theme.PALETTES.items()) + [("custom", ("ألوانك", self._custom_pal()))]
         for i, (k, (name, pal)) in enumerate(items):
@@ -208,7 +208,7 @@ class AlertsPanel(QWidget):
         self.n_tmr = Toggle(T("تذكير يومي: من ليس لديه دوام غداً"), "#16A34A"); self.n_tmr.setChecked(g(repo, "notif_tmr") == "1")
         self.n_at = QTimeEdit(QTime.fromString(g(repo, "notif_tmr_at"), "HH:mm")); self.n_at.setLayoutDirection(Qt.LeftToRight); self.n_at.setDisplayFormat("HH:mm")
         self.n_rep = QComboBox()
-        for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نص ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
+        for lab, m in (("لا تكرّر", 0), ("كل ربع ساعة", 15), ("كل نصف ساعة", 30), ("كل ساعة", 60), ("كل ساعتين", 120)):
             self.n_rep.addItem(T(lab), m)
         self.n_rep.setCurrentIndex(max(0, self.n_rep.findData(int(g(repo, "notif_repeat") or 0))))
         self.n_quiet = Toggle(T("ساعات الهدوء (بدون صوت)"), "#64748B"); self.n_quiet.setChecked(g(repo, "notif_quiet") == "1")
@@ -711,7 +711,7 @@ class PrefsPanel(QWidget):
         for lbl, w in (("حجم الواجهة والخطوط", self.scale), ("الصفحة عند التشغيل", self.start), ("قفل تلقائي بعد عدم الاستعمال", self.idle),
                        ("", self.bgm), ("", self.anim), ("", self.confirm), ("", self.h12), ("", self.bk), ("", self.hs), ("رمز العملة", self.cur)):
             f.addRow(T(lbl), w)
-        note = QLabel(T("حجم الواجهة يتطبّق بعد إعادة تشغيل البرنامج. باقي الإعدادات فوراً.")); note.setObjectName("hint"); note.setWordWrap(True); cv.addWidget(note)
+        note = QLabel(T("يُطبَّق حجم الواجهة بعد إعادة تشغيل البرنامج. باقي الإعدادات فوراً.")); note.setObjectName("hint"); note.setWordWrap(True); cv.addWidget(note)
         b = QPushButton(T("حفظ التفضيلات")); b.setObjectName("primary"); b.clicked.connect(self.save); cv.addWidget(b, 0, Qt.AlignLeft)
         v.addWidget(c); v.addStretch()
 
@@ -748,7 +748,7 @@ class PrefsPanel(QWidget):
 class AppearancePage(Page):
     """المظهر والألوان + التنبيهات كصفحة ظاهرة بقائمة «الإعدادات العامة» (كانت فقط داخل زر ⚙)."""
     def __init__(self, repo, lc, win=None):
-        super().__init__(repo, lc, "المظهر والألوان", "يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة، يتطبّق فوراً")
+        super().__init__(repo, lc, "المظهر والألوان", "يدوي أو تلقائي، 7 تصاميم جاهزة أو ألوانك الخاصة، يُطبَّق فوراً")
         self.win = win
         self.v.addWidget(PrefsPanel(win, repo)); self.v.addWidget(AppearancePanel(win, repo)); self.v.addWidget(AlertsPanel(repo)); self.v.addStretch()
 
