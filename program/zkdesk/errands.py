@@ -86,7 +86,8 @@ def public(r):
 
 def board(repo, now=None):
     """لتطبيق المدير: المعلّقة، ومن هم في مشوار الآن."""
-    names = {e["id"]: e["name"] for e in repo.employees(False)}
+    f = getattr(repo, "employee_names", None)           # 101.x (الأداء): نفس {id: الاسم} ونفس النطاق بلا فك تشفير كل الموظفين
+    names = f(False) if callable(f) else {e["id"]: e["name"] for e in repo.employees(False)}
     rows = repo.db.q("SELECT * FROM errands WHERE day=? AND status IN ('pending','out') ORDER BY id", (_day(now),))
     sc = getattr(repo, "scope", None)                   # 100.30.1: جوال مدير مقيّد بأقسام يرى مشاوير موظفي أقسامه فقط
     pick = lambda st: [{**public(r), "emp": names.get(r["emp_id"], "؟")} for r in rows if r["status"] == st and (not sc or r["emp_id"] in names)]
