@@ -416,7 +416,7 @@ def test_auth_failure_does_not_fall_back(monkeypatch):
     monkeypatch.setattr(camlive, "RtspSource", Denied); monkeypatch.setattr(camlive, "multimedia_ok", lambda: True)
     camlive.OPEN.clear(); r = _repo(); a, *_ = _seed(r)
     w = _live(r, ADMIN, a)
-    assert w.src is None and w.mode == "" and "كلمة السر" in w.view.msg
+    assert w.src is None and w.mode == "" and "كلمة المرور" in w.view.msg
     w.close()
 
 

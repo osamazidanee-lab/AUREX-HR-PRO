@@ -334,7 +334,7 @@ def save(repo, user, data, password=None):
             raise ValueError("الكاميرا غير موجودة")
         keys = list(d)
         repo.db.x("UPDATE cameras SET %s WHERE id=?" % ",".join("%s=?" % k for k in keys), tuple(d[k] for k in keys) + (int(cid),))
-        repo.audit(who, "تعديل كاميرا: %s · %s%s" % (d["name"], d["ip"], " · تغيير كلمة السر" if password is not None else ""))
+        repo.audit(who, "تعديل كاميرا: %s · %s%s" % (d["name"], d["ip"], " · تغيير كلمة المرور" if password is not None else ""))
         return int(cid)
     d["created"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S"); d.setdefault("pass_enc", ""); d["model"] = ""
     cid = repo.db.insert("cameras", d)
@@ -466,7 +466,7 @@ def is_image(data):
     return b.startswith(b"\xff\xd8") or b.startswith(b"\x89PNG") or (b[:4] == b"RIFF" and b[8:12] == b"WEBP")
 
 
-AUTH_ERR = "اسم المستخدم أو كلمة السر غلط (401)"
+AUTH_ERR = "اسم المستخدم أو كلمة المرور غير صحيحة (401)"
 HIK_NVR_SNAP = "/ISAPI/ContentMgmt/StreamingProxy/channels/{ch}01/picture"
 
 
@@ -506,7 +506,7 @@ def auth_blocked(cam, password):
         return int(left) + 1
 
 
-AUTH_HELD = "رُفض اسم المستخدم أو كلمة السر قبل قليل. صحّحهما (أو انتظر %d دقيقة) حتى لا تُقفل الكاميرا"
+AUTH_HELD = "رُفض اسم المستخدم أو كلمة المرور قبل قليل. صحّحهما (أو انتظر %d دقيقة) حتى لا تُقفل الكاميرا"
 
 
 def auth_failed(msg):
@@ -594,7 +594,7 @@ def test(cam, password):
         if img is not None and not out["model"]:
             out["model"] = fetch_model(cam, password)
     elif not out["rtsp"] and not out["error"]:
-        out["error"] = "منفذ البث (RTSP) مسكّر أو العنوان غلط"
+        out["error"] = "منفذ البث (RTSP) مغلق أو العنوان غير صحيح"
     out["ok"] = bool(out["image"] is not None or out["rtsp"]) and not out["auth"]
     out["ms"] = int((time.monotonic() - t0) * 1000)
     return out

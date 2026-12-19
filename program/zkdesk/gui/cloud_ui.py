@@ -49,12 +49,12 @@ class SupportPage(Page):
     def send(self):
         s, t = self.subject.text(), self.text.toPlainText()
         err = cloudclient.error_tail() if self.with_log.isChecked() else ""
-        self.st.setText(T("…جاري الإرسال"))
+        self.st.setText(T("…جارٍ الإرسال"))
 
         def done(ok, e):
             if e or not ok:
                 self.st.setText(T("تعذّر الإرسال: %s") % (e or T("لا يوجد اتصال بالإنترنت"))); return
-            self.subject.clear(); self.text.clear(); self.st.setText(T("✓ وصل طلبك للدعم: سيصلك الرد هنا")); self.render()
+            self.subject.clear(); self.text.clear(); self.st.setText(T("وصل طلبك للدعم: سيصلك الرد هنا")); self.render()
         run_bg(self, lambda: cloudclient.send_ticket(self.lc, s, t, _ver(), err), done)
 
     def refresh_remote(self):
@@ -71,10 +71,10 @@ class LockOverlay(QWidget):
         box = QWidget(); box.setObjectName("lockbox"); box.setMaximumWidth(620)
         box.setStyleSheet("#lockbox{background:#0F1E45;border:1px solid #C9A227;border-radius:22px} QLabel{color:#F4EAD2}")
         bv = QVBoxLayout(box); bv.setContentsMargins(30, 26, 30, 26); bv.setSpacing(12)
-        self.icon = QLabel("❄"); self.icon.setAlignment(Qt.AlignCenter); self.icon.setStyleSheet("font-size:44px;color:#E3C77F"); bv.addWidget(self.icon)
+        self.icon = QLabel(""); self.icon.setAlignment(Qt.AlignCenter); self.icon.setStyleSheet("font-size:44px;color:#E3C77F"); bv.addWidget(self.icon)
         self.title = QLabel(""); self.title.setAlignment(Qt.AlignCenter); self.title.setStyleSheet("font-size:21px;font-weight:800;color:#FFFFFF"); bv.addWidget(self.title)
         self.msg = QLabel(""); self.msg.setWordWrap(True); self.msg.setAlignment(Qt.AlignCenter); self.msg.setStyleSheet("font-size:14px;color:#D9DEEA"); bv.addWidget(self.msg)
-        ok = QLabel(T("✓ سحب البصمات وتطبيق الجوال والخدمة على السيرفر تعمل كالمعتاد، لا يُحذف أي شيء."))
+        ok = QLabel(T("سحب البصمات وتطبيق الجوال والخدمة على السيرفر تعمل كالمعتاد، لا يُحذف أي شيء."))
         ok.setWordWrap(True); ok.setAlignment(Qt.AlignCenter); ok.setStyleSheet("color:#86EFAC;font-size:12.5px"); bv.addWidget(ok)
         r = QHBoxLayout()
         for t, fn, prim in (("إعادة التحقق", self.recheck, True), ("إدخال كود تفعيل", self.activate, False), ("طلب دعم", self.support, False)):
@@ -88,12 +88,12 @@ class LockOverlay(QWidget):
         self.hide()
 
     def show_state(self, st, text):
-        self.icon.setText({"frozen": "❄", "locked_offline": "⌁"}.get(st, "⏻"))
+        self.icon.setText("")
         self.title.setText(T({"frozen": "النسخة موقوفة مؤقتاً", "locked_offline": "يلزم التحقق من الترخيص"}.get(st, "الترخيص موقوف")))
         self.msg.setText(T(text)); self.setGeometry(self.win.rect()); self.raise_(); self.show(); self.setFocus()
 
     def recheck(self):
-        self.st.setText(T("…جاري التحقق"))
+        self.st.setText(T("…جارٍ التحقق"))
         run_bg(self, lambda: cloudclient.fetch(self.win.lc), lambda ok, e: (self.st.setText("" if ok else T("لا يوجد اتصال بالإنترنت")), self.win.apply_cloud_state()))
 
     def activate(self):
@@ -113,7 +113,7 @@ class LockOverlay(QWidget):
                 ok = cloudclient.send_ticket(self.win.lc, s.text(), t.toPlainText(), _ver(), cloudclient.error_tail())
             except Exception as e:
                 return st.setText(str(e))
-            st.setText(T("✓ تم الإرسال") if ok else T("لا يوجد اتصال بالإنترنت"))
+            st.setText(T("تم الإرسال") if ok else T("لا يوجد اتصال بالإنترنت"))
         b.clicked.connect(go); d.exec()
 
 

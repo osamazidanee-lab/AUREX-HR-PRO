@@ -59,12 +59,12 @@ def local_answer(repo, q, can_money=True, today=None, lv=None):
             nd = mobile.now_data(repo)
             rows = nd.get("late_list") or []
             if not rows:
-                return {"kind": "late_today", "text": "لا يوجد متأخرون اليوم حتى الآن ✓"}
-            return {"kind": "late_today", "text": "المتأخرون اليوم (%d):\n" % len(rows) + "\n".join("• %s — بصم %s (تأخير %d د)" % (r["name"], r["first"], r["late"]) for r in rows)}
+                return {"kind": "late_today", "text": "لا يوجد متأخرون اليوم حتى الآن"}
+            return {"kind": "late_today", "text": "المتأخرون اليوم (%d):\n" % len(rows) + "\n".join("• %s، بصم %s (تأخير %d د)" % (r["name"], r["first"], r["late"]) for r in rows)}
         a = analytics.build(repo, today=today); n = _n(t)
         rows = a["top_late"][:n]
         if not rows:
-            return {"kind": "top_late", "text": "لا يوجد تأخير مسجّل هذا الشهر ✓"}
+            return {"kind": "top_late", "text": "لا يوجد تأخير مسجّل هذا الشهر"}
         lines = ["%d. %s، %d مرة (%.1f س)%s" % (i + 1, r["name"], r["late_n"], r["late_min"] / 60.0, (" · ≈ %s" % om(r["late_cost"])) if ot_l >= FP.MASK and r.get("late_cost") else "")
                  for i, r in enumerate(rows)]
         return {"kind": "top_late", "text": "الأكثر تأخيراً، %s:\n" % a["month"] + "\n".join(lines), "rows": rows}
@@ -72,11 +72,11 @@ def local_answer(repo, q, can_money=True, today=None, lv=None):
         if has("شهر", "اكثر"):
             a = analytics.build(repo, today=today); rows = a["top_absent"][:_n(t)]
             if not rows:
-                return {"kind": "top_absent", "text": "لا يوجد غياب مسجّل هذا الشهر ✓"}
+                return {"kind": "top_absent", "text": "لا يوجد غياب مسجّل هذا الشهر"}
             return {"kind": "top_absent", "text": "الأكثر غياباً، %s:\n" % a["month"] + "\n".join("%d. %s، %d يوم" % (i + 1, r["name"], r["absent"]) for i, r in enumerate(rows))}
         nd = mobile.now_data(repo); rows = nd.get("absent_list") or []
         if not rows:
-            return {"kind": "absent_today", "text": "لا يوجد غائبون اليوم ✓"}
+            return {"kind": "absent_today", "text": "لا يوجد غائبون اليوم"}
         return {"kind": "absent_today", "text": "الغائبون اليوم (%d):\n" % len(rows) + "\n".join("• %s (رقم %s)" % (r["name"], r["code"]) for r in rows)}
     if has("موجود", "حاضر", "داخل الدوام", "بالدوام"):
         nd = mobile.now_data(repo)
@@ -96,8 +96,8 @@ def local_answer(repo, q, can_money=True, today=None, lv=None):
     if has("استقال", "يستقيل", "خطر", "يترك", "مغادره"):
         a = analytics.build(repo, today=today); rows = a["risk"][:_n(t)]
         if not rows:
-            return {"kind": "risk", "text": "لا توجد مؤشرات واضحة لخطر الاستقالة هذا الشهر ✓"}
-        return {"kind": "risk", "text": "موظفون بخطر استقالة:\n" + "\n".join("• %s — %s %d%%: %s" % (r["name"], r["level"], r["score"], "، ".join(r["why"])) for r in rows)}
+            return {"kind": "risk", "text": "لا توجد مؤشرات واضحة لخطر الاستقالة هذا الشهر"}
+        return {"kind": "risk", "text": "موظفون بخطر استقالة:\n" + "\n".join("• %s · %s %d%%: %s" % (r["name"], r["level"], r["score"], "، ".join(r["why"])) for r in rows)}
     if has("التزام", "انضباط", "نسبه الحضور", "نسبة الحضور"):
         a = analytics.build(repo, today=today)
         prev = (" (الشهر الماضي %.1f%%)" % a["compliance_prev"]) if a["compliance_prev"] is not None else ""

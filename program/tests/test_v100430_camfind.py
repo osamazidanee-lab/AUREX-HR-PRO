@@ -256,7 +256,7 @@ def test_page_test_refuses_stored_password_for_new_address(monkeypatch):
     r, pg = _page(monkeypatch)
     a = C.save(r, ADMIN, {"name": "أ", "ip": "10.0.0.1", "brand": "hikvision", "username": "admin"}, "secret-pw"); pg.refresh()
     pg.edit(a); pg.f_ip.setText("203.0.113.5"); pg.test()
-    assert not called and said and "كلمة السر" in said[-1]
+    assert not called and said and "كلمة المرور" in said[-1]
     pg.edit(a); pg.test()                                                                       # نفس العنوان: بتنبعت المحفوظة
     assert called == ["secret-pw"]
 

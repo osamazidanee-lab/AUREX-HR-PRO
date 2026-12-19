@@ -70,7 +70,7 @@ def test_devices_page_has_enroll_bar():
     pages.SYNC = True
     r = _repo(); r.add_employee(code="3", name_ar="خالد")
     pg = pages.DevicesPage(r, type("L", (), {"limits": lambda self: (0, 0)})())
-    assert "3 — خالد" in pg._emp_map
+    assert "3 · خالد" in pg._emp_map
     pg.emp_search.setText("خالد"); assert pg._search_emp()["code"] == "3"
     app.processEvents()
 

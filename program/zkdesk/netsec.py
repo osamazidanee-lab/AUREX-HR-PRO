@@ -124,20 +124,20 @@ def audit(db, conn_file, mobile_port=None, fw=None, browser=None):
     if opened is not None:
         out.append(health._item("firewall", G, "الجدار الناري لمنفذ SQL",
                                 OK if (opened and local) else WARN,
-                                "مفتوح لأجهزة الشبكة المحلية فقط ✓" if (opened and local) else ("مفتوح لأي عنوان: قيّده بالشبكة المحلية" if opened else "لا توجد قاعدة: الأجهزة الفرعية قد لا تتصل"),
+                                "مفتوح لأجهزة الشبكة المحلية فقط" if (opened and local) else ("مفتوح لأي عنوان: قيّده بالشبكة المحلية" if opened else "لا توجد قاعدة: الأجهزة الفرعية قد لا تتصل"),
                                 "" if (opened and local) else "harden"))
     if browser is None:
         st, run = health.sql_service_state("SQLBrowser")
         browser = run
     if browser is not None:
         out.append(health._item("browser", G, "SQL Browser (منفذ 1434)", WARN if browser else OK,
-                                "يعمل: يكشف أسماء القواعد لأي جهاز، لا داعي له مع المنفذ الثابت" if browser else "متوقف ✓", "harden" if browser else ""))
+                                "يعمل: يكشف أسماء القواعد لأي جهاز، لا داعي له مع المنفذ الثابت" if browser else "متوقف", "harden" if browser else ""))
     if db.kind == "mssql":
         try:
             r = db.one("SELECT CAST(value_in_use AS INT) AS v FROM sys.configurations WHERE name='xp_cmdshell'")
             if r is not None:
                 v = int(r["v"] or 0)
-                out.append(health._item("cmdshell", G, "تنفيذ أوامر النظام من SQL (xp_cmdshell)", BAD if v else OK, "مفعّل: خطر عالٍ" if v else "مطفأ ✓", "harden" if v else ""))
+                out.append(health._item("cmdshell", G, "تنفيذ أوامر النظام من SQL (xp_cmdshell)", BAD if v else OK, "مفعّل: خطر عالٍ" if v else "مطفأ", "harden" if v else ""))
         except Exception:
             pass
         try:
@@ -145,10 +145,10 @@ def audit(db, conn_file, mobile_port=None, fw=None, browser=None):
             if r is not None:
                 enc = str(r["e"]).upper() == "TRUE"
                 out.append(health._item("encrypt", G, "تشفير الاتصال بالسيرفر", OK if enc else WARN,
-                                        "مشفّر ✓" if enc else "غير مشفّر: ثبّت تعريف ODBC 18 على الأجهزة (صفحة الشبكة)"))
+                                        "مشفّر" if enc else "غير مشفّر: ثبّت تعريف ODBC 18 على الأجهزة (صفحة الشبكة)"))
         except Exception:
             pass
-    out.append(health._item("disc", G, "اكتشاف السيرفر", OK, "موقّع بمفتاح القاعدة: لا يمكن انتحال السيرفر ✓"))
+    out.append(health._item("disc", G, "اكتشاف السيرفر", OK, "موقّع بمفتاح القاعدة: لا يمكن انتحال السيرفر"))
     if mobile_port:
         out.append(health._item("mobile", G, "منفذ خادم الجوال", INFO, "%s، الطلبات موقّعة (HMAC) ومحمية من التكرار" % mobile_port))
     return out

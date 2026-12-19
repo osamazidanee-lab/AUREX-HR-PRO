@@ -174,13 +174,13 @@ class Alerts:
         if db_ok:
             if self.fails >= 2:
                 self.sent.pop("sql_down", None)
-                self._send("sql_up", "✅ <b>رجع SQL Server يعمل</b> — %s\nالأجهزة الفرعية تعيد الاتصال تلقائياً." % netsys.hostname(), now)
+                self._send("sql_up", "<b>رجع SQL Server يعمل</b>: %s\nالأجهزة الفرعية تعيد الاتصال تلقائياً." % netsys.hostname(), now)
             self.fails = 0
             return None
         self.fails += 1
         if self.fails == 2 and self.enabled():
             self.sent.pop("sql_up", None)
-            return self._send("sql_down", "🔴 <b>SQL Server متوقف على السيرفر</b> — %s\nكل الأجهزة الفرعية لا تستطيع العمل الآن. تأكد أن خدمة SQL Server تعمل." % netsys.hostname(), now)
+            return self._send("sql_down", "<b>SQL Server متوقف على السيرفر</b>، %s\nكل الأجهزة الفرعية لا تستطيع العمل الآن. تأكد أن خدمة SQL Server تعمل." % netsys.hostname(), now)
         return None
 
     def check(self, db, now=None, hours="07:00-18:00"):
@@ -203,7 +203,7 @@ class Alerts:
                 except ValueError:
                     continue
                 if ls.date() == now.date() and (now - ls).total_seconds() <= 30 * 60:      # كان شغّالاً اليوم وانقطع حديثاً
-                    if self._send("off:" + c["host"], "🟠 <b>جهاز فرعي انقطع عن السيرفر</b>: %s%s\nآخر اتصال %s" % (
+                    if self._send("off:" + c["host"], "<b>جهاز فرعي انقطع عن السيرفر</b>: %s%s\nآخر اتصال %s" % (
                             _esc(c["host"]), (" (%s)" % _esc(c["site"])) if c.get("site") else "", str(c["last_seen"])[11:16]), now):
                         out.append("off:" + c["host"])
         since = (now - timedelta(minutes=15)).strftime("%Y-%m-%d %H:%M:%S")
@@ -213,7 +213,7 @@ class Alerts:
             rows = []
         for r in rows:
             if r["a"] is not None and float(r["a"]) > SLOW_MS and int(r["n"] or 0) >= 2:
-                if self._send("slow:" + r["host"], "🟡 <b>بطء في الشبكة</b>: الجهاز %s — متوسط رد القاعدة %.0f ms آخر 15 دقيقة.\nافتح «فحص الشبكة وقاعدة SQL» لمعرفة السبب." % (_esc(r["host"]), float(r["a"])), now):
+                if self._send("slow:" + r["host"], "<b>بطء في الشبكة</b>: الجهاز %s، متوسط رد القاعدة %.0f ms آخر 15 دقيقة.\nافتح «فحص الشبكة وقاعدة SQL» لمعرفة السبب." % (_esc(r["host"]), float(r["a"])), now):
                     out.append("slow:" + r["host"])
         return out
 
@@ -248,7 +248,7 @@ def auto_heal(repo, check_fn=None, ex=None, fixer=None):
     alert = None
     if keys & {"repair"} or any(r["key"] == "state" and r["status"] == sqldoctor.BAD for r in res):
         repo.set_setting("heal_repair", "1")
-        alert = "⚠️ <b>مشكلة في قاعدة SQL</b> — %s\nسيتم إصلاحها تلقائياً الليلة (مع نسخة احتياطية أولاً)." % "، ".join(
+        alert = "<b>مشكلة في قاعدة SQL</b>: %s\nسيتم إصلاحها تلقائياً الليلة (مع نسخة احتياطية أولاً)." % "، ".join(
             r["title"] for r in res if r["status"] == sqldoctor.BAD)
     if "options" in keys:
         repo.set_setting("heal_options", "1")
@@ -307,10 +307,10 @@ def nightly(repo, now=None, checkdb_fn=None, ex=None, backup_fn=None):
             out = sqldoctor.repair(db, ["repair"], backup_fn, ex)                 # 100.20.0: إصلاح آمن تلقائي (نسخة أولاً)
             lines.append("فحص السلامة: وُجد تلف ← " + " · ".join("%s: %s" % (t, r) for t, r in out))
         else:
-            lines.append("فحص السلامة الكامل: " + ("سليم ✔" if ok else ("لا صلاحية" if ok is None else "⚠ " + msg[:120])))
+            lines.append("فحص السلامة الكامل: " + ("سليم" if ok else ("لا صلاحية" if ok is None else "! " + msg[:120])))
         repo.set_setting("heal_repair", "0")
     lines.append("المدة: %.0f ثانية" % (time.perf_counter() - t0))
     repo.set_setting("maint_last", now.date().isoformat())
     repo.set_setting("maint_report", now.strftime("%Y-%m-%d %H:%M") + " | " + " · ".join(lines))
-    text = "🛠 <b>الصيانة الليلية — AUREX HR PRO</b>\n" + "\n".join("• " + x for x in lines)
+    text = "<b>الصيانة الليلية: AUREX HR PRO</b>\n" + "\n".join("• " + x for x in lines)
     return lines, text

@@ -401,7 +401,7 @@ class ContractDialog(QDialog):
         super().__init__(); self.repo, self.rec = repo, rec or {}; self.setWindowTitle(T("عقد عمل")); pages.fit_window(self, 760, 720, margin=30, min_w=0, min_h=0)
         v = QVBoxLayout(self); v.addWidget(pages.dialog_header(T("عقد عمل"), "emp", "#2563EB", "#DBEAFE", T("يبدأ باسم الشركة وبياناتها ويُملأ من ملف الموظف")))
         f = pages.rtl_form(QFormLayout()); v.addLayout(f)
-        self.emps = repo.employees(); self.emp = QComboBox(); [self.emp.addItem("%s — %s" % (e["code"], e["name"]), e["id"]) for e in self.emps]
+        self.emps = repo.employees(); self.emp = QComboBox(); [self.emp.addItem("%s · %s" % (e["code"], e["name"]), e["id"]) for e in self.emps]
         self.emp.setCurrentIndex(max(self.emp.findData(self.rec.get("emp_id", emp_id)), 0))
         self.no = QLineEdit(self.rec.get("no") or "C-%s-%03d" % (date.today().year, len(repo.contracts()) + 1))
         self.kind = QComboBox(); self.kind.addItems(KINDS); self.kind.setCurrentIndex(max(self.kind.findText(self.rec.get("kind", "")), 0))
@@ -463,7 +463,7 @@ class ContractsPage(pages.Page):
 
     def __init__(self, repo, lc):
         super().__init__(repo, lc, "عقد العمل", "عقود الموظفين: تبدأ باسم الشركة وبياناتها وتُملأ من ملف الموظف، طباعة وPDF وصورة")
-        r = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث باسم الموظف أو رقمه أو رقم العقد ...")); pages.debounce(self.q, self.refresh, 300); r.addWidget(self.q, 1)
+        r = QHBoxLayout(); self.q = QLineEdit(); self.q.setPlaceholderText(T("ابحث باسم الموظف أو رقمه أو رقم العقد…")); pages.debounce(self.q, self.refresh, 300); r.addWidget(self.q, 1)
         for text, fn, ic, perm in (("عقد جديد", self.add, "new", "employees.edit"), ("تعديل", self.edit, "emp", "employees.edit"), ("حذف", self.rm, "ban", "employees.edit"),
                                    ("طباعة", self.print_, "print", "export"), ("PDF", self.pdf, "download", "export")):
             r.addWidget(pages.icon_btn(text, fn, ic, "", "", perm=perm))
@@ -475,7 +475,7 @@ class ContractsPage(pages.Page):
         q = self.q.text().strip().lower()
         self.rows = [c for c in self.repo.contracts() if not q or q in ("%s %s %s" % (c["name"], c["ecode"], c["no"])).lower()]
         st = {"active": "ساري", "ended": "منتهٍ", "draft": "مسودة"}
-        pages.fill(self.t, [(c["no"], "%s — %s" % (c["ecode"], c["name"]), c["kind"], c["start_d"], c["end_d"] or "غير محدد", st.get(c["status"], "")) for c in self.rows])
+        pages.fill(self.t, [(c["no"], "%s · %s" % (c["ecode"], c["name"]), c["kind"], c["start_d"], c["end_d"] or "غير محدد", st.get(c["status"], "")) for c in self.rows])
 
     def cur(self):
         i = self.t.currentRow()
@@ -545,7 +545,7 @@ class EmployeePickerDialog(QDialog):
         v.addLayout(row)
         self.lst = QListWidget(); v.addWidget(self.lst, 1)
         for e in repo.emp_brief():               # 100.39.1
-            it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name", ""))); it.setData(Qt.UserRole, e["id"])
+            it = QListWidgetItem("%s · %s" % (e.get("code", ""), e.get("name", ""))); it.setData(Qt.UserRole, e["id"])
             it.setFlags(it.flags() | Qt.ItemIsUserCheckable); it.setCheckState(Qt.Checked if e["id"] in set(chosen) else Qt.Unchecked); self.lst.addItem(it)
         self.cnt = QLabel(""); v.addWidget(self.cnt)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel); bb.accepted.connect(self.accept); bb.rejected.connect(self.reject); v.addWidget(bb)

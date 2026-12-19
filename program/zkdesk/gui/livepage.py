@@ -291,7 +291,7 @@ class DetailDialog(QDialog):
 class WallWindow(QDialog):
     """وضع شاشة العرض: اللوحة على كامل الشاشة بلا قوائم (لتلفزيون المكتب). Esc للخروج."""
     def __init__(self, page):
-        super().__init__(None); self.page = page; self.setWindowTitle("AUREX HR PRO — " + T("لوحة الدوام المباشرة")); self.setLayoutDirection(Qt.RightToLeft)
+        super().__init__(None); self.page = page; self.setWindowTitle("AUREX HR PRO · " + T("لوحة الدوام المباشرة")); self.setLayoutDirection(Qt.RightToLeft)
         self.setStyleSheet("QDialog{background:%s}" % ("#0B1220" if _dark() else "#EEF2FB"))
         v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 14)
         top = QHBoxLayout(); self.title = QLabel(); self.title.setStyleSheet("font-size:24px;font-weight:900;color:%s" % ("#F3DFA6" if _dark() else NAVY)); top.addWidget(self.title)

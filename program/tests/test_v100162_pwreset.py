@@ -77,7 +77,7 @@ def test_login_forgot_dialog_and_admin_requests(monkeypatch):
     r = _repo(); shown = []
     monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: shown.append(a[2]) or QMessageBox.Ok))
     ld = gui.LoginDialog(r.db, False)
-    assert any(b.text() in ("نسيت كلمة السر؟", "Forgot password?") for b in ld.findChildren(QPushButton))
+    assert any(b.text() in ("نسيت كلمة السر؟", "نسيت كلمة المرور؟", "Forgot password?") for b in ld.findChildren(QPushButton))
     d = pwreset_ui.ForgotDialog(ld, r.db, "sara"); d.ask()
     assert [p["username"] for p in pwreset.pending(r.db)] == ["sara"]
     rq = pwreset_ui.RequestsDialog(None, r, "admin"); assert rq.lst.count() == 1 and rq._cur() == "sara"

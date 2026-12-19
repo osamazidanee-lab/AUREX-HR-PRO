@@ -99,7 +99,7 @@ class PredictPage(Page):
 
     def refresh(self):
         m = self.month.currentText()
-        self.gen.setText(T("…جاري الحساب"))
+        self.gen.setText(T("…جارٍ الحساب"))
         run_bg(self, lambda: analytics.build(self.repo, m), self._show)
 
     def _show(self, a, err):
@@ -213,7 +213,7 @@ class RosterPage(Page):
         self._render(self.plan["names"], self.plan["grid"], self.plan["days"], self.plan["shifts"])
         ok = not self.plan["warnings"]
         self.warn.setStyleSheet("color:%s;font-weight:800" % ("#047857" if ok else "#B45309"))
-        self.warn.setText(T("✓ كل الورديات مغطّاة بالحد الأدنى") if ok else "\n".join(self.plan["warnings"]))
+        self.warn.setText(T("كل الورديات مغطّاة بالحد الأدنى") if ok else "\n".join(self.plan["warnings"]))
         self.apply_b.setEnabled(True)
         self.foot.setText(T("هذا اقتراح: راجعه ثم اضغط «اعتماد الجدول». الحضور والتأخير والرواتب ستُحسب حسبه."))
 
@@ -223,7 +223,7 @@ class RosterPage(Page):
             return
         plan = self.plan
         self._applying = True; self.apply_b.setEnabled(False)
-        self.foot.setText("⏳ " + T("جاري اعتماد الجدول وحفظه… لحظات"))
+        self.foot.setText(T("جارٍ اعتماد الجدول وحفظه… لحظات"))
 
         def work():
             return roster.apply(self.repo, plan)
@@ -241,7 +241,7 @@ class RosterPage(Page):
             except Exception:
                 pass
             self.plan = None; self.apply_b.setEnabled(False); self.warn.setText("")
-            say(self, T("تم اعتماد الجدول ✓"), False, "توزيع الورديات تلقائياً"); self.show_saved()
+            say(self, T("تم اعتماد الجدول"), False, "توزيع الورديات تلقائياً"); self.show_saved()
         run_bg(self, work, done)
 
     def clear(self):
@@ -290,7 +290,7 @@ class AskPage(Page):
         for who, text in self._msgs[-40:]:
             body = html.escape(text).replace("\n", "<br>")
             if who == "me":
-                out.append('<table width="100%%" cellspacing="4"><tr><td align="left"><table cellpadding="9"><tr><td bgcolor="#C9A227" style="color:#1E1B0B;font-weight:700">🧑‍💼 %s</td></tr></table></td></tr></table>' % body)
+                out.append('<table width="100%%" cellspacing="4"><tr><td align="left"><table cellpadding="9"><tr><td bgcolor="#C9A227" style="color:#1E1B0B;font-weight:700">‍ %s</td></tr></table></td></tr></table>' % body)
             else:
                 out.append('<table width="100%%" cellspacing="4"><tr><td align="right"><table cellpadding="11"><tr><td bgcolor="#1E3A8A" style="color:#F8FAFC">%s</td></tr></table></td></tr></table>' % body)
         self.log.setHtml('<div dir="rtl" style="font-size:14px">%s</div>' % "".join(out))
@@ -307,7 +307,7 @@ class AskPage(Page):
         if not k:
             return
         self.repo.set_secret("ai_key", k); self.key.clear()
-        self.state.setText(T("مفعّل")); say(self, T("تم حفظ المفتاح مشفّراً ✓"), False, "اسأل AUREX")
+        self.state.setText(T("مفعّل")); say(self, T("تم حفظ المفتاح مشفّراً"), False, "اسأل AUREX")
 
     def del_key(self):
         self.repo.set_secret("ai_key", ""); self.state.setText(T("محلي فقط"))
@@ -316,7 +316,7 @@ class AskPage(Page):
         q = (q or "").strip()
         if not q:
             return
-        self.inp.clear(); self._add("me", q); self._add("wait", "⏳ …")
+        self.inp.clear(); self._add("me", q); self._add("wait", "…")
         key = self._key()
         from .pages import page_levels
         lv = page_levels(self)                                  # 100.41.0: الأجوبة حسب درجات حقول المستخدم
@@ -326,13 +326,13 @@ class AskPage(Page):
         if self._msgs and self._msgs[-1][0] == "wait":
             self._msgs.pop()
         ans = (r or {}).get("text") if not err else T("حدث خطأ: %s") % err
-        tag = {"ai": "✨ ", "local": "🤖 "}.get((r or {}).get("source"), "💡 ")
+        tag = ""
         self._add("bot", tag + ans)
 
 
 # ============================================================ التوقيع الإلكتروني
 class ESignPage(Page):
-    ST = {"pending": ("بانتظار التوقيع", "#B45309", "#FEF3C7"), "signed": ("موقّع ✓", "#047857", "#DCFCE7"), "rejected": ("مرفوض", "#BE123C", "#FFE4E6")}
+    ST = {"pending": ("بانتظار التوقيع", "#B45309", "#FEF3C7"), "signed": ("موقّع", "#047857", "#DCFCE7"), "rejected": ("مرفوض", "#BE123C", "#FFE4E6")}
 
     def __init__(self, repo, lc):
         from PySide6.QtWidgets import QListWidget, QAbstractItemView
@@ -352,7 +352,7 @@ class ESignPage(Page):
         self.emps = QListWidget(); self.emps.setSelectionMode(QAbstractItemView.MultiSelection)
         from PySide6.QtWidgets import QListWidgetItem
         for e in repo.emp_brief():               # 100.39.1
-            it = QListWidgetItem("%s — %s" % (e.get("code", ""), e.get("name_ar") or e.get("name", ""))); it.setData(Qt.UserRole, e["id"]); self.emps.addItem(it)
+            it = QListWidgetItem("%s · %s" % (e.get("code", ""), e.get("name_ar") or e.get("name", ""))); it.setData(Qt.UserRole, e["id"]); self.emps.addItem(it)
         ecv.addWidget(self.emps); ecv.addWidget(icon_btn("إرسال للتوقيع", self.send, "upload", "", ""))
         g.addWidget(ec, 2); self.v.addLayout(g)
         lc_, lcv = _card("المستندات المرسلة", "«سليم» = لم يُعدّل النص أو التوقيع بعد التوقيع")
@@ -377,7 +377,7 @@ class ESignPage(Page):
         for i, r in enumerate(rows):
             st = self.ST.get(r["status"], (r["status"], "#334155", "#F1F5F9"))
             vals = [r["id"], r["name"], r["title"], T(self.esign.KINDS.get(r["kind"], "")), r["created"], T(st[0]), r.get("signed_at") or "—",
-                    {True: T("سليم ✔"), False: T("معدّل!"), None: "—"}[r["valid"]]]
+                    {True: T("سليم"), False: T("معدّل!"), None: "—"}[r["valid"]]]
             for j, v in enumerate(vals):
                 it = QTableWidgetItem(str(v)); it.setTextAlignment(Qt.AlignCenter)
                 if j == 5:

@@ -149,7 +149,7 @@ class SectionRow(QFrame):
         h = QHBoxLayout(); h.setSpacing(9)
         self.drag = QLabel("⋮⋮"); self.drag.setObjectName("drag"); self.drag.setCursor(Qt.SizeVerCursor); self.drag.setToolTip(_T("اسحب لتغيير الترتيب"))
         self.drag.mousePressEvent = self._press; self.drag.mouseMoveEvent = self._move; self.drag.mouseReleaseEvent = self._release
-        ic = QLabel(icon); ic.setObjectName("ico"); ic.setFixedSize(30, 30); ic.setAlignment(Qt.AlignCenter)
+        ic = QLabel(); ic.setPixmap(__import__("zkdesk.gui.design2", fromlist=["pix"]).pix(icon, 16, "#8A6A12")); ic.setObjectName("ico"); ic.setFixedSize(30, 30); ic.setAlignment(Qt.AlignCenter)
         self.title = QLabel(_T(title)); f = self.title.font(); f.setPixelSize(15); f.setBold(True); self.title.setFont(f)
         self.title.setCursor(Qt.PointingHandCursor); self.title.mousePressEvent = lambda e: self.toggle_open()
         self.cnt = QLabel(); self.cnt.setObjectName("cnt")
@@ -274,7 +274,7 @@ class EmpExportDialog(QDialog):
         if len(self.emps) > 1:
             self.e_pick = QComboBox(); self.e_pick.setMinimumWidth(170)
             for e in self.emps:
-                self.e_pick.addItem("%s — %s" % (e.get("code", ""), e.get("name", "")))
+                self.e_pick.addItem("%s · %s" % (e.get("code", ""), e.get("name", "")))
             self.e_pick.currentIndexChanged.connect(self._pick); eh.addWidget(self.e_pick)
         top.addWidget(emp)
         x = QPushButton("✕"); x.setObjectName("close"); x.setFixedSize(42, 42); x.setCursor(Qt.PointingHandCursor); x.clicked.connect(self.reject); top.addWidget(x)
@@ -371,7 +371,7 @@ class EmpExportDialog(QDialog):
         sc = QScrollArea(); sc.setWidgetResizable(True); sc.setFrameShape(QFrame.NoFrame); sc.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         host = QWidget(); ov = QVBoxLayout(host); ov.setContentsMargins(0, 0, 4, 0); ov.setSpacing(6)
         l1 = QLabel(_T("الصيغة")); l1.setObjectName("lbl"); ov.addWidget(l1)
-        row, self.fmt_btns = self._seg((("pdf", "PDF"), ("print", "طباعة"), ("image", "صورة")), "fmt", ("📄", "🖨️", "🖼️")); ov.addLayout(row)
+        row, self.fmt_btns = self._seg((("pdf", "PDF"), ("print", "طباعة"), ("image", "صورة")), "fmt"); ov.addLayout(row)
         l2 = QLabel(_T("فترة الدوام والرواتب")); l2.setObjectName("lbl"); ov.addWidget(l2)
         self.rng = QComboBox()
         for k, n in X.RANGES:

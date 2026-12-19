@@ -55,7 +55,7 @@ def _send_one(token, chat_id, text, opener=None):
         raise SendError("تعذّر الاتصال بتيليجرام (تحقق من الإنترنت): %s" % str(e)[:80])
     if not r.get("ok"):
         d = r.get("description", "خطأ")
-        raise SendError("تيليجرام: %s%s" % (d, " — تأكد من التوكن" if "nauthorized" in d else " — تأكد من رقم المحادثة وأنك أرسلت /start للبوت" if "chat not found" in d else ""))
+        raise SendError("تيليجرام: %s%s" % (d, " تأكد من التوكن" if "nauthorized" in d else " تأكد من رقم المحادثة وأنك أرسلت /start للبوت" if "chat not found" in d else ""))
     return True
 
 
@@ -156,9 +156,9 @@ def run_due(repo, now=None, opener=None):
     return res
 
 
-HELP = ("🤖 <b>أوامر البوت</b>\n/now — الموجودون والغائبون الآن\n/absent — أسماء الغائبين اليوم\n/today — جدول اليوم\n/week — التقرير الأسبوعي\n"
-        "/emp 12 — بطاقة الموظف رقم 12 (حضور وسلف وصافي)\n/month — تقرير الموظفين لهذا الشهر\n/payroll — كشف الرواتب لهذا الشهر\n/help — هذه القائمة")
-HELP += "\n/requests — طلبات الموظفين بانتظار القرار (إن كانت مفعّلة)"
+HELP = ("<b>أوامر البوت</b>\n/now: الموجودون والغائبون الآن\n/absent: أسماء الغائبين اليوم\n/today: جدول اليوم\n/week: التقرير الأسبوعي\n"
+        "/emp 12، بطاقة الموظف رقم 12 (حضور وسلف وصافي)\n/month: تقرير الموظفين لهذا الشهر\n/payroll: كشف الرواتب لهذا الشهر\n/help: هذه القائمة")
+HELP += "\n/requests: طلبات الموظفين بانتظار القرار (إن كانت مفعّلة)"
 COMMANDS = {"/now": "now", "/absent": "absent", "/today": "daily", "/week": "weekly", "/month": "month", "/payroll": "payroll"}
 
 
@@ -201,7 +201,7 @@ def poll_commands(repo, opener=None):
                 ok = False
             if not ok:
                 try:
-                    send(c["token"], c["chat"], "⛔ هذا الأمر لمشرفي المجموعة فقط.", opener); n += 1
+                    send(c["token"], c["chat"], "هذا الأمر لمشرفي المجموعة فقط.", opener); n += 1
                 except SendError:
                     pass
                 continue

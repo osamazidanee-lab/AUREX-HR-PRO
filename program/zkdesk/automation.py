@@ -87,7 +87,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
     res = [slot[i] for i in range(len(devs))]
     stamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
     ok = sum(1 for _, o, _ in res if o)
-    repo.set_setting("sync_status", "%s — %d/%d جهاز بنجاح" % (stamp, ok, len(res)) + ("" if ok == len(res) else " ⚠️ " + "، ".join(n for n, o, _ in res if not o)))
+    repo.set_setting("sync_status", "%s، %d/%d جهاز بنجاح" % (stamp, ok, len(res)) + ("" if ok == len(res) else "، لم يرد: " + "، ".join(n for n, o, _ in res if not o)))
     bad = [(n, m) for n, o, m in res if not o]
     c = tgreport.conf(repo)
     if bad and c["token"] and c["chat"]:
@@ -96,7 +96,7 @@ def sync_all(repo, limit=0, factory=None, opener=None, now=None, only=None, auto
             if t - _alerted.get(n, 0) > ALERT_EVERY:
                 _alerted[n] = t
                 try:
-                    tgreport.send(c["token"], c["chat"], "⚠️ <b>تعذّر الاتصال بجهاز البصمة</b>: %s\n%s" % (tgreport.esc(n), tgreport.esc(m)), opener)
+                    tgreport.send(c["token"], c["chat"], "<b>تعذّر الاتصال بجهاز البصمة</b>: %s\n%s" % (tgreport.esc(n), tgreport.esc(m)), opener)
                 except tgreport.SendError:
                     pass
     for n, o, _ in res:
@@ -183,12 +183,12 @@ def sync_clocks(repo, factory=None, opener=None, now=None):
             res.append((d["name"], False, str(e)[:120]))
     ok = sum(1 for _, o, _ in res if o)
     repo.set_setting("time_sync_last", now.date().isoformat())
-    repo.set_setting("time_sync_status", "%s — ضُبطت ساعة %d/%d جهاز" % (now.strftime("%Y-%m-%d %H:%M"), ok, len(res)) +
-                     ("" if ok == len(res) else " ⚠️ " + "، ".join(n for n, o, _ in res if not o)))
+    repo.set_setting("time_sync_status", "%s، ضُبطت ساعة %d/%d جهاز" % (now.strftime("%Y-%m-%d %H:%M"), ok, len(res)) +
+                     ("" if ok == len(res) else "، لم يرد: " + "، ".join(n for n, o, _ in res if not o)))
     c = tgreport.conf(repo); bad = [n for n, o, _ in res if not o]
     if bad and c["token"] and c["chat"]:
         try:
-            tgreport.send(c["token"], c["chat"], "🕒 <b>تعذّر ضبط ساعة جهاز البصمة</b>: %s" % "، ".join(b.replace("<", "") for b in bad), opener)
+            tgreport.send(c["token"], c["chat"], "<b>تعذّر ضبط ساعة جهاز البصمة</b>: %s" % "، ".join(b.replace("<", "") for b in bad), opener)
         except tgreport.SendError:
             pass
     return res
@@ -306,13 +306,13 @@ def doc_alerts(repo, now=None, opener=None):
 
     def line(r):
         when = ("انتهت من %d يوم" % -r["left"]) if r["left"] < 0 else ("تنتهي اليوم" if r["left"] == 0 else "باقي %d يوم" % r["left"])
-        return "• %s — %s (%s) — %s" % (esc(r["name"]), esc(r["kind"]), r["date"], when)
+        return "• %s · %s (%s) · %s" % (esc(r["name"]), esc(r["kind"]), r["date"], when)
     gone = [x for x in new if x[0]["left"] < 0]; soon = [x for x in new if x[0]["left"] >= 0]
     parts = []
     if gone:
-        parts.append("⛔ <b>وثائق منتهية</b>\n" + "\n".join(line(r) for r, _, _ in gone))
+        parts.append("<b>وثائق منتهية</b>\n" + "\n".join(line(r) for r, _, _ in gone))
     if soon:
-        parts.append("📄 <b>وثائق قرّب انتهاؤها</b>\n" + "\n".join(line(r) for r, _, _ in soon))
+        parts.append("<b>وثائق قرّب انتهاؤها</b>\n" + "\n".join(line(r) for r, _, _ in soon))
     text = "\n\n".join(parts)
     if len(text) > 3800:
         text = text[:3800] + "\n…"
@@ -364,11 +364,11 @@ def attendance_alerts(repo, now=None, opener=None):
     esc = lambda t: t.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     msgs = []
     if late:
-        msgs.append(("late", late, "⏰ <b>تأخر عن الدوام</b>\n" + "\n".join("• %s — بصم %s (تأخير %d د)" % (esc(n), f, m) for n, f, m, _ in late)))
+        msgs.append(("late", late, "<b>تأخر عن الدوام</b>\n" + "\n".join("• %s، بصم %s (تأخير %d د)" % (esc(n), f, m) for n, f, m, _ in late)))
     if miss:
-        msgs.append(("miss", miss, "❌ <b>لم يحضر بعد %s ساعة من بداية الدوام</b>\n" % ("%g" % nh) + "\n".join("• %s — دوامه %s" % (esc(n), s) for n, s, _ in miss)))
+        msgs.append(("miss", miss, "<b>لم يحضر بعد %s ساعة من بداية الدوام</b>\n" % ("%g" % nh) + "\n".join("• %s، دوامه %s" % (esc(n), s) for n, s, _ in miss)))
     if forgot:
-        msgs.append(("forgot", forgot, "🕓 <b>نسي البصمة (دخول بلا خروج)</b>\n" + "\n".join("• %s — دخل %s" % (esc(n), f) for n, f, _ in forgot)))
+        msgs.append(("forgot", forgot, "<b>نسي البصمة (دخول بلا خروج)</b>\n" + "\n".join("• %s، دخل %s" % (esc(n), f) for n, f, _ in forgot)))
     for kind, items, text in msgs:
         try:
             tgreport.send(c["token"], c["chat"], text, opener)

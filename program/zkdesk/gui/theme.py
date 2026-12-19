@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QWidget
 from . import darkmap
 
 QSS = """
-/* ===== هوية AUREX HR PRO الصحيحة — "Aurora" (بنفسجي-كهربائي ← مرجاني) =====
+/* ===== هوية AUREX HR PRO الصحيحة، "Aurora" (بنفسجي-كهربائي ← مرجاني) =====
    هاد النسخة بتلغي كل تجربة سابقة (الباستيل القديم، وتجربة "الفينيق البرونزي" اللي بُنيت بالغلط على
    شعار قديم باقي بالكود). الألوان هون مُستخرجة حرفياً (بمعالجة صور) من الشعار الحقيقي اللي بعته
    المستخدم نفسه: حرف A بتدرّج من بنفسجي كهربائي (#2563EB) عالطرف الأول لمرجاني-وردي (#2563EB) عالطرف
@@ -31,8 +31,8 @@ QPushButton:hover { background: #F5F8FF; border-color: #2563EB; }
 QPushButton:pressed { background: #DBEAFE; }
 QPushButton:disabled { color: rgba(30, 41, 59,0.35); border-color: rgba(37, 99, 235,0.18); background: rgba(244, 246, 248,0.8); }
 QPushButton:default { background: #2563EB; color: #ffffff; border: 1px solid #2563EB; }
-/* أزرار أيقونة صغيرة بحجم ثابت (🔌✏️🗑 ببطاقة الجهاز، 🔄 سحب اسم الجهاز، EN/AR): padding الافتراضي أعلاه
-   (7px 16px) يعني 32px حشو أفقي وحده — أكبر من عرض هذه الأزرار (30-40px) بالكامل، فما يضل أي مساحة لرسم
+/* أزرار أيقونة صغيرة بحجم ثابت (ببطاقة الجهاز، سحب اسم الجهاز، EN/AR): padding الافتراضي أعلاه
+   (7px 16px) يعني 32px حشو أفقي وحده، أكبر من عرض هذه الأزرار (30-40px) بالكامل، فما يضل أي مساحة لرسم
    الرمز/النص، ويظهر الزر فارغاً تماماً بلا أي أيقونة ظاهرة. حشو أصغر بكثير يحل المشكلة. */
 QPushButton#iconbtn { padding: 2px; }
 QCheckBox, QRadioButton { spacing: 8px; background: transparent; }
@@ -52,11 +52,11 @@ QFrame#statcard { background: rgba(255,255,255,0.9); border: 1px solid rgba(37, 
 QFrame#statcard QLabel#big { font-size: 30px; font-weight: 700; color: #1E293B; }
 QFrame#statcard QLabel#cap { font-size: 12px; color: #2563EB; }
 /* نسخة مصغّرة من statcard (صف الإحصائيات بالشاشة الرئيسية بعد طلب المستخدم تصغيرها وجعلها قابلة
-   للإخفاء) — شارة ورقم وتسمية أصغر بكثير وحشو أقل. */
+   للإخفاء): شارة ورقم وتسمية أصغر بكثير وحشو أقل. */
 QFrame#statcardmini { background: rgba(255,255,255,0.9); border: 1px solid rgba(37, 99, 235,0.18); border-radius: 14px; }
 QFrame#statcardmini QLabel#big { font-size: 17px; font-weight: 700; color: #1E293B; }
 QFrame#statcardmini QLabel#cap { font-size: 9.5px; color: #2563EB; }
-/* الشريط العلوي: أسود-كحلي داكن جداً ثابت دائماً (نفس خلفية الشعار الرسمية بالضبط #1E293B) — هوية بصرية
+/* الشريط العلوي: أسود-كحلي داكن جداً ثابت دائماً (نفس خلفية الشعار الرسمية بالضبط #1E293B)، هوية بصرية
    واحدة "رأس داكن + محتوى فاتح" بدل التصاميم السابقة اللي ما كانت تعكس خلفية الشعار الحقيقية إطلاقاً. */
 QFrame#navheader { background: #1E293B; border: 1px solid rgba(0,0,0,0.4); border-radius: 22px; }
 QFrame#navheader QLabel#title { color: #F5F8FF; }
@@ -66,10 +66,10 @@ QFrame#navheader QLabel#date { color: #DBEAFE; }
 /* شريط رفيع زخرفي بتدرّج الشعار بالضبط: بنفسجي كهربائي ← مرجاني ← وردي. */
 QFrame#brandstrip { background: #2563EB; border: none; border-radius: 3px; }
 /* فاصل رفيع + تسمية صغيرة بين كل مجموعة أقسام وأخرى. */
-/* تذييل بأسفل الصفحة الرئيسية — بنفسجي كهربائي يتلاشى للأسود-الكحلي ليغلق "إطار" الهوية حول الصفحة. */
+/* تذييل بأسفل الصفحة الرئيسية، بنفسجي كهربائي يتلاشى للأسود-الكحلي ليغلق "إطار" الهوية حول الصفحة. */
 /* شريط التنقّل العلوي (navrow): خلفية بيضاء-لافندر فاتحة شبه شفافة، متناسقة مع خلفية الصفحة. */
 QFrame#navrow { background: rgba(255,255,255,0.6); border: none; border-bottom: 1px solid rgba(37, 99, 235,0.2); }
-/* شريط القوائم الكلاسيكي: زر نصّي لكل مجموعة + قائمة منسدلة أيقونة/عنوان تحته — بألوان هوية Aurora
+/* شريط القوائم الكلاسيكي: زر نصّي لكل مجموعة + قائمة منسدلة أيقونة/عنوان تحته، بألوان هوية Aurora
    الصحيحة بدل الرمادي الافتراضي لـ Qt أو أي تجربة سابقة. */
 QToolButton#navmenubtn { background: transparent; border: none; border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 600; color: #1E293B; }
 QToolButton#navmenubtn:hover { background: rgba(37, 99, 235,0.12); }
@@ -87,12 +87,12 @@ QPushButton#primary:hover { background: #2563EB; }
 /* بانر ترحيبي أعلى الصفحة الرئيسية: زجاجي شفاف بتدرّج الشعار بالضبط فوق الخلفية الفاتحة. */
 QFrame#hero { background: rgba(37, 99, 235,0.16); border-radius: 16px; border: 1px solid rgba(255,255,255,0.75); }
 /* رأس نوافذ الإضافة/التعديل: داكن ثابت دائماً (مطابق لمخطط Dialog.dc.html المعتمد)، بنفس منطق شاشة
-   الدخول — لا يتبع وضع البرنامج الليلي/النهاري. */
+   الدخول: لا يتبع وضع البرنامج الليلي/النهاري. */
 QFrame#dialoghead { background: #1E293B; border-top-left-radius: 14px; border-top-right-radius: 14px; }
 QFrame#dialoghead QLabel#dialogheadtitle { color: #F5F8FF; font-size: 14px; font-weight: 800; }
 QFrame#dialoghead QLabel#dialogheadsub { color: #DBEAFE; font-size: 10.5px; }
 /* واجهة تسجيل الدخول: دائماً داكنة (مطابقة لمخطط التصميم المعتمد Login.dc.html) بغض النظر عن وضع
-   البرنامج العام ليلي/نهاري — شاشة الدخول هوية ثابتة لا تتبع تبديل الوضع. */
+   البرنامج العام ليلي/نهاري: شاشة الدخول هوية ثابتة لا تتبع تبديل الوضع. */
 QWidget#loginwin { background: #1E293B; }
 QLabel#logintitle { color: #F5F8FF; font-size: 15px; font-weight: 800; margin-top: 2px; margin-bottom: 4px; }
 QLabel#title { font-size: 22px; font-weight: 700; color: #1E293B; }
@@ -105,7 +105,7 @@ QTabBar::tab:selected { background: #F5F8FF; color: #2563EB; font-weight: 700; }
 QScrollArea { background: transparent; border: 1px solid rgba(37, 99, 235,0.2); border-radius: 12px; }
 QScrollArea > QWidget > QWidget { background: transparent; }
 /* حبّة زجاجية بنفسجية بدل أي لون سابق. */
-/* زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية — حبّة صغيرة خفيفة بدل زر عادي بحجم كامل. */
+/* زر إظهار/إخفاء صف الإحصائيات المصغّرة بالشاشة الرئيسية، حبّة صغيرة خفيفة بدل زر عادي بحجم كامل. */
 QPushButton#back { padding: 8px 18px; font-size: 14px; }
 QPushButton#bk { padding: 6px 12px; }
 QToolTip { background: #1E293B; color: #F5F8FF; border: 1px solid #2563EB; padding: 5px; }
@@ -591,7 +591,7 @@ QFrame#navpopcard { background: #FFFFFF; border: 1px solid #E5E7F0; border-radiu
 QLabel#navpoptitle { font-size: 16px; font-weight: 900; color: #0B1430; background: transparent; }
 QLabel#navpopsub { font-size: 12px; font-weight: 700; color: #64748B; background: transparent; }
 QDialog#statusdlg QFrame#statushead QLabel { background: transparent; color: #FFFFFF; }
-/* 100.14.0 — الشريط العلوي (الاسم، محلي، نسخة، البحث، الساعة، المستخدم) بلون التصميم المتفق عليه: كحلي ملكي متدرّج للذهبي */
+/* 100.14.0، الشريط العلوي (الاسم، محلي، نسخة، البحث، الساعة، المستخدم) بلون التصميم المتفق عليه: كحلي ملكي متدرّج للذهبي */
 QFrame#navheader { background: qlineargradient(x1:1, y1:0, x2:0, y2:1, stop:0 #0B1430, stop:.55 #1B2A5E, stop:1 #8A6D1F); border: 1px solid rgba(230,195,92,0.55); border-radius: 22px; }
 QFrame#navheader QLabel#title { color: #FFFFFF; font-weight: 900; }
 QFrame#navheader QLabel#hint { color: #E6C35C; font-weight: 700; }
@@ -611,7 +611,7 @@ QPushButton#homepill:disabled { color: #0B1430; border-color: #E6C35C; backgroun
 QPushButton#gearbtn { color: #0B1430; border: 1px solid #E6C35C; border-radius: 11px; padding: 4px 14px; font-weight: 900;
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #F6DC8F, stop:1 #D4AF37); }
 QPushButton#gearbtn:hover { background: #F6DC8F; }
-/* ===== 100.28.0 — التصميم المعتمد رقم 1 (شكل D): رأس فاتح خفيف + شريط أقسام كحلي عائم في المنتصف ===== */
+/* ===== 100.28.0، التصميم المعتمد رقم 1 (شكل D): رأس فاتح خفيف + شريط أقسام كحلي عائم في المنتصف ===== */
 QFrame#navheader { background: transparent; border: none; border-radius: 0; }
 QFrame#navheader QLabel#title { color: #0B1430; font-weight: 900; }
 QFrame#navheader QLabel#hint { color: #8A6D1F; font-weight: 700; }
@@ -661,7 +661,7 @@ QFrame#homecard QPushButton#cardbtn:hover { background: #1B2A5E; }
 QFrame#homecard QPushButton#cardlink { background: #FFFFFF; color: #8A6D1F; border: 1px solid #ECD9A2; border-radius: 10px; padding: 3px 10px; font-size: 11px; font-weight: 800; }
 QFrame#footbar2 { background: transparent; border: none; }
 QFrame#footbar2 QLabel { color: #3E4762; font-size: 11px; background: transparent; }
-/* ===== 100.29.0 — التصميم المعتمد الثاني: مجموعة أزرار الرأس، تبويبات بأيقونات ذهبية، قوائم منسدلة أكبر ===== */
+/* ===== 100.29.0، التصميم المعتمد الثاني: مجموعة أزرار الرأس، تبويبات بأيقونات ذهبية، قوائم منسدلة أكبر ===== */
 QFrame#navheader QFrame#hdrgroup { background: #FFFFFF; border: 1px solid #E6E9F2; border-radius: 18px; }
 QFrame#navrow QToolButton#navtab { padding: 5px 14px 5px 8px; font-size: 14px; }
 QPushButton#homepill { padding: 5px 16px 5px 8px; font-size: 14px; }
@@ -1017,6 +1017,10 @@ def apply(app, dark=False):
         rtl = True
     if fieldstyle.on_show not in _ON_SHOW:
         _ON_SHOW.append(fieldstyle.on_show)
+    if fieldstyle.search_icon not in _ON_SHOW:
+        _ON_SHOW.append(fieldstyle.search_icon)          # 101.0.0: أيقونة بحث لكل مربع بحث
+    if fieldstyle.field_help not in _ON_SHOW:
+        _ON_SHOW.append(fieldstyle.field_help)           # 101.0.0: شرح الحقول الصعبة
     qss = ((darkmap.convert(base) + DARK_EXTRA if DARK else base) + AUTH_QSS + scrollfx.SCROLL_QSS + check_qss(DARK)
            + fieldstyle.qss(os.path.dirname(_TICK[0]), DARK, rtl))
     from . import titlebar                      # 100.41.0: شريط عنوان ويندوز غامق بالليلي

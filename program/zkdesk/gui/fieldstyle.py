@@ -91,3 +91,58 @@ def on_show(w):
     dl = w.itemDelegate()
     if dl is not None and type(dl).__module__.startswith("PySide6") and not isinstance(dl, QStyledItemDelegate):
         w.setItemDelegate(QStyledItemDelegate(w))
+
+
+_SEARCH_WORDS = ("بحث", "ابحث", "search", "Search", "Find", "find")
+
+
+def search_icon(w):
+    """101.0.0: كل مربع بحث بالبرنامج بياخد أيقونة عدسة بأوله، حتى لو الصفحة ما حطتها."""
+    from PySide6.QtWidgets import QLineEdit
+    if not isinstance(w, QLineEdit) or w.property("_aurex_si") or w.isReadOnly():
+        return
+    ph = (w.placeholderText() or "").strip()
+    if not ph or not any(ph.startswith(x) or (" " + x) in ph[:14] for x in _SEARCH_WORDS):
+        return
+    w.setProperty("_aurex_si", True)
+    if any(a.objectName() == "aurexSearch" for a in w.actions()) or w.actions():
+        return
+    try:
+        from .design2 import pix, _qicon
+        a = w.addAction(_qicon(pix("search", 18, "#64748B", 2.0)), QLineEdit.LeadingPosition)
+        a.setObjectName("aurexSearch")
+    except Exception:
+        pass
+
+
+HELP = {   # 101.0.0: شرح سطر واحد للحقول اللي بتلخبط، بيطلع لما تمرّ على اسم الحقل (والمؤشر بيصير علامة استفهام)
+    "سماح التأخير (دقيقة)": "عدد الدقائق المسموح بها بعد بداية الدوام قبل احتساب التأخير. مثال: 10 تعني أن الدخول حتى 8:10 لا يُحتسب تأخيراً.",
+    "سماح الخروج المبكر (دقيقة)": "عدد الدقائق المسموح بها قبل نهاية الدوام قبل احتساب خروج مبكر.",
+    "سعر ساعة الإضافي (0 = الأجر × معامل الوردية)": "اتركه 0 ليُحسب الإضافي من أجر الساعة مضروباً بمعامل الوردية، أو اكتب سعراً ثابتاً للساعة.",
+    "سعر ساعة الإضافي": "معامل يُضرب به أجر الساعة لحساب العمل الإضافي في الأيام العادية والعطل.",
+    "حد الاعتماد": "أعلى مبلغ يستطيع هذا المستخدم اعتماده. الطلبات الأعلى تحتاج اعتماد مستخدم صلاحيته أعلى.",
+    "بصمة يوم الراحة": "البصمة الوحيدة في يوم راحة الموظف لا تُحتسب يوم عمل. أضف بصمة الخروج الناقصة إذا كان الموظف قد عمل فعلاً.",
+    "فترة السحب": "كل كم دقيقة يسحب البرنامج البصمات من الأجهزة تلقائياً.",
+    "الاستراحة (دقيقة)": "دقائق الاستراحة التي تُخصم من ساعات العمل اليومية.",
+}
+
+
+def field_help(w):
+    from PySide6.QtWidgets import QLabel
+    from PySide6.QtCore import Qt
+    if not isinstance(w, QLabel) or w.property("_aurex_help"):
+        return
+    txt = (w.text() or "").strip().rstrip(":").strip()
+    h = HELP.get(txt)
+    if not h:
+        return
+    w.setProperty("_aurex_help", True)
+    try:
+        from ..i18n import T
+        h = T(h)
+    except Exception:
+        pass
+    w.setToolTip(h); w.setCursor(Qt.WhatsThisCursor)
+    b = w.buddy()
+    if b is not None and not b.toolTip():
+        b.setToolTip(h)

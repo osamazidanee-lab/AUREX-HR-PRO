@@ -104,7 +104,7 @@ class EmpDutyDialog(QDialog):
         # ---- البطاقات
         body = QWidget(); bv = QVBoxLayout(body); bv.setContentsMargins(20, 16, 20, 16); bv.setSpacing(12)
         self.grid = QGridLayout(); self.grid.setSpacing(12); bv.addLayout(self.grid, 1)
-        self.wait = QLabel(T("جارِ تحميل البيانات…")); self.wait.setAlignment(Qt.AlignCenter); self.wait.setObjectName("ddk"); self.grid.addWidget(self.wait, 0, 0)
+        self.wait = QLabel(T("جارٍ تحميل البيانات…")); self.wait.setAlignment(Qt.AlignCenter); self.wait.setObjectName("ddk"); self.grid.addWidget(self.wait, 0, 0)
         # ---- الأزرار
         bh = QHBoxLayout(); bh.setSpacing(10); self.btns = {}
         for key, text, ic, perm, main in (("file", "فتح ملف الموظف", "users", "employees", True), ("punches", "بصماته اليوم", "finger", "reports", False),
@@ -113,7 +113,7 @@ class EmpDutyDialog(QDialog):
             b.setIcon(QIcon(design2.pix(ic, 16, "#F3D98B" if main else ("#E9C46A" if _dark() else "#141B3A"), 2.0)))
             ok = bool(can(perm)); b.setEnabled(ok)
             if not ok:
-                b.setToolTip(T("لا تملك صلاحية لهذا"))
+                b.setToolTip(T("ليس لديك صلاحية لهذا"))
             b.clicked.connect(lambda _=False, k=key: self._act(k)); bh.addWidget(b, 1); self.btns[key] = b
         bv.addLayout(bh); root.addWidget(body, 1)
         self.load()
@@ -172,7 +172,7 @@ class EmpDutyDialog(QDialog):
         if info.get("methods") is not None:
             c2.row("طريقة البصمة", " · ".join(T(m) for m in info["methods"]) or "—")
         if all(info.get(k) is None for k in ("phone", "hire", "manager", "methods")):
-            c2.row("ملاحظة", T("لا تملك صلاحية رؤية البيانات الشخصية"))
+            c2.row("ملاحظة", T("ليس لديك صلاحية رؤية البيانات الشخصية"))
         # هالشهر
         c3 = _Card("cal", "هذا الشهر"); m = info.get("month")
         if m is not None:
@@ -184,7 +184,7 @@ class EmpDutyDialog(QDialog):
         if it.get("limit"):
             c3.row("ساعات الشهر", "%s / %s" % (_hm(float(it.get("month_hours") or 0) * 3600), _hm(float(it["limit"]) * 3600)))
         if m is None and info.get("ot_hours") is None:
-            c3.row("ملاحظة", T("لا تملك صلاحية التقارير"))
+            c3.row("ملاحظة", T("ليس لديك صلاحية التقارير"))
         # الإجازات والسلف
         c4 = _Card("wallet", "الإجازات والسلف")
         if info.get("leave_left") is not None:
@@ -196,7 +196,7 @@ class EmpDutyDialog(QDialog):
             ll = info["loan_left"]
             c4.row("سلفة مفتوحة", (T("باقي %s") % (ll if isinstance(ll, str) else "%g" % ll)) if ll else T("لا يوجد"))
         if all(info.get(k) is None for k in ("leave_left", "pending", "loan_left")):
-            c4.row("ملاحظة", T("لا تملك صلاحية الإجازات والسلف"))
+            c4.row("ملاحظة", T("ليس لديك صلاحية الإجازات والسلف"))
         for n, c in enumerate((c1, c2, c3, c4)):
             self.grid.addWidget(c, n // 2, n % 2)
         for k in range(2):

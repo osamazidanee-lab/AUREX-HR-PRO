@@ -302,7 +302,8 @@ def test_v100550_home_board_gets_every_field_it_draws():
     """«المداومون الآن» بـ3 أقسام: كل حقل بترسمه الواجهة لازم يوصل من الخادم، والعدّاد بيتحسب من ساعة الخادم."""
     from datetime import date, datetime, timedelta
     r = mk(); st = iphone.State(r)
-    t = date.today().isoformat(); start = (datetime.now() - timedelta(hours=2)).strftime("%H:%M:%S")
+    now0 = datetime.now(); s_dt = max(now0 - timedelta(hours=2), now0.replace(hour=0, minute=0, second=1, microsecond=0))
+    t = date.today().isoformat(); start = s_dt.strftime("%H:%M:%S"); want = (now0 - s_dt).total_seconds()   # بعد نص الليل بيضل نفس اليوم
     r.add_punches(0, [("1", t + " " + start, 0, 0)], "manual"); mobile._live_cache.clear()
     s, fid, tok = enroll(r, st)
     c, live = s.req("GET", "/api/m/live?period=month")
@@ -311,7 +312,7 @@ def test_v100550_home_board_gets_every_field_it_draws():
     for k in ("id", "name", "dept", "state", "first", "last", "late", "day_req", "today_sec", "closed_sec", "open_from"):
         assert k in x, k
     assert x["dept"] == "المبيعات" and x["state"] == "in" and x["first"] == start[:5]
-    assert x["open_from"] and 7000 < x["today_sec"] < 7400
+    assert x["open_from"] and want - 200 < x["today_sec"] < want + 200
     # نفس الحساب اللي بتعمله الواجهة: ثواني مغلقة + (ساعة الخادم - آخر دخول)
     fmt = "%Y-%m-%d %H:%M:%S"
     sec = x["closed_sec"] + (datetime.strptime(live["now"], fmt) - datetime.strptime(x["open_from"], fmt)).total_seconds()

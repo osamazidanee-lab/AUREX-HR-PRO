@@ -414,6 +414,6 @@ def test_user_edit_audit_summary(monkeypatch):
         pg.edit()
         assert _row(r, "acct")["active"] == 0
         txt = " ".join(str(x.get("action") or x.get("what") or x) for x in r.audit_list(20))
-        assert "تعديل المستخدم acct" in txt and "نشط→موقوف" in txt and "كلمة السر" in txt and "Zz9" not in txt
+        assert "تعديل المستخدم acct" in txt and "نشط→موقوف" in txt and "كلمة المرور" in txt and "Zz9" not in txt
     finally:
         _done(w)

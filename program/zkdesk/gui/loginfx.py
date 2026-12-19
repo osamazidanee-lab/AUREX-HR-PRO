@@ -50,7 +50,7 @@ def eye_button(edit):
     from PySide6.QtWidgets import QApplication
     from ..i18n import T
     b = QToolButton(edit); b.setCursor(Qt.PointingHandCursor); b.setCheckable(True); b.setObjectName("eyebtn")
-    b.setToolTip(T("إظهار كلمة السر")); b.setFixedSize(30, 26); b.setIconSize(QSize(18, 18))
+    b.setToolTip(T("إظهار كلمة المرور")); b.setFixedSize(30, 26); b.setIconSize(QSize(18, 18))
     day = edit.window() is not None and not royal_dark()
 
     def paint(on):

@@ -337,7 +337,7 @@ def send_pdf(repo, key, render, opener=None, now=None, mark=True):
     fd, path = tempfile.mkstemp(prefix="aurex_%s_" % key, suffix=".pdf"); os.close(fd)
     try:
         render(path, title, h2, rows2, w)
-        tgreport.send_doc(c["token"], c["chat"], path, "📄 <b>%s</b>%s" % (_html.escape(title), (" — " + _html.escape(c["company"])) if c.get("company") else ""),
+        tgreport.send_doc(c["token"], c["chat"], path, "<b>%s</b>%s" % (_html.escape(title), (" — " + _html.escape(c["company"])) if c.get("company") else ""),
                           opener, "%s_%s.pdf" % (key, month))
     finally:
         try:

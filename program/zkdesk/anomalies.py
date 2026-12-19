@@ -142,7 +142,7 @@ def alert_new(repo, now=None, opener=None):
             sent["keys"].append(key); new.append(x)
     if new:
         esc = lambda t: str(t).replace("&", "&amp;").replace("<", "&lt;")
-        text = "<b>تنبيه: نمط بصمة مشبوه</b>\n" + "\n".join("• %s — %s (%s) %s" % (KINDS[x["kind"]], esc(" و ".join(x["names"])), x["ts"][11:16], esc(x["detail"])) for x in new[:15])
+        text = "<b>تنبيه: نمط بصمة مشبوه</b>\n" + "\n".join("• %s · %s (%s) %s" % (KINDS[x["kind"]], esc(" و ".join(x["names"])), x["ts"][11:16], esc(x["detail"])) for x in new[:15])
         try:
             tgreport.send(c["token"], c["chat"], text, opener)
         except tgreport.SendError:

@@ -126,7 +126,7 @@ class Shield:
             rows = self.log_rows(); rows.insert(0, row)
             self.repo.set_setting("shield_log", json.dumps(rows[:LOG_MAX], ensure_ascii=False))
         try:
-            self.repo.audit("shield", "%s %s — %s" % (action or what, ip, reason))
+            self.repo.audit("shield", "%s %s · %s" % (action or what, ip, reason))
         except Exception:
             pass
         return row
@@ -314,7 +314,7 @@ def win_apply(repo, mobile_port, runner=None, shield=None, by="المدير"):
         res.append((ar, rc == 0, "" if rc == 0 else _short(out)))
         if shield:
             shield.log("port", "", "%s البورت %s، %s" % ("فتح" if act == "allow" else "إغلاق", port, ar), "فُتح" if act == "allow" else "أُغلق من الإنترنت",
-                       why if rc == 0 else "فشل: " + _short(out), by=by, where=["جدار ويندوز"])
+                       why if rc == 0 else "تعذّر: " + _short(out), by=by, where=["جدار ويندوز"])
     if shield:
         ok, msg = win_sync_blocklist(shield, runner=runner)
         res.append(("قائمة الحظر AUREX", ok, msg))
@@ -558,12 +558,12 @@ class MikroTik:
         except Exception:
             der = None
         if not der:
-            raise MikroTikPinError("تعذّر قراءة شهادة الراوتر: لم تُرسل كلمة السر")
+            raise MikroTikPinError("تعذّر قراءة شهادة الراوتر: لم تُرسل كلمة المرور")
         fp, pin = _fp(der), _pin_get()
         if pin is None:
             return fp, True                 # يُثبَّت بعد نجاح الدخول
         if pin.get("fp") != fp or str(pin.get("host", "")).strip().lower() != self.host.lower() or int(pin.get("port") or 0) != self.port:
-            raise MikroTikPinError("شهادة الراوتر أو عنوانه تغيّر عن المثبّت على هذا الجهاز (%s:%s)، لم تُرسل كلمة السر. "
+            raise MikroTikPinError("شهادة الراوتر أو عنوانه تغيّر عن المثبّت على هذا الجهاز (%s:%s)، لم تُرسل كلمة المرور. "
                                    "إن كنت غيّرت الراوتر أو شهادته بنفسك اضغط «إعادة ضبط تثبيت الشهادة» في إعدادات المايكروتك، "
                                    "وإلا فقد يكون هناك جهاز ينتحل الراوتر." % (pin.get("host", ""), pin.get("port", "")))
         return fp, False
@@ -597,7 +597,7 @@ class MikroTik:
             except Exception:
                 msg = getattr(r, "reason", "") or code
             if code == 401:
-                msg = "اسم المستخدم أو كلمة السر خاطئة"
+                msg = "اسم المستخدم أو كلمة المرور خاطئة"
             raise ValueError("المايكروتك: %s" % msg)
         if first:
             _pin_set(self.host, self.port, fp)      # أول دخول ناجح: تثبيت الشهادة

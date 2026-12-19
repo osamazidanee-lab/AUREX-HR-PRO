@@ -23,7 +23,7 @@ class IPhonePage(Page):
 
         # ---- شريط الحالة
         st = QHBoxLayout(); st.setSpacing(10)
-        self.c_srv = chip("الخادم: —", "#4B5563", "#EEF0F3"); self.c_cert = chip("شهادة الأمان: —", "#4B5563", "#EEF0F3")
+        self.c_srv = chip("الخادم: …", "#4B5563", "#EEF0F3"); self.c_cert = chip("شهادة الأمان: …", "#4B5563", "#EEF0F3")
         self.c_dev = chip("الأجهزة: 0", "#4B5563", "#EEF0F3")
         for c in (self.c_srv, self.c_cert, self.c_dev):
             st.addWidget(c)
@@ -163,9 +163,9 @@ class IPhonePage(Page):
             out = []
             try:
                 ok = extaccess.duckdns_update(name, r.secret("ddns_token") or "")
-                out.append(T("✓ تحديث الاسم الثابت") if ok else T("✗ تعذّر تحديث الاسم الثابت: تأكد من الاسم والرمز"))
+                out.append(T("تحديث الاسم الثابت") if ok else T("تعذّر تحديث الاسم الثابت: تأكد من الاسم والرمز"))
             except Exception as e:
-                out.append(T("✗ الاسم الثابت: %s") % str(e)[:120])
+                out.append(T("الاسم الثابت: %s") % str(e)[:120])
             try:
                 ok, m = iphone.router_open(r)
                 out.append(("✓ " if ok else "• ") + T(m))
@@ -173,13 +173,13 @@ class IPhonePage(Page):
                 out.append(T("• فتح البورت: %s") % str(e)[:120])
             ci = iphone.cert_info(r)
             if ci["trusted"] and (ci["days"] or 0) >= 30:
-                out.append(T("✓ شهادة الأمان موثوقة حتى %s") % ci["expires"])
+                out.append(T("شهادة الأمان موثوقة حتى %s") % ci["expires"])
             else:
                 try:
                     exp = iphone.obtain_cert(r, log=lambda s: None)
-                    out.append(T("✓ صدرت شهادة الأمان، صالحة حتى %s") % (exp.strftime("%Y-%m-%d") if exp else "—"))
+                    out.append(T("صدرت شهادة الأمان، صالحة حتى %s") % (exp.strftime("%Y-%m-%d") if exp else "—"))
                 except Exception as e:
-                    out.append(T("✗ شهادة الأمان: %s") % str(e)[:160])
+                    out.append(T("شهادة الأمان: %s") % str(e)[:160])
             return out
 
         def done(res, err):
@@ -187,9 +187,9 @@ class IPhonePage(Page):
             for line in (res or []):
                 self._say(line)
             if err:
-                self._say(T("✗ خطأ: %s") % str(err)[:160])
+                self._say(T("خطأ: %s") % str(err)[:160])
             e = self.win.apply_iphone() if self.win else ""
-            self._say(("✗ " + e) if e else T("✓ الخادم يعمل على %s") % iphone.link(r))
+            self._say(("✗ " + e) if e else T("الخادم يعمل على %s") % iphone.link(r))
             self.refresh()
         run_bg(self, job, done)
 

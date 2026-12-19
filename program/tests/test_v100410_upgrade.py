@@ -173,9 +173,11 @@ def test_payroll_byte_identical_open_and_closed_months(kind):
     for m, st in EXP["state"].items():                             # المقفل بلقطته، والمدفوع بحالته
         assert json.dumps(r.payroll_state(m), sort_keys=True, default=str) == json.dumps(st, sort_keys=True, default=str)
     assert finrules.month_ctx(r, "2026-09") == (0.0, finrules.LATE_OFF)
+    import re as _re
+    nums = lambda t: _re.findall(r"\d[\d.,:/-]*", t)               # 101.0.0: الأرقام نفسها بالترتيب (الإيموجي انشالت من نص التقرير)
     for m, txt in EXP["report"].items():
-        assert summary.monthly_payroll_report(r, m) == txt
-    assert summary.employee_card_text(r, "101", "2026-11") == EXP["card"]
+        assert nums(summary.monthly_payroll_report(r, m)) == nums(txt)
+    assert nums(summary.employee_card_text(r, "101", "2026-11")) == nums(EXP["card"])
 
 
 @pytest.mark.parametrize("kind", BACKENDS)

@@ -87,7 +87,7 @@ def test_telegram_link_case_variants_share_lock_and_fails_reset():
     for i in range(mobile.PIN_MAX_FAILS):                                  # كل محاولة بشكل مختلف ومن محادثة مختلفة
         tgreq.on_message(r, conf, {"chat": {"id": 2000 + i, "type": "private"}, "text": "/link %s %04d" % ("TX30" if i % 2 else "tx30", i)}, op)
     tgreq.on_message(r, conf, {"chat": {"id": 7777, "type": "private"}, "text": "/link Tx30 9753"}, op)
-    assert "🔒" in sent[-1]["text"] and "7777" not in r.setting("tg_links", "{}")
+    assert "محاولات خاطئة كثيرة" in sent[-1]["text"] and "7777" not in r.setting("tg_links", "{}")
 
 
 def test_telegram_link_fail_counter_resets_on_success_and_prunes():

@@ -160,5 +160,5 @@ def verify_login(data, chal, origin, rp_id, cred):
         raise WebAuthnError("توقيع الجهاز غير صحيح")
     old = int(cred.get("count") or 0)
     if (count or old) and count <= old:                 # مفاتيح الآيفون بترجع 0 دايماً؛ غيرها لازم يزيد (منع النسخ)
-        raise WebAuthnError("عدّاد المفتاح غير متوقع — احذف الجهاز وأعد إضافته")
+        raise WebAuthnError("عدّاد المفتاح غير متوقع: احذف الجهاز وأعد إضافته")
     return count

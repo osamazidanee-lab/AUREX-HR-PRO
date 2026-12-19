@@ -5632,3 +5632,85 @@ for _l in _P10054_IPHONE.strip("\n").splitlines():
     _a, _, _b = _l.partition("|")
     if _a and _b:
         EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))
+
+_P10056_LANG = """
+لا يمكن التراجع عن الحذف.|This cannot be undone.
+إقفال|Close
+إلغاء ربط|Unlink
+(متزامن مع السحابة)|(synced to the cloud)
+(يمكن إصلاحه)|(can be fixed)
+(واجهة)|(UI)
+الحل: |Fix: 
+الصوت مفعّل|Sound on
+الصوت مكتوم|Sound off
+تمت المشاهدة|Seen
+حذف إجازة «%s» من %s إلى %s؟|Delete the leave of "%s" from %s to %s?
+حذف سلفة الموظف «%s» نهائياً؟|Permanently delete the loan of "%s"?
+حذف بند «%s» للموظف «%s» من شهر %s؟|Delete the "%s" item of "%s" for %s?
+إقفال الكشف الآن؟ بعد الإقفال يبقى الكشف كما هو حتى لو تغيّرت البصمات أو الرواتب.|Close the payroll now? After closing it stays as it is, even if punches or salaries change.
+طلبات بانتظار قرارك: %d|Requests awaiting your decision: %d
+"""
+for _l in _P10056_LANG.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))
+
+_P10056_HINT = """
+تأكد أن الجهاز يعمل ومتصل بنفس الشبكة وأن عنوان IP صحيح، ثم أعد المحاولة.|Make sure the device is on, on the same network, and its IP address is correct, then try again.
+الجهاز موجود لكنه رفض الاتصال: تأكد من رقم المنفذ (Port) وأن الخدمة تعمل عليه، ثم أعد المحاولة.|The device refused the connection: check the port number and that the service is running on it, then try again.
+تأكد من اسم المستخدم وكلمة المرور ثم أعد المحاولة.|Check the username and password, then try again.
+شغّل البرنامج بصلاحيات المسؤول، أو اختر مجلداً آخر لديك صلاحية الكتابة فيه.|Run the program as administrator, or choose another folder you can write to.
+حرّر مساحة على القرص أو اختر قرصاً آخر، ثم أعد المحاولة.|Free some disk space or choose another drive, then try again.
+قاعدة البيانات مشغولة بعملية أخرى: انتظر قليلاً ثم أعد المحاولة.|The database is busy with another operation: wait a moment, then try again.
+تأكد من الاتصال بالإنترنت ومن كتابة العنوان بشكل صحيح.|Check the internet connection and that the address is typed correctly.
+تأكد من تاريخ ووقت الجهاز، ثم أعد المحاولة. إذا استمرت المشكلة جدّد الشهادة من صفحتها.|Check this computer's date and time, then try again. If it continues, renew the certificate from its page.
+تأكد أن الملف أو المسار موجود ولم يُنقل أو يُحذف.|Make sure the file or path exists and was not moved or deleted.
+"""
+for _l in _P10056_HINT.strip("\n").splitlines():
+    _a, _, _b = _l.partition("|")
+    if _a and _b:
+        EXTRA.setdefault(_a.replace("\\n", "\n"), _b.replace("\\n", "\n"))
+
+_P101_DIAL = """
+اسم المستخدم أو كلمة المرور غير صحيحة (401)|Wrong username or password (401)
+منفذ البث (RTSP) مغلق أو العنوان غير صحيح|Stream port (RTSP) is closed or the address is wrong
+اسم المستخدم أو كلمة المرور غير صحيحة. صحّحهما من صفحة الكاميرات.|Wrong username or password. Fix them on the Cameras page.
+توجد %d نوافذ كاميرات مفتوحة. أغلق إحداها قبل فتح نافذة جديدة للحفاظ على أداء الجهاز.|%d camera windows are open. Close one before opening another to keep the computer responsive.
+اسم المستخدم أو كلمة مرور ISAPI غير صحيحة. صحّحهما من «تعديل الجهاز».|Wrong ISAPI username or password. Fix them in "Edit device".
+كلمة مرور الاتصال بالجهاز غير صحيحة. صحّحها من «تعديل الجهاز».|Wrong device connection password. Fix it in "Edit device".
+ إذا وقف الموظف أمام الكاميرا ولم يظهر بعد، اسحب المستخدمين للتأكد. عاد الجهاز إلى وضع البصم العادي، ولم تُحذف البصمة السابقة.| If the employee stood at the camera and still does not appear, pull users to check. The device is back to normal punch mode and the previous template was not deleted.
+العمليات البطيئة: لا توجد خلال آخر 24 ساعة|Slow operations: none in the last 24 hours
+"""
+for _ln in _P101_DIAL.strip("\n").split("\n"):
+    _a, _b = _ln.split("|", 1)
+    EXTRA[_a] = _b
+
+EXTRA.setdefault("غير متطابقة", "Does not match")
+EXTRA.setdefault('لا توجد بيانات لعرضها', 'No data to show')
+EXTRA.setdefault('لا يوجد موظفون مطابقون. أضف موظفاً جديداً أو اسحب الموظفين من جهاز البصمة.', 'No matching employees. Add a new employee or pull employees from the fingerprint device.')
+EXTRA.setdefault('لا توجد إجازات في هذه الفترة.', 'No leaves in this period.')
+EXTRA.setdefault('لا توجد سلف مسجّلة.', 'No loans recorded.')
+EXTRA.setdefault('عدد الدقائق المسموح بها بعد بداية الدوام قبل احتساب التأخير. مثال: 10 تعني أن الدخول حتى 8:10 لا يُحتسب تأخيراً.', 'Minutes allowed after the shift starts before lateness counts. Example: 10 means arriving by 8:10 is not late.')
+EXTRA.setdefault('عدد الدقائق المسموح بها قبل نهاية الدوام قبل احتساب خروج مبكر.', 'Minutes allowed before the shift ends before an early leave counts.')
+EXTRA.setdefault('اتركه 0 ليُحسب الإضافي من أجر الساعة مضروباً بمعامل الوردية، أو اكتب سعراً ثابتاً للساعة.', 'Leave 0 to compute overtime from the hourly wage times the shift factor, or enter a fixed hourly rate.')
+EXTRA.setdefault('معامل يُضرب به أجر الساعة لحساب العمل الإضافي في الأيام العادية والعطل.', 'Factor applied to the hourly wage for overtime on normal days and holidays.')
+EXTRA.setdefault('أعلى مبلغ يستطيع هذا المستخدم اعتماده. الطلبات الأعلى تحتاج اعتماد مستخدم صلاحيته أعلى.', 'The highest amount this user can approve. Larger requests need a user with higher authority.')
+EXTRA.setdefault('البصمة الوحيدة في يوم راحة الموظف لا تُحتسب يوم عمل. أضف بصمة الخروج الناقصة إذا كان الموظف قد عمل فعلاً.', "A single punch on the employee's rest day does not count as a work day. Add the missing check-out if the employee really worked.")
+EXTRA.setdefault('كل كم دقيقة يسحب البرنامج البصمات من الأجهزة تلقائياً.', 'How often, in minutes, the program pulls punches from the devices automatically.')
+EXTRA.setdefault('دقائق الاستراحة التي تُخصم من ساعات العمل اليومية.', 'Break minutes deducted from daily working hours.')
+EXTRA.setdefault('جولة تعريفية', 'Quick tour')
+EXTRA.setdefault('أهلاً بك في AUREX HR PRO 5.0', 'Welcome to AUREX HR PRO 5.0')
+EXTRA.setdefault('هذه جولة سريعة من خمس خطوات تعرّفك على مكان كل شيء في البرنامج. يمكنك تخطيها في أي وقت، وتجدها لاحقاً في «النظام ‹ المساعدة والدعم».', 'A quick five-step tour of where everything is. You can skip it any time and find it later in System › Help and support.')
+EXTRA.setdefault('القوائم في الأعلى', 'The menus at the top')
+EXTRA.setdefault('الشريط الكحلي في الأعلى فيه أقسام البرنامج: الموظفون، الحضور، الرواتب، الأجهزة، النظام. اضغط أي قسم لتظهر صفحاته، وآخر بند في كل قسم هو إعداداته.', 'The navy bar at the top holds the sections: Employees, Attendance, Payroll, Devices, System. Click a section to see its pages; the last item in each section is its settings.')
+EXTRA.setdefault('البحث', 'Search')
+EXTRA.setdefault('مربع البحث في الشريط العلوي يفتح أي صفحة أو موظف بكتابة جزء من الاسم. ومربعات البحث داخل الصفحات تحمل أيقونة العدسة.', 'The search box in the top bar opens any page or employee from part of the name. Search boxes inside pages carry the magnifier icon.')
+EXTRA.setdefault('زر الرجوع والشريط الجانبي', 'Back button and side bar')
+EXTRA.setdefault('زر «رجوع» أعلى كل صفحة يعيدك للصفحة السابقة، والسهم الصغير بجانبه يعرض آخر الصفحات التي فتحتها. والشريط الجانبي في الرئيسية يفتح الصفحات الأكثر استخداماً بضغطة.', 'The Back button at the top of each page returns to the previous page, and the small arrow next to it lists recent pages. The side bar on the home screen opens the most used pages in one click.')
+EXTRA.setdefault('الأبواب والتحكم بالدخول', 'Doors and access control')
+EXTRA.setdefault('صفحة جديدة في «الأجهزة ‹ الأبواب والتحكم بالدخول»: حالة كل باب، وزر فتح الباب مباشرة، وسجل الدخول. ويمكن فتح الأبواب أيضاً من تطبيق المدير على الآيفون والأندرويد.', "A new page in Devices › Doors and access control: each door's status, a direct Open door button, and the entry log. Doors can also be opened from the manager app on iPhone and Android.")
+EXTRA.setdefault('تخطّي الجولة', 'Skip tour')
+EXTRA.setdefault('السابق', 'Previous')
+EXTRA.setdefault('التالي', 'Next')
+EXTRA.setdefault('إنهاء', 'Finish')
+EXTRA.setdefault('الخطوة %d من %d', 'Step %d of %d')

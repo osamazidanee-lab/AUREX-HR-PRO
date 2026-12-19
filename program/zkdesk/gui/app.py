@@ -19,9 +19,10 @@ from .. import automation
 from .bg import AnimatedBackground, DockItem, StatusDock, NavPopup
 from .pages import EmployeeDialog, fit_window, rtl_form  # noqa: F401 — EmployeeDialog يُستورد من app في أدوات أخرى
 
-VERSION = "100.55.0"
+VERSION = "101.0.0"
 BRAND = "IT-OSAMA ZIDAN"                      # يظهر بجانب رقم النسخة (100.10.1)
-VERSION_TAG = "v%s · %s" % (VERSION, BRAND)
+from ..verinfo import display as _vdisp  # noqa: E402  5.0: الإصدار التجاري
+VERSION_TAG = "v%s · %s" % (_vdisp(VERSION), BRAND)
 
 CONN_FILE = os.path.join(os.environ.get("ZK_DESK_DIR") or os.path.join(os.environ.get("APPDATA") or os.path.expanduser("~/.local/share"), "ZKAttendancePro4"), "conn.json")
 DBKEY_FILE = os.path.join(os.path.dirname(CONN_FILE), "dbkey.json")
@@ -65,7 +66,7 @@ class SplashScreen(QSplashScreen):
     """100.29.0 — شاشة البدء بنفس دائرة C (كحلي بخط ذهبي رفيع وشبكة ذهبية)، والشعار والحالة بالوسط والإصدار أسفلها."""
 
     def __init__(self):
-        pm = self._paint(460, "جارِ تهيئة البرنامج...")
+        pm = self._paint(460, "جارٍ تهيئة البرنامج…")
         super().__init__(pm)
         self.setWindowFlag(Qt.FramelessWindowHint, True); self.setAttribute(Qt.WA_TranslucentBackground, True)
 
@@ -182,8 +183,8 @@ class UnlockDialog(QDialog):
             w.setEchoMode(QLineEdit.Password)
         auth_field(v, "كلمة سر قاعدة البيانات", self.pw, "lock")
         if first:
-            auth_field(v, "تأكيد كلمة السر", self.pw2, "lock")
-        self.remember_pw = QCheckBox("فتح تلقائي على هذا الجهاز (لا تُطلب كلمة السر عند كل تشغيل)")
+            auth_field(v, "تأكيد كلمة المرور", self.pw2, "lock")
+        self.remember_pw = QCheckBox("فتح تلقائي على هذا الجهاز (لا تُطلب كلمة المرور عند كل تشغيل)")
         if vault.supported():
             # افتراضياً مفعّلة: أغلب الأجهزة التي يُنزَّل عليها البرنامج جهاز شخصي واحد لموظف واحد، فتذكّر كلمة
             # السر هو الخيار الأنسب لمعظم المستخدمين. تبقى اختيارية ويقدر أي مستخدم يلغي تفعيلها متى شاء.
@@ -287,7 +288,7 @@ class BackupPwDialog(QDialog):
         f = rtl_form(QFormLayout()); self.a, self.b = QLineEdit(), QLineEdit()
         for w in (self.a, self.b):
             w.setEchoMode(QLineEdit.Password)
-        f.addRow("كلمة السر", self.a); f.addRow("تأكيد", self.b); v.addLayout(f)
+        f.addRow("كلمة المرور", self.a); f.addRow("تأكيد", self.b); v.addLayout(f)
         bb = ar(QDialogButtonBox(QDialogButtonBox.Ok)); bb.accepted.connect(self.go); v.addWidget(bb)
 
     def go(self):
@@ -305,7 +306,7 @@ class LoginDialog(QDialog):
     def __init__(self, repo_db, first, lock_user=None):
         super().__init__()
         self.db, self.first, self.user, self.fails = repo_db, first, None, 0
-        self.setWindowTitle(T("إنشاء حساب المدير") if first else (T("البرنامج مقفل - أدخل كلمة السر") if lock_user else T("تسجيل الدخول")))
+        self.setWindowTitle(T("إنشاء حساب المدير") if first else (T("البرنامج مقفل - أدخل كلمة المرور") if lock_user else T("تسجيل الدخول")))
         # 100.14.0: واجهة دخول جديدة — بطاقة مقسومة بلوحة ملكية (الشعار، ساعة حيّة، تحية حسب الوقت، اسم الشركة)
         from . import loginfx
         try:
@@ -315,23 +316,23 @@ class LoginDialog(QDialog):
         self.setStyleSheet(loginfx.QSS)
         # 100.29.0 — شكل C المعتمد: دائرة فقط؛ الدخول العادي بلا عنوان (الشعار والحقول فقط)، والعنوان يظهر للقفل وإنشاء المدير
         v = loginfx.login_shell(self, T("إنشاء حساب المدير") if first else (T("البرنامج مقفل") if lock_user else ""),
-                                T("أنشئ حساب المدير الأول لإدارة البرنامج") if first else (T("أدخل كلمة السر للمتابعة") if lock_user else ""),
+                                T("أنشئ حساب المدير الأول لإدارة البرنامج") if first else (T("أدخل كلمة المرور للمتابعة") if lock_user else ""),
                                 _oz_pixmap(), company, VERSION_TAG)
         self.fn, self.u, self.p, self.p2 = QLineEdit(), QLineEdit(), QLineEdit(), QLineEdit()
         for w in (self.p, self.p2):
             w.setEchoMode(QLineEdit.Password)
         if first:
             auth_field(v, "الاسم الكامل", self.fn, "customers")
-        auth_field(v, "اسم المستخدم", self.u, "emp"); auth_field(v, "كلمة السر", self.p, "lock")
+        auth_field(v, "اسم المستخدم", self.u, "emp"); auth_field(v, "كلمة المرور", self.p, "lock")
         if lock_user:
             self.u.setText(lock_user); self.u.setReadOnly(True)
         if first:
-            auth_field(v, "تأكيد كلمة السر", self.p2, "lock")
+            auth_field(v, "تأكيد كلمة المرور", self.p2, "lock")
         for w in (self.p, self.p2):
             loginfx.eye_button(w)
         self.caps = QLabel(T("⇪ زر الأحرف الكبيرة (Caps Lock) مفعّل")); self.caps.setObjectName("capswarn"); self.caps.hide(); v.addWidget(self.caps)
         self._capst = QTimer(self); self._capst.timeout.connect(lambda: self.caps.setVisible(loginfx.caps_on())); self._capst.start(400)
-        self.remember = QCheckBox(T("تذكّر اسم المستخدم وكلمة السر على هذا الجهاز"))
+        self.remember = QCheckBox(T("تذكّر اسم المستخدم وكلمة المرور على هذا الجهاز"))
         if vault.supported() and not first:
             # 100.30.1 (R2): غير مفعّلة افتراضياً — أي شخص يجلس على حساب ويندوز مفتوح كان يدخل البرنامج بلا كلمة سر.
             # من فعّلها سابقاً (بيانات محفوظة على هذا الجهاز) تبقى مفعّلة له كما هي.
@@ -349,10 +350,10 @@ class LoginDialog(QDialog):
         ok.clicked.connect(self.go); v.addWidget(ok)
         self.close_dot.setToolTip(T("إغلاق البرنامج"))               # 100.29.0: زر ✕ أعلى الدائرة بدل زر «خروج»
         if not first:                                    # 100.16.2: استرجاع كلمة السر بكود من المدير (أو كود المالك لمدير النظام)
-            fg = QPushButton(T("نسيت كلمة السر؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
+            fg = QPushButton(T("نسيت كلمة المرور؟")); fg.setObjectName("logincancel"); fg.setCursor(Qt.PointingHandCursor); fg.clicked.connect(self.forgot)
             v.addWidget(fg, 0, Qt.AlignHCenter)
         v.addStretch(1)
-        self.brand.setToolTip(T("اتصال آمن · كلمات السر مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
+        self.brand.setToolTip(T("اتصال آمن · كلمات المرور مشفّرة · يُقفل الحساب بعد 5 محاولات خاطئة"))
         (self.u if not self.u.text() else self.p).setFocus()
 
     def forgot(self):
@@ -448,16 +449,16 @@ def _forced_change(self, r, u):
     d = QDialog(self); d.setWindowTitle(T("كلمة سر جديدة")); d.setMinimumWidth(420); v = QVBoxLayout(d)
     t = QLabel(T("المدير طلب إنك تختار كلمة سر جديدة قبل ما تدخل.")); t.setWordWrap(True); t.setStyleSheet("font-weight:900;font-size:14px"); v.addWidget(t)
     p1, p2 = _LE(), _LE()
-    for w_, ph in ((p1, "كلمة السر الجديدة"), (p2, "تأكيد كلمة السر")):
+    for w_, ph in ((p1, "كلمة المرور الجديدة"), (p2, "تأكيد كلمة المرور")):
         w_.setEchoMode(_LE.Password); w_.setPlaceholderText(T(ph)); v.addWidget(w_)
     err = QLabel(""); err.setStyleSheet("color:#DC2626;font-weight:800"); err.setWordWrap(True); v.addWidget(err)
     ok = QPushButton(T("حفظ والدخول")); ok.setObjectName("primary"); v.addWidget(ok)
 
     def go():
         a, b = p1.text(), p2.text()
-        bad = security.strong_enough(a, u) if a else T("اكتب كلمة السر")
+        bad = security.strong_enough(a, u) if a else T("اكتب كلمة المرور")
         if not bad and a != b:
-            bad = T("كلمة السر والتأكيد غير متطابقين")
+            bad = T("كلمة المرور والتأكيد غير متطابقين")
         if bad:
             return err.setText(T(bad))
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_pw(a), r["id"]))
@@ -593,7 +594,7 @@ SECTIONS = {
     "bcast": ("التعاميم والإشعارات", "telegram", "#7C5CFF", "#19D3C5", "automation", "رسائل للموظفين وطلبات التصحيح والتبديل"),
     "appctl": ("تحكم تطبيق الموظفين", "phone", "#7B6CB8", "#B3A6D6", "automation", "الصلاحيات، الاستراحة، الإذن، العدّاد والتذكيرات"),
     "auto": ("السحب التلقائي وتيليجرام", "telegram", "#0ea5e9", "#22c55e", "automation", "السحب، ضبط الساعة، التقارير والتنبيهات"),
-    "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة السر، النسخ والاسترجاع"),
+    "dbsettings": ("إعدادات قاعدة البيانات", "db", "#7C3AED", "#2563EB", "dbsettings", "الفتح، كلمة المرور، النسخ والاسترجاع"),
     "backup": ("النسخ الاحتياطي", "db", "#10b981", "#0ea5e9", "backup", "حفظ واسترجاع مشفّر"),
     "guide": ("دليل الاستخدام", "list", "#2563EB", "#06b6d4", "guide", "شرح كل شيء"),
     "update": ("التحديث", "db", "#22c55e", "#0ea5e9", "backup", "تحديث البرنامج تلقائياً"),
@@ -817,7 +818,7 @@ class MainWindow(QMainWindow):
             pass
         repo.fields = fieldperms.levels(user) if hasattr(user, "get") else None      # 100.41.0: درجات الحقول الحسّاسة لهالجلسة
         repo.actor = (user or {}).get("username", "") if hasattr(user, "get") else ""   # 100.37.3: لسجل التعديلات
-        self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (VERSION, BRAND, user.get("full_name") or user["username"]))
+        self.setWindowTitle("AUREX HR PRO %s · %s - %s" % (_vdisp(VERSION), BRAND, user.get("full_name") or user["username"]))
         QApplication.instance().setLayoutDirection(Qt.LeftToRight if i18n.get_lang() == "en" else Qt.RightToLeft)
         # cap_max=False: المقاس الأولي فقط بيتحسب حسب الشاشة، وبعدها التحكم الكامل بالتكبير/التصغير يدوي
         # بالكامل (زر التكبير + سحب الحواف) بلا أي سقف لاحق يفرضه البرنامج — قبل هيك كان setMaximumSize يقفل
@@ -969,7 +970,7 @@ class MainWindow(QMainWindow):
         self.gsearch_btn.clicked.connect(self._open_search)
         self.dark_on = theme.DARK
         self.theme_btn = design2.HdrButton("sun" if self.dark_on else "moon", "#D97706" if self.dark_on else "#7C3AED", T("تبديل الوضع الليلي/النهاري"))
-        self.theme_btn.setText("☀️" if self.dark_on else "🌙"); self.theme_btn.clicked.connect(self._toggle_theme)
+        self.theme_btn.clicked.connect(self._toggle_theme)
         # 100.12.0: زر فحص النظام (يتلوّن ويعرض عدد التنبيهات) وزر الإعدادات لكل النظام
         self.health_btn = design2.HdrButton("pulse", "#16A34A"); self.health_btn.setObjectName("healthbtn")
         self.health_btn.clicked.connect(lambda: self.open("health") if "health" in self.pages else None)
@@ -1296,7 +1297,7 @@ class MainWindow(QMainWindow):
                 pass
         self.dark_on = bool(dark)
         theme.apply(QApplication.instance(), self.dark_on)
-        self.theme_btn.setText("☀️" if self.dark_on else "🌙"); self.theme_btn.set_look("sun" if self.dark_on else "moon", "#D97706" if self.dark_on else "#7C3AED")
+        self.theme_btn.set_look("sun" if self.dark_on else "moon", "#D97706" if self.dark_on else "#7C3AED")
         self.avatar_btn.update()
         self.bg._ck = None; self.bg.update()
         self.set_health_alerts(getattr(self, "_health_alerts", []))
@@ -1323,7 +1324,7 @@ class MainWindow(QMainWindow):
     def set_health_alerts(self, alerts):
         self._health_alerts = list(alerts or [])
         n = len(self._health_alerts)
-        self.health_btn.setText("✚" if not n else "⚠ %d" % n)                      # الرقم يظهر شارة حمراء على الأيقونة
+        self.health_btn.setText("✚" if not n else "%d" % n)                      # الرقم يظهر شارة حمراء على الأيقونة
         self.health_btn.set_look("alert" if n else "pulse", "#DC2626" if n else "#16A34A")
         if getattr(self, "homebody", None) is not None:
             self.homebody.security.set_health(self._health_alerts)
@@ -1512,7 +1513,7 @@ class MainWindow(QMainWindow):
             return self._acct_lock("أوقف مدير النظام حسابك أو حذفه، فأُقفل البرنامج. راجع مدير النظام.",
                                    "قفل الجلسة: الحساب موقوف أو محذوف")
         if not own and self._acct_val(row, "pass_hash") != self._acct_val(base, "pass_hash"):
-            return self._acct_lock("تغيّرت كلمة سر حسابك من جهاز آخر، سجّل الدخول بكلمة السر الجديدة للمتابعة.", "قفل الجلسة: كلمة السر تغيّرت")
+            return self._acct_lock("تغيّرت كلمة سر حسابك من جهاز آخر، سجّل الدخول بكلمة المرور الجديدة للمتابعة.", "قفل الجلسة: كلمة المرور تغيّرت")
         changed = any(self._acct_val(row, k) != self._acct_val(base, k) for k in self.ACCT_KEYS)
         self._acct_base = row
         if changed:
@@ -1717,7 +1718,7 @@ class MainWindow(QMainWindow):
         if start_hidden:
             import time
             self._in_tray, self._bg_locked, self._hidden_at = True, True, time.time()
-            self.tray.tray.showMessage("AUREX HR PRO", "السيرفر بدأ بالخلفية مع تشغيل ويندوز. للفتح اضغط الأيقونة (يطلب كلمة السر).",
+            self.tray.tray.showMessage("AUREX HR PRO", "السيرفر بدأ بالخلفية مع تشغيل ويندوز. للفتح اضغط الأيقونة (يطلب كلمة المرور).",
                                        self.tray.tray.Information, 5000)
         try:
             self.repo.audit(self.user["username"], "تشغيل السيرفر بالخلفية" + (" (مع تشغيل ويندوز)" if start_hidden else ""))
@@ -1774,7 +1775,7 @@ class MainWindow(QMainWindow):
         self.boards["active"] = "home"
         from .homeedit import BoardTabs
         self.board_tabs = BoardTabs(self); h.addWidget(self.board_tabs); h.addStretch()
-        ver = QLabel("AUREX HR PRO %s · %s" % (VERSION, BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
+        ver = QLabel("AUREX HR PRO %s · %s" % (_vdisp(VERSION), BRAND)); ver.setLayoutDirection(Qt.LeftToRight); h.addWidget(ver)
         return f
 
     def _bell_update(self, n):
@@ -1796,7 +1797,7 @@ class MainWindow(QMainWindow):
             role = "مدير النظام"
         av = design2.UserCard(name, T(role), lambda: bool(getattr(self, "dark_on", theme.DARK)))
         m = QMenu(av); m.setLayoutDirection(QApplication.instance().layoutDirection())
-        head = m.addAction("👤  %s" % name); head.setEnabled(False)
+        head = m.addAction("%s" % name); head.setEnabled(False)
         m.addSeparator()
         m.addAction(T("الإعدادات"), self.open_settings)
         m.addSeparator()
@@ -1854,7 +1855,7 @@ class MainWindow(QMainWindow):
         def hook(t, v, tb):
             if isinstance(v, sqlsrv.PoolBusy):                          # 100.39.1: كل الاتصالات مشغولة — رسالة واضحة بلا تجمّد
                 try:
-                    self.foot_msg.setText("⏳ " + T(sqlsrv.BUSY_MSG))
+                    self.foot_msg.setText(T(sqlsrv.BUSY_MSG))
                 except Exception:
                     pass
                 return
@@ -1994,7 +1995,7 @@ class MainWindow(QMainWindow):
 
         def finished():
             self.setEnabled(True)
-            if errors and QMessageBox.question(self, "النسخ الاحتياطي", "فشل النسخ الاحتياطي:\n%s\n\nهل تريد الإغلاق بدون نسخة؟" % errors[0][:300]) != QMessageBox.Yes:
+            if errors and QMessageBox.question(self, "النسخ الاحتياطي", "تعذّر النسخ الاحتياطي:\n%s\n\nهل تريد الإغلاق بدون نسخة؟" % errors[0][:300]) != QMessageBox.Yes:
                 self.apply_mobile()
                 return
             self._backup_done = True
@@ -2239,7 +2240,7 @@ class MainWindow(QMainWindow):
         def done(res, err):
             hb.devices.busy(False)
             if err:
-                return pages.say(self, "❌ %s" % err, True, "السحب")
+                return pages.say(self, "%s" % err, True, "السحب")
             bad = [n for n, ok, _m in (res or []) if not ok]
             self.foot_msg.setText((T("تعذّر السحب من: %s") % "، ".join(bad)) if bad else "")
             self.data_changed()
@@ -2515,7 +2516,7 @@ class MainWindow(QMainWindow):
 
         def done(res, err):
             if err:
-                return pages.say(self, "❌ %s" % err, True, "اعتماد الإضافي")
+                return pages.say(self, "%s" % err, True, "اعتماد الإضافي")
             for c in list(self.homebody.custom.values()) + [c for v in self._board_views.values() for c in v.cards.values()]:
                 if getattr(c, "spec", {}).get("wkey") == "ot_pending":
                     c.refresh(True)
@@ -2701,11 +2702,11 @@ class MainWindow(QMainWindow):
             return
         for p in new:
             self._pwr_seen.add((p["username"], p["asked"]))
-        text = T("طلب استرجاع كلمة السر") + ": " + "، ".join(p["username"] for p in new)
+        text = T("طلب استرجاع كلمة المرور") + ": " + "، ".join(p["username"] for p in new)
         tray = getattr(getattr(self, "tray", None), "tray", None)
         if tray is not None and not self.isVisible():
             tray.showMessage("AUREX HR PRO", text); return
-        box = QMessageBox(QMessageBox.Information, T("طلب استرجاع كلمة السر"), text + "\n\n" + T("افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة السر» لإصدار الكود."), QMessageBox.Ok, self)
+        box = QMessageBox(QMessageBox.Information, T("طلب استرجاع كلمة المرور"), text + "\n\n" + T("افتح «المستخدمون والصلاحيات» ← «طلبات استرجاع كلمة المرور» لإصدار الكود."), QMessageBox.Ok, self)
         box.setModal(False); box.show(); self._pwr_box = box
 
     def _net_beat(self):
@@ -2792,7 +2793,7 @@ class MainWindow(QMainWindow):
             self._cloud_locked = False; self._lock.hide()
         if st == "grace" and hasattr(self, "foot_msg"):
             try:
-                self.foot_msg.setText("⏳ " + text)
+                self.foot_msg.setText(text)
             except Exception:
                 pass
 
@@ -2828,7 +2829,7 @@ class MainWindow(QMainWindow):
                         events.push(self.repo, "security", title, text)
                         if getattr(self, "_alerts", None):
                             from datetime import datetime as _dt
-                            self._alerts._send("port:" + text[:40], "🛡 <b>%s</b>\n%s" % (title, text), _dt.now())
+                            self._alerts._send("port:" + text[:40], "<b>%s</b>\n%s" % (title, text), _dt.now())
                     portmon.watch(self.repo, items, note)
             except Exception:
                 pass
@@ -2904,7 +2905,7 @@ class MainWindow(QMainWindow):
                 lines, text = netwatch.nightly(self.repo, backup_fn=self._auto_backup_fn)
                 self.repo.audit("system", "الصيانة الليلية: " + " · ".join(lines))
             from .. import events
-            events.push(self.repo, "server", "الصيانة الليلية تمت ✓", " · ".join(lines))
+            events.push(self.repo, "server", "الصيانة الليلية تمت", " · ".join(lines))
             if (self.repo.setting("maint_tg", "1") or "1") == "1":
                 from .. import tgreport
                 c = tgreport.conf(self.repo)
@@ -3124,7 +3125,7 @@ def run_service(app):
         protect.record_incident("منع تشغيل الخدمة: %s" % why); return 1
     key = dbsettings.silent_unlock(DBKEY_FILE)
     if key is None:
-        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، افتح البرنامج مرة وفعّل «تذكّر كلمة السر»")
+        protect.record_incident("وضع الخدمة: كلمة سر القاعدة غير محفوظة بحساب ويندوز هذا، افتح البرنامج مرة وفعّل «تذكّر كلمة المرور»")
         return 2
     db = None
     while db is None:
@@ -3185,7 +3186,7 @@ def start_db(app):
         if first:
             bad = dbpass.check_strength(pw)
             if bad or pw != dlg.pw2.text():
-                msg(None, "كلمة السر", bad or "كلمتا السر غير متطابقتين", True); continue
+                msg(None, "كلمة المرور", bad or "كلمتا السر غير متطابقتين", True); continue
             try:
                 key = os.urandom(32)
                 want = dlg.server.text().strip() or DEFAULT_SERVER
@@ -3214,7 +3215,7 @@ def start_db(app):
             fails += 1
             if fails >= UnlockDialog.MAX_FAILS:
                 msg(None, "تم القفل", "محاولات كثيرة خاطئة. أُغلق البرنامج.", True); return None
-            msg(None, "كلمة السر", "كلمة سر قاعدة البيانات غير صحيحة (المحاولة %d من %d)" % (fails, UnlockDialog.MAX_FAILS), True)
+            msg(None, "كلمة المرور", "كلمة سر قاعدة البيانات غير صحيحة (المحاولة %d من %d)" % (fails, UnlockDialog.MAX_FAILS), True)
         except Exception as ex:
             msg(None, "SQL Server", "تعذّر فتح القاعدة:\n%s" % str(ex)[:400], True)
 
@@ -3305,7 +3306,7 @@ def main():
         jd = netpage.JoinDialog()
         jd.exec()                                    # 100.17.6: كلمة سر الجهاز تُحفظ داخل JoinDialog
     splash = SplashScreen(); splash.show(); QApplication.processEvents()
-    splash.show_status("جارِ الاتصال بقاعدة البيانات...")
+    splash.show_status("جارٍ الاتصال بقاعدة البيانات…")
     splash.hide()
     from .. import protect                                         # 100.13.0: سلامة الملفات ومنع أدوات التصحيح
     ok_guard, why = protect.startup_guard()
@@ -3321,12 +3322,12 @@ def main():
         return 1
     db, key = got
     auditchain.attach(db, key)                                  # 100.30.1: سجل التدقيق موقّع (شاشة الدخول تكتب قبل Repo)
-    splash.show(); splash.show_status("جارِ تحضير قاعدة البيانات...")
+    splash.show(); splash.show_status("جارٍ تحضير قاعدة البيانات…")
     schema.create(db)
     get = theme.db_getter(db)                                   # 100.12.0: لوحة الألوان + الوضع (يدوي/تلقائي)
     theme.set_palette(*theme.palette_from_settings(get))
     theme.apply(app, theme.want_dark(get))
-    splash.show_status("جارِ التحقق من الترخيص...")
+    splash.show_status("جارٍ التحقق من الترخيص…")
     lc = Licensing(db)
     ok, m = lc.status()
     splash.hide()
@@ -3350,7 +3351,7 @@ def main():
         user = ld.user
     _t1 = _time_mod.perf_counter()
     if bg_user is None:
-        splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
+        splash.show(); splash.show_status("جارٍ تجهيز الواجهة…")
     repo = Repo(db, key); repo.master_key = key
     try:                                            # 100.30.1 (F15): كلمة سر المايكروتك من القاعدة المشتركة ← تخزين محلي محمي
         if netsys.role(CONN_FILE) != "branch":
@@ -3363,7 +3364,7 @@ def main():
         bd = BackupPwDialog()
         bd.exec()
         repo.set_backup_pw(bd.a.text())
-        splash.show(); splash.show_status("جارِ تجهيز الواجهة...")
+        splash.show(); splash.show_status("جارٍ تجهيز الواجهة…")
     splash.hide()
     if bg_user is not None:
         win = MainWindow(repo, lc, user); _INSTANCE["win"] = win
@@ -3376,7 +3377,7 @@ def main():
     from . import design2                                           # 100.29.0: شاشة التحميل بنفس دائرة C
     loader = design2.CircleLoader(_loading_steps(repo), _oz_pixmap(), ((user.get("full_name") or user.get("username") or "").split() or [""])[0], VERSION_TAG, T)
     loader.run()
-    loader.status.setText(T("جارِ تجهيز الواجهة...")); QApplication.processEvents()
+    loader.status.setText(T("جارٍ تجهيز الواجهة…")); QApplication.processEvents()
     win = MainWindow(repo, lc, user); _INSTANCE["win"] = win
     loader.finish(); loader.close()
     # فتح النافذة مكبّرة دائماً بدل الاعتماد على حجم افتراضي قد يكون صغيراً على بعض الشاشات (طلب المستخدم:
@@ -3406,6 +3407,11 @@ def main():
         pass
     if win.can("backup"):                             # نفس صلاحية صفحة «التحديث»
         updateprompt.check_on_start(win, repo, VERSION)
+    try:                                              # 101.0.0: جولة تعريفية مرة وحدة لكل مستخدم
+        from . import tour
+        QTimer.singleShot(1800, lambda: tour.maybe_show(win, repo, user.get("username", "")))
+    except Exception:
+        pass
     return app.exec()
 
 

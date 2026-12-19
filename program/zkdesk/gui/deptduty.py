@@ -353,13 +353,13 @@ class DeptBoard(QWidget):
         ppl = self.chip_people(g, kind)
         title = {"none": T("غير مداومين"), "left": T("غادروا"), "late": T("تأخروا")}[kind]
         m = QMenu(self); m.setLayoutDirection(self.layoutDirection())
-        hd = m.addAction("%s — %s (%d)" % (title, g.get("name"), len(ppl))); hd.setEnabled(False)
+        hd = m.addAction("%s · %s (%d)" % (title, g.get("name"), len(ppl))); hd.setEnabled(False)
         if not ppl:
             a = m.addAction(T("لا أحد")); a.setEnabled(False)
         for i in ppl[:40]:
             txt, _c = self._status(i)
             extra = (" · " + i["last"].strftime("%H:%M")) if kind == "left" and i.get("last") is not None else ""
-            a = m.addAction("%s   —   %s%s" % (self._name(i.get("name")), txt, extra)); a.triggered.connect(lambda _=False, it=i: self.clicked.emit(it))
+            a = m.addAction("%s   ·   %s%s" % (self._name(i.get("name")), txt, extra)); a.triggered.connect(lambda _=False, it=i: self.clicked.emit(it))
         m.popup(gpos)
 
     # ------------------------------------------------------------ الرسم

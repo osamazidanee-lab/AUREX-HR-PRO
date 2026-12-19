@@ -116,7 +116,7 @@ def new_enroll(repo, username, by=""):
     if not u or not int(u.get("active") or 0):
         raise ValueError("الحساب غير موجود أو موقوف")
     if len(devices(repo)) >= MAX_DEVICES:
-        raise ValueError("وصلت للحد الأقصى من أجهزة الآيفون (%d) — ألغِ جهازاً قديماً أولاً" % MAX_DEVICES)
+        raise ValueError("وصلت للحد الأقصى من أجهزة الآيفون (%d)، ألغِ جهازاً قديماً أولاً" % MAX_DEVICES)
     tok = secrets.token_urlsafe(24); t = _now()
     with _dlock:
         e = _enrolls(repo); e = {k: v for k, v in e.items() if v.get("exp", 0) > t}
@@ -417,7 +417,7 @@ def _login(st, data, headers, ip, J):
     stage = "need_passkey" if (setting(repo, "iphone_bio") == "1" and not d.get("cred")) else "full"
     sid, csrf = st.new_session(did, r, stage); _touch(repo, did, ip)
     extra.append(_cookie(SES_COOKIE, sid, ABS))
-    repo.audit("iphone", "دخول بكلمة السر من آيفون «%s» للحساب %s من %s" % (d.get("name", ""), r["username"], ip))
+    repo.audit("iphone", "دخول بكلمة المرور من آيفون «%s» للحساب %s من %s" % (d.get("name", ""), r["username"], ip))
     return J({"ok": True, "csrf": csrf, "need_passkey": stage != "full"}, extra=extra)
 
 

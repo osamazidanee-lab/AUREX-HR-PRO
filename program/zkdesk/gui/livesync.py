@@ -99,7 +99,7 @@ class LiveSync(QObject):
             return
         self.request_refresh()
         x = other[-1]
-        self.show_toast(T("تحدّثت البيانات من جهاز آخر") + " — %s: %s" % (x.get("usr") or "", str(x.get("what") or "")[:70]))
+        self.show_toast(T("تحدّثت البيانات من جهاز آخر") + " · %s: %s" % (x.get("usr") or "", str(x.get("what") or "")[:70]))
 
     def request_refresh(self):
         """تحديث الصفحة المفتوحة الآن، أو (صفحة تقيلة اتحدّثت قبل أقل من 30 ثانية) مرة وحدة بآخر المدة."""

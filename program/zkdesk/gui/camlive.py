@@ -222,7 +222,7 @@ class CamView(QWidget):
             p.drawImage(tr, self.img)
         else:
             f = QFont(fonts.family()); f.setPixelSize(16); f.setBold(True); p.setFont(f); p.setPen(QColor("#9FB0D4"))
-            p.drawText(r.adjusted(20, 0, -20, 0), Qt.AlignCenter | Qt.TextWordWrap, self.msg or T("جاري الاتصال بالكاميرا…"))
+            p.drawText(r.adjusted(20, 0, -20, 0), Qt.AlignCenter | Qt.TextWordWrap, self.msg or T("جارٍ الاتصال بالكاميرا…"))
         f = QFont("Consolas"); f.setStyleHint(QFont.Monospace); f.setPixelSize(15); f.setBold(True); p.setFont(f)
         ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         p.setPen(QColor(0, 0, 0, 160)); p.drawText(QRectF(15, 11, 260, 24), Qt.AlignLeft | Qt.AlignVCenter, ts)
@@ -422,7 +422,7 @@ class LiveWindow(QWidget):
         if left:                                                         # 100.43.0: انرفضت قبل شوي — ما منجرّب (قفل الكاميرا)
             self.mode = ""; self.view.clear(T(C.AUTH_HELD) % max(1, (left + 59) // 60)); return
         url = C.rtsp_url(c, self.quality, pw)
-        self.view.clear(T("جاري الاتصال بالكاميرا…"))
+        self.view.clear(T("جارٍ الاتصال بالكاميرا…"))
         if url and not FORCE_SNAPSHOT and multimedia_ok():
             self.mode = "rtsp"; self.src = RtspSource(url, self)
             self.src.frame.connect(self._frame); self.src.failed.connect(self._rtsp_failed)
@@ -453,7 +453,7 @@ class LiveWindow(QWidget):
             c = self.cam()
             if c is not None:
                 C.mark_bad_auth(c, self._pw.get(c["id"], ""))
-            self.stop(); self.view.clear(T("اسم المستخدم أو كلمة السر غلط، صلّحهم من صفحة الكاميرات.")); return
+            self.stop(); self.view.clear(T("اسم المستخدم أو كلمة المرور غير صحيحة. صحّحهما من صفحة الكاميرات.")); return
         self._fallback(why)
 
     def _frame(self, img):
@@ -575,7 +575,7 @@ def open_dept(win, repo, user, dept, done=None):
                 done(w)
             return w
     if len(OPEN) >= C.MAX_VIEWS:
-        pages.say(win, T("في %d نوافذ كاميرات مفتوحة، سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).") % C.MAX_VIEWS, True, T("الكاميرات"))
+        pages.say(win, T("توجد %d نوافذ كاميرات مفتوحة. أغلق إحداها قبل فتح نافذة جديدة للحفاظ على أداء الجهاز.") % C.MAX_VIEWS, True, T("الكاميرات"))
         if done:
             done(None)
         return None
@@ -587,7 +587,7 @@ def open_dept(win, repo, user, dept, done=None):
                 done(None)
             return
         if len(OPEN) >= C.MAX_VIEWS:
-            pages.say(win, T("في %d نوافذ كاميرات مفتوحة، سكّر وحدة قبل ما تفتح غيرها (حتى يضل الجهاز خفيف).") % C.MAX_VIEWS, True, T("الكاميرات"))
+            pages.say(win, T("توجد %d نوافذ كاميرات مفتوحة. أغلق إحداها قبل فتح نافذة جديدة للحفاظ على أداء الجهاز.") % C.MAX_VIEWS, True, T("الكاميرات"))
             if done:
                 done(None)
             return

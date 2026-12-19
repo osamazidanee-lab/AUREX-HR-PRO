@@ -15,8 +15,8 @@ from PySide6.QtWidgets import (QApplication, QDialog, QFrame, QHBoxLayout, QLabe
 
 from ..i18n import T
 
-KIND_LABEL = {"weekly": ("🛌", "إجازة أسبوعية", "#EEF4FF", "#1E3A8A"), "leave": ("🏖", "إجازة معتمدة", "#FFF7ED", "#B45309"),
-              "holiday": ("🎉", "عطلة رسمية", "#F0FDF4", "#166534")}
+KIND_LABEL = {"weekly": ("", "إجازة أسبوعية", "#EEF4FF", "#1E3A8A"), "leave": ("", "إجازة معتمدة", "#FFF7ED", "#B45309"),
+              "holiday": ("", "عطلة رسمية", "#F0FDF4", "#166534")}
 DEFAULTS = {"notif_sound": "1", "notif_glow": "1", "notif_tmr": "1", "notif_tmr_at": "14:00", "notif_repeat": "60",
             "notif_quiet": "0", "notif_quiet_from": "22:00", "notif_quiet_to": "07:00"}
 
@@ -176,7 +176,7 @@ class Center(QObject):
         for r in rows:
             cnt[r["kind"]] = cnt.get(r["kind"], 0) + 1
         from .. import attendance as A
-        title = T("بكرة %s %s") % (T(A.DAYS_AR[day.weekday()]), day.strftime("%d-%m"))
+        title = T("غداً %s %s") % (T(A.DAYS_AR[day.weekday()]), day.strftime("%d-%m"))
         parts = ["%d %s" % (n, T(KIND_LABEL[k][1])) for k, n in cnt.items() if k in KIND_LABEL]
         item = self.store.add({"id": nid, "t": now.strftime("%Y-%m-%d %H:%M"), "kind": "tomorrow", "title": title,
                                "body": "، ".join(parts) or T("الكل عنده دوام"), "rows": rows, "seen": False, "shown_at": time.time()})
@@ -258,13 +258,13 @@ class ReminderDialog(QDialog):
         hd.setStyleSheet("QFrame#notifhead{background:qlineargradient(x1:0,y1:0,x2:1,y2:0,stop:0 #0B1430,stop:1 #1A2A66);border-bottom:2px solid #C99A2E}"
                          "QFrame#notifhead QLabel{background:transparent;color:#FFFFFF}")
         hh = QHBoxLayout(hd); hh.setContentsMargins(16, 12, 16, 12)
-        bell = QLabel("🔔"); bell.setStyleSheet("font-size:26px")
+        bell = QLabel(); bell.setPixmap(__import__("zkdesk.gui.design2", fromlist=["pix"]).pix("bell", 26, "#F3D98B"))
         tv = QVBoxLayout(); tv.setSpacing(0)
-        t = QLabel("%s — %s" % (T("تذكير"), item.get("title", ""))); t.setStyleSheet("font-size:17px;font-weight:900")
+        t = QLabel("%s · %s" % (T("تذكير"), item.get("title", ""))); t.setStyleSheet("font-size:17px;font-weight:900")
         rows = item.get("rows") or []
-        s = QLabel(T("%d موظفين ما عندهم دوام بكرة") % len(rows) if rows else T("الكل عنده دوام بكرة")); s.setStyleSheet("color:#F3D98B;font-weight:800")
+        s = QLabel(T("موظفون ليس لديهم دوام غداً: %d") % len(rows) if rows else T("جميع الموظفين لديهم دوام غداً")); s.setStyleSheet("color:#F3D98B;font-weight:800")
         tv.addWidget(t); tv.addWidget(s); hh.addWidget(bell); hh.addLayout(tv, 1)
-        snd = QLabel("🔊" if cfg(center.repo, "notif_sound") == "1" else "🔕"); snd.setStyleSheet("font-size:18px"); hh.addWidget(snd)
+        snd = QLabel(T("الصوت مفعّل") if cfg(center.repo, "notif_sound") == "1" else T("الصوت مكتوم")); snd.setStyleSheet("font-size:12px;font-weight:700"); hh.addWidget(snd)
         v.addWidget(hd)
         host = QWidget(); hv = QVBoxLayout(host); hv.setContentsMargins(14, 4, 14, 4); hv.setSpacing(4)
         for r in rows:
@@ -274,7 +274,7 @@ class ReminderDialog(QDialog):
         sc.setMinimumHeight(min(60 + 38 * len(rows), 360)); v.addWidget(sc, 1)
         note = QLabel(T("يبقى الجرس في الأعلى مضيئاً حتى تضغط «تمت المشاهدة»")); note.setObjectName("hint"); note.setContentsMargins(16, 0, 16, 0); v.addWidget(note)
         bt = QHBoxLayout(); bt.setContentsMargins(14, 0, 14, 0); bt.setSpacing(8)
-        for txt, fn, kind in (("✓  " + T("شفته"), self._seen, "gold"), ("⏰  " + T("ذكّرني بعد ساعة"), self._snooze, ""),
+        for txt, fn, kind in ((T("تمت المشاهدة"), self._seen, "gold"), (T("ذكّرني بعد ساعة"), self._snooze, ""),
                               (T("اكتم اليوم"), self._mute, ""), (T("احذف"), self._delete, "red")):
             b = QPushButton(txt); b.setMinimumHeight(40); b.setCursor(Qt.PointingHandCursor); b.clicked.connect(fn)
             if kind == "gold":
@@ -350,7 +350,7 @@ class PanelDialog(QDialog):
             QMessageBox.information(self, T("صلاحيات"), T("ليس لديك صلاحية الإجازات، لذا لا يمكنك معرفة من في إجازة غداً.")); return
         day, rows = tomorrow_rows(self.c.repo)
         from .. import attendance as A
-        d = ReminderDialog(self.c, {"id": "", "title": T("بكرة %s %s") % (T(A.DAYS_AR[day.weekday()]), day.strftime("%d-%m")), "rows": rows}, self)
+        d = ReminderDialog(self.c, {"id": "", "title": T("غداً %s %s") % (T(A.DAYS_AR[day.weekday()]), day.strftime("%d-%m")), "rows": rows}, self)
         d.exec(); self._fill()
 
     def _all_seen(self):

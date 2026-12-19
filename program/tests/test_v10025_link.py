@@ -92,7 +92,7 @@ def test_watch_ddns_keeps_name_and_reports_mt_login_failure_once():
     netlink.watch(r, public=lambda: "2.2.2.2", mt_factory=bad)
     assert r.setting("mobile_external") == "acme.duckdns.org:55449"
     netlink.watch(r, public=lambda: "2.2.2.2", mt_factory=bad)
-    assert sum(1 for x in netlink.log_rows(r) if "فشل الدخول" in x["text"]) == 1
+    assert sum(1 for x in netlink.log_rows(r) if ("فشل الدخول" in x["text"] or "تعذّر الدخول" in x["text"])) == 1
 
 
 # ------------------------------------------------------------------ الفحص الشامل

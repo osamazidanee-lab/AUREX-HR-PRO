@@ -24,7 +24,7 @@ def _save_path(parent, name):
 def committed_dialog(parent, repo):
     month = date.today().strftime("%Y-%m")
     rows = hrx.committed(A.month_all(repo, month))
-    medals = ("🥇", "🥈", "🥉")
+    medals = ("1", "2", "3")
     return _list_dialog(parent, "الأكثر التزاماً", "check", ["الترتيب", "الموظف", "أيام الحضور", "الغياب", "أيام التأخير", "دقائق التأخير"],
                         [(medals[i] if i < 3 else str(i + 1),) + r for i, r in enumerate(rows)], "شهر %s، أقل غياب ثم أقل تأخير" % month)
 

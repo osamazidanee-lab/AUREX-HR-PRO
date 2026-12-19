@@ -482,13 +482,13 @@ def join_network(conn_file, key_file, data, local_pw, server=None, connect=None,
             progress(sv)
         host, port = _hostport(sv)
         if port and probe and not probe(host, port):              # 100.17.5: فحص سريع (3 ث) بدل انتظار 15 ث لكل عنوان مغلق
-            report.append("%s — %s" % (sv, "لا يرد (الجهاز مطفأ، أو شبكة مختلفة، أو الجدار الناري يمنع المنفذ %s)" % port)); continue
+            report.append("%s · %s" % (sv, "لا يرد (الجهاز مطفأ، أو شبكة مختلفة، أو الجدار الناري يمنع المنفذ %s)" % port)); continue
         try:
             db = connect(sv, data["database"], data["login"], data["pwd"])
             db.one("SELECT 1 AS ok")
             break
         except Exception as e:
-            last = e; report.append("%s — %s" % (sv, str(e)[:120]))
+            last = e; report.append("%s · %s" % (sv, str(e)[:120]))
     else:
         if report:
             raise ConnectionError("تعذّر الوصول للسيرفر:\n" + "\n".join("• " + r for r in report) +
@@ -811,7 +811,7 @@ def read_status(status_file):
     if head == "DONE":
         return 100, "اكتمل التثبيت", True, None
     if head == "FAIL":
-        return 0, text, True, text or "فشل غير معروف"
+        return 0, text, True, text or "تعذّر غير معروف"
     try:
         pct = int(head)
     except ValueError:

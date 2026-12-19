@@ -249,7 +249,7 @@ class AddTile(QWidget):
 class _RowsView(QWidget):
     """قائمة أسطر مرسومة (نص · قيمة) تختصر بـ«…» وتعرض «+N» إذا ما اتّسعت — بلا عشرات العناصر."""
     def __init__(self):
-        super().__init__(); self.rows = []; self.empty = "لا شيء الآن ✓"; self.setMinimumHeight(40)
+        super().__init__(); self.rows = []; self.empty = "لا شيء الآن"; self.setMinimumHeight(40)
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Expanding)
 
     def set_rows(self, rows, empty=None):
@@ -412,7 +412,7 @@ class GalleryCard(Card):
                 self.rows.set_rows([], "تعذّر التحميل")
             return
         if d.get("hidden"):                                         # 100.41.0: ما إله صلاحية القسم أو الحقل مخفي عنه
-            msg = "لا تملك صلاحية رؤية هذه الأرقام"
+            msg = "ليس لديك صلاحية رؤية هذه الأرقام"
             if k == "num":
                 self.big.setText("—"); self.unit.setText(""); self.line.setText(T(msg)); self.delta.setText(""); self.delta.hide()
             elif k in ("list", "approve"):
@@ -448,8 +448,8 @@ class GalleryCard(Card):
                 return self.rows.set_rows([], "اعتماد الإضافي غير مفعّل: يُحتسب الإضافي تلقائياً")
             can = bool(getattr(self.host, "can_approve", lambda s: False)("overtime"))
             if not can:
-                return self.rows.set_rows([(it["text"], it["right"], "#F59E0B") for it in items], "لا طلبات إضافي بانتظارك ✓")
-            self.rows.set_rows([], "لا طلبات إضافي بانتظارك ✓"); self.rows.setVisible(not items)
+                return self.rows.set_rows([(it["text"], it["right"], "#F59E0B") for it in items], "لا طلبات إضافي بانتظارك")
+            self.rows.set_rows([], "لا طلبات إضافي بانتظارك"); self.rows.setVisible(not items)
             for it in items[:max(1, (self.height() - 70) // 34)]:
                 f = QFrame(); f.setObjectName("minirow"); h = QHBoxLayout(f); h.setContentsMargins(9, 3, 6, 3); h.setSpacing(6)
                 a = ElideLabel(_tr_num(it["text"])); a.setObjectName("cardrow"); b = QLabel(_tr_num(it["right"])); b.setObjectName("cardmuted")

@@ -19,26 +19,26 @@ class ForgotDialog(QDialog):
     """من شاشة الدخول: ① أرسل طلباً للمدير ② اكتب الكود الذي يعطيك إياه ③ اختر كلمة سر جديدة."""
     def __init__(self, parent, db, username=""):
         super().__init__(parent); self.db = db; self.done_user = None
-        self.setWindowTitle(T("استرجاع كلمة السر")); self.setMinimumWidth(470); self.setLayoutDirection(Qt.RightToLeft)
+        self.setWindowTitle(T("استرجاع كلمة المرور")); self.setMinimumWidth(470); self.setLayoutDirection(Qt.RightToLeft)
         from PySide6.QtWidgets import QTabWidget, QWidget
         outer = QVBoxLayout(self); outer.setSpacing(8)
-        t = QLabel(T("نسيت كلمة السر؟")); t.setStyleSheet("font-size:18px;font-weight:900"); outer.addWidget(t)
+        t = QLabel(T("نسيت كلمة المرور؟")); t.setStyleSheet("font-size:18px;font-weight:900"); outer.addWidget(t)
         self.tabs = QTabWidget(); outer.addWidget(self.tabs)                 # 100.17.3: تبويبان — النافذة تتسع لشاشات 768
         pu = QWidget(); v = QVBoxLayout(pu); v.setSpacing(8); v.setContentsMargins(10, 10, 10, 10)
         self.tabs.addTab(pu, T("موظف: كود من المدير"))
-        h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير»، يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 8 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة السر الجديدة هنا."))
+        h = QLabel(T("① اكتب اسم المستخدم واضغط «إرسال الطلب للمدير»، يصله الطلب على أي جهاز (الرئيسي أو الفرعي).\n② المدير يعطيك كوداً من 8 أرقام (من صفحة «المستخدمون»).\n③ اكتب الكود وكلمة المرور الجديدة هنا."))
         h.setWordWrap(True); h.setObjectName("hint"); v.addWidget(h)
         self.u = QLineEdit(username); self.u.setPlaceholderText(T("اسم المستخدم")); v.addWidget(self.u)
         b1 = QPushButton(T("إرسال الطلب للمدير")); b1.setObjectName("primary"); b1.clicked.connect(self.ask); v.addWidget(b1)
         self.code = QLineEdit(); self.code.setPlaceholderText(T("كود الاسترجاع (8 أرقام)")); self.code.setMaxLength(10); self.code.setAlignment(Qt.AlignCenter)
         self.code.setStyleSheet("font-size:20px;font-weight:800;letter-spacing:4px"); v.addWidget(self.code)
         self.p1, self.p2 = QLineEdit(), QLineEdit()
-        for w, ph in ((self.p1, "كلمة السر الجديدة"), (self.p2, "تأكيد كلمة السر الجديدة")):
+        for w, ph in ((self.p1, "كلمة المرور الجديدة"), (self.p2, "تأكيد كلمة المرور الجديدة")):
             w.setEchoMode(QLineEdit.Password); w.setPlaceholderText(T(ph)); v.addWidget(w)
         self.msg = QLabel(""); self.msg.setWordWrap(True); self.msg.setStyleSheet("font-weight:700"); v.addWidget(self.msg)
         r = QHBoxLayout()
         r.addStretch()
-        ok = QPushButton(T("تغيير كلمة السر")); ok.setObjectName("primary"); ok.clicked.connect(self.change); r.addWidget(ok)
+        ok = QPushButton(T("تغيير كلمة المرور")); ok.setObjectName("primary"); ok.clicked.connect(self.change); r.addWidget(ok)
         no = QPushButton(T("إغلاق")); no.clicked.connect(self.reject); r.addWidget(no); v.addLayout(r)
         # 100.17.2: المدير / مالك البرنامج — الكود يصله مباشرة من «برنامج التفعيل» عبر تيليجرام أو البريد
         from PySide6.QtWidgets import QFrame, QPlainTextEdit
@@ -58,7 +58,7 @@ class ForgotDialog(QDialog):
         step("③", "اختر اسم مستخدم جديداً وكلمة سر جديدة:")
         self.ou, self.op1, self.op2 = QLineEdit(), QLineEdit(), QLineEdit()
         self.ou.setPlaceholderText(T("اسم المستخدم الجديد (أحرف إنجليزية وأرقام)")); self.ou.setLayoutDirection(Qt.LeftToRight)
-        for w_, ph in ((self.op1, "كلمة السر الجديدة"), (self.op2, "تأكيد كلمة السر الجديدة")):
+        for w_, ph in ((self.op1, "كلمة المرور الجديدة"), (self.op2, "تأكيد كلمة المرور الجديدة")):
             w_.setEchoMode(QLineEdit.Password); w_.setPlaceholderText(T(ph))
         for w_ in (self.ou, self.op1, self.op2):
             w_.setMinimumHeight(34); bv.addWidget(w_)
@@ -84,13 +84,13 @@ class ForgotDialog(QDialog):
             pwreset.request(self.db, self._name(), _pc())
         except Exception as e:
             return self._say("تعذّر إرسال الطلب: %s" % str(e)[:120])
-        self._say("أُرسل الطلب. اطلب الكود من مدير النظام ثم اكتبه هنا مع كلمة السر الجديدة.", True)
+        self._say("أُرسل الطلب. اطلب الكود من مدير النظام ثم اكتبه هنا مع كلمة المرور الجديدة.", True)
 
     def _new_pw(self):
         if self.p1.text() != self.p2.text():
             self._say("كلمتا السر غير متطابقتين"); return None
         if not self.p1.text():
-            self._say("اكتب كلمة السر الجديدة"); return None
+            self._say("اكتب كلمة المرور الجديدة"); return None
         return self.p1.text()
 
     def change(self):
@@ -104,7 +104,7 @@ class ForgotDialog(QDialog):
         except ValueError as e:
             return self._say(str(e))
         self.done_user = self._name()
-        QMessageBox.information(self, T("استرجاع كلمة السر"), T("تم تغيير كلمة السر. سجّل دخولك بالكلمة الجديدة.")); self.accept()
+        QMessageBox.information(self, T("استرجاع كلمة المرور"), T("تم تغيير كلمة المرور. سجّل دخولك بالكلمة الجديدة.")); self.accept()
 
     def _osay(self, text, ok=False):
         self.omsg.setStyleSheet("font-weight:700;color:%s" % ("#047857" if ok else "#B91C1C")); self.omsg.setText(T(text))
@@ -115,7 +115,7 @@ class ForgotDialog(QDialog):
         if not name:
             self._osay("اكتب اسم المستخدم الجديد (الخطوة ③)"); return None
         if not p1 or p1 != p2:
-            self._osay("كلمتا السر غير متطابقتين" if p1 else "اكتب كلمة السر الجديدة وتأكيدها (الخطوة ③)"); return None
+            self._osay("كلمتا السر غير متطابقتين" if p1 else "اكتب كلمة المرور الجديدة وتأكيدها (الخطوة ③)"); return None
         try:
             from zkapp import security
             bad = security.strong_enough(p1, name)
@@ -201,7 +201,7 @@ class ForgotDialog(QDialog):
                 name = ad[0][0]
             else:
                 from PySide6.QtWidgets import QInputDialog
-                items = ["%s — %s" % (a, f) if f else a for a, f in ad]
+                items = ["%s · %s" % (a, f) if f else a for a, f in ad]
                 it, ok = QInputDialog.getItem(self, T("حساب مدير النظام"), T("اختر حساب المدير الذي تريد تغيير كلمة سره:"), items, 0, False)
                 if not ok:
                     return
@@ -211,15 +211,15 @@ class ForgotDialog(QDialog):
         except ValueError as e:
             return self._osay(str(e))
         self.done_user = name; self.u.setText(name)
-        head = T("تم إنشاء حساب مدير نظام جديد ✓") if how == "new" else T("تم تغيير كلمة السر ✓")
-        QMessageBox.information(self, T("استرجاع كلمة السر"), head + "\n\n" + T("اسم المستخدم:") + "  " + name + "\n" +
-                                T("كل بيانات الجهاز كما هي. سجّل دخولك بهذا الاسم وكلمة السر الجديدة، واحفظهما في مكان آمن."))
+        head = T("تم إنشاء حساب مدير نظام جديد") if how == "new" else T("تم تغيير كلمة المرور")
+        QMessageBox.information(self, T("استرجاع كلمة المرور"), head + "\n\n" + T("اسم المستخدم:") + "  " + name + "\n" +
+                                T("كل بيانات الجهاز كما هي. سجّل دخولك بهذا الاسم وكلمة المرور الجديدة، واحفظهما في مكان آمن."))
         self.accept()
 
 
 def show_code(parent, username, code):
-    QMessageBox.information(parent, T("كود استرجاع كلمة السر"), "%s: %s\n\n%s\n\n        %s  %s\n\n%s" % (
-        T("المستخدم"), username, T("أعطِ المستخدم هذا الكود ليكتبه في «نسيت كلمة السر؟» بشاشة الدخول:"), code[:len(code) // 2], code[len(code) // 2:],
+    QMessageBox.information(parent, T("كود استرجاع كلمة المرور"), "%s: %s\n\n%s\n\n        %s  %s\n\n%s" % (
+        T("المستخدم"), username, T("أعطِ المستخدم هذا الكود ليكتبه في «نسيت كلمة المرور؟» بشاشة الدخول:"), code[:len(code) // 2], code[len(code) // 2:],
         T("صالح 15 دقيقة ولمرة واحدة. لا تعطه إلا لصاحب الحساب نفسه بعد التأكد من هويته.")))
 
 
@@ -227,7 +227,7 @@ class RequestsDialog(QDialog):
     """للمدير: طلبات استرجاع كلمة السر الواردة من شاشات الدخول (من أي جهاز على نفس القاعدة)."""
     def __init__(self, parent, repo, by):
         super().__init__(parent); self.repo, self.by = repo, by
-        self.setWindowTitle(T("طلبات استرجاع كلمة السر")); self.setMinimumSize(520, 360); self.setLayoutDirection(Qt.RightToLeft)
+        self.setWindowTitle(T("طلبات استرجاع كلمة المرور")); self.setMinimumSize(520, 360); self.setLayoutDirection(Qt.RightToLeft)
         v = QVBoxLayout(self)
         h = QLabel(T("اختر الطلب واضغط «إصدار كود» ثم أعطِ الكود لصاحب الحساب (هاتفياً أو وجهاً لوجه). تأكد من هويته أولاً.")); h.setWordWrap(True); h.setObjectName("hint"); v.addWidget(h)
         self.lst = QListWidget(); v.addWidget(self.lst, 1)
@@ -240,7 +240,7 @@ class RequestsDialog(QDialog):
     def fill(self):
         self.lst.clear()
         for p in pwreset.pending(self.repo.db):
-            it = QListWidgetItem("%s — %s · %s · %s" % (p["username"], p["full_name"] or "", p["asked"][:16], p["pc"] or "—")); it.setData(Qt.UserRole, p["username"]); self.lst.addItem(it)
+            it = QListWidgetItem("%s · %s · %s · %s" % (p["username"], p["full_name"] or "", p["asked"][:16], p["pc"] or "—")); it.setData(Qt.UserRole, p["username"]); self.lst.addItem(it)
         if self.lst.count() == 0:
             self.lst.addItem(T("لا توجد طلبات استرجاع الآن"))
         self.lst.setCurrentRow(0)

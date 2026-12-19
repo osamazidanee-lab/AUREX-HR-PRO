@@ -79,7 +79,7 @@ def request(db, username, pc="", now=None):
     if d.get(u["username"], {}).get("hash"):
         return True                                           # صدر له كود وما زال صالحاً: لا يُلغى بطلب جديد
     d[u["username"]] = {"asked": now.strftime(FMT), "pc": str(pc or "")[:60]}
-    _save(db, d); _audit(db, u["username"], "طلب استرجاع كلمة السر من شاشة الدخول (%s)" % (pc or "—"), now)
+    _save(db, d); _audit(db, u["username"], "طلب استرجاع كلمة المرور من شاشة الدخول (%s)" % (pc or "—"), now)
     return True
 
 
@@ -103,14 +103,14 @@ def issue(db, username, by, now=None):
     d = _clean(_load(db), now)
     d[u["username"]] = {"asked": d.get(u["username"], {}).get("asked", ""), "hash": _hash(u["username"], code, salt, "pbkdf2"), "salt": salt, "kdf": "pbkdf2",
                         "exp": (now + timedelta(minutes=CODE_MIN)).strftime(FMT), "bad": 0, "by": str(by)[:40]}
-    _save(db, d); _audit(db, str(by), "إصدار كود استرجاع كلمة السر للمستخدم «%s»" % u["username"], now)
+    _save(db, d); _audit(db, str(by), "إصدار كود استرجاع كلمة المرور للمستخدم «%s»" % u["username"], now)
     return code
 
 
 def cancel(db, username, by="", now=None):
     now = now or datetime.now(); d = _load(db)
     if d.pop(str(username or "").strip().lower(), None) is not None:
-        _save(db, d); _audit(db, str(by), "رفض/إلغاء طلب استرجاع كلمة السر للمستخدم «%s»" % username, now)
+        _save(db, d); _audit(db, str(by), "رفض/إلغاء طلب استرجاع كلمة المرور للمستخدم «%s»" % username, now)
 
 
 def _set_password(db, u, new_password, now, how):
@@ -119,7 +119,7 @@ def _set_password(db, u, new_password, now, how):
     if bad:
         raise ValueError(bad)
     db.x("UPDATE users SET pass_hash=?, fail_count=0, locked_until='' WHERE id=?", (security.hash_pw(new_password), u["id"]))
-    _audit(db, u["username"], "تغيير كلمة السر عبر الاسترجاع (%s)" % how, now)
+    _audit(db, u["username"], "تغيير كلمة المرور عبر الاسترجاع (%s)" % how, now)
 
 
 def redeem(db, username, code, new_password, now=None):
@@ -177,7 +177,7 @@ def owner_account(db, username, new_password, now=None):
         raise ValueError(bad)
     db.insert("users", {"username": name, "full_name": "مالك البرنامج", "pass_hash": security.hash_pw(new_password), "role": "admin", "perms": "*",
                         "created": now.strftime("%Y-%m-%d %H:%M")})
-    _audit(db, name, "إنشاء حساب مدير نظام جديد بكود المالك (نسيان اسم المستخدم وكلمة السر)", now)
+    _audit(db, name, "إنشاء حساب مدير نظام جديد بكود المالك (نسيان اسم المستخدم وكلمة المرور)", now)
     return "new", name
 
 

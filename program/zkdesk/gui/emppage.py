@@ -235,7 +235,7 @@ class EmpDetail(QFrame):
             c = QLabel(T("رقم %s") % e["code"]); c.setStyleSheet("color:#64748B"); r.addWidget(c)
             bv.addLayout(r)
         if len(emps) > 14:
-            more = QLabel(T("و %d آخرين...") % (len(emps) - 14)); more.setStyleSheet("color:#64748B;font-weight:700"); bv.addWidget(more)
+            more = QLabel(T("و %d آخرين…") % (len(emps) - 14)); more.setStyleSheet("color:#64748B;font-weight:700"); bv.addWidget(more)
         self.v.addWidget(box)
         self.v.addWidget(tool_btn("حذف المحدَّدين نهائياً (%d)" % len(emps), pg.on_del, "trash", "employees.delete", "danger", h=42))
         self.v.addWidget(tool_btn("تعطيل / تفعيل المحدَّدين", pg.on_toggle, "power", "employees.edit", "normal", h=38))
@@ -377,8 +377,8 @@ class NameCell(QStyledItemDelegate):
 
 class FaintActions(QStyledItemDelegate):
     """🪪 ✎ 🗑 باهتة بعمود «إجراءات» بآخر كل سطر (وبتوضح وبتنضغط لما يمرّ الماوس — RowActions). 100.39.0: كانت جنب الاسم وتاكل من عرضه."""
-    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "🪪"), ("#FFFBEB", "#FDE68A", "#B45309", "✎"), ("#FEF2F2", "#FECACA", "#DC2626", "🗑"),
-            ("#FFF6DB", "#E9C46A", "#8A6A12", "📄"))         # 100.39.1: تصدير ملف الموظف الكامل
+    COLS = (("#EFF6FF", "#BFDBFE", "#1D4ED8", "card"), ("#FFFBEB", "#FDE68A", "#B45309", "edit"), ("#FEF2F2", "#FECACA", "#DC2626", "trash"),
+            ("#FFF6DB", "#E9C46A", "#8A6A12", "report"))         # 100.39.1: تصدير ملف الموظف الكامل
 
     def __init__(self, page):
         super().__init__(page.t); self.page = page
@@ -403,7 +403,7 @@ class FaintActions(QStyledItemDelegate):
         for k, (bg, bd, fg, ch) in enumerate(cols[::-1] if rtl else cols):            # نفس ترتيب أزرار الماوس
             box = QRectF(x + k * 32, y, 26, 26)
             p.setPen(QPen(QColor(bd), 1)); p.setBrush(QColor(bg)); p.drawRoundedRect(box, 7, 7)
-            p.setPen(QColor(fg)); p.drawText(box, Qt.AlignCenter, ch)
+            from .design2 import pix as _pix; p.drawPixmap(box.adjusted(5, 5, -5, -5).toRect(), _pix(ch, 16, fg))
         p.restore()
 
 
@@ -421,9 +421,9 @@ class RowActions(QFrame):
         t = page.t; super().__init__(t.viewport()); self.page, self.t, self.row = page, t, -1
         self.setObjectName("rowact"); self.setProperty("royal_fixed", True); self.setStyleSheet(self.QSS)
         h = QHBoxLayout(self); h.setContentsMargins(0, 0, 0, 0); h.setSpacing(4); self.btns = {}
-        for key, ic, tip, fn in (("card", "🪪", "بطاقة الموظف", page.on_card), ("exp", "📄", "تصدير ملف الموظف الكامل: PDF · طباعة · صورة", page.on_export_file),
-                                 ("edit", "✎", "تعديل", page.on_edit), ("del", "🗑", "حذف", page.on_del)):
-            b = QPushButton(ic); b.setObjectName("ra_" + key); b.setFixedSize(28, 28); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip))
+        for key, ic, tip, fn in (("card", "card", "بطاقة الموظف", page.on_card), ("exp", "report", "تصدير ملف الموظف الكامل: PDF · طباعة · صورة", page.on_export_file),
+                                 ("edit", "edit", "تعديل", page.on_edit), ("del", "trash", "حذف", page.on_del)):
+            b = QPushButton(); b.setIcon(__import__("PySide6.QtGui", fromlist=["QIcon"]).QIcon(__import__("zkdesk.gui.design2", fromlist=["pix"]).pix(ic, 16, {"card": "#1D4ED8", "report": "#8A6A12", "edit": "#B45309", "trash": "#DC2626"}[ic]))); b.setObjectName("ra_" + key); b.setFixedSize(28, 28); b.setCursor(Qt.PointingHandCursor); b.setToolTip(T(tip))
             b.clicked.connect(lambda _=False, f=fn: self._go(f)); h.addWidget(b); self.btns[key] = b
         self.adjustSize(); self.hide()
         t.setMouseTracking(True); t.viewport().setMouseTracking(True); t.viewport().installEventFilter(self)
@@ -484,6 +484,7 @@ class EmployeesPage(Page):
         tcard.setStyleSheet("QFrame#emptable{background:#FFFFFF;border:1px solid #DBE4F5;border-radius:18px}")
         tv = QVBoxLayout(tcard); tv.setContentsMargins(8, 8, 8, 8)
         self.t = make_table(self.HEAD + ["إجراءات"]); self.t.doubleClicked.connect(self.on_card)
+        self.t.setProperty("empty_text", "لا يوجد موظفون مطابقون. أضف موظفاً جديداً أو اسحب الموظفين من جهاز البصمة.")
         self.t.horizontalHeaderItem(1).setText(T("الاسم الكامل")); self.t.horizontalHeaderItem(self.COL_ACT).setText(T("إجراءات"))
         self.t.horizontalHeaderItem(1).setTextAlignment(Qt.AlignLeading | Qt.AlignVCenter)
         self.t.setStyleSheet("QTableWidget{border:none;background:transparent;alternate-background-color:#F8FAFF;selection-background-color:#DBEAFE;selection-color:#0F172A}"
@@ -594,7 +595,7 @@ class EmployeesPage(Page):
         if getattr(self, "_loading", False):
             self._pending_refresh = True; return
         self._loading, self._pending_refresh = True, False
-        self.count.setText("⏳ " + T("جارٍ تحميل الموظفين..."))
+        self.count.setText(T("جارٍ تحميل الموظفين…"))
         today = date.today().isoformat()
 
         def work():
@@ -622,7 +623,7 @@ class EmployeesPage(Page):
         if fp.get("_known"):
             n = fp.get(str(e["code"]))
             if n is not None:
-                return ("👆 %d %s" % (n, T("بصمات · على الجهاز"))) if n else (T("بلا بصمة"))
+                return ("%d %s" % (n, T("بصمات · على الجهاز"))) if n else (T("بلا بصمة"))
         return self._pmeth.get(e["code"], "—")
 
     def _set_status(self, k):

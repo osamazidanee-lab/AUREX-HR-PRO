@@ -160,7 +160,7 @@ class CamerasPage(Page):
                 (("الماركة", self.f_brand), ("شكل المسار", self.f_path)),
                 (("عنوان IP", self.f_ip), ("رقم القناة (لو جهاز NVR)", self.f_ch)),
                 (("منفذ البث (RTSP)", self.f_rtsp), ("منفذ HTTP (للصورة)", self.f_http)),
-                (("اسم المستخدم", self.f_user), ("كلمة السر", self.f_pw))]
+                (("اسم المستخدم", self.f_user), ("كلمة المرور", self.f_pw))]
         r = 0
         for (t1, w1), (t2, w2) in rows:
             g.addWidget(lab(t1), r, 0); g.addWidget(lab(t2), r, 1); g.addWidget(w1, r + 1, 0); g.addWidget(w2, r + 1, 1); r += 2
@@ -334,7 +334,7 @@ class CamerasPage(Page):
         if fresh and getattr(self, "_test_img", None) is not None:
             self.thumbs[cid] = self._test_img
         self.f_pw.clear(); self.edit_id = cid; self._test_sig = self._sig(); self.refresh(); self._paint_found()
-        say(self, T("انحفظت الكاميرا: كلمة السر مشفّرة."), False, T("الكاميرات"))
+        say(self, T("انحفظت الكاميرا: كلمة المرور مشفّرة."), False, T("الكاميرات"))
 
     def toggle_cam(self, cid, on):
         try:
@@ -375,18 +375,18 @@ class CamerasPage(Page):
             old = next((x for x in self.cams if x["id"] == self.edit_id), None) or {}
             if (str(old.get("ip") or "").strip() != str(d["ip"]).strip() or (old.get("username") or "") != (d.get("username") or "")):
                 # 100.43.0: كلمة السر المحفوظة ما بتنبعت لعنوان أو مستخدم جديد
-                return say(self, T("غيّرت العنوان أو اسم المستخدم، اكتب كلمة السر من جديد للفحص."), True, T("الكاميرات"))
+                return say(self, T("غيّرت العنوان أو اسم المستخدم، اكتب كلمة المرور من جديد للفحص."), True, T("الكاميرات"))
             try:
                 pw = C.secret(self.repo, self.user, self.edit_id)
             except Exception:
                 pw = ""
-        self._show_res(None, T("جاري الفحص…"), "", None); self.b_test.setEnabled(False)
+        self._show_res(None, T("جارٍ الفحص…"), "", None); self.b_test.setEnabled(False)
         self._forget_test(); sig = self._sig(d)
 
         def done(res, err):
             self.b_test.setEnabled(True)
             if err or not res:
-                return self._show_res(False, T("فشل الفحص"), C.redact(str(err or "")), None)
+                return self._show_res(False, T("تعذّر الفحص"), C.redact(str(err or "")), None)
             if res.get("onvif"):                                      # 100.43.0: الكاميرا عطت روابطها — منعبّيها بالنموذج
                 ov = res["onvif"]
                 self.f_tpl.setText(ov["rtsp_tpl"]); self.f_snap.setText(ov.get("snap_path") or "")
@@ -411,7 +411,7 @@ class CamerasPage(Page):
         model = res.get("model") or ""
         det = " · ".join(x for x in (C.BRAND_LABELS.get(d["brand"], "") + ((" " + model) if model else ""),
                                      "%s \u2066%d×%d\u2069" % (T("صورة"), img.width(), img.height()), via, "\u2066%d ms\u2069" % res.get("ms", 0)) if x)
-        self._show_res(True, "✓ " + T("الاتصال ناجح"), det + "\n" + T("تُحفظ كلمة السر مشفّرة · لا يوجد تسجيل"), img)
+        self._show_res(True, "✓ " + T("الاتصال ناجح"), det + "\n" + T("تُحفظ كلمة المرور مشفّرة · لا يوجد تسجيل"), img)
 
     def _grab_rtsp(self, d, pw, res):
         from . import camlive
@@ -430,7 +430,7 @@ class CamerasPage(Page):
                 if C.auth_failed(why):
                     C.mark_bad_auth(d, pw)
                     return self._show_res(False, T("الاتصال فشل"), T(C.AUTH_ERR), None)
-                self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("لكن لم تصل صورة من البث خلال 6 ثوانٍ. تأكّد من اسم المستخدم وكلمة السر والرابط.") + "\n" + C.redact(why), None)
+                self._show_res(True, "✓ " + T("منفذ البث مفتوح"), T("لكن لم تصل صورة من البث خلال 6 ثوانٍ. تأكّد من اسم المستخدم وكلمة المرور والرابط.") + "\n" + C.redact(why), None)
         src.frame.connect(got); src.failed.connect(bad)
         try:
             src.start()
@@ -456,7 +456,7 @@ class CamerasPage(Page):
         from .. import camfind
         if not force and _FOUND is not None and time.monotonic() - _FOUND[0] < 300:
             self.found = _FOUND[1]; self._searched = True; return self._paint_found()
-        self._scanning = True; self.found_n.setText(T("جاري البحث…")); self.b_scan.setEnabled(False)
+        self._scanning = True; self.found_n.setText(T("جارٍ البحث…")); self.b_scan.setEnabled(False)
 
         def done(res, err):
             global _FOUND
@@ -480,7 +480,7 @@ class CamerasPage(Page):
         if not self.found and not self._scanning and self._searched:
             e = QLabel(T("لم يُعثر على كاميرات في هذه الشبكة. تأكّد أن الكاميرا والجهاز على الشبكة نفسها، أو اربطها يدوياً.")); e.setObjectName("hint")
             e.setWordWrap(True); self.fv.addWidget(e)
-        self.found_n.setText(T("جاري البحث…") if self._scanning else (str(len(self.found)) if self._searched else "…"))
+        self.found_n.setText(T("جارٍ البحث…") if self._scanning else (str(len(self.found)) if self._searched else "…"))
         try:
             theme.restyle_tree(self.dp)
         except Exception:
